@@ -2856,3 +2856,93 @@ Lines        : 100% ( 80/80 )
   You might want to enable "ignoreStatic" to ignore these static mutants for your next run. 
   For more information about static mutants visit: https://stryker-mutator.io/docs/mutation-testing-elements/static-mutants
   (disable "warnings.slow" to ignore this warning)
+
+All tests
+  app
+    access-denied-page.spec.ts
+      ✘ says access is denied [line 4] (covered 0)
+    app.spec.ts
+      ✓ renders landmarks, brand and the advisory label [line 38] (killed 12)
+      ✓ lists every page in the nav and lands on UI-02 [line 48] (killed 14)
+      ~ filters nav items by permission [line 62] (covered 28)
+      ✓ shows the user and no nav while signed out [line 70] (killed 1)
+      ✓ signs out: posts logout, clears the session and shows login [line 81] (killed 8)
+      ~ skip link focuses main without navigating [line 92] (covered 28)
+      ~ routes login to the sign-in form and pages to the placeholder [line 101] (covered 39)
+      ✓ sends signed-out visitors to login with the return URL [line 111] (killed 11)
+      ✓ opens UI-16 with just MANAGE_USERS and shows it in the nav [line 120] (killed 1)
+      ~ opens UI-16 with just VIEW_AUDIT and shows it in the nav [line 120] (covered 28)
+      ✓ blocks a page the user lacks permission for [line 133] (killed 5)
+      ✓ requires sign-in for the access-denied page [line 142] (killed 1)
+      ✓ titles the login and access-denied routes [line 151] (killed 2)
+      ✘ guards every page route with its permission [line 155] (covered 0)
+      ✓ wires request-id, credentials and XSRF into the app config [line 161] (killed 9)
+    auth.guard.spec.ts
+      ~ authGuard loads the session once, then allows [line 18] (covered 14)
+      ~ authGuard redirects to login keeping the return URL [line 27] (covered 22)
+      ~ permissionGuard allows a user holding the permission [line 34] (covered 27)
+      ~ permissionGuard is any-of [line 41] (covered 27)
+      ~ permissionGuard sends a user lacking the permission to access-denied [line 48] (covered 29)
+      ~ permissionGuard sends an unauthenticated user to login [line 55] (covered 27)
+    auth.interceptor.spec.ts
+      ~ sends credentials and passes successes through [line 26] (covered 9)
+      ✓ on 401 clears the session, goes to login with the return URL and rethrows [line 36] (killed 14)
+      ✓ on 403 shows access denied, keeps the session and rethrows [line 46] (killed 5)
+      ✓ leaves other errors alone [line 56] (killed 1)
+      ✓ does not redirect for auth endpoints (401) [line 65] (killed 2)
+      ~ does not redirect for auth endpoints (403) [line 65] (covered 16)
+    login-page.spec.ts
+      ✓ renders labelled, constrained fields and no error initially [line 48] (killed 5)
+      ✓ blocks an empty submit and shows accessible field errors [line 64] (killed 8)
+      ~ shows only the error of the empty field [line 77] (covered 17)
+      ✓ signs in and goes to the requested page [line 85] (killed 12)
+      ✓ goes to the landing page without a return URL [line 91] (killed 2)
+      ✓ ignores the unsafe return URL https://evil.example/x [line 97] (killed 2)
+      ~ ignores the unsafe return URL //evil.example [line 97] (covered 38)
+      ~ ignores the unsafe return URL /\evil.example [line 97] (covered 38)
+      ~ ignores the unsafe return URL ui-03 [line 97] (covered 38)
+      ✓ shows one generic error for a rejected login and re-enables the button [line 106] (killed 5)
+      ~ shows the same message for server errors and clears it after a later success [line 121] (covered 37)
+    pages.spec.ts
+      ✘ lists UI-02..UI-17 with lower-cased paths [line 3] (covered 0)
+      ✘ maps every page to a seeded permission code [line 32] (covered 0)
+    request-id.interceptor.spec.ts
+      ~ adds a fresh X-Request-Id to every request [line 6] (covered 2)
+    session.spec.ts
+      ✓ starts signed out with no permissions [line 13] (killed 1)
+      ✓ load() stores the user and permissions [line 20] (killed 1)
+      ✓ load() clears the session when /me fails [line 35] (killed 2)
+      ~ login() posts credentials then loads the session [line 46] (covered 10)
+      ✓ login() returns false on a rejected login without loading /me [line 58] (killed 1)
+      ~ login() returns false when the session cannot be loaded afterwards [line 66] (covered 14)
+      ~ logout() posts and clears the session even if the call succeeds [line 77] (covered 12)
+      ✓ logout() posts and clears the session even if the call fails [line 77] (killed 1)
+      ~ keeps nothing in web storage [line 90] (covered 6)
+  environments/environment.spec.ts
+    ✓ points at the versioned API [line 3] (killed 2)
+  main.spec.ts
+    ✓ bootstraps the app [line 11] (killed 3)
+    ✓ logs a bootstrap failure [line 19] (killed 1)
+
+Ran 3.11 tests per mutant on average.
+----------------------------|------------------|----------|-----------|------------|----------|----------|
+                            | % Mutation score |          |           |            |          |          |
+File                        |  total | covered | # killed | # timeout | # survived | # no cov | # errors |
+----------------------------|--------|---------|----------|-----------|------------|----------|----------|
+All files                   | 100.00 |  100.00 |      132 |         0 |          0 |        0 |        0 |
+ app                        | 100.00 |  100.00 |      129 |         0 |          0 |        0 |        0 |
+  app.config.ts             | 100.00 |  100.00 |        3 |         0 |          0 |        0 |        0 |
+  app.routes.ts             | 100.00 |  100.00 |       14 |         0 |          0 |        0 |        0 |
+  app.ts                    | 100.00 |  100.00 |        3 |         0 |          0 |        0 |        0 |
+  auth.guard.ts             | 100.00 |  100.00 |       23 |         0 |          0 |        0 |        0 |
+  auth.interceptor.ts       | 100.00 |  100.00 |       25 |         0 |          0 |        0 |        0 |
+  login-page.ts             | 100.00 |  100.00 |       28 |         0 |          0 |        0 |        0 |
+  pages.ts                  | 100.00 |  100.00 |        3 |         0 |          0 |        0 |        0 |
+  request-id.interceptor.ts | 100.00 |  100.00 |        3 |         0 |          0 |        0 |        0 |
+  session.ts                | 100.00 |  100.00 |       27 |         0 |          0 |        0 |        0 |
+ environments               | 100.00 |  100.00 |        2 |         0 |          0 |        0 |        0 |
+  environment.ts            | 100.00 |  100.00 |        2 |         0 |          0 |        0 |        0 |
+ main.ts                    | 100.00 |  100.00 |        1 |         0 |          0 |        0 |        0 |
+----------------------------|--------|---------|----------|-----------|------------|----------|----------|
+[32m23:05:44 (3642) INFO MutationTestReportHelper[39m Final mutation score of 100.00 is greater than or equal to break threshold 100
+[32m23:05:44 (3642) INFO MutationTestExecutor[39m Done in 1 minute and 2 seconds.
