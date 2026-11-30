@@ -95,6 +95,7 @@ Qwen base URL and transport flag are application properties (D-06), not DB rows.
 | Table | Purpose | Key columns / constraints | Imm. | Owner | Indexes → access pattern |
 |---|---|---|---|---|---|
 | analysis_task | Durable shared task (DRD WORKER_LEASE folded in as lease columns) | uq compatibility_fingerprint (type + content fingerprint + model/rule/prompt versions); task_type; state; priority; pending_deps; lease_owner, lease_until; checkpoint_json; deferred_reason | M | T12 | (state, priority, lease_until) → SKIP LOCKED claim; uq → dedupe |
+| (T12 note) | analysis_task also carries attempt_count, max_attempts, checkpoint_json, result_json, last_error, created_at, updated_at (V2). `task_attempt` history table is deferred to T17. | | | T12 | |
 | task_dependency | DAG edge | PK (task_id, depends_on_id); both FK analysis_task | I | T12 | depends_on_id → release dependents |
 | task_subscriber | Run ↔ shared task (reference-aware cancel) | PK (task_id, run_id); status ck ACTIVE/CANCELLED | M | T13 | run_id → run tasks |
 | task_attempt | One execution attempt | task_id FK; model_config_id FK; mode ck PRIMARY/FALLBACK; status (incl. TIMEOUT_UNCERTAIN vs REJECTED); tokens, latency_ms; failure_reason (no source, no secrets) | I | T12 (inference fields T17) | (task_id, started_at) |
