@@ -9,3 +9,4 @@ Binding pre-kickoff decisions: see PENDING_ITEMS_RESOLUTION.md §1, §11, §12.
 - 2026-11-30 | DEC-005 | Server-side sessions use the Spring Session JDBC schema (SPRING_SESSION tables in V1). Owner T05.
 - 2026-11-30 | DEC-006 | audit_event append-only is enforced by Oracle grants (app user has INSERT/SELECT only) and by the application exposing no update/delete path. T05 must include a test proving AuditService has no update/delete operation (moved from the T03 placeholder).
 - 2026-11-30 | DEC-007 | New task T31 (P1): Angular shell + frontend gate, parallel to T04 (deps T01). T06 now also depends on T31.
+- 2026-11-30 | DEC-008 | R0 re-review Sev3 tracked as T32 (P0), blocks T30. Flyway migrations frozen after R0 fixes. gate.sh: MAVEN_SKIP_RC=1 + forced gate thresholds; multi-task single run.

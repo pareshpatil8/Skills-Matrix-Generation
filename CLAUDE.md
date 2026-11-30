@@ -28,6 +28,7 @@ Apply `.claude/skills/ponytail/SKILL.md` at level `full` in every session and ev
 ## Git
 - Integration branch: `claude/happy-turing-7gk9jv` (push only here). Commit messages: `T<nn>: <summary>` or `dag: <change>`.
 - Commit and push after every meaningful unit. The container is ephemeral; unpushed work is lost.
+- Flyway migrations are immutable once committed (V1 was last edited by R0 fixes). Changes go in a new V<n> migration.
 
 ## Recovery procedure (run at every session start or scheduled resume)
 1. Read this file and the last 30 lines of `docs/execution/progress.md`.
