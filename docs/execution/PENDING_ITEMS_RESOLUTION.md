@@ -144,3 +144,80 @@ Findings:
 ## 8. Ponytail POC
 
 See the results section appended below.
+
+### 8.1 POC design
+- **Task:** GitLab webhook intake core (`poc-ponytail/SPEC.md`), directly relevant to T09. It covers auth with constant-time compare, event allow-list, idempotency with TTL, bounded eviction and thread safety.
+- **Two identical implementation agents:** same model (Sonnet), same brief, same pom. The only difference: one agent first loaded Ponytail's `SKILL.md` at level `full`.
+- **Hard gate for both:** `mvn verify` with JaCoCo 100% line + branch and PIT 100% mutation score + 100% test strength (your U-06 standard).
+- **Independent check by the lead:** reran `mvn verify`, confirmed the pom was untouched, and ran a **hidden acceptance test** (11 tests, including TTL boundary, eviction order and 50 rounds of 16-thread races) that neither agent saw.
+
+### 8.2 Results (verified by the lead, not self-reported)
+
+| Metric | Without Ponytail | With Ponytail | Difference |
+|---|---|---|---|
+| `mvn verify` (100% line/branch, 100% mutation) | PASS (33/33 mutants killed) | PASS (34/34 mutants killed) | equal |
+| Hidden acceptance test (11 tests) | PASS | PASS | equal |
+| Production code (non-blank, non-comment lines) | 80 | 66 | **−17.5%** |
+| Test code lines | 170 | 128 | **−25%** |
+| Agent tokens used | 90,225 | 84,918 | **−5.9%** |
+| Wall time | 112 s | 80 s | **−28%** |
+| Tool calls | 10 | 9 | −1 |
+
+Code review:
+- Both are correct and secure (`MessageDigest.isEqual` constant-time compare, validation intact).
+- Ponytail used the JDK idiom (`LinkedHashMap.removeEldestEntry`) instead of a hand-written eviction loop. That is genuinely simpler.
+- One trade-off to watch: Ponytail synchronised the whole `receive` method, while the baseline locked only the dedupe step. That is fine here, but on hot paths with binding p95 targets (U-02), reviewers must check that "simplest" does not serialise work unnecessarily.
+
+### 8.3 Interpretation
+- This is **one run per arm (n=1)**. LLM runs vary, so the numbers show a direction, not a measured average. The direction matches Ponytail's own claims (less code, less time, no loss of correctness), but the token saving here (~6%) is far below its advertised −45%. Most of a small task's tokens are fixed overhead: reading the spec, Maven output, the system prompt.
+- 100% coverage + 100% mutation did **not** fight with Ponytail. Less code meant fewer mutants to kill and fewer tests to write.
+- Calibration for estimation: a ~70-line component with full test and mutation gates cost **~85–90K tokens and ~1.5–2 minutes** of agent time.
+
+### 8.4 Recommendation
+**Adopt Ponytail at level `full` for implementation agents only (A, B, C). Keep it off for the lead and the reviewers.**
+- In Claude Code cloud, it is vendored as a project skill (`.claude/skills/ponytail/SKILL.md`, MIT licence kept) instead of a plugin. It is then loaded only when an implementation brief says so, never globally.
+- Reviewers may run a `ponytail-review`-style pass as a secondary check, never instead of correctness/security review.
+- Optional: 2 more repetitions per arm (~350K tokens) to firm up the numbers before kickoff.
+
+---
+
+## 9. Delivery estimate with Claude Code
+
+### 9.1 Basis
+- DAG: 30 tasks plus reviews, 135 effort points, critical path 86 points.
+- Expected size: ~35–45K lines of Java and ~20–30K lines of Angular/TypeScript, plus roughly 1.5–2× that in tests, at 100% coverage and 100% mutation.
+- That is about **300–400 agent work units** of ~150–250 lines each.
+- POC calibration: a 70-line unit cost ~85–90K tokens. Real units in a large repo carry more context, so I assume **~150–250K tokens per unit** including fix cycles. Reviews and the lead add ~20%.
+- Total: on the order of **60–110 million tokens** over the project.
+
+### 9.2 The real constraint is your subscription usage limit, not agent speed
+Unconstrained, 3 parallel agents could finish the code in ~2–3 weeks of continuous running. On a subscription, usage windows and weekly caps will throttle that, and I cannot see your plan's limits from here. So the estimate is a range, re-measured after week 1 from the actual burn rate.
+
+### 9.3 Estimate (kickoff assumed ~2 December 2026)
+
+| Milestone | What it means | Estimated date | Depends on you? |
+|---|---|---|---|
+| P0–P1 done | Repo, CI with 100%/100% gates, Oracle/H2 schema, auth/RBAC, Angular shell | ~2nd week Dec 2026 | No (T02b real-env check runs in parallel) |
+| M1 thin slice (T24) | Evidence → AI observation → score/ECI → snapshot → UI drill-down, on fixtures | ~early Jan 2027 | Pilot technologies (D-03) |
+| Code complete (T01–T29) | All PRD features, webhooks, packaging, all automated tests green | **mid-Jan to early Feb 2027** | No, apart from usage limits |
+| Environment verification | T02b, T09-ENV webhooks, Oracle 19c lease tests, Windows/OpenShift smoke, k6 on your hardware | +1–2 weeks after code complete | **Yes:** your network, GitLab, Oracle |
+| Accuracy pilot + sign-off (T30) | SME-labelled corpus, binding ≥95/98/90/±1 gates, 6 approvers | **late Feb to mid-Mar 2027** | **Yes:** SMEs and approvers |
+
+**Confidence: low to medium.** The two largest risks are your usage limits (they move the code-complete date) and SME/environment availability (it moves the release date). I will publish a revised forecast after P1, using measured tokens per point.
+
+---
+
+## 10. Status of every pending item
+
+| # | Item | Status |
+|---|---|---|
+| 1 | What CR-01–CR-12 are | **Answered** in §2. Your accept/defer still needed (proposal given). |
+| 2 | First two findings are your decisions | **Recorded** as U-01/U-02, binding. |
+| 3 | Qwen time for the assessment | **Answered** in §3 (expected ~5 days for the full-history baseline, ~10 min/day after). To be confirmed by the P0 benchmark. |
+| 4 | Delivery estimate with Claude | **Answered** in §9. |
+| 5 | Webhooks yes + test in your environment | **Planned** in §4 (T09 + T09-ENV). |
+| 6 | Pilot technologies | **Explained** in §5.2. Your choice of 2–3 still needed. |
+| 7 | Stack Java 21 / Spring Boot 4 / local cache / Oracle / H2 | **Accepted** in §5.1 (Caffeine; Oracle-only lease tests flagged). |
+| 8 | 100% unit + 100% mutation coverage | **Accepted** in §6. Your call on the measurement-exclusion list (generated code, `main`, SQL). |
+| 9 | Ponytail POC | **Done** in §8. Recommendation: adopt `full` for implementation agents only. |
+| 10 | Headroom check | **Done** in §7. Recommendation: do not use. |
