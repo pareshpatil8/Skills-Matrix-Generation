@@ -619,3 +619,16 @@ tasks:
     head_commit: 6e6730d7542bda485378335faa1dc4b0a0ec721d
     lease_expires_at: null
     retry_count: 0
+  - id: T36
+    parent: P1
+    title: UI-11 Source administration screen (endpoints, credential aliases, connection test)
+    depends_on: [T06, T35]
+    effort: 2
+    status: RUNNING
+    external: false
+    owner: agent-b
+    branch: task/T36
+    base_commit: bd42c7231521dc0ad4bc7d67632654382504fb9c
+    head_commit: null
+    lease_expires_at: '2026-12-01T00:13:34Z'
+    retry_count: 0
