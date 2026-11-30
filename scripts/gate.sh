@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Usage: scripts/gate.sh <task>. Runs the full quality gate on the committed HEAD and records the result.
-# Hardened per R0: environment overrides are removed, skip switches are forced off, and skip messages fail the gate.
+# Hardened per R0: env overrides removed, skip switches forced off, clean build, fresh JaCoCo+PIT report required per code module.
 set -euo pipefail
 task="${1:?usage: gate.sh <task>}"
 cd "$(git rev-parse --show-toplevel)"
@@ -13,8 +13,8 @@ sha="$(git rev-parse HEAD)"
 log="docs/execution/reports/${task}-gate.log"
 force="-Dpit.skip=false -Djacoco.skip=false -DskipTests=false -Dmaven.test.skip=false -Dmaven.test.failure.ignore=false -Denforcer.skip=false -Djacoco.haltOnFailure=true"
 fail() { echo "GATE FAIL ${sha}" > "docs/execution/reports/${task}-gate.txt"; echo "GATE FAIL: $1"; tail -30 "$log"; exit 1; }
-mvn -B $force verify > "$log" 2>&1 || fail "maven verify"
-! grep -qE 'Skipping JaCoCo execution|Skipping [Pp][Ii][Tt]|no tests or no production code|Tests are skipped' "$log" || fail "a gate step was skipped"
+# clean: no stale reports can satisfy the per-module check below
+mvn -B $force clean verify > "$log" 2>&1 || fail "maven verify"
 for m in $(find . -path ./node_modules -prune -o -path '*/src/main/java' -type d -print | sed 's#/src/main/java##'); do
   [ -f "$m/target/pit-reports/mutations.xml" ] && [ -f "$m/target/site/jacoco/jacoco.xml" ] || fail "missing coverage/mutation report in $m"
 done
