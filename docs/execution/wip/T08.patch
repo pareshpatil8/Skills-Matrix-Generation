@@ -1,0 +1,1923 @@
+diff --git a/api/openapi.json b/api/openapi.json
+index 501d7f5..68cd64b 100644
+--- a/api/openapi.json
++++ b/api/openapi.json
+@@ -364,6 +364,128 @@
+         }
+       }
+     },
++    "/api/v1/sources/{endpointId}/sonar/projects/{projectKey}/collect" : {
++      "post" : {
++        "tags" : [ "sonar-controller" ],
++        "operationId" : "collect",
++        "parameters" : [ {
++          "name" : "endpointId",
++          "in" : "path",
++          "required" : true,
++          "schema" : {
++            "type" : "integer",
++            "format" : "int64"
++          }
++        }, {
++          "name" : "projectKey",
++          "in" : "path",
++          "required" : true,
++          "schema" : {
++            "type" : "string"
++          }
++        } ],
++        "responses" : {
++          "200" : {
++            "description" : "OK",
++            "content" : {
++              "*/*" : {
++                "schema" : {
++                  "type" : "array",
++                  "items" : {
++                    "$ref" : "#/components/schemas/Coverage"
++                  }
++                }
++              }
++            }
++          }
++        }
++      }
++    },
++    "/api/v1/sources/{endpointId}/sonar/negotiate" : {
++      "post" : {
++        "tags" : [ "sonar-controller" ],
++        "operationId" : "negotiate",
++        "parameters" : [ {
++          "name" : "endpointId",
++          "in" : "path",
++          "required" : true,
++          "schema" : {
++            "type" : "integer",
++            "format" : "int64"
++          }
++        } ],
++        "responses" : {
++          "200" : {
++            "description" : "OK",
++            "content" : {
++              "*/*" : {
++                "schema" : {
++                  "$ref" : "#/components/schemas/Snapshot"
++                }
++              }
++            }
++          }
++        }
++      }
++    },
++    "/api/v1/sources/{endpointId}/sonar/links" : {
++      "get" : {
++        "tags" : [ "sonar-controller" ],
++        "operationId" : "links",
++        "parameters" : [ {
++          "name" : "endpointId",
++          "in" : "path",
++          "required" : true,
++          "schema" : {
++            "type" : "integer",
++            "format" : "int64"
++          }
++        } ],
++        "responses" : {
++          "200" : {
++            "description" : "OK",
++            "content" : {
++              "*/*" : {
++                "schema" : {
++                  "type" : "array",
++                  "items" : {
++                    "$ref" : "#/components/schemas/Link"
++                  }
++                }
++              }
++            }
++          }
++        }
++      },
++      "post" : {
++        "tags" : [ "sonar-controller" ],
++        "operationId" : "link",
++        "parameters" : [ {
++          "name" : "endpointId",
++          "in" : "path",
++          "required" : true,
++          "schema" : {
++            "type" : "integer",
++            "format" : "int64"
++          }
++        } ],
++        "requestBody" : {
++          "content" : {
++            "application/json" : {
++              "schema" : {
++                "$ref" : "#/components/schemas/LinkRequest"
++              }
++            }
++          },
++          "required" : true
++        },
++        "responses" : {
++          "200" : {
++            "description" : "OK"
++          }
++        }
++      }
++    },
+     "/api/v1/jobs/runs/{runId}/retry" : {
+       "post" : {
+         "tags" : [ "job-controller" ],
+@@ -574,6 +696,73 @@
+         }
+       }
+     },
++    "/api/v1/sources/{endpointId}/sonar/projects/{projectKey}/coverage" : {
++      "get" : {
++        "tags" : [ "sonar-controller" ],
++        "operationId" : "coverage",
++        "parameters" : [ {
++          "name" : "endpointId",
++          "in" : "path",
++          "required" : true,
++          "schema" : {
++            "type" : "integer",
++            "format" : "int64"
++          }
++        }, {
++          "name" : "projectKey",
++          "in" : "path",
++          "required" : true,
++          "schema" : {
++            "type" : "string"
++          }
++        } ],
++        "responses" : {
++          "200" : {
++            "description" : "OK",
++            "content" : {
++              "*/*" : {
++                "schema" : {
++                  "type" : "array",
++                  "items" : {
++                    "$ref" : "#/components/schemas/Coverage"
++                  }
++                }
++              }
++            }
++          }
++        }
++      }
++    },
++    "/api/v1/sources/{endpointId}/sonar/capabilities" : {
++      "get" : {
++        "tags" : [ "sonar-controller" ],
++        "operationId" : "capabilities",
++        "parameters" : [ {
++          "name" : "endpointId",
++          "in" : "path",
++          "required" : true,
++          "schema" : {
++            "type" : "integer",
++            "format" : "int64"
++          }
++        } ],
++        "responses" : {
++          "200" : {
++            "description" : "OK",
++            "content" : {
++              "*/*" : {
++                "schema" : {
++                  "type" : "array",
++                  "items" : {
++                    "$ref" : "#/components/schemas/Capability"
++                  }
++                }
++              }
++            }
++          }
++        }
++      }
++    },
+     "/api/v1/auth/me" : {
+       "get" : {
+         "tags" : [ "auth-controller" ],
+@@ -828,6 +1017,75 @@
+         },
+         "required" : [ "baseUrl", "enabled", "kind", "name" ]
+       },
++      "Coverage" : {
++        "type" : "object",
++        "properties" : {
++          "evidence" : {
++            "type" : "string"
++          },
++          "status" : {
++            "type" : "string"
++          },
++          "note" : {
++            "type" : "string"
++          },
++          "objectCount" : {
++            "type" : "integer",
++            "format" : "int32"
++          },
++          "collectedAt" : {
++            "type" : "string",
++            "format" : "date-time"
++          }
++        }
++      },
++      "Capability" : {
++        "type" : "object",
++        "properties" : {
++          "capability" : {
++            "type" : "string"
++          },
++          "status" : {
++            "type" : "string"
++          },
++          "reason" : {
++            "type" : "string"
++          }
++        }
++      },
++      "Snapshot" : {
++        "type" : "object",
++        "properties" : {
++          "version" : {
++            "type" : "string"
++          },
++          "edition" : {
++            "type" : "string"
++          },
++          "capabilities" : {
++            "type" : "array",
++            "items" : {
++              "$ref" : "#/components/schemas/Capability"
++            }
++          }
++        }
++      },
++      "LinkRequest" : {
++        "type" : "object",
++        "properties" : {
++          "gitlabProjectRef" : {
++            "type" : "string",
++            "maxLength" : 255,
++            "minLength" : 0
++          },
++          "sonarProjectKey" : {
++            "type" : "string",
++            "maxLength" : 400,
++            "minLength" : 0
++          }
++        },
++        "required" : [ "gitlabProjectRef", "sonarProjectKey" ]
++      },
+       "LoginRequest" : {
+         "type" : "object",
+         "properties" : {
+@@ -914,6 +1172,29 @@
+           }
+         }
+       },
++      "Link" : {
++        "type" : "object",
++        "properties" : {
++          "id" : {
++            "type" : "integer",
++            "format" : "int64"
++          },
++          "endpointId" : {
++            "type" : "integer",
++            "format" : "int64"
++          },
++          "gitlabProjectRef" : {
++            "type" : "string"
++          },
++          "sonarProjectKey" : {
++            "type" : "string"
++          },
++          "effectiveFrom" : {
++            "type" : "string",
++            "format" : "date-time"
++          }
++        }
++      },
+       "Me" : {
+         "type" : "object",
+         "properties" : {
+diff --git a/backend/smg-app/src/main/java/com/smg/ingest/sonar/SonarClient.java b/backend/smg-app/src/main/java/com/smg/ingest/sonar/SonarClient.java
+new file mode 100644
+index 0000000..0a78be4
+--- /dev/null
++++ b/backend/smg-app/src/main/java/com/smg/ingest/sonar/SonarClient.java
+@@ -0,0 +1,54 @@
++package com.smg.ingest.sonar;
++
++import com.smg.ingest.sonar.SonarException.Category;
++import com.smg.source.SourceAccess.Access;
++import java.io.IOException;
++import java.io.InputStream;
++import java.net.URI;
++import java.net.http.HttpClient;
++import java.net.http.HttpRequest;
++import java.net.http.HttpResponse;
++import java.net.http.HttpTimeoutException;
++import java.nio.charset.StandardCharsets;
++import java.time.Duration;
++import java.util.Base64;
++import org.springframework.beans.factory.annotation.Value;
++import org.springframework.stereotype.Component;
++
++/** Read-only SonarQube GET. Redirects are never followed, so the token cannot be moved to another host (threat row 24). */
++@Component
++class SonarClient {
++  private static final int MAX_BODY_BYTES = 16 * 1024 * 1024;
++
++  private final Duration timeout;
++  private final HttpClient client;
++
++  SonarClient(@Value("${smg.sources.timeout:10s}") Duration timeout) {
++    this.timeout = timeout;
++    this.client = HttpClient.newBuilder().connectTimeout(timeout).followRedirects(HttpClient.Redirect.NEVER).build();
++  }
++
++  /** {@code query} must already be URL-encoded. Anything but 200 is an exception carrying a category. */
++  String get(Access access, String path, String query) {
++    String auth = "Basic " + Base64.getEncoder().encodeToString((access.secret() + ":").getBytes(StandardCharsets.UTF_8));
++    HttpRequest request = HttpRequest.newBuilder(URI.create(access.baseUrl() + path + "?" + query)).timeout(timeout)
++        .header("Authorization", auth).header("Accept", "application/json, text/plain").GET().build();
++    try {
++      HttpResponse<InputStream> response = client.send(request, HttpResponse.BodyHandlers.ofInputStream());
++      try (InputStream body = response.body()) {
++        int s = response.statusCode();
++        if (s != 200) {
++          throw new SonarException(s == 401 || s == 403 ? Category.AUTH : s == 404 ? Category.NOT_FOUND : Category.HTTP_ERROR);
++        }
++        return new String(body.readNBytes(MAX_BODY_BYTES), StandardCharsets.UTF_8);
++      }
++    } catch (HttpTimeoutException e) {
++      throw new SonarException(Category.TIMEOUT);
++    } catch (IOException e) {
++      throw new SonarException(Category.UNREACHABLE);
++    } catch (InterruptedException e) {
++      Thread.currentThread().interrupt();
++      throw new SonarException(Category.UNREACHABLE);
++    }
++  }
++}
+diff --git a/backend/smg-app/src/main/java/com/smg/ingest/sonar/SonarCollector.java b/backend/smg-app/src/main/java/com/smg/ingest/sonar/SonarCollector.java
+new file mode 100644
+index 0000000..27b997e
+--- /dev/null
++++ b/backend/smg-app/src/main/java/com/smg/ingest/sonar/SonarCollector.java
+@@ -0,0 +1,267 @@
++package com.smg.ingest.sonar;
++
++import static com.smg.audit.AuditService.Category.CONFIG;
++import static com.smg.audit.AuditService.Outcome.FAILURE;
++import static com.smg.audit.AuditService.Outcome.SUCCESS;
++
++import com.smg.audit.AuditService;
++import com.smg.ingest.sonar.SonarException.Category;
++import com.smg.ingest.sonar.SonarModel.Capability;
++import com.smg.ingest.sonar.SonarModel.Coverage;
++import com.smg.ingest.sonar.SonarModel.Evidence;
++import com.smg.ingest.sonar.SonarModel.Item;
++import com.smg.ingest.sonar.SonarModel.Snapshot;
++import com.smg.source.SourceAccess;
++import com.smg.source.SourceAccess.Access;
++import java.net.URLEncoder;
++import java.nio.charset.StandardCharsets;
++import java.time.Duration;
++import java.time.OffsetDateTime;
++import java.time.ZoneOffset;
++import java.time.format.DateTimeFormatter;
++import java.time.format.DateTimeParseException;
++import java.time.temporal.ChronoUnit;
++import java.util.ArrayList;
++import java.util.HashSet;
++import java.util.LinkedHashMap;
++import java.util.List;
++import java.util.Map;
++import java.util.Set;
++import java.util.function.Supplier;
++import java.util.stream.Collectors;
++import org.springframework.http.HttpStatus;
++import org.springframework.stereotype.Service;
++import org.springframework.web.server.ResponseStatusException;
++import tools.jackson.core.JacksonException;
++import tools.jackson.databind.JsonNode;
++import tools.jackson.databind.json.JsonMapper;
++import tools.jackson.databind.node.ObjectNode;
++
++/**
++ * Capability negotiation (CR-05, PR-F060) and collection of measures, issues, branches and pull requests (PR-F010, F021).
++ * A capability the server does not offer is reported UNAVAILABLE and never invented. Each run writes versions, coverage and
++ * the issue cursor in one transaction, so a failed run leaves the cursor where it was.
++ */
++@Service
++class SonarCollector {
++  static final int PAGE = 500;
++  static final int CAP = 10_000; // Elasticsearch result window of issues/search (ASM, verify in T02b)
++
++  private static final JsonMapper JSON = JsonMapper.builder().build();
++  private static final DateTimeFormatter SONAR_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ssZ");
++  private static final OffsetDateTime EPOCH = OffsetDateTime.of(2000, 1, 1, 0, 0, 0, 0, ZoneOffset.UTC);
++  private static final String METRICS = "coverage,bugs,vulnerabilities,code_smells,duplicated_lines_density";
++  private static final String PULL_REQUESTS_PATH = "api/project_pull_requests";
++  private static final Map<String, String> WEB_SERVICES = Map.of("MEASURES", "api/measures", "ISSUES", "api/issues",
++      "BRANCHES", "api/project_branches", "PULL_REQUESTS", PULL_REQUESTS_PATH);
++
++  private final SonarClient client;
++  private final SourceAccess access;
++  private final SonarStore store;
++  private final AuditService audit;
++
++  SonarCollector(SonarClient client, SourceAccess access, SonarStore store, AuditService audit) {
++    this.client = client;
++    this.access = access;
++    this.store = store;
++    this.audit = audit;
++  }
++
++  /** Detects version, edition and offered web services, persists the snapshot and returns it. */
++  Snapshot negotiate(long endpointId, String actor) {
++    try {
++      Snapshot snapshot = negotiate(access.sonar(endpointId));
++      store.saveSnapshot(endpointId, snapshot);
++      audit.record(CONFIG, "SONAR_NEGOTIATED", SUCCESS, actor, "SOURCE", String.valueOf(endpointId), null);
++      return snapshot;
++    } catch (SonarException e) {
++      throw failed("SONAR_NEGOTIATED", endpointId, actor, e);
++    }
++  }
++
++  List<Coverage> collect(long endpointId, String projectKey, String actor) {
++    try {
++      Access a = access.sonar(endpointId);
++      Snapshot snapshot = negotiate(a);
++      store.saveSnapshot(endpointId, snapshot);
++      Map<String, Capability> caps = snapshot.capabilities().stream()
++          .collect(Collectors.toMap(Capability::capability, c -> c));
++      String project = "project=" + enc(projectKey);
++      store.persist(endpointId, projectKey, List.of(
++          run("MEASURES", caps, () -> measures(a, projectKey)),
++          run("ISSUES", caps, () -> issues(a, projectKey, store.cursor(endpointId, projectKey).orElse(null))),
++          run("BRANCHES", caps, () -> listing(a, "/api/project_branches/list", project, "branches", "BRANCHES", "SONAR_BRANCH",
++              "name", projectKey)),
++          run("PULL_REQUESTS", caps, () -> listing(a, "/api/project_pull_requests/list", project, "pullRequests",
++              "PULL_REQUESTS", "SONAR_PR", "key", projectKey))));
++      audit.record(CONFIG, "SONAR_COLLECTED", SUCCESS, actor, "SONAR_PROJECT", projectKey, null);
++      return store.coverage(endpointId, projectKey);
++    } catch (SonarException e) { // only negotiation failures get here: per-evidence failures become coverage rows
++      throw failed("SONAR_COLLECTED", endpointId, actor, e);
++    }
++  }
++
++  private ResponseStatusException failed(String action, long endpointId, String actor, SonarException e) {
++    audit.record(CONFIG, action, FAILURE, actor, "SOURCE", String.valueOf(endpointId), e.category().name());
++    return new ResponseStatusException(HttpStatus.BAD_GATEWAY, "SonarQube request failed: " + e.category());
++  }
++
++  /** shortcut: edition is inferred from api/project_pull_requests (Developer+), as system/info needs admin. */
++  private Snapshot negotiate(Access a) {
++    String version = client.get(a, "/api/server/version", "").trim();
++    JsonNode services = json(client.get(a, "/api/webservices/list", "")).path("webServices");
++    if (version.isEmpty() || version.length() > 64 || !services.isArray()) {
++      throw new SonarException(Category.BAD_RESPONSE);
++    }
++    Set<String> paths = new HashSet<>();
++    services.forEach(s -> paths.add(s.path("path").asString()));
++    String edition = paths.contains(PULL_REQUESTS_PATH) ? "DEVELOPER_OR_HIGHER" : "COMMUNITY";
++    List<Capability> caps = WEB_SERVICES.entrySet().stream().sorted(Map.Entry.comparingByKey())
++        .map(e -> paths.contains(e.getValue()) ? new Capability(e.getKey(), "AVAILABLE", null)
++            : new Capability(e.getKey(), "UNAVAILABLE", e.getValue() + " is not offered by this server (" + edition + ")"))
++        .toList();
++    return new Snapshot(version, edition, caps);
++  }
++
++  private static Evidence run(String name, Map<String, Capability> caps, Supplier<Evidence> body) {
++    Capability c = caps.get(name);
++    if (!c.status().equals("AVAILABLE")) {
++      return new Evidence(name, "UNAVAILABLE", c.reason(), List.of(), null);
++    }
++    try {
++      return body.get();
++    } catch (SonarException e) {
++      return new Evidence(name, e.unavailable() ? "UNAVAILABLE" : "FAILED", e.category().name(), List.of(), null);
++    }
++  }
++
++  private Evidence measures(Access a, String key) {
++    JsonNode measures = json(client.get(a, "/api/measures/component", "component=" + enc(key) + "&metricKeys=" + METRICS))
++        .path("component").path("measures");
++    if (!measures.isArray()) {
++      throw new SonarException(Category.BAD_RESPONSE);
++    }
++    return new Evidence("MEASURES", "AVAILABLE", null,
++        List.of(new Item("SONAR_MEASURES", "measures:" + key, measures.toString(), OffsetDateTime.now())), null);
++  }
++
++  private Evidence listing(Access a, String path, String query, String field, String evidence,
++      String type, String idField, String key) {
++    JsonNode rows = json(client.get(a, path, query)).path(field);
++    if (!rows.isArray()) {
++      throw new SonarException(Category.BAD_RESPONSE);
++    }
++    List<Item> items = new ArrayList<>();
++    for (JsonNode n : rows) {
++      items.add(new Item(type, type.toLowerCase() + ":" + key + ":" + text(n, idField), n.toString(), time(n, "analysisDate")));
++    }
++    return new Evidence(evidence, "AVAILABLE", null, items, null);
++  }
++
++  private Evidence issues(Access a, String key, String watermark) {
++    Scan scan = new Scan(a, key, watermark == null ? null : OffsetDateTime.parse(watermark));
++    scan.window(EPOCH, OffsetDateTime.now(ZoneOffset.UTC).plusDays(1).truncatedTo(ChronoUnit.SECONDS));
++    // a truncated window is always a one-second leaf, so truncation implies more than one window
++    String note = scan.windows == 1 ? null : "Sonar 10,000-result cap: " + scan.windows + " creation-date windows"
++        + (scan.truncated ? ", at least one truncated; cursor not advanced" : "");
++    String cursor = scan.truncated || scan.newest == null ? null : scan.newest.toString();
++    return new Evidence("ISSUES", scan.truncated ? "PARTIAL" : "AVAILABLE", note, List.copyOf(scan.items.values()), cursor);
++  }
++
++  /** Issues newest-update first, partitioned by creation date whenever a window would exceed the result cap. */
++  private final class Scan {
++    final Access access;
++    final String key;
++    final OffsetDateTime mark;
++    final Map<String, Item> items = new LinkedHashMap<>();
++    int windows;
++    boolean truncated;
++    OffsetDateTime newest;
++
++    Scan(Access access, String key, OffsetDateTime mark) {
++      this.access = access;
++      this.key = key;
++      this.mark = mark;
++    }
++
++    void window(OffsetDateTime lo, OffsetDateTime hi) {
++      JsonNode first = page(lo, hi, 1);
++      JsonNode total = first.path("paging").path("total");
++      if (!total.isNumber()) {
++        throw new SonarException(Category.BAD_RESPONSE);
++      }
++      long count = total.asLong();
++      if (count > CAP && hi.isAfter(lo)) { // seconds are the finest grain Sonar filters by
++        OffsetDateTime mid = lo.plusSeconds(Duration.between(lo, hi).getSeconds() / 2);
++        window(lo, mid);
++        window(mid.plusSeconds(1), hi);
++        return;
++      }
++      windows++;
++      truncated |= count > CAP;
++      for (int p = 1; take(p == 1 ? first : page(lo, hi, p)) && (long) p * PAGE < Math.min(count, CAP); p++) {
++        // pages until the cap or until issues older than the watermark appear
++      }
++    }
++
++    JsonNode page(OffsetDateTime lo, OffsetDateTime hi, int p) {
++      return json(client.get(access, "/api/issues/search", "componentKeys=" + enc(key) + "&createdAfter="
++          + enc(SONAR_TIME.format(lo)) + "&createdBefore=" + enc(SONAR_TIME.format(hi)) + "&s=UPDATE_DATE&asc=false&ps="
++          + PAGE + "&p=" + p));
++    }
++
++    /** False once an issue older than the watermark is reached (results are sorted newest update first). */
++    boolean take(JsonNode response) {
++      JsonNode issues = response.path("issues");
++      if (!issues.isArray()) {
++        throw new SonarException(Category.BAD_RESPONSE);
++      }
++      for (JsonNode n : issues) {
++        OffsetDateTime updated = time(n, "updateDate");
++        if (updated == null) {
++          throw new SonarException(Category.BAD_RESPONSE);
++        }
++        if (mark != null && updated.isBefore(mark)) {
++          return false;
++        }
++        newest = newest == null || updated.isAfter(newest) ? updated : newest;
++        String id = text(n, "key");
++        ObjectNode wrapped = JSON.createObjectNode();
++        wrapped.put("authorSource", "SCM_BLAME"); // issue.author is the blame email at analysis time, not a GitLab identity
++        wrapped.put("attributionConfidence", "LOW");
++        wrapped.set("issue", n);
++        items.put(id, new Item("SONAR_ISSUE", "issue:" + id, wrapped.toString(), updated));
++      }
++      return true;
++    }
++  }
++
++  private static String text(JsonNode n, String field) {
++    JsonNode v = n.path(field);
++    if (!v.isString() || v.asString().isEmpty()) {
++      throw new SonarException(Category.BAD_RESPONSE);
++    }
++    return v.asString();
++  }
++
++  private static OffsetDateTime time(JsonNode n, String field) {
++    JsonNode v = n.path(field);
++    try {
++      return v.isString() ? OffsetDateTime.parse(v.asString(), SONAR_TIME) : null;
++    } catch (DateTimeParseException e) {
++      throw new SonarException(Category.BAD_RESPONSE);
++    }
++  }
++
++  private static JsonNode json(String body) {
++    try {
++      return JSON.readTree(body);
++    } catch (JacksonException e) {
++      throw new SonarException(Category.BAD_RESPONSE);
++    }
++  }
++
++  private static String enc(String s) {
++    return URLEncoder.encode(s, StandardCharsets.UTF_8);
++  }
++}
+diff --git a/backend/smg-app/src/main/java/com/smg/ingest/sonar/SonarController.java b/backend/smg-app/src/main/java/com/smg/ingest/sonar/SonarController.java
+new file mode 100644
+index 0000000..3e54903
+--- /dev/null
++++ b/backend/smg-app/src/main/java/com/smg/ingest/sonar/SonarController.java
+@@ -0,0 +1,77 @@
++package com.smg.ingest.sonar;
++
++import com.smg.ingest.sonar.SonarModel.Coverage;
++import com.smg.ingest.sonar.SonarModel.Snapshot;
++import com.smg.source.SourceAccess;
++import jakarta.validation.Valid;
++import jakarta.validation.constraints.NotBlank;
++import jakarta.validation.constraints.Size;
++import java.net.URI;
++import java.util.List;
++import org.springframework.http.ResponseEntity;
++import org.springframework.security.access.prepost.PreAuthorize;
++import org.springframework.security.core.Authentication;
++import org.springframework.web.bind.annotation.GetMapping;
++import org.springframework.web.bind.annotation.PathVariable;
++import org.springframework.web.bind.annotation.PostMapping;
++import org.springframework.web.bind.annotation.RequestBody;
++import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.RestController;
++
++/** SonarQube ingest API: reads need VIEW_ASSESSMENTS or MANAGE_SOURCES, every change or outbound call needs MANAGE_SOURCES. */
++@RestController
++@RequestMapping("/api/v1/sources/{endpointId}/sonar")
++class SonarController {
++  record LinkRequest(@NotBlank @Size(max = 255) String gitlabProjectRef, @NotBlank @Size(max = 400) String sonarProjectKey) {}
++
++  private final SonarCollector collector;
++  private final SonarLinks links;
++  private final SonarStore store;
++  private final SourceAccess access;
++
++  SonarController(SonarCollector collector, SonarLinks links, SonarStore store, SourceAccess access) {
++    this.collector = collector;
++    this.links = links;
++    this.store = store;
++    this.access = access;
++  }
++
++  @PostMapping("/negotiate")
++  @PreAuthorize("hasAuthority('MANAGE_SOURCES')")
++  Snapshot negotiate(@PathVariable("endpointId") long endpointId, Authentication auth) {
++    return collector.negotiate(endpointId, auth.getName());
++  }
++
++  @GetMapping("/capabilities")
++  @PreAuthorize("hasAnyAuthority('MANAGE_SOURCES', 'VIEW_ASSESSMENTS')")
++  List<SonarModel.Capability> capabilities(@PathVariable("endpointId") long endpointId) {
++    access.requireSonar(endpointId);
++    return store.capabilities(endpointId);
++  }
++
++  @PostMapping("/links")
++  @PreAuthorize("hasAuthority('MANAGE_SOURCES')")
++  ResponseEntity<Void> link(@PathVariable("endpointId") long endpointId, @Valid @RequestBody LinkRequest body, Authentication auth) {
++    long id = links.create(endpointId, body.gitlabProjectRef(), body.sonarProjectKey(), auth.getName());
++    return ResponseEntity.created(URI.create("/api/v1/sources/" + endpointId + "/sonar/links/" + id)).build();
++  }
++
++  @GetMapping("/links")
++  @PreAuthorize("hasAnyAuthority('MANAGE_SOURCES', 'VIEW_ASSESSMENTS')")
++  List<SonarLinks.Link> links(@PathVariable("endpointId") long endpointId) {
++    return links.list(endpointId);
++  }
++
++  @PostMapping("/projects/{projectKey}/collect")
++  @PreAuthorize("hasAuthority('MANAGE_SOURCES')")
++  List<Coverage> collect(@PathVariable("endpointId") long endpointId, @PathVariable("projectKey") String projectKey, Authentication auth) {
++    return collector.collect(endpointId, SonarLinks.projectKey(projectKey), auth.getName());
++  }
++
++  @GetMapping("/projects/{projectKey}/coverage")
++  @PreAuthorize("hasAnyAuthority('MANAGE_SOURCES', 'VIEW_ASSESSMENTS')")
++  List<Coverage> coverage(@PathVariable("endpointId") long endpointId, @PathVariable("projectKey") String projectKey) {
++    access.requireSonar(endpointId);
++    return store.coverage(endpointId, SonarLinks.projectKey(projectKey));
++  }
++}
+diff --git a/backend/smg-app/src/main/java/com/smg/ingest/sonar/SonarException.java b/backend/smg-app/src/main/java/com/smg/ingest/sonar/SonarException.java
+new file mode 100644
+index 0000000..e856d2e
+--- /dev/null
++++ b/backend/smg-app/src/main/java/com/smg/ingest/sonar/SonarException.java
+@@ -0,0 +1,22 @@
++package com.smg.ingest.sonar;
++
++/** Category only: no URL, token or response text is carried (they could reach logs and audit). */
++final class SonarException extends RuntimeException {
++  enum Category { AUTH, NOT_FOUND, HTTP_ERROR, TIMEOUT, UNREACHABLE, BAD_RESPONSE }
++
++  private final transient Category category;
++
++  SonarException(Category category) {
++    super(category.name(), null, false, false);
++    this.category = category;
++  }
++
++  Category category() {
++    return category;
++  }
++
++  /** Permission or absence is a legitimate "no evidence"; anything else is a failed collection. */
++  boolean unavailable() {
++    return category == Category.AUTH || category == Category.NOT_FOUND;
++  }
++}
+diff --git a/backend/smg-app/src/main/java/com/smg/ingest/sonar/SonarLinks.java b/backend/smg-app/src/main/java/com/smg/ingest/sonar/SonarLinks.java
+new file mode 100644
+index 0000000..eb5245e
+--- /dev/null
++++ b/backend/smg-app/src/main/java/com/smg/ingest/sonar/SonarLinks.java
+@@ -0,0 +1,68 @@
++package com.smg.ingest.sonar;
++
++import static com.smg.audit.AuditService.Category.CONFIG;
++import static com.smg.audit.AuditService.Outcome.SUCCESS;
++
++import com.smg.audit.AuditService;
++import com.smg.source.SourceAccess;
++import java.time.OffsetDateTime;
++import java.util.List;
++import java.util.regex.Pattern;
++import org.springframework.dao.DuplicateKeyException;
++import org.springframework.http.HttpStatus;
++import org.springframework.jdbc.core.simple.JdbcClient;
++import org.springframework.stereotype.Service;
++import org.springframework.transaction.annotation.Transactional;
++import org.springframework.web.server.ResponseStatusException;
++
++/** Manual GitLab project to Sonar project key mapping (PR-F010). Ambiguous mappings are rejected, never guessed. */
++@Service
++class SonarLinks {
++  record Link(long id, long endpointId, String gitlabProjectRef, String sonarProjectKey, OffsetDateTime effectiveFrom) {}
++
++  /** SonarQube project keys allow letters, digits and - _ . : (max 400). */
++  static final Pattern KEY = Pattern.compile("[A-Za-z0-9_.:-]{1,400}");
++  private static final Pattern REF = Pattern.compile("[A-Za-z0-9_./-]{1,255}");
++
++  private final JdbcClient jdbc;
++  private final AuditService audit;
++  private final SourceAccess access;
++
++  SonarLinks(JdbcClient jdbc, AuditService audit, SourceAccess access) {
++    this.jdbc = jdbc;
++    this.audit = audit;
++    this.access = access;
++  }
++
++  static String projectKey(String key) {
++    if (!KEY.matcher(key).matches()) {
++      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid Sonar project key");
++    }
++    return key;
++  }
++
++  @Transactional
++  long create(long endpointId, String gitlabProjectRef, String sonarProjectKey, String actor) {
++    access.requireSonar(endpointId);
++    projectKey(sonarProjectKey);
++    if (!REF.matcher(gitlabProjectRef).matches()) {
++      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid GitLab project reference");
++    }
++    try {
++      jdbc.sql("INSERT INTO sonar_project_link (endpoint_id, gitlab_project_ref, sonar_project_key, created_by) "
++          + "VALUES (?, ?, ?, (SELECT id FROM app_user WHERE username = ?))")
++          .params(endpointId, gitlabProjectRef, sonarProjectKey, actor).update();
++    } catch (DuplicateKeyException e) {
++      throw new ResponseStatusException(HttpStatus.CONFLICT, "Either side of this link is already linked");
++    }
++    audit.record(CONFIG, "SONAR_LINK_CREATED", SUCCESS, actor, "SONAR_LINK", gitlabProjectRef, sonarProjectKey);
++    return jdbc.sql("SELECT id FROM sonar_project_link WHERE gitlab_project_ref = ?").param(gitlabProjectRef)
++        .query(Long.class).single();
++  }
++
++  List<Link> list(long endpointId) {
++    access.requireSonar(endpointId);
++    return jdbc.sql("SELECT id, endpoint_id, gitlab_project_ref, sonar_project_key, effective_from FROM sonar_project_link "
++        + "WHERE endpoint_id = ? ORDER BY gitlab_project_ref").param(endpointId).query(Link.class).list();
++  }
++}
+diff --git a/backend/smg-app/src/main/java/com/smg/ingest/sonar/SonarModel.java b/backend/smg-app/src/main/java/com/smg/ingest/sonar/SonarModel.java
+new file mode 100644
+index 0000000..1a755c8
+--- /dev/null
++++ b/backend/smg-app/src/main/java/com/smg/ingest/sonar/SonarModel.java
+@@ -0,0 +1,22 @@
++package com.smg.ingest.sonar;
++
++import java.time.OffsetDateTime;
++import java.util.List;
++
++/** Values shared by the collector, the store and the API. */
++final class SonarModel {
++  private SonarModel() {}
++
++  /** One negotiated capability. {@code status} is AVAILABLE or UNAVAILABLE; an unavailable one says why. */
++  record Capability(String capability, String status, String reason) {}
++
++  record Snapshot(String version, String edition, List<Capability> capabilities) {}
++
++  /** One source object revision candidate; the fingerprint is derived from the payload by the store. */
++  record Item(String type, String externalId, String payload, OffsetDateTime eventTime) {}
++
++  /** Outcome for one evidence kind. {@code cursor} is the new issue watermark, null when it must not advance. */
++  record Evidence(String name, String status, String note, List<Item> items, String cursor) {}
++
++  record Coverage(String evidence, String status, String note, int objectCount, OffsetDateTime collectedAt) {}
++}
+diff --git a/backend/smg-app/src/main/java/com/smg/ingest/sonar/SonarStore.java b/backend/smg-app/src/main/java/com/smg/ingest/sonar/SonarStore.java
+new file mode 100644
+index 0000000..858e648
+--- /dev/null
++++ b/backend/smg-app/src/main/java/com/smg/ingest/sonar/SonarStore.java
+@@ -0,0 +1,119 @@
++package com.smg.ingest.sonar;
++
++import com.smg.ingest.sonar.SonarModel.Capability;
++import com.smg.ingest.sonar.SonarModel.Coverage;
++import com.smg.ingest.sonar.SonarModel.Evidence;
++import com.smg.ingest.sonar.SonarModel.Item;
++import com.smg.ingest.sonar.SonarModel.Snapshot;
++import java.nio.charset.StandardCharsets;
++import java.security.MessageDigest;
++import java.security.NoSuchAlgorithmException;
++import java.util.HexFormat;
++import java.util.List;
++import java.util.Optional;
++import org.springframework.jdbc.core.simple.JdbcClient;
++import org.springframework.stereotype.Service;
++import org.springframework.transaction.annotation.Transactional;
++
++/** Persistence for T08. A collection run's versions, coverage and cursor commit together (data-model rule 3). */
++@Service
++class SonarStore {
++  static final String CURSOR_TYPE = "SONAR_ISSUES";
++
++  private final JdbcClient jdbc;
++
++  SonarStore(JdbcClient jdbc) {
++    this.jdbc = jdbc;
++  }
++
++  @Transactional
++  void saveSnapshot(long endpointId, Snapshot s) {
++    jdbc.sql("DELETE FROM sonar_capability WHERE endpoint_id = ?").param(endpointId).update();
++    for (Capability c : s.capabilities()) {
++      jdbc.sql("INSERT INTO sonar_capability (endpoint_id, capability, status, reason, server_version, edition) "
++          + "VALUES (?, ?, ?, ?, ?, ?)").params(endpointId, c.capability(), c.status(), c.reason(), s.version(), s.edition())
++          .update();
++    }
++  }
++
++  List<Capability> capabilities(long endpointId) {
++    return jdbc.sql("SELECT capability, status, reason FROM sonar_capability WHERE endpoint_id = ? ORDER BY capability")
++        .param(endpointId).query(Capability.class).list();
++  }
++
++  Optional<String> cursor(long endpointId, String projectKey) {
++    return jdbc.sql("SELECT last_successful_value FROM source_sync_cursor WHERE endpoint_id = ? AND project_ref = ? "
++        + "AND cursor_type = ?").params(endpointId, projectKey, CURSOR_TYPE).query(String.class).optional();
++  }
++
++  List<Coverage> coverage(long endpointId, String projectKey) {
++    return jdbc.sql("SELECT evidence, status, note, object_count, collected_at FROM sonar_coverage "
++        + "WHERE endpoint_id = ? AND project_key = ? ORDER BY evidence").params(endpointId, projectKey)
++        .query(Coverage.class).list();
++  }
++
++  @Transactional
++  void persist(long endpointId, String projectKey, List<Evidence> results) {
++    for (Evidence e : results) {
++      e.items().forEach(i -> saveVersion(endpointId, i));
++      saveCoverage(endpointId, projectKey, e);
++      if (e.cursor() != null) {
++        saveCursor(endpointId, projectKey, e.cursor());
++      }
++    }
++  }
++
++  /** Adds a revision only when the content fingerprint differs from the newest one (PR-F011). */
++  private void saveVersion(long endpointId, Item i) {
++    long objectId = jdbc.sql("SELECT id FROM source_object WHERE endpoint_id = ? AND object_type = ? AND external_id = ?")
++        .params(endpointId, i.type(), i.externalId()).query(Long.class).optional().orElseGet(() -> {
++          jdbc.sql("INSERT INTO source_object (endpoint_id, object_type, external_id) VALUES (?, ?, ?)")
++              .params(endpointId, i.type(), i.externalId()).update();
++          return jdbc.sql("SELECT id FROM source_object WHERE endpoint_id = ? AND object_type = ? AND external_id = ?")
++              .params(endpointId, i.type(), i.externalId()).query(Long.class).single();
++        });
++    String fingerprint = sha256(i.payload());
++    record Latest(int revision, String fingerprint) {}
++    Optional<Latest> latest = jdbc.sql("SELECT revision, content_fingerprint AS fingerprint FROM source_object_version "
++        + "WHERE source_object_id = ? ORDER BY revision DESC FETCH FIRST 1 ROWS ONLY").param(objectId)
++        .query(Latest.class).optional();
++    if (latest.isPresent() && latest.get().fingerprint().equals(fingerprint)) {
++      return;
++    }
++    jdbc.sql("INSERT INTO source_object_version (source_object_id, revision, content_fingerprint, event_time, payload_json) "
++        + "VALUES (?, ?, ?, ?, ?)").params(objectId, latest.map(Latest::revision).orElse(0) + 1, fingerprint, i.eventTime(),
++        i.payload()).update();
++  }
++
++  private void saveCoverage(long endpointId, String projectKey, Evidence e) {
++    int rows = jdbc.sql("UPDATE sonar_coverage SET status = ?, note = ?, object_count = ?, collected_at = CURRENT_TIMESTAMP "
++        + "WHERE endpoint_id = ? AND project_key = ? AND evidence = ?")
++        .params(e.status(), e.note(), e.items().size(), endpointId, projectKey, e.name()).update();
++    if (rows == 0) {
++      jdbc.sql("INSERT INTO sonar_coverage (endpoint_id, project_key, evidence, status, note, object_count) "
++          + "VALUES (?, ?, ?, ?, ?, ?)").params(endpointId, projectKey, e.name(), e.status(), e.note(), e.items().size())
++          .update();
++    }
++  }
++
++  private void saveCursor(long endpointId, String projectKey, String value) {
++    int rows = jdbc.sql("UPDATE source_sync_cursor SET last_successful_value = ?, status = 'OK' WHERE endpoint_id = ? "
++        + "AND project_ref = ? AND cursor_type = ?").params(value, endpointId, projectKey, CURSOR_TYPE).update();
++    if (rows == 0) {
++      jdbc.sql("INSERT INTO source_sync_cursor (endpoint_id, project_ref, cursor_type, last_successful_value, status) "
++          + "VALUES (?, ?, ?, ?, 'OK')").params(endpointId, projectKey, CURSOR_TYPE, value).update();
++    }
++  }
++
++  static String sha256(String s) {
++    return digest("SHA-256", s);
++  }
++
++  static String digest(String algorithm, String s) {
++    try {
++      return HexFormat.of().formatHex(MessageDigest.getInstance(algorithm).digest(s.getBytes(StandardCharsets.UTF_8)));
++    } catch (NoSuchAlgorithmException e) { // every JRE ships SHA-256; the parameter exists so a test can reach this branch
++      throw new IllegalStateException(e);
++    }
++  }
++}
+diff --git a/backend/smg-app/src/main/java/com/smg/source/SourceAccess.java b/backend/smg-app/src/main/java/com/smg/source/SourceAccess.java
+new file mode 100644
+index 0000000..11deeed
+--- /dev/null
++++ b/backend/smg-app/src/main/java/com/smg/source/SourceAccess.java
+@@ -0,0 +1,49 @@
++package com.smg.source;
++
++import org.springframework.http.HttpStatus;
++import org.springframework.jdbc.core.simple.JdbcClient;
++import org.springframework.stereotype.Component;
++import org.springframework.web.server.ResponseStatusException;
++
++/** Narrow gateway for ingest modules: resolves an enabled SonarQube endpoint to its re-checked URL and decrypted secret. */
++@Component
++public class SourceAccess {
++  /** The secret is for outbound calls only; callers must never return or log it. */
++  public record Access(long endpointId, String baseUrl, String secret) {}
++
++  private record Row(String kind, String baseUrl, Long credentialAliasId, boolean enabled) {}
++
++  private final JdbcClient jdbc;
++  private final CredentialService credentials;
++  private final SourceUrlPolicy policy;
++
++  SourceAccess(JdbcClient jdbc, CredentialService credentials, SourceUrlPolicy policy) {
++    this.jdbc = jdbc;
++    this.credentials = credentials;
++    this.policy = policy;
++  }
++
++  /** 404 unknown endpoint, 409 not a SonarQube endpoint. */
++  public void requireSonar(long endpointId) {
++    row(endpointId);
++  }
++
++  /** As {@link #requireSonar}, and 409 when the endpoint is disabled or has no credential. */
++  public Access sonar(long endpointId) {
++    Row r = row(endpointId);
++    if (!r.enabled() || r.credentialAliasId() == null) {
++      throw new ResponseStatusException(HttpStatus.CONFLICT, "Source is disabled or has no credential");
++    }
++    return new Access(endpointId, policy.check(r.baseUrl()), credentials.secret(r.credentialAliasId()));
++  }
++
++  private Row row(long endpointId) {
++    Row r = jdbc.sql("SELECT kind, base_url, credential_alias_id, enabled FROM source_endpoint WHERE id = ?")
++        .param(endpointId).query(Row.class).optional()
++        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown source"));
++    if (!r.kind().equals("SONARQUBE")) {
++      throw new ResponseStatusException(HttpStatus.CONFLICT, "Source is not a SonarQube endpoint");
++    }
++    return r;
++  }
++}
+diff --git a/backend/smg-app/src/test/java/com/smg/ingest/sonar/SonarClientTest.java b/backend/smg-app/src/test/java/com/smg/ingest/sonar/SonarClientTest.java
+new file mode 100644
+index 0000000..5f3ac48
+--- /dev/null
++++ b/backend/smg-app/src/test/java/com/smg/ingest/sonar/SonarClientTest.java
+@@ -0,0 +1,96 @@
++package com.smg.ingest.sonar;
++
++import static org.assertj.core.api.Assertions.assertThat;
++import static org.assertj.core.api.Assertions.assertThatThrownBy;
++
++import com.smg.ingest.sonar.SonarException.Category;
++import com.smg.source.SourceAccess.Access;
++import com.sun.net.httpserver.HttpServer;
++import java.net.InetSocketAddress;
++import java.time.Duration;
++import org.junit.jupiter.api.Test;
++
++/** Transport failures are categories only: no URL, token or body text. */
++class SonarClientTest {
++  final SonarClient client = new SonarClient(Duration.ofMillis(400));
++
++  static Category category(Runnable r) {
++    try {
++      r.run();
++      return null;
++    } catch (SonarException e) {
++      return e.category();
++    }
++  }
++
++  @Test
++  void slowServerTimesOut() throws Exception {
++    HttpServer s = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
++    s.createContext("/", ex -> {
++      try {
++        Thread.sleep(3000);
++      } catch (InterruptedException ignored) {
++        Thread.currentThread().interrupt();
++      }
++      ex.close();
++    });
++    s.start();
++    try {
++      assertThat(category(() -> client.get(new Access(1, "http://127.0.0.1:" + s.getAddress().getPort(), "t"), "/x", "")))
++          .isEqualTo(Category.TIMEOUT);
++    } finally {
++      s.stop(0);
++    }
++  }
++
++  @Test
++  void unauthorizedAndForbiddenAreBothAuth() throws Exception {
++    HttpServer s = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
++    s.createContext("/a", ex -> ex.sendResponseHeaders(401, -1));
++    s.createContext("/b", ex -> ex.sendResponseHeaders(403, -1));
++    s.start();
++    try {
++      Access a = new Access(1, "http://127.0.0.1:" + s.getAddress().getPort(), "t");
++      assertThat(category(() -> client.get(a, "/a", ""))).isEqualTo(Category.AUTH);
++      assertThat(category(() -> client.get(a, "/b", ""))).isEqualTo(Category.AUTH);
++    } finally {
++      s.stop(0);
++    }
++  }
++
++  @Test
++  void closedPortIsUnreachable() throws Exception {
++    HttpServer s = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
++    s.start();
++    String url = "http://127.0.0.1:" + s.getAddress().getPort();
++    s.stop(0);
++    assertThat(category(() -> client.get(new Access(1, url, "t"), "/x", ""))).isEqualTo(Category.UNREACHABLE);
++  }
++
++  @Test
++  void interruptedThreadKeepsItsFlag() throws Exception {
++    HttpServer s = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
++    s.createContext("/", ex -> ex.sendResponseHeaders(200, -1));
++    s.start();
++    Thread.currentThread().interrupt();
++    try {
++      assertThat(category(() -> client.get(new Access(1, "http://127.0.0.1:" + s.getAddress().getPort(), "t"), "/x", "")))
++          .isEqualTo(Category.UNREACHABLE);
++      assertThat(Thread.currentThread().isInterrupted()).isTrue();
++    } finally {
++      Thread.interrupted();
++      s.stop(0);
++    }
++  }
++
++  @Test
++  void exceptionCarriesOnlyItsCategory() {
++    SonarException e = new SonarException(Category.AUTH);
++    assertThat(e).hasMessage("AUTH").hasNoCause();
++    assertThat(e.unavailable()).isTrue();
++    assertThat(new SonarException(Category.NOT_FOUND).unavailable()).isTrue();
++    assertThat(new SonarException(Category.HTTP_ERROR).unavailable()).isFalse();
++    assertThatThrownBy(() -> SonarStore.digest("NOPE", "x")).isInstanceOf(IllegalStateException.class);
++    assertThat(SonarStore.sha256("abc")).isEqualTo("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
++  }
++}
+diff --git a/backend/smg-app/src/test/java/com/smg/ingest/sonar/SonarIngestTest.java b/backend/smg-app/src/test/java/com/smg/ingest/sonar/SonarIngestTest.java
+new file mode 100644
+index 0000000..7fd7323
+--- /dev/null
++++ b/backend/smg-app/src/test/java/com/smg/ingest/sonar/SonarIngestTest.java
+@@ -0,0 +1,486 @@
++package com.smg.ingest.sonar;
++
++import static org.assertj.core.api.Assertions.assertThat;
++import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
++import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
++import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
++import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
++
++import com.smg.ingest.sonar.SonarStub.Issue;
++import jakarta.servlet.http.Cookie;
++import java.io.IOException;
++import java.time.OffsetDateTime;
++import java.time.ZoneOffset;
++import java.util.ArrayList;
++import java.util.List;
++import java.util.concurrent.atomic.AtomicInteger;
++import java.util.stream.Stream;
++import org.junit.jupiter.api.AfterEach;
++import org.junit.jupiter.api.Test;
++import org.junit.jupiter.params.ParameterizedTest;
++import org.junit.jupiter.params.provider.Arguments;
++import org.junit.jupiter.params.provider.MethodSource;
++import org.springframework.beans.factory.annotation.Autowired;
++import org.springframework.boot.test.context.SpringBootTest;
++import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
++import org.springframework.http.MediaType;
++import org.springframework.jdbc.core.simple.JdbcClient;
++import org.springframework.security.core.GrantedAuthority;
++import org.springframework.test.context.ActiveProfiles;
++import org.springframework.test.web.servlet.MockMvc;
++import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
++import tools.jackson.databind.JsonNode;
++import tools.jackson.databind.json.JsonMapper;
++
++/** T08: capability negotiation, collection, delta, 10k partitioning, coverage and the link API, against a JDK HttpServer stub. */
++@SpringBootTest(classes = com.smg.app.SmgApplication.class, properties = "smg.sources.allow-plaintext-http=true")
++@AutoConfigureMockMvc
++@ActiveProfiles("test")
++class SonarIngestTest {
++  static final String TOKEN = "sqa-TOP-SECRET-token";
++  static final AtomicInteger SEQ = new AtomicInteger();
++  static final JsonMapper JSON = JsonMapper.builder().build();
++  static final OffsetDateTime T0 = OffsetDateTime.of(2024, 1, 1, 0, 0, 0, 0, ZoneOffset.UTC);
++
++  @Autowired MockMvc mvc;
++  @Autowired JdbcClient jdbc;
++  final List<SonarStub> stubs = new ArrayList<>();
++
++  @AfterEach
++  void stop() {
++    stubs.forEach(SonarStub::close);
++  }
++
++  // ---- helpers -------------------------------------------------------------------------------------------------
++  static MockHttpServletRequestBuilder as(MockHttpServletRequestBuilder b, String... permissions) {
++    return b.with(user("admin").authorities(java.util.Arrays.stream(permissions).map(p -> (GrantedAuthority) () -> p).toArray(
++        GrantedAuthority[]::new))).cookie(new Cookie("XSRF-TOKEN", "t")).header("X-XSRF-TOKEN", "t")
++        .contentType(MediaType.APPLICATION_JSON);
++  }
++
++  String send(MockHttpServletRequestBuilder b, String perm, String content, int expected) throws Exception {
++    MockHttpServletRequestBuilder req = as(b, perm);
++    return mvc.perform(content == null ? req : req.content(content)).andExpect(status().is(expected)).andReturn().getResponse()
++        .getContentAsString();
++  }
++
++  SonarStub stub(String webservices) throws IOException {
++    SonarStub s = new SonarStub(webservices);
++    stubs.add(s);
++    return s;
++  }
++
++  long source(String kind, String url, boolean withCredential) throws Exception {
++    String credential = "null";
++    if (withCredential) {
++      String loc = mvc.perform(as(post("/api/v1/credentials"), "MANAGE_SOURCES")
++          .content("{\"alias\":\"sq-" + SEQ.incrementAndGet() + "-" + System.nanoTime() + "\",\"secret\":\"" + TOKEN + "\"}"))
++          .andExpect(status().isCreated()).andReturn().getResponse().getHeader("Location");
++      credential = loc.substring(loc.lastIndexOf('/') + 1);
++    }
++    String loc = mvc.perform(as(post("/api/v1/sources"), "MANAGE_SOURCES").content("{\"kind\":\"" + kind + "\",\"name\":\"src-"
++        + SEQ.incrementAndGet() + "-" + System.nanoTime() + "\",\"baseUrl\":\"" + url + "\",\"credentialAliasId\":" + credential
++        + ",\"enabled\":true}")).andExpect(status().isCreated()).andReturn().getResponse().getHeader("Location");
++    return Long.parseLong(loc.substring(loc.lastIndexOf('/') + 1));
++  }
++
++  long sonar(SonarStub s) throws Exception {
++    return source("SONARQUBE", s.url(), true);
++  }
++
++  String path(long ep, String tail) {
++    return "/api/v1/sources/" + ep + "/sonar" + tail;
++  }
++
++  JsonNode collect(long ep, String key) throws Exception {
++    return JSON.readTree(send(post(path(ep, "/projects/" + key + "/collect")), "MANAGE_SOURCES", null, 200));
++  }
++
++  static JsonNode evidence(JsonNode coverage, String name) {
++    for (JsonNode n : coverage) {
++      if (n.path("evidence").asString().equals(name)) {
++        return n;
++      }
++    }
++    throw new AssertionError("no coverage row " + name);
++  }
++
++  long versions(long ep, String type) {
++    return jdbc.sql("SELECT COUNT(*) FROM source_object_version v JOIN source_object o ON o.id = v.source_object_id "
++        + "WHERE o.endpoint_id = ? AND o.object_type = ?").params(ep, type).query(Long.class).single();
++  }
++
++  long objects(long ep, String type) {
++    return jdbc.sql("SELECT COUNT(*) FROM source_object WHERE endpoint_id = ? AND object_type = ?").params(ep, type)
++        .query(Long.class).single();
++  }
++
++  String cursor(long ep, String key) {
++    return jdbc.sql("SELECT last_successful_value FROM source_sync_cursor WHERE endpoint_id = ? AND project_ref = ?")
++        .params(ep, key).query(String.class).optional().orElse(null);
++  }
++
++  long audits(String action, String outcome) {
++    return jdbc.sql("SELECT COUNT(*) FROM audit_event WHERE action = ? AND outcome = ? AND actor_name = 'admin'")
++        .params(action, outcome).query(Long.class).single();
++  }
++
++  static List<Issue> issues(int n, OffsetDateTime created, String prefix) {
++    List<Issue> list = new ArrayList<>();
++    for (int i = 0; i < n; i++) {
++      list.add(new Issue(prefix + i, created.plusSeconds(i), created.plusSeconds(i)));
++    }
++    return list;
++  }
++
++  // ---- capability negotiation ----------------------------------------------------------------------------------
++  @Test
++  void communityEditionHasNoPullRequestsAndThatIsNotAnError() throws Exception {
++    SonarStub s = stub("webservices-list.community.json");
++    long ep = sonar(s);
++    JsonNode snapshot = JSON.readTree(send(post(path(ep, "/negotiate")), "MANAGE_SOURCES", null, 200));
++    assertThat(snapshot.path("edition").asString()).isEqualTo("COMMUNITY");
++    assertThat(snapshot.path("version").asString()).isEqualTo("6.3.0.1234");
++
++    JsonNode coverage = collect(ep, "proj:a");
++    assertThat(evidence(coverage, "PULL_REQUESTS").path("status").asString()).isEqualTo("UNAVAILABLE");
++    assertThat(evidence(coverage, "PULL_REQUESTS").path("note").asString()).contains("api/project_pull_requests", "COMMUNITY");
++    assertThat(evidence(coverage, "PULL_REQUESTS").path("objectCount").asInt()).isZero();
++    for (String e : List.of("MEASURES", "ISSUES", "BRANCHES")) {
++      assertThat(evidence(coverage, e).path("status").asString()).isEqualTo("AVAILABLE");
++    }
++    assertThat(s.count("/api/project_pull_requests/list")).isZero(); // never probed, never invented
++    assertThat(objects(ep, "SONAR_PR")).isZero();
++    assertThat(audits("SONAR_NEGOTIATED", "SUCCESS")).isPositive();
++  }
++
++  @Test
++  void developerEditionCollectsEveryEvidenceKind() throws Exception {
++    SonarStub s = stub("webservices-list.developer.json");
++    long ep = sonar(s);
++    send(post(path(ep, "/negotiate")), "MANAGE_SOURCES", null, 200);
++    JsonNode caps = JSON.readTree(send(get(path(ep, "/capabilities")), "VIEW_ASSESSMENTS", null, 200));
++    assertThat(caps).hasSize(4);
++    assertThat(caps.toString()).doesNotContain("UNAVAILABLE");
++
++    JsonNode coverage = collect(ep, "proj:a");
++    assertThat(coverage).hasSize(4);
++    assertThat(coverage.toString()).doesNotContain("UNAVAILABLE", "FAILED", "PARTIAL");
++    assertThat(evidence(coverage, "ISSUES").path("objectCount").asInt()).isEqualTo(1);
++    assertThat(evidence(coverage, "BRANCHES").path("objectCount").asInt()).isEqualTo(2);
++    assertThat(objects(ep, "SONAR_MEASURES")).isEqualTo(1);
++    assertThat(objects(ep, "SONAR_ISSUE")).isEqualTo(1);
++    assertThat(objects(ep, "SONAR_BRANCH")).isEqualTo(2);
++    assertThat(objects(ep, "SONAR_PR")).isEqualTo(1);
++    assertThat(cursor(ep, "proj:a")).isEqualTo("2013-05-13T17:55:39+02:00");
++    assertThat(s.auth.get("/api/measures/component")).startsWith("Basic ");
++    JsonNode again = JSON.readTree(send(get(path(ep, "/projects/proj:a/coverage")), "VIEW_ASSESSMENTS", null, 200));
++    assertThat(again).hasSize(4);
++    assertThat(again.toString()).doesNotContain(TOKEN);
++  }
++
++  @Test
++  void renegotiationReplacesTheSnapshotWhenTheServerChanges() throws Exception {
++    SonarStub s = stub("webservices-list.developer.json");
++    long ep = sonar(s);
++    send(post(path(ep, "/negotiate")), "MANAGE_SOURCES", null, 200);
++    s.body.put("/api/webservices/list", SonarStub.fixture("webservices-list.community.json"));
++    send(post(path(ep, "/negotiate")), "MANAGE_SOURCES", null, 200);
++    JsonNode caps = JSON.readTree(send(get(path(ep, "/capabilities")), "MANAGE_SOURCES", null, 200));
++    assertThat(caps).hasSize(4);
++    assertThat(caps.toString()).contains("UNAVAILABLE");
++  }
++
++  // ---- idempotence and supersession ----------------------------------------------------------------------------
++  @Test
++  void unchangedRerunAddsNoVersionAndChangedContentAddsOne() throws Exception {
++    SonarStub s = stub("webservices-list.developer.json");
++    long ep = sonar(s);
++    collect(ep, "proj:a");
++    collect(ep, "proj:a");
++    for (String t : List.of("SONAR_MEASURES", "SONAR_ISSUE", "SONAR_BRANCH", "SONAR_PR")) {
++      assertThat(versions(ep, t)).as(t).isEqualTo(objects(ep, t));
++    }
++    s.body.put("/api/measures/component", SonarStub.fixture("measures-component.json").replace("81.3", "90.0"));
++    s.body.put("/api/issues/search", SonarStub.fixture("issues-search.json").replace("\"updateDate\": \"2013-05-13T17:55:39+0200\"",
++        "\"updateDate\": \"2014-05-13T17:55:39+0200\""));
++    collect(ep, "proj:a");
++    assertThat(versions(ep, "SONAR_MEASURES")).isEqualTo(2);
++    assertThat(versions(ep, "SONAR_ISSUE")).isEqualTo(2);
++    assertThat(versions(ep, "SONAR_BRANCH")).isEqualTo(2);
++    assertThat(jdbc.sql("SELECT MAX(revision) FROM source_object_version v JOIN source_object o ON o.id = v.source_object_id "
++        + "WHERE o.endpoint_id = ? AND o.object_type = 'SONAR_MEASURES'").param(ep).query(Integer.class).single()).isEqualTo(2);
++  }
++
++  @Test
++  void issueAuthorIsLabelledScmBlameWithLowConfidence() throws Exception {
++    SonarStub s = stub("webservices-list.community.json");
++    long ep = sonar(s);
++    collect(ep, "proj:a");
++    String payload = jdbc.sql("SELECT payload_json FROM source_object_version v JOIN source_object o ON o.id = v.source_object_id "
++        + "WHERE o.endpoint_id = ? AND o.object_type = 'SONAR_ISSUE'").param(ep).query(String.class).single();
++    JsonNode n = JSON.readTree(payload);
++    assertThat(n.path("authorSource").asString()).isEqualTo("SCM_BLAME");
++    assertThat(n.path("attributionConfidence").asString()).isEqualTo("LOW");
++    assertThat(n.path("issue").path("author").isString()).isTrue();
++  }
++
++  // ---- paging, delta, 10,000 cap -------------------------------------------------------------------------------
++  @Test
++  void followsPagesOfFiveHundred() throws Exception {
++    SonarStub s = stub("webservices-list.community.json");
++    s.dataset = issues(1200, T0, "p-");
++    long ep = sonar(s);
++    JsonNode coverage = collect(ep, "proj:a");
++    assertThat(objects(ep, "SONAR_ISSUE")).isEqualTo(1200);
++    assertThat(s.count("/api/issues/search")).isEqualTo(3);
++    assertThat(evidence(coverage, "ISSUES").path("note").isNull()).isTrue();
++  }
++
++  @Test
++  void partitionsByCreationDateBeyondTheCapAndSaysSo() throws Exception {
++    SonarStub s = stub("webservices-list.community.json");
++    List<Issue> all = issues(6000, OffsetDateTime.of(2010, 6, 1, 0, 0, 0, 0, ZoneOffset.UTC), "a-");
++    all.addAll(issues(6000, OffsetDateTime.of(2020, 6, 1, 0, 0, 0, 0, ZoneOffset.UTC), "b-"));
++    s.dataset = all;
++    long ep = sonar(s);
++    JsonNode issues = evidence(collect(ep, "proj:a"), "ISSUES");
++    assertThat(objects(ep, "SONAR_ISSUE")).isEqualTo(12000);
++    assertThat(issues.path("status").asString()).isEqualTo("AVAILABLE");
++    assertThat(issues.path("note").asString()).contains("cap", "2 creation-date windows").doesNotContain("truncated");
++    assertThat(issues.path("objectCount").asInt()).isEqualTo(12000);
++    assertThat(cursor(ep, "proj:a")).isNotNull();
++  }
++
++  @Test
++  void aSingleSecondBeyondTheCapIsPartialAndDoesNotAdvanceTheCursor() throws Exception {
++    SonarStub s = stub("webservices-list.community.json");
++    List<Issue> same = new ArrayList<>();
++    for (int i = 0; i < 10_001; i++) {
++      same.add(new Issue("x-" + i, T0, T0.plusSeconds(i)));
++    }
++    s.dataset = same;
++    long ep = sonar(s);
++    JsonNode issues = evidence(collect(ep, "proj:a"), "ISSUES");
++    assertThat(issues.path("status").asString()).isEqualTo("PARTIAL");
++    assertThat(issues.path("note").asString()).contains("cap", "truncated", "cursor not advanced");
++    assertThat(issues.path("objectCount").asInt()).isEqualTo(10_000);
++    assertThat(cursor(ep, "proj:a")).isNull();
++  }
++
++  @Test
++  void deltaRunStopsAtTheWatermarkAndStoresOnlyWhatChanged() throws Exception {
++    SonarStub s = stub("webservices-list.community.json");
++    s.dataset = List.of(new Issue("i1", T0, T0.plusSeconds(1)), new Issue("i2", T0, T0.plusSeconds(2)),
++        new Issue("i3", T0, T0.plusSeconds(3)));
++    long ep = sonar(s);
++    collect(ep, "proj:a");
++    assertThat(cursor(ep, "proj:a")).isEqualTo(T0.plusSeconds(3).toString().replace("Z", "Z"));
++    s.dataset = List.of(new Issue("i1", T0, T0.plusSeconds(4)), new Issue("i2", T0, T0.plusSeconds(2)),
++        new Issue("i3", T0, T0.plusSeconds(3)));
++    JsonNode issues = evidence(collect(ep, "proj:a"), "ISSUES");
++    assertThat(issues.path("objectCount").asInt()).isEqualTo(2); // i1 (new) and i3 (on the watermark); i2 is older
++    assertThat(versions(ep, "SONAR_ISSUE")).isEqualTo(4);
++    assertThat(cursor(ep, "proj:a")).isEqualTo(T0.plusSeconds(4).toString());
++    s.dataset = List.of();
++    assertThat(evidence(collect(ep, "proj:a"), "ISSUES").path("objectCount").asInt()).isZero();
++    assertThat(cursor(ep, "proj:a")).isEqualTo(T0.plusSeconds(4).toString()); // an empty run never moves it back
++  }
++
++  // ---- per-evidence outcomes -----------------------------------------------------------------------------------
++  @Test
++  void forbiddenAbsentAndBrokenEvidenceBecomeCoverageNotErrors() throws Exception {
++    SonarStub s = stub("webservices-list.developer.json");
++    s.status.put("/api/measures/component", 403);
++    s.status.put("/api/project_branches/list", 404);
++    s.status.put("/api/issues/search", 500);
++    s.status.put("/api/project_pull_requests/list", 302);
++    long ep = sonar(s);
++    JsonNode coverage = collect(ep, "proj:a");
++    assertThat(evidence(coverage, "MEASURES").path("status").asString()).isEqualTo("UNAVAILABLE");
++    assertThat(evidence(coverage, "MEASURES").path("note").asString()).isEqualTo("AUTH");
++    assertThat(evidence(coverage, "BRANCHES").path("status").asString()).isEqualTo("UNAVAILABLE");
++    assertThat(evidence(coverage, "BRANCHES").path("note").asString()).isEqualTo("NOT_FOUND");
++    assertThat(evidence(coverage, "ISSUES").path("status").asString()).isEqualTo("FAILED");
++    assertThat(evidence(coverage, "ISSUES").path("note").asString()).isEqualTo("HTTP_ERROR");
++    assertThat(evidence(coverage, "PULL_REQUESTS").path("status").asString()).isEqualTo("FAILED");
++    assertThat(cursor(ep, "proj:a")).isNull();
++    assertThat(coverage.toString()).doesNotContain(TOKEN);
++  }
++
++  static Stream<Arguments> malformed() {
++    return Stream.of(
++        Arguments.of("/api/measures/component", "MEASURES", "{\"component\":{}}"),
++        Arguments.of("/api/measures/component", "MEASURES", "not json"),
++        Arguments.of("/api/issues/search", "ISSUES", "{\"paging\":{},\"issues\":[]}"),
++        Arguments.of("/api/issues/search", "ISSUES", "{\"paging\":{\"total\":1}}"),
++        Arguments.of("/api/issues/search", "ISSUES", "{\"paging\":{\"total\":1},\"issues\":[{\"key\":\"k\"}]}"),
++        Arguments.of("/api/issues/search", "ISSUES",
++            "{\"paging\":{\"total\":1},\"issues\":[{\"key\":\"k\",\"updateDate\":\"yesterday\"}]}"),
++        Arguments.of("/api/issues/search", "ISSUES",
++            "{\"paging\":{\"total\":1},\"issues\":[{\"updateDate\":\"2020-01-01T00:00:00+0000\"}]}"),
++        Arguments.of("/api/issues/search", "ISSUES",
++            "{\"paging\":{\"total\":1},\"issues\":[{\"key\":\"\",\"updateDate\":\"2020-01-01T00:00:00+0000\"}]}"),
++        Arguments.of("/api/project_branches/list", "BRANCHES", "{}"),
++        Arguments.of("/api/project_branches/list", "BRANCHES", "{\"branches\":[{\"name\":\"m\",\"analysisDate\":\"x\"}]}"),
++        Arguments.of("/api/project_branches/list", "BRANCHES", "{\"branches\":[{}]}"),
++        Arguments.of("/api/project_pull_requests/list", "PULL_REQUESTS", "{}"));
++  }
++
++  @ParameterizedTest
++  @MethodSource("malformed")
++  void malformedPayloadsFailTheEvidenceAndStoreNothingOfIt(String endpoint, String evidence, String body) throws Exception {
++    SonarStub s = stub("webservices-list.developer.json");
++    s.body.put(endpoint, body);
++    long ep = sonar(s);
++    JsonNode coverage = collect(ep, "proj:a");
++    assertThat(evidence(coverage, evidence).path("status").asString()).isEqualTo("FAILED");
++    assertThat(evidence(coverage, evidence).path("note").asString()).isEqualTo("BAD_RESPONSE");
++    assertThat(coverage.toString()).containsOnlyOnce("FAILED");
++    assertThat(cursor(ep, "proj:a")).isEqualTo(evidence.equals("ISSUES") ? null : "2013-05-13T17:55:39+02:00");
++  }
++
++  @Test
++  void branchWithoutAnalysisDateIsStoredWithoutEventTime() throws Exception {
++    SonarStub s = stub("webservices-list.community.json");
++    s.body.put("/api/project_branches/list", "{\"branches\":[{\"name\":\"never-analysed\"}]}");
++    long ep = sonar(s);
++    collect(ep, "proj:a");
++    assertThat(jdbc.sql("SELECT COUNT(*) FROM source_object_version v JOIN source_object o ON o.id = v.source_object_id "
++        + "WHERE o.endpoint_id = ? AND o.object_type = 'SONAR_BRANCH' AND v.event_time IS NULL").param(ep).query(Long.class)
++        .single()).isEqualTo(1);
++  }
++
++  @Test
++  void projectKeyIsUrlEncodedInQueries() throws Exception {
++    SonarStub s = stub("webservices-list.community.json");
++    long ep = sonar(s);
++    collect(ep, "group:app_1.x-y");
++    assertThat(s.count("/api/measures/component")).isEqualTo(1);
++    assertThat(jdbc.sql("SELECT COUNT(*) FROM source_object WHERE endpoint_id = ? AND external_id = 'measures:group:app_1.x-y'")
++        .param(ep).query(Long.class).single()).isEqualTo(1);
++  }
++
++  // ---- negotiation failures ------------------------------------------------------------------------------------
++  static Stream<Arguments> badNegotiation() {
++    return Stream.of(
++        Arguments.of("/api/webservices/list", 500, null),
++        Arguments.of("/api/server/version", 403, null),
++        Arguments.of("/api/webservices/list", 200, "{\"webServices\":\"nope\"}"),
++        Arguments.of("/api/webservices/list", 200, "not json"),
++        Arguments.of("/api/server/version", 200, "  \n"),
++        Arguments.of("/api/server/version", 200, "9".repeat(65)));
++  }
++
++  @ParameterizedTest
++  @MethodSource("badNegotiation")
++  void failedNegotiationIsABadGatewayAndAudited(String endpoint, int code, String body) throws Exception {
++    SonarStub s = stub("webservices-list.developer.json");
++    if (body == null) {
++      s.status.put(endpoint, code);
++    } else {
++      s.body.put(endpoint, body);
++    }
++    long ep = sonar(s);
++    long before = audits("SONAR_COLLECTED", "FAILURE");
++    String problem = send(post(path(ep, "/projects/proj:a/collect")), "MANAGE_SOURCES", null, 502);
++    assertThat(problem).contains("SonarQube request failed").doesNotContain(TOKEN);
++    assertThat(audits("SONAR_COLLECTED", "FAILURE")).isEqualTo(before + 1);
++    send(post(path(ep, "/negotiate")), "MANAGE_SOURCES", null, 502);
++    assertThat(audits("SONAR_NEGOTIATED", "FAILURE")).isPositive();
++    assertThat(jdbc.sql("SELECT COUNT(*) FROM sonar_coverage WHERE endpoint_id = ?").param(ep).query(Long.class).single()).isZero();
++  }
++
++  // ---- access rules ---------------------------------------------------------------------------------------------
++  @Test
++  void onlySonarEnabledCredentialedEndpointsCanBeUsed() throws Exception {
++    SonarStub s = stub("webservices-list.community.json");
++    long gitlab = source("GITLAB", s.url(), true);
++    send(post(path(gitlab, "/negotiate")), "MANAGE_SOURCES", null, 409);
++    send(get(path(gitlab, "/links")), "MANAGE_SOURCES", null, 409);
++    send(post(path(424242, "/negotiate")), "MANAGE_SOURCES", null, 404);
++    send(get(path(424242, "/capabilities")), "MANAGE_SOURCES", null, 404);
++    send(get(path(424242, "/projects/k/coverage")), "MANAGE_SOURCES", null, 404);
++
++    long bare = source("SONARQUBE", s.url() + "/bare", false);
++    send(post(path(bare, "/negotiate")), "MANAGE_SOURCES", null, 409);
++    long off = sonar(s);
++    jdbc.sql("UPDATE source_endpoint SET enabled = 0 WHERE id = ?").param(off).update();
++    send(post(path(off, "/projects/proj:a/collect")), "MANAGE_SOURCES", null, 409);
++    assertThat(s.requests).isEmpty();
++  }
++
++  @Test
++  void invalidProjectKeysNeverReachTheNetwork() throws Exception {
++    SonarStub s = stub("webservices-list.community.json");
++    long ep = sonar(s);
++    send(post(path(ep, "/projects/bad%20key/collect")), "MANAGE_SOURCES", null, 400);
++    send(get(path(ep, "/projects/bad%3Fkey/coverage")), "MANAGE_SOURCES", null, 400);
++    assertThat(s.requests).isEmpty();
++  }
++
++  @Test
++  void reachingTheSonarApiNeedsManageSources() throws Exception {
++    SonarStub s = stub("webservices-list.community.json");
++    long ep = sonar(s);
++    send(post(path(ep, "/negotiate")), "VIEW_ASSESSMENTS", null, 403);
++    send(post(path(ep, "/projects/proj:a/collect")), "VIEW_ASSESSMENTS", null, 403);
++    send(get(path(ep, "/capabilities")), "OTHER", null, 403);
++    send(get(path(ep, "/links")), "OTHER", null, 403);
++    send(get(path(ep, "/projects/proj:a/coverage")), "OTHER", null, 403);
++    assertThat(s.requests).isEmpty();
++  }
++
++  // ---- link API ---------------------------------------------------------------------------------------------------
++  static String link(String ref, String key) {
++    return "{\"gitlabProjectRef\":\"" + ref + "\",\"sonarProjectKey\":\"" + key + "\"}";
++  }
++
++  @Test
++  void linkIsCreatedListedAndAudited() throws Exception {
++    long ep = sonar(stub("webservices-list.community.json"));
++    String ref = "grp/app-" + SEQ.incrementAndGet();
++    mvc.perform(as(post(path(ep, "/links")), "MANAGE_SOURCES").content(link(ref, "grp:app")))
++        .andExpect(status().isCreated()).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
++            .string("Location", org.hamcrest.Matchers.startsWith("/api/v1/sources/" + ep + "/sonar/links/")));
++    JsonNode list = JSON.readTree(send(get(path(ep, "/links")), "VIEW_ASSESSMENTS", null, 200));
++    assertThat(list).hasSize(1);
++    assertThat(list.get(0).path("gitlabProjectRef").asString()).isEqualTo(ref);
++    assertThat(list.get(0).path("sonarProjectKey").asString()).isEqualTo("grp:app");
++    assertThat(jdbc.sql("SELECT COUNT(*) FROM audit_event WHERE action = 'SONAR_LINK_CREATED' AND outcome = 'SUCCESS' "
++        + "AND actor_name = 'admin' AND target_id = ? AND reason = 'grp:app'").param(ref).query(Long.class).single()).isEqualTo(1);
++  }
++
++  @Test
++  void ambiguousAndInvalidLinksAreRejected() throws Exception {
++    long ep = sonar(stub("webservices-list.community.json"));
++    long other = sonar(stub("webservices-list.community.json"));
++    String n = String.valueOf(SEQ.incrementAndGet());
++    send(post(path(ep, "/links")), "MANAGE_SOURCES", link("g/a" + n, "k:a" + n), 201);
++    send(post(path(ep, "/links")), "MANAGE_SOURCES", link("g/a" + n, "k:b" + n), 409); // one GitLab project, two keys
++    send(post(path(ep, "/links")), "MANAGE_SOURCES", link("g/b" + n, "k:a" + n), 409); // one key, two projects
++    send(post(path(other, "/links")), "MANAGE_SOURCES", link("g/c" + n, "k:a" + n), 201); // same key on another server is fine
++    send(post(path(ep, "/links")), "MANAGE_SOURCES", link("g/d" + n, "bad key"), 400);
++    send(post(path(ep, "/links")), "MANAGE_SOURCES", link("g/d?" + n, "k:d" + n), 400);
++    send(post(path(ep, "/links")), "MANAGE_SOURCES", link("", "k:d"), 400);
++    send(post(path(ep, "/links")), "MANAGE_SOURCES", "{}", 400);
++    send(post(path(424242, "/links")), "MANAGE_SOURCES", link("g/z", "k:z"), 404);
++    assertThat(list(ep)).isEqualTo(1);
++  }
++
++  long list(long ep) {
++    return jdbc.sql("SELECT COUNT(*) FROM sonar_project_link WHERE endpoint_id = ?").param(ep).query(Long.class).single();
++  }
++
++  @Test
++  void aDeniedLinkAttemptIsAuditedAndCreatesNothing() throws Exception {
++    long ep = sonar(stub("webservices-list.community.json"));
++    String url = path(ep, "/links");
++    long before = jdbc.sql("SELECT COUNT(*) FROM audit_event WHERE action = 'ACCESS_DENIED' AND outcome = 'DENIED' "
++        + "AND actor_name = 'admin' AND target_id = ?").param("POST " + url).query(Long.class).single();
++    send(post(url), "VIEW_ASSESSMENTS", link("g/denied", "k:denied"), 403);
++    assertThat(jdbc.sql("SELECT COUNT(*) FROM audit_event WHERE action = 'ACCESS_DENIED' AND outcome = 'DENIED' "
++        + "AND actor_name = 'admin' AND target_id = ?").param("POST " + url).query(Long.class).single()).isEqualTo(before + 1);
++    assertThat(list(ep)).isZero();
++  }
++}
+diff --git a/backend/smg-app/src/test/java/com/smg/ingest/sonar/SonarStub.java b/backend/smg-app/src/test/java/com/smg/ingest/sonar/SonarStub.java
+new file mode 100644
+index 0000000..6cceba5
+--- /dev/null
++++ b/backend/smg-app/src/test/java/com/smg/ingest/sonar/SonarStub.java
+@@ -0,0 +1,105 @@
++package com.smg.ingest.sonar;
++
++import com.sun.net.httpserver.HttpExchange;
++import com.sun.net.httpserver.HttpServer;
++import java.io.IOException;
++import java.net.InetSocketAddress;
++import java.net.URLDecoder;
++import java.nio.charset.StandardCharsets;
++import java.nio.file.Files;
++import java.nio.file.Path;
++import java.time.OffsetDateTime;
++import java.time.format.DateTimeFormatter;
++import java.util.ArrayList;
++import java.util.Comparator;
++import java.util.HashMap;
++import java.util.List;
++import java.util.Map;
++import java.util.concurrent.ConcurrentHashMap;
++import java.util.concurrent.CopyOnWriteArrayList;
++import java.util.concurrent.atomic.AtomicInteger;
++import java.util.stream.Collectors;
++
++/** JDK HttpServer standing in for SonarQube, serving contracts/sonarqube fixtures; issues can come from a generated dataset. */
++final class SonarStub implements AutoCloseable {
++  static final Path CONTRACTS = Path.of("../../contracts/sonarqube");
++  static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ssZ");
++  private static final AtomicInteger SEQ = new AtomicInteger();
++
++  record Issue(String key, OffsetDateTime created, OffsetDateTime updated) {}
++
++  final HttpServer server;
++  final String prefix = "/s" + SEQ.incrementAndGet();
++  final Map<String, Integer> status = new ConcurrentHashMap<>();
++  final Map<String, String> body = new ConcurrentHashMap<>();
++  final Map<String, String> auth = new ConcurrentHashMap<>();
++  final List<String> requests = new CopyOnWriteArrayList<>();
++  volatile List<Issue> dataset;
++
++  SonarStub(String webservices) throws IOException {
++    server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
++    body.put("/api/server/version", fixture("server-version.txt"));
++    body.put("/api/webservices/list", fixture(webservices));
++    body.put("/api/measures/component", fixture("measures-component.json"));
++    body.put("/api/issues/search", fixture("issues-search.json"));
++    body.put("/api/project_branches/list", fixture("project-branches-list.json"));
++    body.put("/api/project_pull_requests/list", fixture("project-pull-requests-list.json"));
++    server.createContext("/", this::handle);
++    server.start();
++  }
++
++  static String fixture(String name) throws IOException {
++    return Files.readString(CONTRACTS.resolve(name));
++  }
++
++  String url() {
++    return "http://127.0.0.1:" + server.getAddress().getPort() + prefix;
++  }
++
++  long count(String path) {
++    return requests.stream().filter(r -> r.startsWith(path)).count();
++  }
++
++  @Override
++  public void close() {
++    server.stop(0);
++  }
++
++  private void handle(HttpExchange ex) throws IOException {
++    String path = ex.getRequestURI().getPath().substring(prefix.length());
++    requests.add(path);
++    auth.put(path, String.valueOf(ex.getRequestHeaders().getFirst("Authorization")));
++    int code = status.getOrDefault(path, 200);
++    String payload = code != 200 ? "{}" : dataset != null && path.equals("/api/issues/search") ? issues(ex) : body.get(path);
++    if (code == 302) {
++      ex.getResponseHeaders().add("Location", "http://elsewhere.invalid/");
++    }
++    byte[] bytes = payload.getBytes(StandardCharsets.UTF_8);
++    ex.sendResponseHeaders(code, code == 302 ? -1 : bytes.length);
++    if (code != 302) {
++      ex.getResponseBody().write(bytes);
++    }
++    ex.close();
++  }
++
++  private String issues(HttpExchange ex) {
++    Map<String, String> q = new HashMap<>();
++    for (String kv : ex.getRequestURI().getRawQuery().split("&")) {
++      String[] p = kv.split("=", 2);
++      q.put(p[0], URLDecoder.decode(p[1], StandardCharsets.UTF_8));
++    }
++    OffsetDateTime lo = OffsetDateTime.parse(q.get("createdAfter"), TIME);
++    OffsetDateTime hi = OffsetDateTime.parse(q.get("createdBefore"), TIME);
++    List<Issue> hits = dataset.stream().filter(i -> !i.created().isBefore(lo) && !i.created().isAfter(hi))
++        .sorted(Comparator.comparing(Issue::updated).reversed().thenComparing(Issue::key)).toList();
++    int ps = Integer.parseInt(q.get("ps"));
++    int p = Integer.parseInt(q.get("p"));
++    List<String> page = new ArrayList<>();
++    for (Issue i : hits.subList(Math.min((p - 1) * ps, hits.size()), Math.min(p * ps, hits.size()))) {
++      page.add("{\"key\":\"" + i.key() + "\",\"author\":\"dev@example.com\",\"creationDate\":\"" + TIME.format(i.created())
++          + "\",\"updateDate\":\"" + TIME.format(i.updated()) + "\"}");
++    }
++    return "{\"paging\":{\"pageIndex\":" + p + ",\"pageSize\":" + ps + ",\"total\":" + hits.size() + "},\"issues\":["
++        + page.stream().collect(Collectors.joining(",")) + "]}";
++  }
++}
+diff --git a/backend/smg-app/src/test/resources/db/migration/R__t07_stub_source_tables.sql b/backend/smg-app/src/test/resources/db/migration/R__t07_stub_source_tables.sql
+new file mode 100644
+index 0000000..510f803
+--- /dev/null
++++ b/backend/smg-app/src/test/resources/db/migration/R__t07_stub_source_tables.sql
+@@ -0,0 +1,32 @@
++-- TEST STUB until T07 (V8) is merged: the design's shared source tables, columns T08 uses. No-op once V8 has created them.
++-- Delete this file when merging T07 if the real V8 columns differ from the ones below.
++CREATE TABLE IF NOT EXISTS source_object (
++  id          NUMBER(19) GENERATED BY DEFAULT AS IDENTITY,
++  endpoint_id NUMBER(19) NOT NULL,
++  object_type VARCHAR2(32 CHAR) NOT NULL,
++  external_id VARCHAR2(512 CHAR) NOT NULL,
++  CONSTRAINT pk_source_object PRIMARY KEY (id),
++  CONSTRAINT uq_source_object UNIQUE (endpoint_id, object_type, external_id)
++);
++CREATE TABLE IF NOT EXISTS source_object_version (
++  id                  NUMBER(19) GENERATED BY DEFAULT AS IDENTITY,
++  source_object_id    NUMBER(19) NOT NULL,
++  revision            NUMBER(10) NOT NULL,
++  content_fingerprint VARCHAR2(64 CHAR) NOT NULL,
++  event_time          TIMESTAMP WITH TIME ZONE,
++  updated_time        TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL,
++  payload_json        CLOB NOT NULL,
++  CONSTRAINT pk_source_object_version PRIMARY KEY (id),
++  CONSTRAINT uq_source_object_version UNIQUE (source_object_id, revision),
++  CONSTRAINT fk_sov_object FOREIGN KEY (source_object_id) REFERENCES source_object (id)
++);
++CREATE TABLE IF NOT EXISTS source_sync_cursor (
++  id                    NUMBER(19) GENERATED BY DEFAULT AS IDENTITY,
++  endpoint_id           NUMBER(19) NOT NULL,
++  project_ref           VARCHAR2(400 CHAR) NOT NULL,
++  cursor_type           VARCHAR2(32 CHAR) NOT NULL,
++  last_successful_value VARCHAR2(64 CHAR),
++  status                VARCHAR2(16 CHAR) NOT NULL,
++  CONSTRAINT pk_source_sync_cursor PRIMARY KEY (id),
++  CONSTRAINT uq_source_sync_cursor UNIQUE (endpoint_id, project_ref, cursor_type)
++);
+diff --git a/backend/smg-db/src/main/resources/db/migration/V9__sonar_ingest.sql b/backend/smg-db/src/main/resources/db/migration/V9__sonar_ingest.sql
+new file mode 100644
+index 0000000..3814519
+--- /dev/null
++++ b/backend/smg-db/src/main/resources/db/migration/V9__sonar_ingest.sql
+@@ -0,0 +1,53 @@
++-- SonarQube ingestion (owner T08). source_object, source_object_version and source_sync_cursor belong to T07 (V8).
++-- Capability snapshot: one row per endpoint and capability, replaced on every negotiation (PR-F060, CR-05).
++CREATE TABLE sonar_capability (
++  id             NUMBER(19) GENERATED BY DEFAULT AS IDENTITY,
++  endpoint_id    NUMBER(19) NOT NULL,
++  capability     VARCHAR2(32 CHAR) NOT NULL,
++  status         VARCHAR2(16 CHAR) NOT NULL,
++  reason         VARCHAR2(200 CHAR),
++  server_version VARCHAR2(64 CHAR) NOT NULL,
++  edition        VARCHAR2(32 CHAR) NOT NULL,
++  detected_at    TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL,
++  CONSTRAINT pk_sonar_capability PRIMARY KEY (id),
++  CONSTRAINT uq_sonar_capability UNIQUE (endpoint_id, capability),
++  CONSTRAINT fk_sonar_cap_endpoint FOREIGN KEY (endpoint_id) REFERENCES source_endpoint (id) ON DELETE CASCADE,
++  CONSTRAINT ck_sonar_cap_status CHECK (status IN ('AVAILABLE', 'UNAVAILABLE'))
++);
++
++-- GitLab project reference (path or id, as GitLab reports it) to Sonar project key. An ambiguous mapping (one side
++-- linked twice) is rejected by the two unique constraints. Links are never rewritten; effective_from dates them.
++CREATE TABLE sonar_project_link (
++  id                 NUMBER(19) GENERATED BY DEFAULT AS IDENTITY,
++  endpoint_id        NUMBER(19) NOT NULL,
++  gitlab_project_ref VARCHAR2(255 CHAR) NOT NULL,
++  sonar_project_key  VARCHAR2(400 CHAR) NOT NULL,
++  status             VARCHAR2(16 CHAR) DEFAULT 'ACTIVE' NOT NULL,
++  effective_from     TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL,
++  created_by         NUMBER(19) NOT NULL,
++  CONSTRAINT pk_sonar_project_link PRIMARY KEY (id),
++  CONSTRAINT uq_sonar_link_ref UNIQUE (gitlab_project_ref),
++  CONSTRAINT uq_sonar_link_key UNIQUE (endpoint_id, sonar_project_key),
++  CONSTRAINT fk_sonar_link_endpoint FOREIGN KEY (endpoint_id) REFERENCES source_endpoint (id) ON DELETE CASCADE,
++  CONSTRAINT fk_sonar_link_user FOREIGN KEY (created_by) REFERENCES app_user (id),
++  CONSTRAINT ck_sonar_link_status CHECK (status = 'ACTIVE')
++);
++CREATE INDEX ix_sonar_link_user ON sonar_project_link (created_by);
++
++-- Coverage record (PR-F046 style): per project and evidence kind, what is available, unavailable, partial or failed, and why.
++CREATE TABLE sonar_coverage (
++  id           NUMBER(19) GENERATED BY DEFAULT AS IDENTITY,
++  endpoint_id  NUMBER(19) NOT NULL,
++  project_key  VARCHAR2(400 CHAR) NOT NULL,
++  evidence     VARCHAR2(32 CHAR) NOT NULL,
++  status       VARCHAR2(16 CHAR) NOT NULL,
++  note         VARCHAR2(400 CHAR),
++  object_count NUMBER(10) NOT NULL,
++  collected_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL,
++  CONSTRAINT pk_sonar_coverage PRIMARY KEY (id),
++  CONSTRAINT uq_sonar_coverage UNIQUE (endpoint_id, project_key, evidence),
++  CONSTRAINT fk_sonar_cov_endpoint FOREIGN KEY (endpoint_id) REFERENCES source_endpoint (id) ON DELETE CASCADE,
++  CONSTRAINT ck_sonar_cov_status CHECK (status IN ('AVAILABLE', 'UNAVAILABLE', 'PARTIAL', 'FAILED')),
++  CONSTRAINT ck_sonar_cov_evidence CHECK (evidence IN ('MEASURES', 'ISSUES', 'BRANCHES', 'PULL_REQUESTS')),
++  CONSTRAINT ck_sonar_cov_count CHECK (object_count >= 0)
++);
+diff --git a/backend/smg-db/src/test/java/com/smg/db/MigrationTest.java b/backend/smg-db/src/test/java/com/smg/db/MigrationTest.java
+index f5d7245..1a59287 100644
+--- a/backend/smg-db/src/test/java/com/smg/db/MigrationTest.java
++++ b/backend/smg-db/src/test/java/com/smg/db/MigrationTest.java
+@@ -79,8 +79,8 @@ class MigrationTest {
+     }
+     tables.remove("FLYWAY_SCHEMA_HISTORY");
+     assertEquals(List.of("ANALYSIS_TASK", "API_SLOT_LEASE", "APP_PERMISSION", "APP_ROLE", "APP_ROLE_PERMISSION", "APP_USER", "APP_USER_ROLE",
+-        "AUDIT_EVENT", "CREDENTIAL_ALIAS", "EXECUTION_DOMAIN", "MODEL_CONFIG_VERSION", "RUN_CONTROL", "SCHEDULER_LOCK", "SOURCE_ENDPOINT",
+-        "SPRING_SESSION", "SPRING_SESSION_ATTRIBUTES", "TASK_ATTEMPT", "TASK_DEPENDENCY", "TASK_SUBSCRIBER"), tables.stream().sorted().toList());
++        "AUDIT_EVENT", "CREDENTIAL_ALIAS", "EXECUTION_DOMAIN", "MODEL_CONFIG_VERSION", "RUN_CONTROL", "SCHEDULER_LOCK", "SONAR_CAPABILITY", "SONAR_COVERAGE", "SONAR_PROJECT_LINK",
++        "SOURCE_ENDPOINT", "SPRING_SESSION", "SPRING_SESSION_ATTRIBUTES", "TASK_ATTEMPT", "TASK_DEPENDENCY", "TASK_SUBSCRIBER"), tables.stream().sorted().toList());
+   }
+ 
+   @Test
+@@ -170,6 +170,41 @@ class MigrationTest {
+     }
+   }
+ 
++  @Test
++  void sonarTablesEnforceTheirRules() throws SQLException {
++    try (Connection c = connect(); Statement s = c.createStatement()) {
++      s.executeUpdate(USER_ROW);
++      s.executeUpdate("INSERT INTO source_endpoint (id, kind, name, base_url) VALUES (900001, 'SONARQUBE', 'sq', 'https://sq')");
++      s.executeUpdate("INSERT INTO sonar_project_link (endpoint_id, gitlab_project_ref, sonar_project_key, created_by) "
++          + "VALUES (900001, 'g/a', 'k:a', 900001)");
++      s.executeUpdate("INSERT INTO sonar_capability (endpoint_id, capability, status, server_version, edition) "
++          + "VALUES (900001, 'ISSUES', 'AVAILABLE', '10.0', 'COMMUNITY')");
++      s.executeUpdate("INSERT INTO sonar_coverage (endpoint_id, project_key, evidence, status, object_count) "
++          + "VALUES (900001, 'k:a', 'ISSUES', 'PARTIAL', 0)");
++      for (String sql : List.of(
++          "INSERT INTO sonar_project_link (endpoint_id, gitlab_project_ref, sonar_project_key, created_by) VALUES (900001, 'g/a', 'k:b', 900001)",
++          "INSERT INTO sonar_project_link (endpoint_id, gitlab_project_ref, sonar_project_key, created_by) VALUES (900001, 'g/b', 'k:a', 900001)",
++          "INSERT INTO sonar_project_link (endpoint_id, gitlab_project_ref, sonar_project_key, created_by) VALUES (424242, 'g/c', 'k:c', 900001)",
++          "INSERT INTO sonar_project_link (endpoint_id, gitlab_project_ref, sonar_project_key, status, created_by) VALUES (900001, 'g/d', 'k:d', 'ENDED', 900001)",
++          "INSERT INTO sonar_capability (endpoint_id, capability, status, server_version, edition) VALUES (900001, 'ISSUES', 'AVAILABLE', '1', 'C')",
++          "INSERT INTO sonar_capability (endpoint_id, capability, status, server_version, edition) VALUES (900001, 'X', 'MAYBE', '1', 'C')",
++          "INSERT INTO sonar_coverage (endpoint_id, project_key, evidence, status, object_count) VALUES (900001, 'k:a', 'ISSUES', 'AVAILABLE', 0)",
++          "INSERT INTO sonar_coverage (endpoint_id, project_key, evidence, status, object_count) VALUES (900001, 'k:b', 'OTHER', 'AVAILABLE', 0)",
++          "INSERT INTO sonar_coverage (endpoint_id, project_key, evidence, status, object_count) VALUES (900001, 'k:b', 'ISSUES', 'BOGUS', 0)",
++          "INSERT INTO sonar_coverage (endpoint_id, project_key, evidence, status, object_count) VALUES (900001, 'k:b', 'ISSUES', 'AVAILABLE', -1)")) {
++        SQLException e = assertThrows(SQLException.class, () -> s.executeUpdate(sql), sql);
++        assertTrue(e.getSQLState().startsWith("23"), e.getSQLState() + " " + sql);
++      }
++      s.executeUpdate("DELETE FROM source_endpoint WHERE id = 900001"); // derived Sonar rows go with the endpoint
++      try (ResultSet rs = s.executeQuery("SELECT (SELECT COUNT(*) FROM sonar_project_link) + (SELECT COUNT(*) FROM sonar_capability) "
++          + "+ (SELECT COUNT(*) FROM sonar_coverage) FROM dual")) {
++        assertTrue(rs.next());
++        assertEquals(0, rs.getInt(1));
++      }
++      c.rollback();
++    }
++  }
++
+   @Test
+   void executionDomainHoldsAtMostOneRow() throws SQLException {
+     try (Connection c = connect(); Statement s = c.createStatement()) {
+diff --git a/docs/execution/reports/T08.md b/docs/execution/reports/T08.md
+new file mode 100644
+index 0000000..291fb09
+--- /dev/null
++++ b/docs/execution/reports/T08.md
+@@ -0,0 +1,19 @@
++Task: T08 Capability-adaptive SonarQube connector (backend)
++Parent: P2
++Status: IMPLEMENTED, committed locally on task/T08 (not pushed)
++Progress: 100%
++Commit: see `git log task/T08`
++Tests: `mvn -q -B verify` in the worktree (JaCoCo 100/100, PIT 100%); SonarIngestTest, SonarClientTest (JDK HttpServer stub over contracts/sonarqube fixtures), MigrationTest extended
++Acceptance: 5/5 (negotiation + snapshot, links, collection with fingerprints and cursor, 10k partitioning, coverage)
++Blockers: none
++New task requests: none
++Next action: lead merges T07 first, then reconciles the notes below
++
++Notes for the merge (T07 V8 not available in this tree)
++- I use these T07 columns: source_object(id, endpoint_id, object_type, external_id); source_object_version(source_object_id, revision, content_fingerprint, event_time, payload_json); source_sync_cursor(endpoint_id, project_ref, cursor_type, last_successful_value, status). `project_id` and any other NOT NULL columns are not set. Test-only stub `backend/smg-app/src/test/resources/db/migration/R__t07_stub_source_tables.sql` (CREATE IF NOT EXISTS) creates them; delete it once V8 is in and adapt SonarStore if V8 differs.
++- MigrationTest's planned-table list gained 3 SONAR_* names: expect a trivial conflict with T07.
++- V9: sonar_capability, sonar_project_link, sonar_coverage (ON DELETE CASCADE from source_endpoint). gitlab_project_ref is a plain string (no FK, gitlab_project is V8).
++- API under /api/v1/sources/{id}/sonar: negotiate, capabilities, links (POST/GET), projects/{key}/collect, projects/{key}/coverage. Writes and outbound calls need MANAGE_SOURCES; denials are audited by the existing handler.
++- New public com.smg.source.SourceAccess (resolves URL + secret); no other change to T06 code.
++- Shortcuts/ASM: issue delta relies on `s=UPDATE_DATE&asc=false` (unverified, T02b); edition inferred from webservices; name-based link auto-suggestion skipped (optional); no unlink API.
++Last update: 2026-11-30
