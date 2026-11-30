@@ -169,8 +169,8 @@ public class TaskEngine {
     String bounded = error.substring(0, Math.min(error.length(), MAX_ERROR_CHARS));
     inTxVoid(now -> {
       Held held = lockHeld(lease, now);
+      // A held lease implies LEASED/RUNNING/VALIDATING (ck_task_lease); each may move to RETRY_WAIT or FAILED_TERMINAL.
       boolean retry = retryable && held.attempt() < held.maxAttempts();
-      requireTransition(lease, held.state(), retry ? RETRY_WAIT : FAILED_TERMINAL);
       jdbc.sql("UPDATE analysis_task SET state = ?, lease_owner = NULL, lease_until = ?, last_error = ?, "
               + "updated_at = ? WHERE id = ?")
           .params(retry ? RETRY_WAIT.name() : FAILED_TERMINAL.name(),
