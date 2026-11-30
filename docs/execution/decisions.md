@@ -6,3 +6,6 @@ Binding pre-kickoff decisions: see PENDING_ITEMS_RESOLUTION.md §1, §11, §12.
 - 2026-11-30 | DEC-002 | Single integration branch `claude/happy-turing-7gk9jv` (cloud push policy). Agents may use local worktrees; lead merges and pushes.
 - 2026-11-30 | DEC-003 | taskctl is written in Java under the same gates (U-06a). Shell wrappers (`scripts/*.sh`) are kept trivial and contain no business logic.
 - 2026-11-30 | DEC-004 | CI runs on GitHub Actions (repository host). GitLab is an assessed source system, not the CI host.
+- 2026-11-30 | DEC-005 | Server-side sessions use the Spring Session JDBC schema (SPRING_SESSION tables in V1). Owner T05.
+- 2026-11-30 | DEC-006 | audit_event append-only is enforced by Oracle grants (app user has INSERT/SELECT only) and by the application exposing no update/delete path. T05 must include a test proving AuditService has no update/delete operation (moved from the T03 placeholder).
+- 2026-11-30 | DEC-007 | New task T31 (P1): Angular shell + frontend gate, parallel to T04 (deps T01). T06 now also depends on T31.
