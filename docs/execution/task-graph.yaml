@@ -427,15 +427,15 @@ tasks:
   - id: R0
     parent: P0
     title: Independent review of phase P0
-    depends_on: [T01, T02a, T02b, T03]
+    depends_on: [T01, T02a, T03]
     effort: 1
-    status: BLOCKED
+    status: RUNNING
     external: false
-    owner: null
+    owner: reviewer-r0
     branch: null
-    base_commit: null
+    base_commit: b483eeba758d7def58c092612167a7e95f80dd87
     head_commit: null
-    lease_expires_at: null
+    lease_expires_at: '2026-11-30T21:24:27Z'
     retry_count: 0
   - id: R1
     parent: P1
