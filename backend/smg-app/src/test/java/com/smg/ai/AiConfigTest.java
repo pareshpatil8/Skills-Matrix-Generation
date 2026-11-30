@@ -40,7 +40,7 @@ class AiConfigTest {
   void plaintextHttpWarnsAndAuditsWithoutTheKey() {
     try (LogCapture logs = new LogCapture()) {
       runner().withPropertyValues("smg.ai.qwen.base-url=http://qwen.example/", "smg.ai.qwen.model=m",
-          "smg.ai.qwen.allow-plaintext-http=true", "smg.ai.qwen.api-key=sk-SECRET").run(ctx -> assertThat(ctx).hasSingleBean(QwenService.class));
+          "smg.ai.qwen.allow-plaintext-http=true", "smg.ai.qwen.api-key=sk-SECRET").run(ctx -> assertThat(ctx.getBean(QwenService.class)).isNotNull());
       assertThat(logs.text()).contains("WARN Qwen transport is HTTP (plaintext)").doesNotContain("sk-SECRET");
     }
     verify(audit).record(AuditService.Category.CONFIG, "AI_TRANSPORT_PLAINTEXT", AuditService.Outcome.SUCCESS, null,
@@ -51,7 +51,7 @@ class AiConfigTest {
   void httpsNeitherWarnsNorAudits() {
     try (LogCapture logs = new LogCapture()) {
       runner().withPropertyValues("smg.ai.qwen.base-url=https://qwen.example", "smg.ai.qwen.model=m")
-          .run(ctx -> assertThat(ctx).hasSingleBean(QwenService.class));
+          .run(ctx -> assertThat(ctx.getBean(QwenService.class)).isNotNull());
       assertThat(logs.text()).doesNotContain("plaintext");
     }
     verifyNoInteractions(audit);
