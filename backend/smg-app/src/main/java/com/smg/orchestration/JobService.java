@@ -160,7 +160,7 @@ public class JobService {
         : engine.create(spec.fingerprint(), spec.taskType(), spec.priority(), spec.dependsOn());
     for (Row row : locked) {
       if (row.state().equals(TaskState.CANCELED.name())
-          || DEPENDENCY_CANCELLED.equals(row.lastError()) && row.state().equals(TaskState.FAILED_TERMINAL.name())) {
+          || DEPENDENCY_CANCELLED.equals(row.lastError())) { // only ever set on FAILED_TERMINAL; revive clears it
         revive(row.id());
       }
       subscribe(row.id(), runId);
