@@ -98,6 +98,8 @@ Qwen base URL and transport flag are application properties (D-06), not DB rows.
 | (T12 note) | analysis_task also carries attempt_count, max_attempts, checkpoint_json, result_json, last_error, created_at, updated_at (V2). `task_attempt` history table is deferred to T17. | | | T12 | |
 | task_dependency | DAG edge | PK (task_id, depends_on_id); both FK analysis_task | I | T12 | depends_on_id → release dependents |
 | task_subscriber | Run ↔ shared task (reference-aware cancel) | PK (task_id, run_id); status ck ACTIVE/CANCELLED | M | T13 | run_id → run tasks |
+| run_control (V5, T13) | Per-run control state: paused flag, priority, cancel state; run_id FK to assessment_run added by T23 | PK run_id | M | T13 | PK |
+| (T13 note) | analysis_task.manual_retries (V5): operator retries, capped at 3 per task | | | T13 | |
 | task_attempt | One execution attempt | task_id FK; model_config_id FK; mode ck PRIMARY/FALLBACK; status (incl. TIMEOUT_UNCERTAIN vs REJECTED); tokens, latency_ms; failure_reason (no source, no secrets) | I | T12 (inference fields T17) | (task_id, started_at) |
 | inference_record | Accepted inference result, idempotent accept | attempt_id FK; uq result_key (provider id or request hash); response_json (validated, bounded) | I | T17 | uq → duplicate-accept guard |
 | api_slot_lease | Global Qwen concurrency: exactly 2 rows | PK slot_no ck IN (1,2); holder; lease_until | M | T17 | PK → claim free slot SKIP LOCKED |

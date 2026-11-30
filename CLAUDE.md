@@ -39,6 +39,7 @@ Apply `.claude/skills/ponytail/SKILL.md` at level `full` in every session and ev
 
 ## Token discipline (subscription billing)
 - Read only the brief and the files it names. Search with `grep`/`rg` before opening files, and open file ranges, not whole files.
+- Full `mvn verify` from agents runs in a private copy, not the shared tree (shared `target/` corrupts concurrent builds): `rsync -a --delete --exclude target --exclude node_modules ./ /tmp/<agent>/ && cd /tmp/<agent> && mvn -q -B verify`. Edit only in the shared tree.
 - Bound tool output (`| tail -40`). Keep logs and diffs in files, not chat.
 - Reports ≤250 words. No speculative abstractions. No duplicate docs.
 - Models: haiku for mechanical work, sonnet for normal implementation, opus for lead, hard tasks and reviews.

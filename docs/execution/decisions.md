@@ -11,3 +11,4 @@ Binding pre-kickoff decisions: see PENDING_ITEMS_RESOLUTION.md §1, §11, §12.
 - 2026-11-30 | DEC-007 | New task T31 (P1): Angular shell + frontend gate, parallel to T04 (deps T01). T06 now also depends on T31.
 - 2026-11-30 | DEC-008 | R0 re-review Sev3 tracked as T32 (P0), blocks T30. Flyway migrations frozen after R0 fixes. gate.sh: MAVEN_SKIP_RC=1 + forced gate thresholds; multi-task single run.
 - 2026-11-30 | DEC-009 | Frontend gate adds tsc type-check (app + spec) before Vitest/Stryker (gap found by agent-b in T35). UI-16 accessible with MANAGE_USERS or VIEW_AUDIT.
+- 2026-11-30 | DEC-010 | Agents verify in private rsync copies (shared target/ race seen in T13). T23 must add FK run_control.run_id -> assessment_run (T13 request).
