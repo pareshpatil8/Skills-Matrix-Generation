@@ -2838,4 +2838,233 @@ WHERE S.PRINCIPAL_NAME = ?
 /11:25:20?PM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
 11:25:35?PM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
 11:25:51?PM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
--\|/-\|/-\|
+-\|/-\|/-\|/-11:30:44?PM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
+\|/-\|/-\|/-\|/-\|/-\|/-\11:36:29?PM PIT >> INFO : Completed in 789 seconds
+================================================================================
+- Mutators
+================================================================================
+> org.pitest.mutationtest.engine.gregor.mutators.ConditionalsBoundaryMutator
+>> Generated 22 Killed 22 (100%)
+> KILLED 21 SURVIVED 0 TIMED_OUT 1 NON_VIABLE 0 
+> MEMORY_ERROR 0 NOT_STARTED 0 STARTED 0 RUN_ERROR 0 
+> NO_COVERAGE 0 EQUIVALENT 0 
+--------------------------------------------------------------------------------
+> org.pitest.mutationtest.engine.gregor.mutators.returns.PrimitiveReturnsMutator
+>> Generated 21 Killed 21 (100%)
+> KILLED 21 SURVIVED 0 TIMED_OUT 0 NON_VIABLE 0 
+> MEMORY_ERROR 0 NOT_STARTED 0 STARTED 0 RUN_ERROR 0 
+> NO_COVERAGE 0 EQUIVALENT 0 
+--------------------------------------------------------------------------------
+> org.pitest.mutationtest.engine.gregor.mutators.IncrementsMutator
+>> Generated 1 Killed 1 (100%)
+> KILLED 1 SURVIVED 0 TIMED_OUT 0 NON_VIABLE 0 
+> MEMORY_ERROR 0 NOT_STARTED 0 STARTED 0 RUN_ERROR 0 
+> NO_COVERAGE 0 EQUIVALENT 0 
+--------------------------------------------------------------------------------
+> org.pitest.mutationtest.engine.gregor.mutators.VoidMethodCallMutator
+>> Generated 108 Killed 108 (100%)
+> KILLED 108 SURVIVED 0 TIMED_OUT 0 NON_VIABLE 0 
+> MEMORY_ERROR 0 NOT_STARTED 0 STARTED 0 RUN_ERROR 0 
+> NO_COVERAGE 0 EQUIVALENT 0 
+--------------------------------------------------------------------------------
+> org.pitest.mutationtest.engine.gregor.mutators.returns.BooleanTrueReturnValsMutator
+>> Generated 10 Killed 10 (100%)
+> KILLED 10 SURVIVED 0 TIMED_OUT 0 NON_VIABLE 0 
+> MEMORY_ERROR 0 NOT_STARTED 0 STARTED 0 RUN_ERROR 0 
+> NO_COVERAGE 0 EQUIVALENT 0 
+--------------------------------------------------------------------------------
+> org.pitest.mutationtest.engine.gregor.mutators.returns.NullReturnValsMutator
+>> Generated 86 Killed 86 (100%)
+> KILLED 86 SURVIVED 0 TIMED_OUT 0 NON_VIABLE 0 
+> MEMORY_ERROR 0 NOT_STARTED 0 STARTED 0 RUN_ERROR 0 
+> NO_COVERAGE 0 EQUIVALENT 0 
+--------------------------------------------------------------------------------
+> org.pitest.mutationtest.engine.gregor.mutators.MathMutator
+>> Generated 13 Killed 13 (100%)
+> KILLED 13 SURVIVED 0 TIMED_OUT 0 NON_VIABLE 0 
+> MEMORY_ERROR 0 NOT_STARTED 0 STARTED 0 RUN_ERROR 0 
+> NO_COVERAGE 0 EQUIVALENT 0 
+--------------------------------------------------------------------------------
+> org.pitest.mutationtest.engine.gregor.mutators.returns.EmptyObjectReturnValsMutator
+>> Generated 36 Killed 36 (100%)
+> KILLED 36 SURVIVED 0 TIMED_OUT 0 NON_VIABLE 0 
+> MEMORY_ERROR 0 NOT_STARTED 0 STARTED 0 RUN_ERROR 0 
+> NO_COVERAGE 0 EQUIVALENT 0 
+--------------------------------------------------------------------------------
+> org.pitest.mutationtest.engine.gregor.mutators.returns.BooleanFalseReturnValsMutator
+>> Generated 4 Killed 4 (100%)
+> KILLED 4 SURVIVED 0 TIMED_OUT 0 NON_VIABLE 0 
+> MEMORY_ERROR 0 NOT_STARTED 0 STARTED 0 RUN_ERROR 0 
+> NO_COVERAGE 0 EQUIVALENT 0 
+--------------------------------------------------------------------------------
+> org.pitest.mutationtest.engine.gregor.mutators.NegateConditionalsMutator
+>> Generated 155 Killed 155 (100%)
+> KILLED 152 SURVIVED 0 TIMED_OUT 3 NON_VIABLE 0 
+> MEMORY_ERROR 0 NOT_STARTED 0 STARTED 0 RUN_ERROR 0 
+> NO_COVERAGE 0 EQUIVALENT 0 
+--------------------------------------------------------------------------------
+================================================================================
+- Timings
+================================================================================
+> pre-scan for mutations : < 1 second
+> scan classpath : < 1 second
+> coverage and dependency analysis : 47 seconds
+> build mutation tests : < 1 second
+> run mutation analysis : 12 minutes and 20 seconds
+--------------------------------------------------------------------------------
+> Total  : 13 minutes and 9 seconds
+--------------------------------------------------------------------------------
+> 2 tests took longer than 2000 ms
+> Slowest test ([engine:junit-jupiter]/[class:com.smg.ai.QwenClientTest]/[method:untrustedCertificateIsRefused()]) took 5479 ms
+> Largest test ([engine:junit-jupiter]/[class:com.smg.ai.AiHealthControllerTest]/[method:othersAreDenied()]) covered 936 blocks
+================================================================================
+- Statistics
+================================================================================
+>> Line Coverage (for mutated classes only): 986/986 (100%)
+>> 115 tests examined
+>> Generated 456 mutations Killed 456 (100%)
+>> Mutations with no coverage 0. Test strength 100%
+>> Ran 791 tests (1.73 tests per mutation)
+Enhanced functionality available at https://www.arcmutate.com/
+
+Build messages:- 
+* Project uses Spring, but the Arcmutate Spring plugin is not present. (https://docs.arcmutate.com/docs/spring.html)
+[INFO] 
+[INFO] --- enforcer:3.7.0:enforce (tests-must-have-run) @ smg-app ---
+[INFO] Rule 0: org.apache.maven.enforcer.rules.files.RequireFilesExist passed
+[INFO] ------------------------------------------------------------------------
+[INFO] Reactor Summary for Skill Matrix Generator 0.1.0-SNAPSHOT:
+[INFO] 
+[INFO] Skill Matrix Generator ............................. SUCCESS [  1.069 s]
+[INFO] taskctl ............................................ SUCCESS [ 27.064 s]
+[INFO] smg-db ............................................. SUCCESS [  5.472 s]
+[INFO] smg-app ............................................ SUCCESS [14:00 min]
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD SUCCESS
+[INFO] ------------------------------------------------------------------------
+[INFO] Total time:  14:33 min
+[INFO] Finished at: 2026-11-30T23:36:29Z
+[INFO] ------------------------------------------------------------------------
+
+ RUN  v5.1.2 /home/user/Skills-Matrix-Generation/frontend
+      Coverage enabled with v8
+
+
+ Test Files  10 passed (10)
+      Tests  54 passed (54)
+   Start at  23:36:31
+   Duration  4.05s (environment 41%, setup 27%, tests 22%, import 5%, worker 4%, transform 2%)
+
+Environment  jsdom was created 10 times · 4.05s total, 41% of tracked time
+             create it once per worker with pool: 'vmThreads' (keeps per-file isolation) or isolate: false (shares it across files)
+             learn more: https://vitest.dev/guide/improving-performance#test-environments
+
+[34m % [39m[2mCoverage report from [22m[33mv8[39m
+No files with missing coverage.
+12 files fully covered.
+
+=============================== Coverage summary ===============================
+Statements   : 100% ( 87/87 )
+Branches     : 100% ( 25/25 )
+Functions    : 100% ( 20/20 )
+Lines        : 100% ( 80/80 )
+================================================================================
+[32m23:36:36 (27457) INFO ProjectReader[39m Found 13 of 76 file(s) to be mutated.
+[32m23:36:36 (27457) INFO Instrumenter[39m Instrumented 13 source file(s) with 132 mutant(s)
+[32m23:36:36 (27457) INFO ConcurrencyTokenProvider[39m Creating 4 test runner process(es).
+[32m23:36:37 (27457) INFO DryRunExecutor[39m Starting initial test run (vitest test runner with "perTest" coverage analysis). This may take a while.
+[32m23:36:46 (27457) INFO DryRunExecutor[39m Initial test run succeeded. Ran 54 tests in 8 seconds (net 1866.8576980000043 ms, overhead 6715.142301999996 ms).
+[33m23:36:46 (27457) WARN MutantTestPlanner[39m Detected 24 static mutants (18% of total) that are estimated to take 46% of the time running the tests!
+  You might want to enable "ignoreStatic" to ignore these static mutants for your next run. 
+  For more information about static mutants visit: https://stryker-mutator.io/docs/mutation-testing-elements/static-mutants
+  (disable "warnings.slow" to ignore this warning)
+
+All tests
+  app
+    access-denied-page.spec.ts
+      ✘ says access is denied [line 4] (covered 0)
+    app.spec.ts
+      ✓ renders landmarks, brand and the advisory label [line 38] (killed 13)
+      ✓ lists every page in the nav and lands on UI-02 [line 48] (killed 14)
+      ~ filters nav items by permission [line 62] (covered 28)
+      ✓ shows the user and no nav while signed out [line 70] (killed 1)
+      ✓ signs out: posts logout, clears the session and shows login [line 81] (killed 8)
+      ~ skip link focuses main without navigating [line 92] (covered 28)
+      ~ routes login to the sign-in form and pages to the placeholder [line 101] (covered 39)
+      ✓ sends signed-out visitors to login with the return URL [line 111] (killed 11)
+      ✓ opens UI-16 with just MANAGE_USERS and shows it in the nav [line 120] (killed 1)
+      ~ opens UI-16 with just VIEW_AUDIT and shows it in the nav [line 120] (covered 28)
+      ✓ blocks a page the user lacks permission for [line 133] (killed 5)
+      ✓ requires sign-in for the access-denied page [line 142] (killed 1)
+      ✓ titles the login and access-denied routes [line 151] (killed 2)
+      ✘ guards every page route with its permission [line 155] (covered 0)
+      ✓ wires request-id, credentials and XSRF into the app config [line 161] (killed 9)
+    auth.guard.spec.ts
+      ~ authGuard loads the session once, then allows [line 18] (covered 14)
+      ~ authGuard redirects to login keeping the return URL [line 27] (covered 22)
+      ~ permissionGuard allows a user holding the permission [line 34] (covered 27)
+      ~ permissionGuard is any-of [line 41] (covered 27)
+      ~ permissionGuard sends a user lacking the permission to access-denied [line 48] (covered 29)
+      ~ permissionGuard sends an unauthenticated user to login [line 55] (covered 27)
+    auth.interceptor.spec.ts
+      ~ sends credentials and passes successes through [line 26] (covered 9)
+      ✓ on 401 clears the session, goes to login with the return URL and rethrows [line 36] (killed 14)
+      ✓ on 403 shows access denied, keeps the session and rethrows [line 46] (killed 5)
+      ✓ leaves other errors alone [line 56] (killed 1)
+      ✓ does not redirect for auth endpoints (401) [line 65] (killed 2)
+      ~ does not redirect for auth endpoints (403) [line 65] (covered 16)
+    login-page.spec.ts
+      ✓ renders labelled, constrained fields and no error initially [line 48] (killed 5)
+      ✓ blocks an empty submit and shows accessible field errors [line 64] (killed 8)
+      ~ shows only the error of the empty field [line 77] (covered 17)
+      ✓ signs in and goes to the requested page [line 85] (killed 11)
+      ✓ goes to the landing page without a return URL [line 91] (killed 2)
+      ✓ ignores the unsafe return URL https://evil.example/x [line 97] (killed 2)
+      ~ ignores the unsafe return URL //evil.example [line 97] (covered 38)
+      ~ ignores the unsafe return URL /\evil.example [line 97] (covered 38)
+      ~ ignores the unsafe return URL ui-03 [line 97] (covered 38)
+      ✓ shows one generic error for a rejected login and re-enables the button [line 106] (killed 5)
+      ~ shows the same message for server errors and clears it after a later success [line 121] (covered 37)
+    pages.spec.ts
+      ✘ lists UI-02..UI-17 with lower-cased paths [line 3] (covered 0)
+      ✘ maps every page to a seeded permission code [line 32] (covered 0)
+    request-id.interceptor.spec.ts
+      ~ adds a fresh X-Request-Id to every request [line 6] (covered 2)
+    session.spec.ts
+      ✓ starts signed out with no permissions [line 13] (killed 1)
+      ✓ load() stores the user and permissions [line 20] (killed 1)
+      ✓ load() clears the session when /me fails [line 35] (killed 2)
+      ~ login() posts credentials then loads the session [line 46] (covered 10)
+      ✓ login() returns false on a rejected login without loading /me [line 58] (killed 1)
+      ~ login() returns false when the session cannot be loaded afterwards [line 66] (covered 14)
+      ~ logout() posts and clears the session even if the call succeeds [line 77] (covered 12)
+      ✓ logout() posts and clears the session even if the call fails [line 77] (killed 1)
+      ~ keeps nothing in web storage [line 90] (covered 6)
+  environments/environment.spec.ts
+    ✓ points at the versioned API [line 3] (killed 2)
+  main.spec.ts
+    ✓ bootstraps the app [line 11] (killed 3)
+    ✓ logs a bootstrap failure [line 19] (killed 1)
+
+Ran 3.11 tests per mutant on average.
+----------------------------|------------------|----------|-----------|------------|----------|----------|
+                            | % Mutation score |          |           |            |          |          |
+File                        |  total | covered | # killed | # timeout | # survived | # no cov | # errors |
+----------------------------|--------|---------|----------|-----------|------------|----------|----------|
+All files                   | 100.00 |  100.00 |      132 |         0 |          0 |        0 |        0 |
+ app                        | 100.00 |  100.00 |      129 |         0 |          0 |        0 |        0 |
+  app.config.ts             | 100.00 |  100.00 |        3 |         0 |          0 |        0 |        0 |
+  app.routes.ts             | 100.00 |  100.00 |       14 |         0 |          0 |        0 |        0 |
+  app.ts                    | 100.00 |  100.00 |        3 |         0 |          0 |        0 |        0 |
+  auth.guard.ts             | 100.00 |  100.00 |       23 |         0 |          0 |        0 |        0 |
+  auth.interceptor.ts       | 100.00 |  100.00 |       25 |         0 |          0 |        0 |        0 |
+  login-page.ts             | 100.00 |  100.00 |       28 |         0 |          0 |        0 |        0 |
+  pages.ts                  | 100.00 |  100.00 |        3 |         0 |          0 |        0 |        0 |
+  request-id.interceptor.ts | 100.00 |  100.00 |        3 |         0 |          0 |        0 |        0 |
+  session.ts                | 100.00 |  100.00 |       27 |         0 |          0 |        0 |        0 |
+ environments               | 100.00 |  100.00 |        2 |         0 |          0 |        0 |        0 |
+  environment.ts            | 100.00 |  100.00 |        2 |         0 |          0 |        0 |        0 |
+ main.ts                    | 100.00 |  100.00 |        1 |         0 |          0 |        0 |        0 |
+----------------------------|--------|---------|----------|-----------|------------|----------|----------|
+[32m23:37:52 (27457) INFO MutationTestReportHelper[39m Final mutation score of 100.00 is greater than or equal to break threshold 100
+[32m23:37:52 (27457) INFO MutationTestExecutor[39m Done in 1 minute and 16 seconds.

@@ -598,13 +598,13 @@ tasks:
     title: Time-based automatic account unlock + admin unlock API (prevents attacker locking out sole admin)
     depends_on: [T05]
     effort: 1
-    status: TESTING
+    status: DONE
     external: false
     owner: agent-a3
     branch: task/T34
     base_commit: 39ba889cd6e4c7b1d894184a55cbe899d12cce2a
-    head_commit: null
-    lease_expires_at: '2026-11-30T23:36:05Z'
+    head_commit: b21823e965f7feedf309cecb4734d287236223b4
+    lease_expires_at: null
     retry_count: 0
   - id: T35
     parent: P1

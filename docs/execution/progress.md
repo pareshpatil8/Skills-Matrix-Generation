@@ -9,3 +9,4 @@
 - 2026-11-30 | T12 | TESTING | task engine done (clean-copy gate PASS); combined gate after T05. NEW_TASK: T33 oracle-it for smg-app (blocks T30); data-model T12 note added by lead.
 - 2026-11-30 | T05,T12,T32 | DONE | gate PASS 3e810be. Added T34 (auto-unlock), T35 (Angular sign-in). Claimed T06 agent-a, T13 agent-c, T35 agent-b.
 - 2026-11-30 | T06,T13,T17,T35 | DONE | gate PASS 6e6730d (447+184 mutants). T34 merged (gate pending). Claimed T07 agent-a, T08 agent-a2 (worktrees), R1 reviewer. T17 NEW_TASK (prod qwen config) folded into T29.
+- 2026-11-30 | T34 | DONE | gate PASS b21823e. R1 PASS_WITH_FIXES (Sev2 1, Sev3 5): fixes R1-fix-a (agent-a3, backend) and R1-fix-b (agent-b, frontend) in worktrees.
