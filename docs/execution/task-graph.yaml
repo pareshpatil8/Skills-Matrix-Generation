@@ -260,13 +260,13 @@ tasks:
     title: Qwen adapter (HTTPS/HTTP), global 2-slot limit, retry, breaker
     depends_on: [T02a, T12, D-06]
     effort: 5
-    status: READY
+    status: RUNNING
     external: false
-    owner: null
-    branch: null
-    base_commit: null
+    owner: agent-a2
+    branch: claude/happy-turing-7gk9jv
+    base_commit: 894ecc44c5e3eb3ee7ef2f15c29f7d8549ccc41a
     head_commit: null
-    lease_expires_at: null
+    lease_expires_at: '2026-11-30T22:43:44Z'
     retry_count: 0
   - id: T18
     parent: P4
