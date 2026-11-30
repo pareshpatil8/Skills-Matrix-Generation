@@ -28,13 +28,14 @@ Apply `.claude/skills/ponytail/SKILL.md` at level `full` in every session and ev
 ## Git
 - Integration branch: `claude/happy-turing-7gk9jv` (push only here). Commit messages: `T<nn>: <summary>` or `dag: <change>`.
 - Commit and push after every meaningful unit. The container is ephemeral; unpushed work is lost.
+- Agents work in their own worktree `.worktrees/<task>` (created by the lead with `scripts/wt.sh new <task> <base>`), never in the integration tree. The lead backs up WIP with `scripts/wt.sh snapshot` (pushed patches in `docs/execution/wip/`), merges finished work with `scripts/wt.sh merge <task>`, and recovers with `scripts/wt.sh restore <task> <base>`.
 - Flyway migrations are immutable once committed (V1 was last edited by R0 fixes). Changes go in a new V<n> migration.
 
 ## Recovery procedure (run at every session start or scheduled resume)
 1. Read this file and the last 30 lines of `docs/execution/progress.md`.
 2. `git status`; commit any stray work as `wip(<task>): recovered`, then push.
 3. `scripts/taskctl recover`, then `scripts/taskctl report`.
-4. For each RECOVERING task: run its focused tests, then re-brief an agent from brief + report + commit range. If a task fails recovery twice, mark it FAILED and notify the user.
+4. For each RECOVERING task: `scripts/wt.sh restore <task> <base_commit>` if its worktree is gone, run its focused tests, then re-brief an agent from brief + report + commit range. If a task fails recovery twice, mark it FAILED and notify the user.
 5. `scripts/taskctl next` and continue the critical path. Do not ask the user unless a gate or decision is needed.
 
 ## Token discipline (subscription billing)
