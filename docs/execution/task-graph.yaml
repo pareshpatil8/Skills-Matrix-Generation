@@ -117,13 +117,13 @@ tasks:
     title: GitLab discovery, evidence, revisions, cursors, delta sync
     depends_on: [T02a, T03, T06]
     effort: 5
-    status: RUNNING
+    status: TESTING
     external: false
     owner: agent-a
     branch: task/T07
     base_commit: c9a72b635c341025bfba8c6513c142867c8cba4b
     head_commit: null
-    lease_expires_at: '2026-11-30T23:36:53Z'
+    lease_expires_at: '2026-12-01T00:25:20Z'
     retry_count: 0
   - id: T08
     parent: P2
@@ -180,7 +180,7 @@ tasks:
   - id: T11
     parent: P2
     title: Evidence vertical slice
-    depends_on: [T05, T07, T08, T09, T10]
+    depends_on: [T05, T07, T08, T09, T10, T38]
     effort: 5
     status: BLOCKED
     external: false
@@ -284,7 +284,7 @@ tasks:
   - id: T19
     parent: P4
     title: Attribution, typed observations, claim validators, quarantine
-    depends_on: [T10, T16, T17, T18]
+    depends_on: [T10, T16, T17, T18, T37]
     effort: 5
     status: BLOCKED
     external: false
@@ -631,4 +631,30 @@ tasks:
     base_commit: bd42c7231521dc0ad4bc7d67632654382504fb9c
     head_commit: null
     lease_expires_at: '2026-12-01T00:13:34Z'
+    retry_count: 0
+  - id: T37
+    parent: P2
+    title: CR-04 temporary shallow/partial git fetch for truncated MR diffs, cleaned cache
+    depends_on: [T07]
+    effort: 3
+    status: BLOCKED
+    external: false
+    owner: null
+    branch: null
+    base_commit: null
+    head_commit: null
+    lease_expires_at: null
+    retry_count: 0
+  - id: T38
+    parent: P2
+    title: Endpoint scope settings (project inclusion/exclusion) API + UI
+    depends_on: [T07, T36]
+    effort: 1
+    status: BLOCKED
+    external: false
+    owner: null
+    branch: null
+    base_commit: null
+    head_commit: null
+    lease_expires_at: null
     retry_count: 0
