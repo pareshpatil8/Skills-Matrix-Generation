@@ -9,7 +9,7 @@ import { routes } from './app.routes';
 import { pages } from './pages';
 import { SessionService } from './session';
 
-const ALL = [...new Set(pages.map((p) => p.permission))];
+const ALL = [...new Set(pages.flatMap((p) => p.permission))];
 const unauthorized = { status: 401, statusText: 'Unauthorized' };
 
 function configure() {
@@ -63,7 +63,7 @@ it('filters nav items by permission', async () => {
   const { fixture } = await setup(['VIEW_ASSESSMENTS']);
   const links = Array.from<HTMLAnchorElement>(fixture.nativeElement.querySelectorAll('nav a'));
   expect(links.map((a) => a.textContent)).toEqual(
-    pages.filter((p) => p.permission === 'VIEW_ASSESSMENTS').map((p) => `${p.id} ${p.title}`),
+    pages.filter((p) => p.permission.includes('VIEW_ASSESSMENTS')).map((p) => `${p.id} ${p.title}`),
   );
 });
 
@@ -115,6 +115,19 @@ it('sends signed-out visitors to login with the return URL', async () => {
   await vi.waitFor(() => ctl.expectOne('/api/v1/auth/me').flush(null, unauthorized));
   await nav;
   expect(TestBed.inject(Router).url).toBe('/login?returnUrl=%2Fui-03');
+});
+
+it.each(['MANAGE_USERS', 'VIEW_AUDIT'])('opens UI-16 with just %s and shows it in the nav', async (code) => {
+  const ctl = configure();
+  await signIn(ctl, [code]);
+  const fixture = TestBed.createComponent(App);
+  const h = await RouterTestingHarness.create();
+  await h.navigateByUrl('/ui-16');
+  fixture.detectChanges();
+  expect(TestBed.inject(Router).url).toBe('/ui-16');
+  expect(Array.from(fixture.nativeElement.querySelectorAll('nav a')).map((a) => (a as Element).textContent)).toEqual([
+    'UI-16 Users/roles/audit',
+  ]);
 });
 
 it('blocks a page the user lacks permission for', async () => {

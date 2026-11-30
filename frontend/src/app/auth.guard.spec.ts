@@ -38,6 +38,13 @@ it('permissionGuard allows a user holding the permission', async () => {
   expect(await p).toBe(true);
 });
 
+it('permissionGuard is any-of', async () => {
+  const ctl = setup();
+  const p = run(permissionGuard('MANAGE_USERS', 'VIEW_AUDIT'));
+  ctl.expectOne('/api/v1/auth/me').flush(me(['VIEW_AUDIT']));
+  expect(await p).toBe(true);
+});
+
 it('permissionGuard sends a user lacking the permission to access-denied', async () => {
   const ctl = setup();
   const p = run(permissionGuard('VIEW_AUDIT'));

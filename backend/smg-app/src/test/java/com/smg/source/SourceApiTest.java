@@ -163,6 +163,9 @@ class SourceApiTest {
     long id = newSource(name, "GITLAB", "HTTPS://GitLab.Example.com/", cred);
     long plain = newSource(n("sq"), "SONARQUBE", "http://sonar.example.com:9000", null);
     assertThat(audits("SOURCE_CREATED", name)).isEqualTo(1);
+    String loc = manage(post("/api/v1/sources"), "{\"kind\":\"GITLAB\",\"name\":\"" + n("off") + "\",\"baseUrl\":\"https://off.example.com\","
+        + "\"enabled\":false}").andExpect(status().isCreated()).andReturn().getResponse().getHeader("Location");
+    manage(get(loc)).andExpect(jsonPath("$.enabled").value(false));
 
     manage(get("/api/v1/sources/" + id)).andExpect(status().isOk()).andExpect(jsonPath("$.baseUrl").value("https://gitlab.example.com"))
         .andExpect(jsonPath("$.kind").value("GITLAB")).andExpect(jsonPath("$.plaintextHttp").value(false))

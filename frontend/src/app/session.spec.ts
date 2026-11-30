@@ -14,7 +14,7 @@ it('starts signed out with no permissions', () => {
   const { s } = setup();
   expect(s.user()).toBeNull();
   expect(s.permissions()).toEqual([]);
-  expect(s.can('VIEW_AUDIT')).toBe(false);
+  expect(s.can(['VIEW_AUDIT'])).toBe(false);
 });
 
 it('load() stores the user and permissions', async () => {
@@ -26,8 +26,10 @@ it('load() stores the user and permissions', async () => {
   expect(await p).toBe(true);
   expect(s.user()).toEqual(ME);
   expect(s.permissions()).toEqual(['VIEW_AUDIT']);
-  expect(s.can('VIEW_AUDIT')).toBe(true);
-  expect(s.can('MANAGE_USERS')).toBe(false);
+  expect(s.can(['VIEW_AUDIT'])).toBe(true);
+  expect(s.can(['MANAGE_USERS'])).toBe(false);
+  expect(s.can(['MANAGE_USERS', 'VIEW_AUDIT'])).toBe(true);
+  expect(s.can([])).toBe(false);
 });
 
 it('load() clears the session when /me fails', async () => {

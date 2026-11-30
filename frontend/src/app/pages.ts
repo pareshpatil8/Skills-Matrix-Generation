@@ -1,5 +1,5 @@
 // UI-02..UI-17 (PRD §6); path is the lower-cased id; permission lists the codes (any one opens it).
-export const pages = [
+export const pages = ([
   ['UI-02', 'Management overview', ['VIEW_ASSESSMENTS']],
   ['UI-03', 'Developer directory', ['VIEW_ASSESSMENTS']],
   ['UI-04', 'Developer skill profile', ['VIEW_ASSESSMENTS']],
@@ -16,4 +16,4 @@ export const pages = [
   ['UI-15', 'Reports and exports', ['EXPORT_REPORTS']],
   ['UI-16', 'Users/roles/audit', ['MANAGE_USERS', 'VIEW_AUDIT']],
   ['UI-17', 'Pilot validation workspace', ['VIEW_ASSESSMENTS']],
-].map(([id, title, permission]) => ({ id, title, permission, path: id.toLowerCase() }));
+] as [string, string, string[]][]).map(([id, title, permission]) => ({ id, title, permission, path: id.toLowerCase() }));
