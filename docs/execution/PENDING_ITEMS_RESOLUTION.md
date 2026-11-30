@@ -221,3 +221,18 @@ Unconstrained, 3 parallel agents could finish the code in ~2–3 weeks of contin
 | 8 | 100% unit + 100% mutation coverage | **Accepted** in §6. Your call on the measurement-exclusion list (generated code, `main`, SQL). |
 | 9 | Ponytail POC | **Done** in §8. Recommendation: adopt `full` for implementation agents only. |
 | 10 | Headroom check | **Done** in §7. Recommendation: do not use. |
+
+---
+
+## 11. Final decisions (user, 2026-11-30): all pending items closed
+
+| ID | Decision | Applied as |
+|---|---|---|
+| G0-CR | "Go with proposal" | **Accepted:** CR-01, 03, 04, 05, 06, 07, 08, 09, 11, 12. **Accepted as a configurable setting:** CR-02 (fallback authority default = triage-only). **Deferred:** CR-10 (Q70 indefinite retention stays binding). |
+| U-05 (confirmed) | Java 21, Spring Boot 4, local cache / in-memory store where required, latest Angular, H2 for development mode and all test execution, Oracle for production | Caffeine in-process cache. Angular = latest stable major at T01, pinned. H2 Oracle-mode profile `dev`/`test`, Oracle profile `prod`. Oracle-only behaviour (row locks, SKIP LOCKED leases) is verified on real Oracle in T29/T30 before production. |
+| D-03 | Pilot assessed technologies: not separately specified | **Default applied:** the pilot assesses developers on **Java/Spring Boot, Angular and Oracle SQL**, matching your own stack. This is taxonomy data, changeable at any time without code changes. |
+| U-06 (closed) | Coverage exclusions: not separately specified | **Strict default applied:** 100% line/branch (JaCoCo) and 100% mutation (PIT) on *all hand-written Java*, including the Spring Boot `main` class (covered by a startup test). Only machine-generated code (OpenAPI-generated sources) is excluded from measurement. SQL migrations are not Java and are tested by migration tests. Frontend: 100% Vitest coverage + 100% Stryker mutation on all hand-written TypeScript. |
+| U-07 | **Ponytail by default for all agents** (lead, implementers, reviewers) | Vendored at T01 as project skill `.claude/skills/ponytail/SKILL.md` (MIT licence retained), level `full`. `CLAUDE.md` instructs every session and agent to apply it. Guardrail in `CLAUDE.md`: for reviewers, Ponytail applies to *their own output* (concise findings, minimal suggested fixes). It never reduces review depth, security checks, test/mutation gates or PRD/DRD traceability checks. Ponytail's own rule "never cut validation, security, error handling" is restated there. |
+| U-08 | Headroom | Not used (§7). |
+
+### Pending items status: **ALL CLOSED.** Development remains NOT STARTED until explicit kickoff approval.

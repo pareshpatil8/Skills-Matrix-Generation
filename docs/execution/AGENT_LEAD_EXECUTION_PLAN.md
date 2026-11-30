@@ -4,6 +4,17 @@ Status: PLAN ONLY. Development is not authorized. The PRD v2.0 and DRD v2.0 also
 Inputs: PRD v2.0 (PR-F001–F062, PR-N001–N015, AT-01–AT-22), DRD v2.0 (§16, §33, §35–§49), and the user's draft "Resilient Agentic Execution Plan".
 Date: 2026-11-30
 
+> **Revision 2 (2026-11-30): binding decisions override this plan where they differ.** See `PENDING_ITEMS_RESOLUTION.md` §1 and §11.
+> - Runtime is Claude Code cloud.
+> - CR proposal is accepted (CR-02 configurable, CR-10 deferred).
+> - Accuracy and performance gates are **binding** (supersedes findings F1/F2 below).
+> - Webhooks are in scope, with T09-ENV verification in your environment.
+> - Stack: Java 21, Spring Boot 4, Caffeine, latest Angular, H2 for dev/test, Oracle for prod.
+> - 100% coverage and 100% mutation, with generated code the only exclusion.
+> - **Ponytail `full` applies to all agents** (supersedes §1/§2 "implementation agents only").
+> - Headroom is excluded.
+> - Gates G0, D-01, D-02 (configurable), D-03, D-04 (binding), D-05 (Q70 stays) and D-08 are resolved. D-06 (Qwen TLS) and D-07 (primary deployment target) are needed only before T17-live and T29 and do not block kickoff.
+
 ---
 
 ## 0. Review of the draft plan against the PRD and DRD
