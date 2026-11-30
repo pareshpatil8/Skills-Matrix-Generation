@@ -1,6 +1,6 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { computed, inject, Injectable, signal } from '@angular/core';
-import { catchError, firstValueFrom, of } from 'rxjs';
+import { firstValueFrom } from 'rxjs';
 
 export interface Me {
   username: string;
@@ -32,17 +32,31 @@ export class SessionService {
   }
 
   async login(username: string, password: string) {
+    const post = () => firstValueFrom(this.http.post('/api/v1/auth/login', { username, password }));
     try {
-      await firstValueFrom(this.http.post('/api/v1/auth/login', { username, password }));
+      try {
+        await post();
+      } catch (e) {
+        // 403 = no XSRF cookie yet: prime it with GET /me, then retry once.
+        if ((e as HttpErrorResponse).status !== 403) throw e;
+        await this.load();
+        await post();
+      }
       return await this.load();
     } catch {
       return false;
     }
   }
 
+  // Returns false when the server did not confirm: the session is then kept so the user can retry.
   async logout() {
-    await firstValueFrom(this.http.post('/api/v1/auth/logout', null).pipe(catchError(() => of(null))));
+    try {
+      await firstValueFrom(this.http.post('/api/v1/auth/logout', null));
+    } catch {
+      return false;
+    }
     this.clear();
+    return true;
   }
 
   clear() {

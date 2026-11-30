@@ -7,7 +7,7 @@ import { LoginPage } from './login-page';
 
 const GENERIC = 'Sign-in failed. Check your username and password and try again.';
 
-async function setup(url = '/login') {
+async function setup(url = '/login', prime = true) {
   TestBed.configureTestingModule({
     providers: [
       provideRouter([
@@ -19,6 +19,7 @@ async function setup(url = '/login') {
     ],
   });
   const h = await RouterTestingHarness.create(url);
+  if (prime) TestBed.inject(HttpTestingController).expectOne('/api/v1/auth/me').flush(null, { status: 401, statusText: 'Unauthorized' });
   const el: HTMLElement = h.routeNativeElement as HTMLElement;
   const q = <T extends HTMLElement>(sel: string) => el.querySelector<T>(sel);
   const fill = (u: string, p: string) => {
@@ -129,6 +130,22 @@ it('shows the same message for server errors and clears it after a later success
   });
   t.submit();
   t.ctl.expectOne('/api/v1/auth/login').flush({});
+  await vi.waitFor(() => t.ctl.expectOne('/api/v1/auth/me').flush(ME));
+  await vi.waitFor(() => expect(t.router.url).toBe('/ui-02'));
+});
+
+it('primes the XSRF cookie with GET /me on open, tolerating 401', async () => {
+  const ctl = (await setup()).ctl;
+  ctl.verify();
+});
+
+it('re-primes and retries once when the first login gets a CSRF 403', async () => {
+  const t = await setup();
+  t.fill('ada', 'pw');
+  t.submit();
+  t.ctl.expectOne('/api/v1/auth/login').flush(null, { status: 403, statusText: 'Forbidden' });
+  await vi.waitFor(() => t.ctl.expectOne('/api/v1/auth/me').flush(null, { status: 401, statusText: 'Unauthorized' }));
+  await vi.waitFor(() => t.ctl.expectOne('/api/v1/auth/login').flush({}));
   await vi.waitFor(() => t.ctl.expectOne('/api/v1/auth/me').flush(ME));
   await vi.waitFor(() => expect(t.router.url).toBe('/ui-02'));
 });

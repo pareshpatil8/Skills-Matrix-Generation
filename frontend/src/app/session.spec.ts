@@ -71,10 +71,27 @@ it('login() returns false when the session cannot be loaded afterwards', async (
   expect(await p).toBe(false);
 });
 
-it.each([
-  ['succeeds', { status: 200, statusText: 'OK' }],
-  ['fails', { status: 500, statusText: 'x' }],
-])('logout() posts and clears the session even if the call %s', async (_n, init) => {
+it('login() retries once after a 403, then loads the session', async () => {
+  const { s, ctl } = setup();
+  const p = s.login('ada', 'pw');
+  ctl.expectOne('/api/v1/auth/login').flush(null, { status: 403, statusText: 'Forbidden' });
+  await vi.waitFor(() => ctl.expectOne('/api/v1/auth/me').flush(null, { status: 401, statusText: 'x' }));
+  await vi.waitFor(() => ctl.expectOne('/api/v1/auth/login').flush({}));
+  await vi.waitFor(() => ctl.expectOne('/api/v1/auth/me').flush(ME));
+  expect(await p).toBe(true);
+});
+
+it('login() gives up when the retry is also refused', async () => {
+  const { s, ctl } = setup();
+  const p = s.login('ada', 'pw');
+  ctl.expectOne('/api/v1/auth/login').flush(null, { status: 403, statusText: 'Forbidden' });
+  await vi.waitFor(() => ctl.expectOne('/api/v1/auth/me').flush(null, { status: 401, statusText: 'x' }));
+  await vi.waitFor(() => ctl.expectOne('/api/v1/auth/login').flush(null, { status: 403, statusText: 'Forbidden' }));
+  expect(await p).toBe(false);
+  ctl.expectNone('/api/v1/auth/me');
+});
+
+it('logout() posts and clears the session on success', async () => {
   const { s, ctl } = setup();
   const l = s.load();
   ctl.expectOne('/api/v1/auth/me').flush(ME);
@@ -82,9 +99,20 @@ it.each([
   const p = s.logout();
   const req = ctl.expectOne('/api/v1/auth/logout');
   expect(req.request.method).toBe('POST');
-  req.flush(null, init);
-  await p;
+  req.flush(null);
+  expect(await p).toBe(true);
   expect(s.user()).toBeNull();
+});
+
+it('logout() keeps the session and returns false when the server call fails', async () => {
+  const { s, ctl } = setup();
+  const l = s.load();
+  ctl.expectOne('/api/v1/auth/me').flush(ME);
+  await l;
+  const p = s.logout();
+  ctl.expectOne('/api/v1/auth/logout').flush(null, { status: 500, statusText: 'x' });
+  expect(await p).toBe(false);
+  expect(s.user()).toEqual(ME);
 });
 
 it('keeps nothing in web storage', async () => {

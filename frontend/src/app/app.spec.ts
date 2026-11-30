@@ -89,6 +89,23 @@ it('signs out: posts logout, clears the session and shows login', async () => {
   expect(fixture.nativeElement.querySelector('header button')).toBeNull();
 });
 
+it('shows an alert and stays signed in when server logout fails', async () => {
+  const { fixture, ctl } = await setup();
+  expect(fixture.nativeElement.querySelector('[role=alert]')).toBeNull();
+  fixture.nativeElement.querySelector('header button').click();
+  ctl.expectOne('/api/v1/auth/logout').flush(null, { status: 500, statusText: 'x' });
+  await fixture.whenStable();
+  fixture.detectChanges();
+  expect(fixture.nativeElement.querySelector('[role=alert]').textContent).toContain('Sign-out failed');
+  expect(TestBed.inject(Router).url).toBe('/');
+  expect(TestBed.inject(SessionService).user()).not.toBeNull();
+  fixture.nativeElement.querySelector('header button').click();
+  ctl.expectOne('/api/v1/auth/logout').flush(null);
+  await fixture.whenStable();
+  fixture.detectChanges();
+  expect(fixture.nativeElement.querySelector('[role=alert]')).toBeNull();
+});
+
 it('skip link focuses main without navigating', async () => {
   const { fixture } = await setup();
   const skip: HTMLAnchorElement = fixture.nativeElement.querySelector('a.skip');

@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { pages } from './pages';
 import { SessionService } from './session';
@@ -24,6 +24,9 @@ import { SessionService } from './session';
         <button type="button" (click)="signOut()">Sign out</button>
       }
     </header>
+    @if (signOutFailed()) {
+      <p role="alert">Sign-out failed: the server could not end your session. You are still signed in. Try again.</p>
+    }
     <div class="body">
       <nav aria-label="Main">
         <ul>
@@ -47,8 +50,11 @@ export class App {
   protected readonly disclaimer =
     'Evidence-based engineering advisory; does not measure all dimensions of professional performance.';
 
+  protected readonly signOutFailed = signal(false);
+
   protected async signOut() {
-    await this.session.logout();
-    await this.router.navigateByUrl('/login');
+    const ok = await this.session.logout();
+    this.signOutFailed.set(!ok);
+    if (ok) await this.router.navigateByUrl('/login');
   }
 }

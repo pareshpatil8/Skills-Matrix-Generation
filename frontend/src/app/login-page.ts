@@ -56,6 +56,11 @@ export class LoginPage {
   protected readonly failed = signal(false);
   protected readonly busy = signal(false);
 
+  constructor() {
+    // Primes the XSRF cookie (a 401 is expected and ignored) so the first sign-in works.
+    void this.session.load();
+  }
+
   protected invalid(name: 'username' | 'password') {
     const c = this.form.controls[name];
     return c.touched && c.invalid;
