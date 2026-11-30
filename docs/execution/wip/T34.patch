@@ -348,3 +348,15 @@ index 0000000..fa5e6d7
 @@ -0,0 +1,2 @@
 +-- T34: time-based automatic unlock. NULL on a LOCKED account means "until an administrator unlocks it".
 +ALTER TABLE app_user ADD (locked_until TIMESTAMP WITH TIME ZONE);
+diff --git a/docs/execution/reports/T34.md b/docs/execution/reports/T34.md
+new file mode 100644
+index 0000000..5c5ddf7
+--- /dev/null
++++ b/docs/execution/reports/T34.md
+@@ -0,0 +1,6 @@
++# T34 report: timed auto-unlock + admin unlock
++Task: T34 | Parent: P1 | Status: implemented | Tests: new `LockoutExpiryTest` (4), `SecurityTest` unchanged except ctor args.
++- `V7__lockout_until.sql`: `app_user.locked_until` (NULL on a LOCKED account = admin-only unlock).
++- `UserService`: lock sets `locked_until = now + smg.security.lockout-duration` (ISO-8601, default PT15M, `SMG_LOCKOUT_DURATION`). Every login attempt first runs one conditional UPDATE (unknown names update 0 rows, so no timing/enumeration signal); expired locks become ACTIVE, counter 0, audit `AUTO_UNLOCK`. Before expiry the generic 401 is unchanged. `Clock` bean in `SecurityConfig`.
++- `POST /api/v1/users/{id}/unlock` (MANAGE_USERS): LOCKED only (409 otherwise, 404 unknown), audit `ADMIN_UNLOCK`; denial audited by existing handler.
++Gate: `com.smg.security` JaCoCo 100/100, PIT 105/105. Full `mvn verify` fails ONLY on `com.smg.ai` coverage (T17 code present, its tests absent in this base); not touched here.
