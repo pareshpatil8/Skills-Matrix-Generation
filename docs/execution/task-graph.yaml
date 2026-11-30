@@ -104,13 +104,13 @@ tasks:
     title: UI-managed source endpoints and credential aliases
     depends_on: [T04, T05, T31]
     effort: 4
-    status: RUNNING
+    status: TESTING
     external: false
     owner: agent-a
     branch: claude/happy-turing-7gk9jv
     base_commit: 3e810bee25d6d2568d2aba1c00933bbae6a47b23
     head_commit: null
-    lease_expires_at: '2026-11-30T22:29:49Z'
+    lease_expires_at: '2026-11-30T22:58:09Z'
     retry_count: 0
   - id: T07
     parent: P2
