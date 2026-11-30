@@ -1,0 +1,82 @@
+{
+  "id": 5,
+  "iid": 5,
+  "project_id": 1,
+  "title": "Approvals API",
+  "description": "Test",
+  "state": "opened",
+  "created_at": "2016-06-08T00:19:52.638Z",
+  "updated_at": "2016-06-08T21:20:42.470Z",
+  "merge_status": "cannot_be_merged",
+  "approved": false,
+  "approvals_required": 2,
+  "approvals_left": 1,
+  "require_password_to_approve": false,
+  "approved_by": [
+    {
+      "user": {
+        "id": 1,
+        "username": "root",
+        "public_email": "",
+        "name": "Administrator",
+        "state": "active",
+        "locked": false,
+        "avatar_url": "http://gitlab.example.internal/avatar/e64c7d89f26bd1972efa854d13d7dd61?s=80&d=identicon",
+        "web_url": "http://gitlab.example.internal/root"
+      },
+      "approved_at": "2016-06-09T01:45:21.720Z"
+    }
+  ],
+  "suggested_approvers": [
+    {
+      "id": 2,
+      "username": "ryley",
+      "public_email": "",
+      "name": "Nico Cartwright",
+      "state": "active",
+      "locked": false,
+      "avatar_url": "http://gitlab.example.internal/avatar/cf7ad14b34162a76d593e3affca2adca?s=80&d=identicon",
+      "web_url": "http://gitlab.example.internal/ryley"
+    }
+  ],
+  "approvers": [
+    {
+      "user": {
+        "id": 1,
+        "username": "root",
+        "public_email": "",
+        "name": "Administrator",
+        "state": "active",
+        "locked": false,
+        "avatar_url": "http://gitlab.example.internal/avatar/e64c7d89f26bd1972efa854d13d7dd61?s=80&d=identicon",
+        "web_url": "http://gitlab.example.internal/root"
+      }
+    },
+    {
+      "user": {
+        "id": 2,
+        "username": "ryley",
+        "public_email": "",
+        "name": "Nico Cartwright",
+        "state": "active",
+        "locked": false,
+        "avatar_url": "http://gitlab.example.internal/avatar/cf7ad14b34162a76d593e3affca2adca?s=80&d=identicon",
+        "web_url": "http://gitlab.example.internal/ryley"
+      }
+    }
+  ],
+  "approver_groups": [],
+  "user_has_approved": false,
+  "user_can_approve": true,
+  "approval_rules_left": [
+    {
+      "id": 1,
+      "name": "Ruby",
+      "rule_type": "regular"
+    }
+  ],
+  "has_approval_rules": true,
+  "merge_request_approvers_available": true,
+  "multiple_approval_rules_available": true,
+  "invalid_approvers_rules": []
+}

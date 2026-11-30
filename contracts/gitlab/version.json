@@ -1,0 +1,12 @@
+{
+  "version": "18.1.1-ee",
+  "revision": "ceb07b24cb0",
+  "kas": {
+    "enabled": true,
+    "externalUrl": "grpc://gitlab.example.internal",
+    "externalK8sProxyUrl": "https://gitlab.example.internal/k8s-proxy",
+    "version": "18.1.1"
+  },
+  "enterprise": true,
+  "plan": "ultimate"
+}

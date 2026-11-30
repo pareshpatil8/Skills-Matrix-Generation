@@ -1,0 +1,7 @@
+{
+  "_status": "ASSUMED — verify in T02b",
+  "_source": "vllm ErrorResponse/ErrorInfo shape (older vLLM releases flatten it as {\"object\":\"error\",\"message\",\"type\",\"param\",\"code\"}); vLLM itself returns 401 only when started with --api-key; otherwise raised by a gateway (body then may be non-JSON)",
+  "http_status": 401,
+  "headers": {"Content-Type": "application/json"},
+  "body": {"error": {"message": "Unauthorized", "type": "Unauthorized", "param": null, "code": 401}}
+}

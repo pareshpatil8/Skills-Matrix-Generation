@@ -1,0 +1,8 @@
+{
+  "_source": "https://gitlab.com/gitlab-org/gitlab/-/raw/master/doc/administration/settings/user_and_ip_rate_limits.md#response-headers",
+  "RateLimit-Limit": "60",
+  "RateLimit-Name": "throttle_authenticated_api",
+  "RateLimit-Observed": "27",
+  "RateLimit-Remaining": "33",
+  "RateLimit-Reset": "1609844400"
+}

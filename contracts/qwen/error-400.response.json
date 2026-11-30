@@ -1,0 +1,7 @@
+{
+  "_status": "ASSUMED — verify in T02b",
+  "_source": "vllm ErrorResponse/ErrorInfo shape (older vLLM releases flatten it as {\"object\":\"error\",\"message\",\"type\",\"param\",\"code\"}); context overflow and invalid-parameter cases both return 400",
+  "http_status": 400,
+  "headers": {"Content-Type": "application/json"},
+  "body": {"error": {"message": "This model's maximum context length is 32768 tokens. However, you requested 40000 tokens in the messages. Please reduce the length of the messages.", "type": "BadRequestError", "param": null, "code": 400}}
+}

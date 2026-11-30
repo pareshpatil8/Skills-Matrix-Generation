@@ -1,0 +1,16 @@
+{
+  "_status": "ASSUMED - verify in T02b. Developer edition+ endpoint is not in the open-source repo; shape recalled from the public SonarQube web API docs.",
+  "pullRequests": [
+    {
+      "key": "1543",
+      "title": "Minor change",
+      "branch": "feature/foo",
+      "base": "main",
+      "status": {"qualityGateStatus": "OK", "bugs": 0, "vulnerabilities": 0, "codeSmells": 0},
+      "analysisDate": "2026-03-01T10:15:42+0000",
+      "url": "https://gitlab.example.internal/example-group/example-service/-/merge_requests/1543",
+      "target": "main",
+      "commit": {"sha": "0000000000000000000000000000000000000000"}
+    }
+  ]
+}

@@ -1,0 +1,46 @@
+{
+  "approval_rules_overwritten": true,
+  "rules": [
+    {
+      "id": 1,
+      "name": "Ruby",
+      "rule_type": "regular",
+      "eligible_approvers": [
+        {
+          "id": 4,
+          "name": "John Doe",
+          "username": "jdoe",
+          "state": "active",
+          "avatar_url": "https://gitlab.example.internal/avatar/0?s=80&d=identicon",
+          "web_url": "http://gitlab.example.internal/jdoe"
+        }
+      ],
+      "approvals_required": 2,
+      "users": [
+        {
+          "id": 4,
+          "name": "John Doe",
+          "username": "jdoe",
+          "state": "active",
+          "avatar_url": "https://gitlab.example.internal/avatar/0?s=80&d=identicon",
+          "web_url": "http://gitlab.example.internal/jdoe"
+        }
+      ],
+      "groups": [],
+      "contains_hidden_groups": false,
+      "approved_by": [
+        {
+          "id": 4,
+          "name": "John Doe",
+          "username": "jdoe",
+          "state": "active",
+          "avatar_url": "https://gitlab.example.internal/avatar/0?s=80&d=identicon",
+          "web_url": "http://gitlab.example.internal/jdoe"
+        }
+      ],
+      "source_rule": null,
+      "approved": true,
+      "overridden": false
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "_status": "ASSUMED — verify in T02b",
+  "_source": "vllm ChatCompletionResponse + UsageInfo (same files as chat-request.json)",
+  "id": "chatcmpl-00000000000000000000000000000000",
+  "object": "chat.completion",
+  "created": 1767225600,
+  "model": "qwen-placeholder-model",
+  "choices": [
+    {"index": 0, "message": {"role": "assistant", "content": "{\"level\": 4, \"rationale\": \"Consistent merged work with solid coverage.\"}"}, "logprobs": null, "finish_reason": "stop"}
+  ],
+  "usage": {"prompt_tokens": 61, "total_tokens": 91, "completion_tokens": 30}
+}

@@ -1,0 +1,15 @@
+{
+  "_source": "https://gitlab.com/gitlab-org/gitlab/-/raw/master/doc/administration/settings/user_and_ip_rate_limits.md (429 = plain-text body, default 'Retry later'; extra headers on throttled requests)",
+  "status": 429,
+  "headers": {
+    "Content-Type": "text/plain",
+    "RateLimit-Limit": "60",
+    "RateLimit-Name": "throttle_authenticated_api",
+    "RateLimit-Observed": "67",
+    "RateLimit-Remaining": "0",
+    "RateLimit-Reset": "1609844400",
+    "RateLimit-ResetTime": "Tue, 05 Jan 2021 11:00:00 GMT",
+    "Retry-After": "30"
+  },
+  "body": "Retry later\n"
+}

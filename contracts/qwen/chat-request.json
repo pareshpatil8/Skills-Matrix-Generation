@@ -1,0 +1,14 @@
+{
+  "_status": "ASSUMED — verify in T02b",
+  "_source": "OpenAI-compatible chat completions as served by vLLM: https://raw.githubusercontent.com/vllm-project/vllm/main/vllm/entrypoints/openai/chat_completion/protocol.py",
+  "_headers": {"Authorization": "Bearer <token from env>", "Content-Type": "application/json"},
+  "model": "qwen-placeholder-model",
+  "messages": [
+    {"role": "system", "content": "Return only JSON matching {\"level\": integer 1-5, \"rationale\": string}."},
+    {"role": "user", "content": "Evidence: 12 merged MRs, 81% coverage. Rate the skill 'testing'."}
+  ],
+  "temperature": 0,
+  "max_tokens": 256,
+  "stream": false,
+  "response_format": {"type": "json_object"}
+}

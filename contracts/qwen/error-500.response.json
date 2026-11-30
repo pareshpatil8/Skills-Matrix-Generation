@@ -1,0 +1,7 @@
+{
+  "_status": "ASSUMED — verify in T02b",
+  "_source": "vllm ErrorResponse/ErrorInfo shape (older vLLM releases flatten it as {\"object\":\"error\",\"message\",\"type\",\"param\",\"code\"}); engine failure",
+  "http_status": 500,
+  "headers": {"Content-Type": "application/json"},
+  "body": {"error": {"message": "Internal server error", "type": "InternalServerError", "param": null, "code": 500}}
+}

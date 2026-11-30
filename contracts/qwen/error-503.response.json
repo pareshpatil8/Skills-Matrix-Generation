@@ -1,0 +1,7 @@
+{
+  "_status": "ASSUMED — verify in T02b",
+  "_source": "vllm ErrorResponse/ErrorInfo shape (older vLLM releases flatten it as {\"object\":\"error\",\"message\",\"type\",\"param\",\"code\"}); model loading or engine dead; gateway/vLLM",
+  "http_status": 503,
+  "headers": {"Content-Type": "application/json"},
+  "body": {"error": {"message": "Service temporarily unavailable", "type": "ServiceUnavailable", "param": null, "code": 503}}
+}

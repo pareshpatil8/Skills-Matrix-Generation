@@ -1,0 +1,10 @@
+{
+  "_source": "https://gitlab.com/gitlab-org/gitlab/-/raw/master/doc/api/rest/_index.md#offset-based-pagination (hostnames anonymised)",
+  "Link": "<https://gitlab.example.internal/api/v4/projects/8/merge_requests?page=1&per_page=3>; rel=\"prev\", <https://gitlab.example.internal/api/v4/projects/8/merge_requests?page=3&per_page=3>; rel=\"next\", <https://gitlab.example.internal/api/v4/projects/8/merge_requests?page=1&per_page=3>; rel=\"first\", <https://gitlab.example.internal/api/v4/projects/8/merge_requests?page=3&per_page=3>; rel=\"last\"",
+  "X-Next-Page": "3",
+  "X-Page": "2",
+  "X-Per-Page": "3",
+  "X-Prev-Page": "1",
+  "X-Total": "8",
+  "X-Total-Pages": "3"
+}

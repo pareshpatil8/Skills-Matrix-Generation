@@ -1,0 +1,12 @@
+{
+  "_status": "ASSUMED — verify in T02b",
+  "_note": "finish_reason=length: output cut at max_tokens; content is invalid JSON. Adapter must treat as retryable/failed, never parse.",
+  "id": "chatcmpl-00000000000000000000000000000001",
+  "object": "chat.completion",
+  "created": 1767225600,
+  "model": "qwen-placeholder-model",
+  "choices": [
+    {"index": 0, "message": {"role": "assistant", "content": "{\"level\": 4, \"rationale\": \"Consistent merged"}, "logprobs": null, "finish_reason": "length"}
+  ],
+  "usage": {"prompt_tokens": 61, "total_tokens": 317, "completion_tokens": 256}
+}

@@ -1,0 +1,5 @@
+{
+  "_source": "https://gitlab.com/gitlab-org/gitlab/-/raw/master/doc/api/rest/_index.md#keyset-based-pagination (hostnames anonymised)",
+  "_note": "Keyset: no X-Total/X-Total-Pages; follow rel=next until absent. per_page max 100.",
+  "Link": "<https://gitlab.example.internal/api/v4/projects?pagination=keyset&per_page=50&order_by=id&sort=asc&id_after=42>; rel=\"next\""
+}

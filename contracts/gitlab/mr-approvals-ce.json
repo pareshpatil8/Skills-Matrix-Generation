@@ -1,0 +1,20 @@
+{
+  "user_has_approved": false,
+  "user_can_approve": true,
+  "approved": true,
+  "approved_by": [
+    {
+      "user": {
+        "id": 1,
+        "username": "root",
+        "public_email": "",
+        "name": "Administrator",
+        "state": "active",
+        "locked": false,
+        "avatar_url": "http://gitlab.example.internal/avatar/e64c7d89f26bd1972efa854d13d7dd61?s=80&d=identicon",
+        "web_url": "http://gitlab.example.internal/root"
+      },
+      "approved_at": "2016-06-09T01:45:21.720Z"
+    }
+  ]
+}

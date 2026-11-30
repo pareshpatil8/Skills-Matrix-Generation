@@ -1,0 +1,12 @@
+{
+  "Content-Type": "application/json",
+  "User-Agent": "GitLab/18.1.1-ee",
+  "X-Gitlab-Event": "Merge Request Hook",
+  "X-Gitlab-Instance": "https://gitlab.example.internal",
+  "X-Gitlab-Token": "REPLACE_WITH_WEBHOOK_SECRET",
+  "X-Gitlab-Event-UUID": "00000000-0000-4000-8000-000000000002",
+  "X-Gitlab-Webhook-UUID": "00000000-0000-4000-8000-0000000000f2",
+  "Idempotency-Key": "f5e5f430-f57b-4e6e-9fac-d9128cd7232f",
+  "webhook-id": "f5e5f430-f57b-4e6e-9fac-d9128cd7232f",
+  "webhook-timestamp": "1744578123"
+}

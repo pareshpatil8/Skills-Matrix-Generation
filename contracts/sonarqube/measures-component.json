@@ -1,0 +1,14 @@
+{
+  "component": {
+    "key": "example-group:example-service",
+    "name": "example-service",
+    "qualifier": "TRK",
+    "measures": [
+      {"metric": "coverage", "value": "81.3", "bestValue": false},
+      {"metric": "bugs", "value": "3", "bestValue": false},
+      {"metric": "vulnerabilities", "value": "1", "bestValue": false},
+      {"metric": "code_smells", "value": "42", "bestValue": false},
+      {"metric": "duplicated_lines_density", "value": "2.4", "bestValue": false}
+    ]
+  }
+}

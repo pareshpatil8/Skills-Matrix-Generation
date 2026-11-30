@@ -1,0 +1,95 @@
+{
+  "_status": "DERIVED - minimal, shaped like webservices-list.json (source example); real instance lists hundreds of services. Only the presence/absence of api/project_pull_requests matters for CR-05.",
+  "webServices": [
+    {
+      "path": "api/components",
+      "since": "4.2",
+      "description": "api/components",
+      "actions": [
+        {
+          "key": "search_projects",
+          "description": "search_projects",
+          "since": "6.2",
+          "internal": false,
+          "post": false,
+          "hasResponseExample": true
+        }
+      ]
+    },
+    {
+      "path": "api/measures",
+      "since": "5.4",
+      "description": "api/measures",
+      "actions": [
+        {
+          "key": "component",
+          "description": "component",
+          "since": "5.4",
+          "internal": false,
+          "post": false,
+          "hasResponseExample": true
+        }
+      ]
+    },
+    {
+      "path": "api/issues",
+      "since": "3.6",
+      "description": "api/issues",
+      "actions": [
+        {
+          "key": "search",
+          "description": "search",
+          "since": "3.6",
+          "internal": false,
+          "post": false,
+          "hasResponseExample": true
+        }
+      ]
+    },
+    {
+      "path": "api/project_branches",
+      "since": "6.6",
+      "description": "api/project_branches",
+      "actions": [
+        {
+          "key": "list",
+          "description": "list",
+          "since": "6.6",
+          "internal": false,
+          "post": false,
+          "hasResponseExample": true
+        }
+      ]
+    },
+    {
+      "path": "api/webservices",
+      "since": "4.2",
+      "description": "api/webservices",
+      "actions": [
+        {
+          "key": "list",
+          "description": "list",
+          "since": "4.2",
+          "internal": false,
+          "post": false,
+          "hasResponseExample": true
+        }
+      ]
+    },
+    {
+      "path": "api/system",
+      "since": "4.2",
+      "description": "api/system",
+      "actions": [
+        {
+          "key": "status",
+          "description": "status",
+          "since": "5.2",
+          "internal": false,
+          "post": false,
+          "hasResponseExample": true
+        }
+      ]
+    }
+  ]
+}

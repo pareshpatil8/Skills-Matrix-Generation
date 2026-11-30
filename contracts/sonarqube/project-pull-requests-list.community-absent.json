@@ -1,0 +1,5 @@
+{
+  "_status": "ASSUMED - verify in T02b. Community Build does not register api/project_pull_requests; SonarQube answers unknown WS paths with HTTP 404. Capability negotiation (CR-05) must treat 404 here, or absence of the path in api/webservices/list, as 'no PR analysis'.",
+  "http_status": 404,
+  "body": {"errors": [{"msg": "Unknown url : /api/project_pull_requests/list"}]}
+}
