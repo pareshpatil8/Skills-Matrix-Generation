@@ -14,6 +14,7 @@ import java.util.Base64;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import javax.net.ssl.SSLException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
@@ -28,7 +29,7 @@ import tools.jackson.databind.json.JsonMapper;
  */
 @Component
 class SourceConnectionTester {
-  enum Category { NO_CREDENTIAL, INVALID_URL, TIMEOUT, UNREACHABLE, AUTH, REDIRECT, HTTP_ERROR, BAD_RESPONSE }
+  enum Category { NO_CREDENTIAL, INVALID_URL, TIMEOUT, TLS_ERROR, UNREACHABLE, AUTH, REDIRECT, HTTP_ERROR, BAD_RESPONSE }
 
   record Result(boolean ok, String version, String edition, List<String> capabilities, Category error) {}
 
@@ -115,6 +116,8 @@ class SourceConnectionTester {
       }
     } catch (HttpTimeoutException e) {
       throw new Failure(Category.TIMEOUT);
+    } catch (SSLException e) { // handshake, certificate or protocol mismatch: an operator fix, not a network outage
+      throw new Failure(Category.TLS_ERROR);
     } catch (IOException e) {
       throw new Failure(Category.UNREACHABLE);
     } catch (InterruptedException e) {

@@ -203,6 +203,12 @@ class SourceConnectionTesterTest {
   }
 
   @Test
+  void tlsFailureIsNotReportedAsUnreachable() throws Exception {
+    HttpServer s = gitlab(200, fixture("gitlab/version.json"), 200, "{}");
+    failed(tester.test(Kind.GITLAB, url(s).replace("http:", "https:"), SECRET), Category.TLS_ERROR);
+  }
+
+  @Test
   void interruptedThreadKeepsItsFlag() throws Exception {
     HttpServer s = gitlab(200, fixture("gitlab/version.json"), 200, "{}");
     Thread.currentThread().interrupt();

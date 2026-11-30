@@ -13,7 +13,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 /** Base-URL rules for source endpoints (threat rows 22, 24): https by default, optional egress host allowlist. */
 @Component
-class SourceUrlPolicy {
+public class SourceUrlPolicy {
   private final boolean allowPlaintext;
   private final Set<String> allowedHosts;
 
@@ -25,7 +25,7 @@ class SourceUrlPolicy {
   }
 
   /** Returns the canonical URL (lower-case scheme and host, no trailing slash) or throws 400. */
-  String check(String raw) {
+  public String check(String raw) {
     URI u;
     try {
       u = new URI(raw.trim());

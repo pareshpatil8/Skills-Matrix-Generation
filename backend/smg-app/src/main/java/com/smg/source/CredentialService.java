@@ -15,7 +15,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 /** Credential aliases (PR-F062): write-only secrets, every change audited without the value. */
 @Service
-class CredentialService {
+public class CredentialService {
   /** Metadata only: the secret is never part of any response. */
   record View(long id, String alias, String keyId, OffsetDateTime createdAt, OffsetDateTime rotatedAt) {}
 
@@ -72,7 +72,7 @@ class CredentialService {
   }
 
   /** Decrypted secret for outbound calls only; callers must never return or log it. */
-  String secret(long id) {
+  public String secret(long id) {
     Sealed s = jdbc.sql("SELECT secret_ciphertext AS ciphertext, key_id FROM credential_alias WHERE id = ?").param(id)
         .query(Sealed.class).optional().orElseThrow(CredentialService::notFound);
     return cipher.open(s.ciphertext(), s.keyId());
