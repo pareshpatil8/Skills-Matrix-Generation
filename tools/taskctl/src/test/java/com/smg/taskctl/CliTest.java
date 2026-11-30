@@ -30,6 +30,7 @@ class CliTest {
             tasks:
             """;
     static final String SHA = "abc1234";
+    static final String BASE = "1111111";
 
     @TempDir
     Path dir;
@@ -73,7 +74,7 @@ class CliTest {
                     external: %b
                     owner: null
                     branch: null
-                    base_commit: null
+                    base_commit: 1111111
                     head_commit: null
                     lease_expires_at: %s
                     retry_count: %d
@@ -281,9 +282,12 @@ class CliTest {
     }
 
     @Test
-    void claimWithoutOptionsLeavesNulls() throws Exception {
-        assertEquals(0, run(diamond(), "claim", "A", "o"));
-        assertTrue(saved().contains("owner: o\n    branch: null\n    base_commit: null\n"));
+    void claimRequiresBase() throws Exception {
+        assertEquals(1, run(diamond(), "claim", "A", "o"));
+        assertEquals("error: claim requires --base <sha>\n", stderr());
+        assertEquals(1, go("claim", "A", "o", "--base", "zz"));
+        assertEquals(0, go("claim", "A", "o", "--base", "deadbee"));
+        assertTrue(saved().contains("owner: o\n    branch: null\n    base_commit: deadbee\n"));
     }
 
     @Test
@@ -357,14 +361,18 @@ class CliTest {
 
     void gate(String text) throws Exception {
         Files.createDirectories(dir.resolve("reports"));
-        Files.writeString(dir.resolve("reports/A-gate.txt"), text);
         Files.writeString(dir.resolve("reports/A-gate.log"), "[INFO] BUILD SUCCESS\n");
+        Files.writeString(dir.resolve("reports/A-gate.txt"), !text.startsWith("GATE PASS") ? text
+                : text.lines().findFirst().get() + "\nLOG-SHA256 " + LOG_HASH + "\n");
     }
+
+    static final String LOG_HASH = "fd4bd3858eb812dcfe84c040454751b48f7a776ca8bf76da3b51c2d0cf0f8739";
 
     @Test
     void completeHappyPath() throws Exception {
         commits.add(SHA);
         ancestry.add(SHA + ">HEAD");
+        ancestry.add(BASE + ">" + SHA);
         gate("GATE PASS " + SHA + "\nmore detail\n");
         assertEquals(0, run(lease("A", "", 1, "REVIEW", "'2026-01-01T00:00:00Z'", 0, false), "complete", "A", SHA));
         String s = saved();
@@ -376,6 +384,7 @@ class CliTest {
     void completeRefusals() throws Exception {
         commits.add(SHA);
         ancestry.add(SHA + ">HEAD");
+        ancestry.add(BASE + ">" + SHA);
         String t = task("A", "", 1, "REVIEW");
         Files.writeString(file, HEAD + t);
         assertEquals(1, go("complete", "A", SHA));
@@ -402,6 +411,7 @@ class CliTest {
     void completeRefusesWrongStatusUnmetDepsMissingLogNotOnHeadBadBase() throws Exception {
         commits.add(SHA);
         ancestry.add(SHA + ">HEAD");
+        ancestry.add(BASE + ">" + SHA);
         gate("GATE PASS " + SHA + "\n");
         for (String s : new String[] {"BLOCKED", "READY", "DONE", "RECOVERING"}) {
             assertEquals(1, run(task("A", "", 1, s), "complete", "A", SHA), s);
@@ -425,14 +435,38 @@ class CliTest {
         assertEquals(1, go("complete", "A", SHA));
         assertEquals("error: " + SHA + " is not on HEAD\n", stderr());
         ancestry.add(SHA + ">HEAD");
-        Files.writeString(file, HEAD + t.replace("base_commit: null", "base_commit: 1111111"));
+        Files.writeString(file, HEAD + t);
         assertEquals(1, go("complete", "A", SHA));
-        assertEquals("error: base_commit 1111111 is not an ancestor of " + SHA + "\n", stderr());
-        Files.writeString(file, HEAD + t.replace("base_commit: null", "base_commit: --x"));
+        assertEquals("error: base_commit 1111111 is not a strict ancestor of " + SHA + "\n", stderr());
+        ancestry.add(BASE + ">" + SHA);
+        ancestry.add(SHA + ">" + BASE); // base == sha style cycle: not strict
         assertEquals(1, go("complete", "A", SHA));
-        ancestry.add("1111111>" + SHA);
-        Files.writeString(file, HEAD + t.replace("base_commit: null", "base_commit: 1111111"));
+        ancestry.remove(SHA + ">" + BASE);
+        Files.writeString(file, HEAD + t.replace("base_commit: 1111111", "base_commit: null"));
+        assertEquals(1, go("complete", "A", SHA));
+        assertEquals("error: base_commit null is not a strict ancestor of " + SHA + "\n", stderr());
+        Files.writeString(file, HEAD + t.replace("base_commit: 1111111", "base_commit: --x"));
+        assertEquals(1, go("complete", "A", SHA));
+        Files.writeString(file, HEAD + t);
         assertEquals(0, go("complete", "A", SHA));
+    }
+
+    @Test
+    void completeChecksLogHash() throws Exception {
+        commits.add(SHA);
+        ancestry.add(SHA + ">HEAD");
+        ancestry.add(BASE + ">" + SHA);
+        Files.writeString(file, HEAD + task("A", "", 1, "REVIEW"));
+        gate("GATE PASS " + SHA + "\n");
+        Path txt = dir.resolve("reports/A-gate.txt");
+        Files.writeString(txt, "GATE PASS " + SHA + "\n");
+        assertEquals(1, go("complete", "A", SHA));
+        assertTrue(stderr().contains("line 2 must be 'LOG-SHA256 " + LOG_HASH + "'"), stderr());
+        Files.writeString(txt, "GATE PASS " + SHA + "\nLOG-SHA256 " + "0".repeat(64) + "\n");
+        assertEquals(1, go("complete", "A", SHA));
+        gate("GATE PASS " + SHA + "\n");
+        Files.writeString(dir.resolve("reports/A-gate.log"), "[INFO] BUILD SUCCESS\ntampered\n");
+        assertEquals(1, go("complete", "A", SHA));
     }
 
     @Test
@@ -440,6 +474,7 @@ class CliTest {
         String full = "a".repeat(40);
         commits.add(full);
         ancestry.add(full + ">HEAD");
+        ancestry.add(BASE + ">" + full);
         gate("GATE PASS " + full + "\n");
         assertEquals(0, run(task("A", "", 1, "REVIEW"), "complete", "A", full));
         String tooLong = "a".repeat(41);
@@ -567,7 +602,7 @@ class CliTest {
         String s = saved();
         assertTrue(s.contains("id: A\n    parent: P0\n    title: t-A\n    depends_on: []\n    effort: 1\n    status: RECOVERING"), s);
         assertTrue(s.contains("status: RECOVERING\n    external: false\n    owner: null\n    branch: null\n"
-                + "    base_commit: null\n    head_commit: null\n    lease_expires_at: null\n    retry_count: 3\n"), s);
+                + "    base_commit: 1111111\n    head_commit: null\n    lease_expires_at: null\n    retry_count: 3\n"), s);
         assertTrue(s.contains("id: D\n    parent: P0\n    title: t-D\n    depends_on: []\n    effort: 1\n    status: RUNNING"), s);
         assertTrue(s.contains("id: E\n    parent: P0\n    title: t-E\n    depends_on: []\n    effort: 1\n    status: REVIEW"), s);
         assertEquals(3, s.split("status: RECOVERING", -1).length - 1);

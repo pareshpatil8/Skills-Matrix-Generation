@@ -3,6 +3,7 @@ package com.smg.taskctl;
 import java.io.PrintStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.MessageDigest;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -10,6 +11,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.EnumMap;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -132,6 +134,9 @@ public final class Cli {
         if (Graph.status(t) != Status.READY) {
             throw new IllegalArgumentException(a.get(0) + " is not READY");
         }
+        if (!SHA.matcher(opt.getOrDefault("--base", "")).matches()) {
+            throw new IllegalArgumentException("claim requires --base <sha>");
+        }
         t.put("status", "RUNNING");
         t.put("owner", a.get(1));
         t.put("branch", opt.get("--branch"));
@@ -191,13 +196,17 @@ public final class Cli {
         if (!Graph.deps(t).stream().allMatch(g::satisfied)) {
             throw new IllegalArgumentException(a.get(0) + " has unmet dependencies");
         }
-        if (!Files.isRegularFile(gate)
-                || !Files.readString(gate).lines().findFirst().orElse("").equals("GATE PASS " + sha)) {
+        List<String> gateLines = Files.isRegularFile(gate) ? Files.readAllLines(gate) : List.of();
+        if (gateLines.isEmpty() || !gateLines.get(0).equals("GATE PASS " + sha)) {
             throw new IllegalArgumentException(gate + " must start with 'GATE PASS " + sha + "'");
         }
         Path log = reports.resolve(a.get(0) + "-gate.log");
         if (!Files.isRegularFile(log) || !Files.readString(log).contains("BUILD SUCCESS")) {
             throw new IllegalArgumentException(log + " must contain 'BUILD SUCCESS'");
+        }
+        String digest = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(log)));
+        if (gateLines.size() < 2 || !gateLines.get(1).equals("LOG-SHA256 " + digest)) {
+            throw new IllegalArgumentException(gate + " line 2 must be 'LOG-SHA256 " + digest + "'");
         }
         if (!git.commitExists(sha)) {
             throw new IllegalArgumentException("commit not found: " + sha);
@@ -206,8 +215,8 @@ public final class Cli {
             throw new IllegalArgumentException(sha + " is not on HEAD");
         }
         String base = java.util.Objects.toString(t.get("base_commit"), null); // an all-digit sha parses as a YAML int
-        if (base != null && (!SHA.matcher(base).matches() || !git.isAncestor(base, sha))) {
-            throw new IllegalArgumentException("base_commit " + base + " is not an ancestor of " + sha);
+        if (base == null || !SHA.matcher(base).matches() || !git.isAncestor(base, sha) || git.isAncestor(sha, base)) {
+            throw new IllegalArgumentException("base_commit " + base + " is not a strict ancestor of " + sha);
         }
         t.put("status", "DONE");
         t.put("head_commit", sha);

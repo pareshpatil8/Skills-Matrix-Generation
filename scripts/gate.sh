@@ -21,4 +21,5 @@ for m in $(find . -path ./node_modules -prune -o -path '*/src/main/java' -type d
   [ -f "$m/target/pit-reports/mutations.xml" ] && [ -f "$m/target/site/jacoco/jacoco.xml" ] || fail "missing coverage/mutation report in $m"
 done
 if [ -f frontend/package.json ]; then (cd frontend && npm run -s gate) >> "$log" 2>&1 || fail "frontend gate"; fi
-for t in "${tasks[@]}"; do echo "GATE PASS ${sha}" > "docs/execution/reports/${t}-gate.txt"; [ "$t" = "$task" ] || cp "$log" "docs/execution/reports/${t}-gate.log"; done; echo "GATE PASS ${sha} (${tasks[*]})"
+lsha="$(sha256sum "$log" | cut -d' ' -f1)"  # taskctl complete recomputes this (T32)
+for t in "${tasks[@]}"; do [ "$t" = "$task" ] || cp "$log" "docs/execution/reports/${t}-gate.log"; printf 'GATE PASS %s\nLOG-SHA256 %s\n' "$sha" "$lsha" > "docs/execution/reports/${t}-gate.txt"; done; echo "GATE PASS ${sha} (${tasks[*]})"
