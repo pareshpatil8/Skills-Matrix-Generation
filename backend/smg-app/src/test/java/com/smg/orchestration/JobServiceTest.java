@@ -16,16 +16,19 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** PR-F014 deduplication and PR-F015 run-level controls against a migrated H2 (or Oracle, see TestDb). */
 class JobServiceTest {
@@ -165,6 +168,32 @@ class JobServiceTest {
     assertThat(result.created()).isFalse();
     assertThat(count("SELECT COUNT(*) FROM analysis_task")).isEqualTo(1);
     assertThat(subscriber(result.taskId(), 1)).isEqualTo("ACTIVE");
+  }
+
+  @Test
+  void attachWaitsWhileAnotherTransactionHoldsTheRunLock() throws Exception {
+    submit(1, "a");
+    TransactionTemplate other = new TransactionTemplate(new DataSourceTransactionManager(db.ds));
+    CountDownLatch locked = new CountDownLatch(1);
+    CountDownLatch release = new CountDownLatch(1);
+    ExecutorService pool = Executors.newFixedThreadPool(2);
+    Future<?> holder = pool.submit(() -> other.executeWithoutResult(s -> {
+      db.jdbc.sql("SELECT run_id FROM run_control WHERE run_id = 1 FOR UPDATE").query(Long.class).single();
+      locked.countDown();
+      try {
+        release.await();
+      } catch (InterruptedException e) {
+        throw new IllegalStateException(e);
+      }
+    }));
+    locked.await();
+    Future<JobService.Attachment> attach = pool.submit(() -> jobs.submitOrAttach(1, spec("b")));
+
+    assertThatThrownBy(() -> attach.get(500, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
+    release.countDown();
+    assertThat(attach.get(30, TimeUnit.SECONDS).created()).isTrue();
+    holder.get(30, TimeUnit.SECONDS);
+    pool.shutdown();
   }
 
   // ---- cancel ----------------------------------------------------------------------------------------------

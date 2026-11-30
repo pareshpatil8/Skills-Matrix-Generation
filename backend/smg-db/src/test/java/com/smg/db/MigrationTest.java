@@ -78,9 +78,9 @@ class MigrationTest {
       }
     }
     tables.remove("FLYWAY_SCHEMA_HISTORY");
-    assertEquals(List.of("ANALYSIS_TASK", "APP_PERMISSION", "APP_ROLE", "APP_ROLE_PERMISSION", "APP_USER", "APP_USER_ROLE",
-        "AUDIT_EVENT", "CREDENTIAL_ALIAS", "EXECUTION_DOMAIN", "RUN_CONTROL", "SCHEDULER_LOCK", "SOURCE_ENDPOINT",
-        "SPRING_SESSION", "SPRING_SESSION_ATTRIBUTES", "TASK_DEPENDENCY", "TASK_SUBSCRIBER"), tables.stream().sorted().toList());
+    assertEquals(List.of("ANALYSIS_TASK", "API_SLOT_LEASE", "APP_PERMISSION", "APP_ROLE", "APP_ROLE_PERMISSION", "APP_USER", "APP_USER_ROLE",
+        "AUDIT_EVENT", "CREDENTIAL_ALIAS", "EXECUTION_DOMAIN", "MODEL_CONFIG_VERSION", "RUN_CONTROL", "SCHEDULER_LOCK", "SOURCE_ENDPOINT",
+        "SPRING_SESSION", "SPRING_SESSION_ATTRIBUTES", "TASK_ATTEMPT", "TASK_DEPENDENCY", "TASK_SUBSCRIBER"), tables.stream().sorted().toList());
   }
 
   @Test
@@ -151,7 +151,14 @@ class MigrationTest {
           + "VALUES ('x', 'T', 'READY', 3, -1)",
       "INSERT INTO run_control (run_id, paused) VALUES (1, 2)",
       "INSERT INTO task_subscriber (task_id, run_id, status) VALUES (900001, 424242, 'ACTIVE')",
-      "INSERT INTO task_subscriber (task_id, run_id, status) VALUES (424242, 1, 'ACTIVE')"
+      "INSERT INTO task_subscriber (task_id, run_id, status) VALUES (424242, 1, 'ACTIVE')",
+      // AI adapter (V6): exactly two slots, holder and lease together, transport set, attempt FK
+      "INSERT INTO api_slot_lease (slot_no) VALUES (3)",
+      "UPDATE api_slot_lease SET holder = 'h' WHERE slot_no = 1",
+      "INSERT INTO model_config_version (model_identifier, endpoint_ref, prompt_version, schema_version, transport) "
+          + "VALUES ('m', 'https://q', 'p', 's', 'FTP')",
+      "INSERT INTO task_attempt (task_id, model_config_id, attempt_mode, status, latency_ms, started_at) "
+          + "VALUES (900001, 424242, 'PRIMARY', 'SUCCEEDED', 1, CURRENT_TIMESTAMP)"
   })
   void constraintsRejectInvalidRows(String sql) throws SQLException {
     try (Connection c = connect(); Statement s = c.createStatement()) {

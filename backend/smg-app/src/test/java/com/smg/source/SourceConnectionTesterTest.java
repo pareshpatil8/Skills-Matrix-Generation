@@ -24,11 +24,10 @@ import org.junit.jupiter.api.Test;
 class SourceConnectionTesterTest {
   static final Path CONTRACTS = Path.of("../../contracts");
   static final String SECRET = "tok-SECRET-123";
-  static final SourceUrlPolicy PLAIN = new SourceUrlPolicy(true, new String[0]);
-
+  
   final List<HttpServer> servers = new java.util.ArrayList<>();
   final Map<String, String> authSeen = new ConcurrentHashMap<>();
-  final SourceConnectionTester tester = new SourceConnectionTester(PLAIN, Duration.ofSeconds(5));
+  final SourceConnectionTester tester = new SourceConnectionTester(SourceUrlPolicyTest.plain(), Duration.ofSeconds(5));
 
   @AfterEach
   void stop() {
@@ -191,7 +190,7 @@ class SourceConnectionTesterTest {
       }
       ex.close();
     });
-    SourceConnectionTester quick = new SourceConnectionTester(PLAIN, Duration.ofMillis(300));
+    SourceConnectionTester quick = new SourceConnectionTester(SourceUrlPolicyTest.plain(), Duration.ofMillis(300));
     failed(quick.test(Kind.GITLAB, url(s), SECRET), Category.TIMEOUT);
   }
 
@@ -218,7 +217,7 @@ class SourceConnectionTesterTest {
   @Test
   void missingCredentialAndDisallowedUrlNeverReachTheNetwork() {
     failed(tester.test(Kind.GITLAB, "http://127.0.0.1:1", null), Category.NO_CREDENTIAL);
-    SourceConnectionTester strict = new SourceConnectionTester(SourceUrlPolicyTest.STRICT, Duration.ofSeconds(5));
+    SourceConnectionTester strict = new SourceConnectionTester(SourceUrlPolicyTest.strict(), Duration.ofSeconds(5));
     failed(strict.test(Kind.GITLAB, "http://127.0.0.1:1", SECRET), Category.INVALID_URL);
   }
 }

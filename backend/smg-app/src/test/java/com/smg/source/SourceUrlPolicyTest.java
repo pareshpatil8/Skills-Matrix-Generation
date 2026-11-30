@@ -7,8 +7,17 @@ import org.junit.jupiter.api.Test;
 import org.springframework.web.server.ResponseStatusException;
 
 class SourceUrlPolicyTest {
-  static final SourceUrlPolicy STRICT = new SourceUrlPolicy(false, new String[0]);
-  static final SourceUrlPolicy PLAIN = new SourceUrlPolicy(true, new String[] {""});
+  final SourceUrlPolicy strict = strict();
+  final SourceUrlPolicy plain = plain();
+
+  // Fresh instances: PIT attributes constructor lambdas run in static initialisers to one arbitrary test only.
+  static SourceUrlPolicy strict() {
+    return new SourceUrlPolicy(false, new String[0]);
+  }
+
+  static SourceUrlPolicy plain() {
+    return new SourceUrlPolicy(true, new String[] {""});
+  }
 
   static void rejected(SourceUrlPolicy p, String url, String message) {
     assertThatThrownBy(() -> p.check(url)).isInstanceOfSatisfying(ResponseStatusException.class,
@@ -17,29 +26,29 @@ class SourceUrlPolicyTest {
 
   @Test
   void httpsIsCanonicalised() {
-    assertThat(STRICT.check("  HTTPS://GitLab.Example.COM/  ")).isEqualTo("https://gitlab.example.com");
-    assertThat(STRICT.check("https://h:8443/gitlab//")).isEqualTo("https://h:8443/gitlab");
-    assertThat(STRICT.check("https://h/a/b")).isEqualTo("https://h/a/b");
+    assertThat(strict.check("  HTTPS://GitLab.Example.COM/  ")).isEqualTo("https://gitlab.example.com");
+    assertThat(strict.check("https://h:8443/gitlab//")).isEqualTo("https://h:8443/gitlab");
+    assertThat(strict.check("https://h/a/b")).isEqualTo("https://h/a/b");
   }
 
   @Test
   void httpIsRefusedUnlessTheFlagIsSet() {
-    rejected(STRICT, "http://h", "must use https");
-    assertThat(PLAIN.check("http://h:9000/")).isEqualTo("http://h:9000");
-    assertThat(PLAIN.check("https://h")).isEqualTo("https://h");
-    rejected(PLAIN, "ftp://h", "https or http");
-    rejected(STRICT, "ftp://h", "must use https");
+    rejected(strict, "http://h", "must use https");
+    assertThat(plain.check("http://h:9000/")).isEqualTo("http://h:9000");
+    assertThat(plain.check("https://h")).isEqualTo("https://h");
+    rejected(plain, "ftp://h", "https or http");
+    rejected(strict, "ftp://h", "must use https");
   }
 
   @Test
   void malformedAndRiskyUrlsAreRefused() {
-    rejected(STRICT, "ht tp://h", "not a valid URL");
-    rejected(STRICT, "gitlab.example.com", "must use https");
-    rejected(STRICT, "https:///x", "without credentials");
-    rejected(STRICT, "https:opaque", "without credentials");
-    rejected(STRICT, "https://user:pw@h", "without credentials");
-    rejected(STRICT, "https://h?x=1", "without credentials");
-    rejected(STRICT, "https://h#frag", "without credentials");
+    rejected(strict, "ht tp://h", "not a valid URL");
+    rejected(strict, "gitlab.example.com", "must use https");
+    rejected(strict, "https:///x", "without credentials");
+    rejected(strict, "https:opaque", "without credentials");
+    rejected(strict, "https://user:pw@h", "without credentials");
+    rejected(strict, "https://h?x=1", "without credentials");
+    rejected(strict, "https://h#frag", "without credentials");
   }
 
   @Test
@@ -48,6 +57,6 @@ class SourceUrlPolicyTest {
     assertThat(p.check("https://gitlab.EXAMPLE.com/x")).isEqualTo("https://gitlab.example.com/x");
     assertThat(p.check("https://sonar.example.com")).isEqualTo("https://sonar.example.com");
     rejected(p, "https://evil.example.com", "egress allowlist");
-    assertThat(STRICT.check("https://anything.example")).isEqualTo("https://anything.example");
+    assertThat(strict.check("https://anything.example")).isEqualTo("https://anything.example");
   }
 }

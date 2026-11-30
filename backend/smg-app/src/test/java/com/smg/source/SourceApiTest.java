@@ -143,7 +143,7 @@ class SourceApiTest {
   @Test
   void requestBodiesNeverPrintTheSecret() {
     assertThat(new CredentialController.Create("a", SECRET).toString()).contains("a").doesNotContain(SECRET);
-    assertThat(new CredentialController.Rotate(SECRET).toString()).doesNotContain(SECRET);
+    assertThat(new CredentialController.Rotate(SECRET).toString()).contains("Rotate").doesNotContain(SECRET);
   }
 
   @Test
