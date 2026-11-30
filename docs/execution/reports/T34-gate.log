@@ -2830,4 +2830,12 @@ WHERE S.PRINCIPAL_NAME = ?
 11:23:22?PM PIT >> INFO : MINION : WARNING: If a serviceability tool is not in use, please run with -Djdk.instrument.traceUsage for more information
 11:23:22?PM PIT >> INFO : MINION : WARNING: Dynamic loading of agents will be disallowed by default in a future release
 11:23:22?PM PIT >> INFO : MINION : OpenJDK 64-Bit Server VM warning: Sharing is only supported for boot loader classes because bootstrap classpath has been appended
-/-\|/-\|
+/-\|/-\|/-\|/-\|/-\|/-\|/-\|/-\|/-\|/-\|/-\|/-\|/-\|/-\|/-\|/-\|/-\|/-\|/-\|/-\|/-\|/-\|/-\|/-\|/-\|/-\|/-\|/-\|/-\|/-\|/-\|/-\|/-\|/-\|/-\|/-\|/-\|/-\|/-\|/-\|/-\|/-\|/-\|/-\|/-\|/-\|/-\|/-\|/-\|/-\|/-\|/-\|/-\|/-\|/-\|/-\|/-\|11:24:08?PM PIT >> INFO : Calculated coverage in 47 seconds.
+11:24:08?PM PIT >> INFO : 2 tests took longer than 2000 ms
+11:24:08?PM PIT >> INFO : Slowest test ([engine:junit-jupiter]/[class:com.smg.ai.QwenClientTest]/[method:untrustedCertificateIsRefused()]) took 5479 ms
+11:24:08?PM PIT >> INFO : Largest test ([engine:junit-jupiter]/[class:com.smg.ai.AiHealthControllerTest]/[method:othersAreDenied()]) covered 936 blocks
+11:24:08?PM PIT >> INFO : Created 39 mutation test units
+/11:25:20?PM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
+11:25:35?PM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
+11:25:51?PM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
+-\|/-\|/-\|
