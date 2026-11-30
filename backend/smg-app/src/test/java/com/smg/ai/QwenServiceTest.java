@@ -154,7 +154,7 @@ class QwenServiceTest {
         .mapToObj(i -> CompletableFuture.supplyAsync(() -> q.chat(task, config, PROMPT))).toList();
     calls.forEach(c -> assertThat(c.join().promptTokens()).isEqualTo(61));
     assertThat(stub.requests).hasValue(6);
-    assertThat(stub.maxInFlight.get()).isBetween(1, 2);
+    assertThat(stub.maxInFlight).hasValue(2);
     assertThat(q.health().slotsInUse()).isZero();
   }
 
