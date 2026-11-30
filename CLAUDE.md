@@ -8,7 +8,7 @@ Binding decisions: `docs/execution/PENDING_ITEMS_RESOLUTION.md` §1, §11, §12.
 Java 21 · Spring Boot 4.2 (modular monolith) · Caffeine in-process cache · Angular 22 (latest stable) · H2 (Oracle mode) for dev and all tests · Oracle 19c for production · Flyway · Qwen over HTTPS (or HTTP only with `smg.ai.qwen.allow-plaintext-http=true`) · deploy to Windows 11 and OpenShift.
 
 ## Quality gate: mandatory for EVERY author (lead, agents, humans), no exemptions
-- Java: JaCoCo 100% line + 100% branch, PIT 100% mutation + 100% test strength. Enforced by root `pom.xml`. Never lower or bypass `gate.*`.
+- Java: JaCoCo 100% line + 100% branch, PIT 100% mutation + 100% test strength (PIT DEFAULTS mutator set). Enforced by root `pom.xml`; a module with code but no executed tests fails. Never lower or bypass `gate.*`.
 - Angular: Vitest 100% (lines/branches/functions/statements) + Stryker 100% mutation.
 - Only machine-generated sources may be excluded from measurement. An equivalent mutant is fixed by simplifying code, not by exclusion.
 - A task is DONE only when `scripts/gate.sh <task>` wrote `docs/execution/reports/<task>-gate.txt` = `GATE PASS <sha>`.

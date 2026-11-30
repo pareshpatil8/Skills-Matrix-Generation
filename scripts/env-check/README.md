@@ -11,3 +11,4 @@ Read-only probes of the real GitLab, SonarQube, Qwen and Oracle. They contain no
 4. Oracle 19c, as the application user (run `mkdir env-results` first): `sqlplus -L smg_user@//dbhost:1521/SERVICE @oracle-check.sql` (output in `env-results/oracle-check.txt`).
 
 Send back the `env-results/` folder after reading it once: bodies contain real project and user names; no tokens are stored. Compare against `contracts/` and `docs/execution/capability-matrix.md`.
+- Tokens must not contain `"` or `\` (curl config quoting); rotate such a token or pass it via a file.

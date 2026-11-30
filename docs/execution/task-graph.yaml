@@ -429,7 +429,7 @@ tasks:
     title: Independent review of phase P0
     depends_on: [T01, T02a, T03]
     effort: 1
-    status: RUNNING
+    status: FIXING
     external: false
     owner: reviewer-r0
     branch: null

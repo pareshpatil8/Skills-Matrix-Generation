@@ -30,7 +30,7 @@ Source-backed: every JSON body below is the example from the GitLab docs (master
 | `GET .../pipelines/:id/test_report` | `pipeline-test-report.json` | SRC | `DOC/api/pipelines.md` |
 | Offset pagination headers | `pagination-offset.headers.json` | SRC (doc sample, URLs adapted) | `DOC/api/rest/_index.md` |
 | Keyset pagination `Link` | `pagination-keyset.headers.json` | SRC | same |
-| Rate-limit headers | `rate-limit.headers.json` | SRC | `DOC/administration/settings/user_and_ip_rate_limits.md` |
+| Rate-limit headers | `rate-limit.headers.json` | DERIVED (RateLimit-Observed value differs from doc: 27 vs 67) | `DOC/administration/settings/user_and_ip_rate_limits.md` |
 | 429 response | `rate-limit-429.response.json` | SRC (plain-text body default `Retry later`; `Retry-After`, `RateLimit-ResetTime`) | same |
 | Webhook payload + headers | `webhooks/<family>.payload.json`, `webhooks/<family>.headers.json` | payload SRC; headers DER (names per the doc table, values are placeholders; `X-Gitlab-Token` is `REPLACE_WITH_WEBHOOK_SECRET`) | `DOC/user/project/integrations/webhook_events.md`, `webhooks.md` ("Delivery headers") |
 

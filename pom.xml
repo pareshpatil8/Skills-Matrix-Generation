@@ -112,5 +112,34 @@
       <activation><file><missing>${basedir}/src</missing></file></activation>
       <properties><pit.skip>true</pit.skip><jacoco.skip>true</jacoco.skip></properties>
     </profile>
+    <!-- R0 Sev1: a module with production code must have executed tests; otherwise JaCoCo/PIT silently skip. -->
+    <profile>
+      <id>code-requires-tests</id>
+      <activation><file><exists>${basedir}/src/main/java</exists></file></activation>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-enforcer-plugin</artifactId>
+            <version>3.7.0</version>
+            <executions>
+              <execution>
+                <id>tests-must-have-run</id>
+                <phase>verify</phase>
+                <goals><goal>enforce</goal></goals>
+                <configuration>
+                  <rules>
+                    <requireFilesExist>
+                      <files><file>${project.build.directory}/jacoco.exec</file></files>
+                      <message>Module has production code but no executed tests (coverage data missing). The 100% gate cannot be skipped.</message>
+                    </requireFilesExist>
+                  </rules>
+                </configuration>
+              </execution>
+            </executions>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
   </profiles>
 </project>
