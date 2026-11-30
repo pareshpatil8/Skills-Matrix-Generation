@@ -13,7 +13,7 @@ Date: 2026-11-30
 > - 100% coverage and 100% mutation, with generated code the only exclusion.
 > - **Ponytail `full` applies to all agents** (supersedes §1/§2 "implementation agents only").
 > - Headroom is excluded.
-> - Gates G0, D-01, D-02 (configurable), D-03, D-04 (binding), D-05 (Q70 stays) and D-08 are resolved. D-06 (Qwen TLS) and D-07 (primary deployment target) are needed only before T17-live and T29 and do not block kickoff.
+> - Gates G0, D-01, D-02 (configurable), D-03, D-04 (binding), D-05 (Q70 stays) and D-08 are resolved. D-06 (Qwen: both HTTPS and HTTP, HTTP behind an explicit flag) and D-07 (both Windows and OpenShift, first-class) are resolved in §12. The 100% coverage and mutation gate applies to every author, including the lead.
 
 ---
 

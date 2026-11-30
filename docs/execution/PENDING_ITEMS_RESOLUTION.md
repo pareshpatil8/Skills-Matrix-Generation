@@ -236,3 +236,13 @@ Unconstrained, 3 parallel agents could finish the code in ~2–3 weeks of contin
 | U-08 | Headroom | Not used (§7). |
 
 ### Pending items status: **ALL CLOSED.** Development remains NOT STARTED until explicit kickoff approval.
+
+## 12. Additional binding decisions (user, 2026-11-30)
+
+| ID | Decision | Applied as |
+|---|---|---|
+| U-06a | 100% unit-test coverage and 100% mutation coverage are mandatory for **every author**: lead agent, implementation agents, reviewers making fixes, and humans. No exemptions. | CI gate on every merge to the integration branch; a red gate blocks merge regardless of author. Applies to tooling too: `taskctl` is written in **Java 21** as a small Maven module (`tools/taskctl`) under the same JaCoCo 100% / PIT 100% gates, not in Python, so there is one toolchain and one standard. The lead has no bypass, and `taskctl complete` refuses tasks whose gate run is not green. |
+| D-06 | Qwen connection must support **both HTTPS and HTTP** | Config `smg.ai.qwen.base-url` (scheme decides the transport), with: HTTPS using a configurable truststore (internal CA), optional mTLS client certificate, and hostname verification on by default. HTTP is supported but requires the explicit flag `smg.ai.qwen.allow-plaintext-http=true`. Without the flag, startup fails with a clear message. When HTTP is active: a startup WARN log, an audit event, a persistent banner on UI-14 (AI/resource administration), a "transport: HTTP (plaintext)" label on the AI health endpoint, and a risk-exception note in the runbook (DRD §3.2/CR-09). Tests cover both transports, the missing-flag startup failure, certificate validation failure and mTLS. Credentials are never logged on either transport. |
+| D-07 | Deployment targets: **both Windows machines and OpenShift**, both first-class | **Windows 11 (Core i5/16 GB):** executable Spring Boot JAR with bundled Angular assets, a Windows service wrapper, an install/upgrade/uninstall PowerShell script and runbook. **OpenShift:** container image (non-root, CPU-only), deployment manifests/Helm chart for API, optional worker and config, plus a runbook. CI builds both artifacts on every release candidate. A Windows CI runner runs the startup/smoke test. OpenShift manifests are validated and the image is built and scanned in CI; real-cluster smoke testing happens in your environment (EXTERNAL_WAIT, with T02b). Per accepted CR-09: if Windows and OpenShift run at the same time, each uses its **own Oracle schema** (one execution domain per schema), and this is enforced by a startup ownership check. |
+
+All gates resolved. Remaining before development: **explicit kickoff approval only.**
