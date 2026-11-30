@@ -1,0 +1,8 @@
+# Decision log (append-only)
+
+Binding pre-kickoff decisions: see PENDING_ITEMS_RESOLUTION.md §1, §11, §12.
+
+- 2026-11-30 | DEC-001 | Versions pinned at T01: Spring Boot 4.2.0, JaCoCo 0.8.16, PIT 1.30.2 (+junit5 plugin 1.2.3, verified with JUnit 6.1.3), Angular 22.3.x, Node 22.
+- 2026-11-30 | DEC-002 | Single integration branch `claude/happy-turing-7gk9jv` (cloud push policy). Agents may use local worktrees; lead merges and pushes.
+- 2026-11-30 | DEC-003 | taskctl is written in Java under the same gates (U-06a). Shell wrappers (`scripts/*.sh`) are kept trivial and contain no business logic.
+- 2026-11-30 | DEC-004 | CI runs on GitHub Actions (repository host). GitLab is an assessed source system, not the CI host.

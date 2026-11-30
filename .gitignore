@@ -1,0 +1,10 @@
+target/
+node_modules/
+dist/
+.angular/
+*.log
+!docs/execution/reports/*-gate.log
+.idea/
+.vscode/
+*.iml
+.DS_Store
