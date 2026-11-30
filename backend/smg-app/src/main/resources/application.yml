@@ -1,0 +1,9 @@
+spring:
+  application.name: smg
+  flyway.enabled: true
+  mvc.problemdetails.enabled: true
+management:
+  endpoints.web.exposure.include: health,info
+springdoc:
+  api-docs.path: /v3/api-docs
+logging.pattern.level: "%5p [%X{requestId:-}]"

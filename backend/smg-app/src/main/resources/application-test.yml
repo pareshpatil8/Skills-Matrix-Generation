@@ -1,0 +1,7 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:smg-test;MODE=Oracle;DB_CLOSE_DELAY=-1
+    username: sa
+    password: ""
+springdoc.writer-with-default-pretty-printer: true
+smg.execution-domain.id: smg-test

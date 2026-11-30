@@ -1,0 +1,14 @@
+# No defaults: a missing variable fails startup.
+spring:
+  datasource:
+    url: ${SMG_DB_URL}
+    username: ${SMG_DB_USER}
+    password: ${SMG_DB_PASSWORD}
+    # Runtime user resolves tables in the owner schema (smg-db README, grants).
+    hikari.connection-init-sql: ALTER SESSION SET CURRENT_SCHEMA = ${SMG_DB_SCHEMA}
+  # Flyway needs DDL rights, the runtime user has none.
+  flyway:
+    user: ${SMG_FLYWAY_USER}
+    password: ${SMG_FLYWAY_PASSWORD}
+smg.execution-domain.id: ${SMG_EXECUTION_DOMAIN_ID}
+logging.structured.format.console: ecs

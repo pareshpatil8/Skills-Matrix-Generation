@@ -157,7 +157,7 @@ Report binaries are not retained (re-generate from snapshot); open DRD detail cl
 
 ## Execution-domain ownership (CR-09, DRD §44)
 - One active execution domain per Oracle schema. `execution_domain` holds at most one row (`id = 1`).
-- Startup (T04): insert the configured `smg.execution.domain-id` if the table is empty; if a row exists with another `domain_id`, refuse to start with a clear message. Release/transfer is an audited admin action, never automatic.
+- Startup (T04): insert the configured `smg.execution-domain.id` if the table is empty; if a row exists with another `domain_id`, refuse to start with a clear message. Release/transfer is an audited admin action, never automatic.
 - Within the domain, pods coordinate through `scheduler_lock` (scheduler, T14), `analysis_task` leases (T12) and `api_slot_lease` (T17). Windows and OpenShift running at the same time use separate schemas.
 
 ## Oracle 19c / H2 2.x (`MODE=Oracle`) compatibility rules
