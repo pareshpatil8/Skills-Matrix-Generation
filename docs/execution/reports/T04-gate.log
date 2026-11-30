@@ -64,12 +64,12 @@ Picked up _JAVA_OPTIONS: -XX:+UnlockDiagnosticVMOptions -XX:DisableIntrinsic=_ba
 Picked up JAVA_TOOL_OPTIONS: -Djavax.net.ssl.trustStore=/etc/ssl/certs/java/cacerts -Djavax.net.ssl.trustStoreType=JKS -Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=40621 -Dhttp.nonProxyHosts=localhost|127.0.0.1|::1|127.*|0.*|::|169.254.*|api.anthropic.com|api-staging.anthropic.com|api-pr-preview.anthropic.com|mcp-proxy.anthropic.com|mcp-proxy-staging.anthropic.com|registry.npmjs.org|jsr.io|npm.jsr.io|pypi.org|files.pythonhosted.org|index.crates.io|proxy.golang.org|host.docker.internal|10.*|172.16.*|172.17.*|172.18.*|172.19.*|172.20.*|172.21.*|172.22.*|172.23.*|172.24.*|172.25.*|172.26.*|172.27.*|172.28.*|172.29.*|172.30.*|172.31.*|192.168.*|100.64.0.0/10|*.svc.cluster.local|*.svc.cluster.local -Djdk.http.auth.tunneling.disabledSchemes= -Djdk.http.auth.proxying.disabledSchemes=
 Picked up _JAVA_OPTIONS: -XX:+UnlockDiagnosticVMOptions -XX:DisableIntrinsic=_base64_encodeBlock,_base64_decodeBlock
 [INFO] Running com.smg.taskctl.CliTest
-[INFO] Tests run: 41, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.543 s -- in com.smg.taskctl.CliTest
+[INFO] Tests run: 41, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.555 s -- in com.smg.taskctl.CliTest
 [INFO] Running com.smg.taskctl.MainTest
 error: unknown task Q
-[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.009 s -- in com.smg.taskctl.MainTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.007 s -- in com.smg.taskctl.MainTest
 [INFO] Running com.smg.taskctl.ProcGitTest
-[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.247 s -- in com.smg.taskctl.ProcGitTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.252 s -- in com.smg.taskctl.ProcGitTest
 [INFO] 
 [INFO] Results:
 [INFO] 
@@ -161,19 +161,19 @@ error: unknown task Q
 [INFO] Defaulting target classes to match packages in build directory
 [INFO] Defaulting target tests to match packages in test build directory
 [INFO] Replacing properties in argLine -javaagent:/root/.m2/repository/org/jacoco/org.jacoco.agent/0.8.16/org.jacoco.agent-0.8.16-runtime.jar=destfile=/home/user/Skills-Matrix-Generation/tools/taskctl/target/jacoco.exec
-9:07:34?PM PIT >> INFO : Verbose logging is disabled. If you encounter a problem, please enable it before reporting an issue.
-9:07:34?PM PIT >> INFO : Created 5 mutation test units in pre scan
-9:07:35?PM PIT >> INFO : MINION : Picked up JAVA_TOOL_OPTIONS: -Djavax.net.ssl.trustStore=/etc/ssl/certs/java/cacerts -Djavax.net.ssl.trustStoreType=JKS -Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=40621 -Dhttp.nonProxyHosts=localhost|127.0.0.1|::1|127.*|0.*|::|169.254.*|api.anthropic.com|api-staging.anthropic.com|api-pr-preview.anthropic.com|mcp-proxy.anthropic.com|mcp-proxy-staging.anthropic.com|registry.npmjs.org|jsr.io|npm.jsr.io|pypi.org|files.pythonhosted.org|index.crates.io|proxy.golang.org|host.docker.internal|10.*|172.16.*|172.17.*|172.18.*|172.19.*|172.20.*|172.21.*|172.22.*|172.23.*|172.24.*|172.25.*|172.26.*|172.27.*|172.28.*|172.29.*|172.30.*|172.31.*|192.168.*|100.64.0.0/10|*.svc.cluster.local|*.svc.cluster.local -Djdk.http.auth.tunneling.disabledSchemes= -Djdk.http.auth.proxying.disabledSchemes=
-9:07:35?PM PIT >> INFO : MINION : Picked up _JAVA_OPTIONS: -XX:+UnlockDiagnosticVMOptions -XX:DisableIntrinsic=_base64_encodeBlock,_base64_decodeBlock
-9:07:35?PM PIT >> INFO : Sending 10 test classes to minion
-9:07:35?PM PIT >> INFO : Sent tests to minion
-/-\|/-\|/-\|/-\|/-\|/-\|/-\|/-\|/-\|/-\|9:07:35?PM PIT >> INFO : MINION : error: unknown task Q
-/-\|/9:07:36?PM PIT >> INFO : Calculated coverage in 1 seconds.
-9:07:36?PM PIT >> INFO : 0 tests took longer than 2000 ms
-9:07:36?PM PIT >> INFO : Slowest test ([engine:junit-jupiter]/[class:com.smg.taskctl.ProcGitTest]/[method:ancestry()]) took 124 ms
-9:07:36?PM PIT >> INFO : Largest test ([engine:junit-jupiter]/[class:com.smg.taskctl.CliTest]/[method:nextPromotesAndSortsByFloatThenId()]) covered 418 blocks
-9:07:36?PM PIT >> INFO : Created 5 mutation test units
-/-\|/9:07:47?PM PIT >> INFO : Completed in 12 seconds
+9:14:12?PM PIT >> INFO : Verbose logging is disabled. If you encounter a problem, please enable it before reporting an issue.
+9:14:13?PM PIT >> INFO : Created 5 mutation test units in pre scan
+9:14:13?PM PIT >> INFO : MINION : Picked up JAVA_TOOL_OPTIONS: -Djavax.net.ssl.trustStore=/etc/ssl/certs/java/cacerts -Djavax.net.ssl.trustStoreType=JKS -Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=40621 -Dhttp.nonProxyHosts=localhost|127.0.0.1|::1|127.*|0.*|::|169.254.*|api.anthropic.com|api-staging.anthropic.com|api-pr-preview.anthropic.com|mcp-proxy.anthropic.com|mcp-proxy-staging.anthropic.com|registry.npmjs.org|jsr.io|npm.jsr.io|pypi.org|files.pythonhosted.org|index.crates.io|proxy.golang.org|host.docker.internal|10.*|172.16.*|172.17.*|172.18.*|172.19.*|172.20.*|172.21.*|172.22.*|172.23.*|172.24.*|172.25.*|172.26.*|172.27.*|172.28.*|172.29.*|172.30.*|172.31.*|192.168.*|100.64.0.0/10|*.svc.cluster.local|*.svc.cluster.local -Djdk.http.auth.tunneling.disabledSchemes= -Djdk.http.auth.proxying.disabledSchemes=
+9:14:13?PM PIT >> INFO : MINION : Picked up _JAVA_OPTIONS: -XX:+UnlockDiagnosticVMOptions -XX:DisableIntrinsic=_base64_encodeBlock,_base64_decodeBlock
+9:14:13?PM PIT >> INFO : Sending 10 test classes to minion
+9:14:13?PM PIT >> INFO : Sent tests to minion
+/-\|/-\|/-\|/-\|/-\|/-\|/-\|/-\|/-\|/-\|9:14:14?PM PIT >> INFO : MINION : error: unknown task Q
+/-\|/9:14:14?PM PIT >> INFO : Calculated coverage in 1 seconds.
+9:14:14?PM PIT >> INFO : 0 tests took longer than 2000 ms
+9:14:14?PM PIT >> INFO : Slowest test ([engine:junit-jupiter]/[class:com.smg.taskctl.ProcGitTest]/[method:ancestry()]) took 129 ms
+9:14:14?PM PIT >> INFO : Largest test ([engine:junit-jupiter]/[class:com.smg.taskctl.CliTest]/[method:nextPromotesAndSortsByFloatThenId()]) covered 418 blocks
+9:14:14?PM PIT >> INFO : Created 5 mutation test units
+/-\|/9:14:25?PM PIT >> INFO : Completed in 12 seconds
 ================================================================================
 - Mutators
 ================================================================================
@@ -244,12 +244,12 @@ error: unknown task Q
 > scan classpath : < 1 second
 > coverage and dependency analysis : 1 seconds
 > build mutation tests : < 1 second
-> run mutation analysis : 10 seconds
+> run mutation analysis : 11 seconds
 --------------------------------------------------------------------------------
 > Total  : 12 seconds
 --------------------------------------------------------------------------------
 > 0 tests took longer than 2000 ms
-> Slowest test ([engine:junit-jupiter]/[class:com.smg.taskctl.ProcGitTest]/[method:ancestry()]) took 124 ms
+> Slowest test ([engine:junit-jupiter]/[class:com.smg.taskctl.ProcGitTest]/[method:ancestry()]) took 129 ms
 > Largest test ([engine:junit-jupiter]/[class:com.smg.taskctl.CliTest]/[method:nextPromotesAndSortsByFloatThenId()]) covered 418 blocks
 ================================================================================
 - Statistics
@@ -258,7 +258,7 @@ error: unknown task Q
 >> 10 tests examined
 >> Generated 178 mutations Killed 178 (100%)
 >> Mutations with no coverage 0. Test strength 100%
->> Ran 285 tests (1.6 tests per mutation)
+>> Ran 289 tests (1.62 tests per mutation)
 Enhanced functionality available at https://www.arcmutate.com/
 [INFO] 
 [INFO] --- enforcer:3.7.0:enforce (tests-must-have-run) @ taskctl ---
@@ -297,43 +297,43 @@ Enhanced functionality available at https://www.arcmutate.com/
 Picked up JAVA_TOOL_OPTIONS: -Djavax.net.ssl.trustStore=/etc/ssl/certs/java/cacerts -Djavax.net.ssl.trustStoreType=JKS -Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=40621 -Dhttp.nonProxyHosts=localhost|127.0.0.1|::1|127.*|0.*|::|169.254.*|api.anthropic.com|api-staging.anthropic.com|api-pr-preview.anthropic.com|mcp-proxy.anthropic.com|mcp-proxy-staging.anthropic.com|registry.npmjs.org|jsr.io|npm.jsr.io|pypi.org|files.pythonhosted.org|index.crates.io|proxy.golang.org|host.docker.internal|10.*|172.16.*|172.17.*|172.18.*|172.19.*|172.20.*|172.21.*|172.22.*|172.23.*|172.24.*|172.25.*|172.26.*|172.27.*|172.28.*|172.29.*|172.30.*|172.31.*|192.168.*|100.64.0.0/10|*.svc.cluster.local|*.svc.cluster.local -Djdk.http.auth.tunneling.disabledSchemes= -Djdk.http.auth.proxying.disabledSchemes=
 Picked up _JAVA_OPTIONS: -XX:+UnlockDiagnosticVMOptions -XX:DisableIntrinsic=_base64_encodeBlock,_base64_decodeBlock
 [INFO] Running com.smg.db.MigrationTest
-Nov 30, 2026 9:07:49 PM org.flywaydb.core.FlywayExecutor init
+Nov 30, 2026 9:14:27 PM org.flywaydb.core.FlywayExecutor init
 INFO: Database: jdbc:h2:mem:smg (H2 2.5)
-Nov 30, 2026 9:07:49 PM org.flywaydb.core.internal.database.base.Database recommendFlywayUpgrade
+Nov 30, 2026 9:14:27 PM org.flywaydb.core.internal.database.base.Database recommendFlywayUpgrade
 WARNING: Using H2 2.5.252 which is newer than the version Flyway has been verified with. The latest verified version of H2 is 2.3.232.
-Nov 30, 2026 9:07:49 PM org.flywaydb.core.internal.schemahistory.JdbcTableSchemaHistory allAppliedMigrations
+Nov 30, 2026 9:14:27 PM org.flywaydb.core.internal.schemahistory.JdbcTableSchemaHistory allAppliedMigrations
 INFO: Schema history table "PUBLIC"."flyway_schema_history" does not exist yet
-Nov 30, 2026 9:07:49 PM org.flywaydb.core.internal.command.DbValidate validate
-INFO: Successfully validated 1 migration (execution time 00:00.016s)
-Nov 30, 2026 9:07:49 PM org.flywaydb.core.internal.schemahistory.JdbcTableSchemaHistory create
+Nov 30, 2026 9:14:27 PM org.flywaydb.core.internal.command.DbValidate validate
+INFO: Successfully validated 1 migration (execution time 00:00.019s)
+Nov 30, 2026 9:14:27 PM org.flywaydb.core.internal.schemahistory.JdbcTableSchemaHistory create
 INFO: Creating Schema History table "PUBLIC"."flyway_schema_history" ...
-Nov 30, 2026 9:07:49 PM org.flywaydb.core.internal.command.DbMigrate migrateGroup
+Nov 30, 2026 9:14:27 PM org.flywaydb.core.internal.command.DbMigrate migrateGroup
 INFO: Current version of schema "PUBLIC": << Empty Schema >>
-Nov 30, 2026 9:07:49 PM org.flywaydb.core.internal.command.DbMigrate doMigrateGroup
+Nov 30, 2026 9:14:27 PM org.flywaydb.core.internal.command.DbMigrate doMigrateGroup
 INFO: Migrating schema "PUBLIC" to version "1 - foundation"
-Nov 30, 2026 9:07:49 PM org.flywaydb.core.internal.command.DbMigrate logSummary
-INFO: Successfully applied 1 migration to schema "PUBLIC", now at version v1 (execution time 00:00.036s)
-Nov 30, 2026 9:07:49 PM org.flywaydb.core.FlywayExecutor init
+Nov 30, 2026 9:14:27 PM org.flywaydb.core.internal.command.DbMigrate logSummary
+INFO: Successfully applied 1 migration to schema "PUBLIC", now at version v1 (execution time 00:00.039s)
+Nov 30, 2026 9:14:27 PM org.flywaydb.core.FlywayExecutor init
 INFO: Database: jdbc:h2:mem:smg (H2 2.5)
-Nov 30, 2026 9:07:49 PM org.flywaydb.core.internal.database.base.Database recommendFlywayUpgrade
+Nov 30, 2026 9:14:27 PM org.flywaydb.core.internal.database.base.Database recommendFlywayUpgrade
 WARNING: Using H2 2.5.252 which is newer than the version Flyway has been verified with. The latest verified version of H2 is 2.3.232.
-Nov 30, 2026 9:07:49 PM org.flywaydb.core.internal.command.DbValidate validate
+Nov 30, 2026 9:14:27 PM org.flywaydb.core.internal.command.DbValidate validate
 INFO: Successfully validated 1 migration (execution time 00:00.002s)
-Nov 30, 2026 9:07:49 PM org.flywaydb.core.internal.command.DbMigrate migrateGroup
+Nov 30, 2026 9:14:27 PM org.flywaydb.core.internal.command.DbMigrate migrateGroup
 INFO: Current version of schema "PUBLIC": 1
-Nov 30, 2026 9:07:49 PM org.flywaydb.core.internal.command.DbMigrate logSummary
+Nov 30, 2026 9:14:27 PM org.flywaydb.core.internal.command.DbMigrate logSummary
 INFO: Schema "PUBLIC" is up to date. No migration necessary.
-Nov 30, 2026 9:07:49 PM org.flywaydb.core.FlywayExecutor init
+Nov 30, 2026 9:14:27 PM org.flywaydb.core.FlywayExecutor init
 INFO: Database: jdbc:h2:mem:smg (H2 2.5)
-Nov 30, 2026 9:07:49 PM org.flywaydb.core.internal.database.base.Database recommendFlywayUpgrade
+Nov 30, 2026 9:14:27 PM org.flywaydb.core.internal.database.base.Database recommendFlywayUpgrade
 WARNING: Using H2 2.5.252 which is newer than the version Flyway has been verified with. The latest verified version of H2 is 2.3.232.
-Nov 30, 2026 9:07:49 PM org.flywaydb.core.internal.command.DbValidate validate
+Nov 30, 2026 9:14:27 PM org.flywaydb.core.internal.command.DbValidate validate
 INFO: Successfully validated 1 migration (execution time 00:00.001s)
-Nov 30, 2026 9:07:49 PM org.flywaydb.core.FlywayExecutor init
+Nov 30, 2026 9:14:27 PM org.flywaydb.core.FlywayExecutor init
 INFO: Database: jdbc:h2:mem:smg (H2 2.5)
-Nov 30, 2026 9:07:49 PM org.flywaydb.core.internal.database.base.Database recommendFlywayUpgrade
+Nov 30, 2026 9:14:27 PM org.flywaydb.core.internal.database.base.Database recommendFlywayUpgrade
 WARNING: Using H2 2.5.252 which is newer than the version Flyway has been verified with. The latest verified version of H2 is 2.3.232.
-[INFO] Tests run: 24, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.205 s -- in com.smg.db.MigrationTest
+[INFO] Tests run: 24, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.257 s -- in com.smg.db.MigrationTest
 [INFO] 
 [INFO] Results:
 [INFO] 
@@ -392,32 +392,32 @@ WARNING: Using H2 2.5.252 which is newer than the version Flyway has been verifi
 Picked up JAVA_TOOL_OPTIONS: -Djavax.net.ssl.trustStore=/etc/ssl/certs/java/cacerts -Djavax.net.ssl.trustStoreType=JKS -Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=40621 -Dhttp.nonProxyHosts=localhost|127.0.0.1|::1|127.*|0.*|::|169.254.*|api.anthropic.com|api-staging.anthropic.com|api-pr-preview.anthropic.com|mcp-proxy.anthropic.com|mcp-proxy-staging.anthropic.com|registry.npmjs.org|jsr.io|npm.jsr.io|pypi.org|files.pythonhosted.org|index.crates.io|proxy.golang.org|host.docker.internal|10.*|172.16.*|172.17.*|172.18.*|172.19.*|172.20.*|172.21.*|172.22.*|172.23.*|172.24.*|172.25.*|172.26.*|172.27.*|172.28.*|172.29.*|172.30.*|172.31.*|192.168.*|100.64.0.0/10|*.svc.cluster.local|*.svc.cluster.local -Djdk.http.auth.tunneling.disabledSchemes= -Djdk.http.auth.proxying.disabledSchemes=
 Picked up _JAVA_OPTIONS: -XX:+UnlockDiagnosticVMOptions -XX:DisableIntrinsic=_base64_encodeBlock,_base64_decodeBlock
 [INFO] Running com.smg.app.SmgApplicationTest
-2026-11-30T21:07:51.438Z  INFO [] 26148 --- [smg] [           main] com.smg.app.SmgApplication               : Starting SmgApplication using Java 21.0.13.1 with PID 26148 (started by root in /home/user/Skills-Matrix-Generation/backend/smg-app)
-2026-11-30T21:07:51.447Z  INFO [] 26148 --- [smg] [           main] com.smg.app.SmgApplication               : The following 1 profile is active: "test"
-2026-11-30T21:07:52.899Z  INFO [] 26148 --- [smg] [           main] o.s.boot.tomcat.TomcatWebServer          : Tomcat initialized with port 0 (http)
-2026-11-30T21:07:52.915Z  INFO [] 26148 --- [smg] [           main] o.apache.catalina.core.StandardService   : Starting service [Tomcat]
-2026-11-30T21:07:52.916Z  INFO [] 26148 --- [smg] [           main] o.apache.catalina.core.StandardEngine    : Starting Servlet engine: [Apache Tomcat/11.0.27]
-2026-11-30T21:07:52.954Z  INFO [] 26148 --- [smg] [           main] b.w.c.s.WebApplicationContextInitializer : Root WebApplicationContext: initialization completed in 1439 ms
-2026-11-30T21:07:53.279Z  INFO [] 26148 --- [smg] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Starting...
-2026-11-30T21:07:53.667Z  INFO [] 26148 --- [smg] [           main] com.zaxxer.hikari.pool.HikariPool        : HikariPool-1 - Added connection conn0: url=jdbc:h2:mem:main-test user=SA
-2026-11-30T21:07:53.669Z  INFO [] 26148 --- [smg] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Start completed.
-2026-11-30T21:07:53.684Z  INFO [] 26148 --- [smg] [           main] org.flywaydb.core.FlywayExecutor         : Database: jdbc:h2:mem:main-test (H2 2.5)
-2026-11-30T21:07:53.745Z  WARN [] 26148 --- [smg] [           main] o.f.c.internal.database.base.Database    : Using H2 2.5.252 which is newer than the version Flyway has been verified with. The latest verified version of H2 is 2.3.232.
-2026-11-30T21:07:53.768Z  INFO [] 26148 --- [smg] [           main] o.f.c.i.s.JdbcTableSchemaHistory         : Schema history table "PUBLIC"."flyway_schema_history" does not exist yet
-2026-11-30T21:07:53.772Z  INFO [] 26148 --- [smg] [           main] o.f.core.internal.command.DbValidate     : Successfully validated 1 migration (execution time 00:00.014s)
-2026-11-30T21:07:53.778Z  INFO [] 26148 --- [smg] [           main] o.f.c.i.s.JdbcTableSchemaHistory         : Creating Schema History table "PUBLIC"."flyway_schema_history" ...
-2026-11-30T21:07:53.811Z  INFO [] 26148 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Current version of schema "PUBLIC": << Empty Schema >>
-2026-11-30T21:07:53.824Z  INFO [] 26148 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "1 - foundation"
-2026-11-30T21:07:53.868Z  INFO [] 26148 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Successfully applied 1 migration to schema "PUBLIC", now at version v1 (execution time 00:00.035s)
-2026-11-30T21:07:54.640Z  INFO [] 26148 --- [smg] [           main] o.s.b.a.e.web.EndpointLinksResolver      : Exposing 2 endpoints beneath base path '/actuator'
-2026-11-30T21:07:54.741Z  INFO [] 26148 --- [smg] [           main] o.s.boot.tomcat.TomcatWebServer          : Tomcat started on port 37699 (http) with context path '/'
-2026-11-30T21:07:54.752Z  INFO [] 26148 --- [smg] [           main] com.smg.app.SmgApplication               : Started SmgApplication in 3.868 seconds (process running for 4.803)
-2026-11-30T21:07:54.788Z  WARN [] 26148 --- [smg] [           main] o.s.core.events.SpringDocAppInitializer  : SpringDoc /v3/api-docs endpoint is enabled by default. To disable it in production, set the property 'springdoc.api-docs.enabled=false'
-2026-11-30T21:07:54.789Z  WARN [] 26148 --- [smg] [           main] o.s.core.events.SpringDocAppInitializer  : SpringDoc /swagger-ui.html endpoint is enabled by default. To disable it in production, set the property 'springdoc.swagger-ui.enabled=false'
-[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 4.128 s -- in com.smg.app.SmgApplicationTest
+2026-11-30T21:14:30.239Z  INFO [] 30714 --- [smg] [           main] com.smg.app.SmgApplication               : Starting SmgApplication using Java 21.0.13.1 with PID 30714 (started by root in /home/user/Skills-Matrix-Generation/backend/smg-app)
+2026-11-30T21:14:30.248Z  INFO [] 30714 --- [smg] [           main] com.smg.app.SmgApplication               : The following 1 profile is active: "test"
+2026-11-30T21:14:31.944Z  INFO [] 30714 --- [smg] [           main] o.s.boot.tomcat.TomcatWebServer          : Tomcat initialized with port 0 (http)
+2026-11-30T21:14:31.958Z  INFO [] 30714 --- [smg] [           main] o.apache.catalina.core.StandardService   : Starting service [Tomcat]
+2026-11-30T21:14:31.958Z  INFO [] 30714 --- [smg] [           main] o.apache.catalina.core.StandardEngine    : Starting Servlet engine: [Apache Tomcat/11.0.27]
+2026-11-30T21:14:31.998Z  INFO [] 30714 --- [smg] [           main] b.w.c.s.WebApplicationContextInitializer : Root WebApplicationContext: initialization completed in 1699 ms
+2026-11-30T21:14:32.312Z  INFO [] 30714 --- [smg] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Starting...
+2026-11-30T21:14:32.645Z  INFO [] 30714 --- [smg] [           main] com.zaxxer.hikari.pool.HikariPool        : HikariPool-1 - Added connection conn0: url=jdbc:h2:mem:main-test user=SA
+2026-11-30T21:14:32.647Z  INFO [] 30714 --- [smg] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Start completed.
+2026-11-30T21:14:32.668Z  INFO [] 30714 --- [smg] [           main] org.flywaydb.core.FlywayExecutor         : Database: jdbc:h2:mem:main-test (H2 2.5)
+2026-11-30T21:14:32.732Z  WARN [] 30714 --- [smg] [           main] o.f.c.internal.database.base.Database    : Using H2 2.5.252 which is newer than the version Flyway has been verified with. The latest verified version of H2 is 2.3.232.
+2026-11-30T21:14:32.759Z  INFO [] 30714 --- [smg] [           main] o.f.c.i.s.JdbcTableSchemaHistory         : Schema history table "PUBLIC"."flyway_schema_history" does not exist yet
+2026-11-30T21:14:32.762Z  INFO [] 30714 --- [smg] [           main] o.f.core.internal.command.DbValidate     : Successfully validated 1 migration (execution time 00:00.017s)
+2026-11-30T21:14:32.769Z  INFO [] 30714 --- [smg] [           main] o.f.c.i.s.JdbcTableSchemaHistory         : Creating Schema History table "PUBLIC"."flyway_schema_history" ...
+2026-11-30T21:14:32.802Z  INFO [] 30714 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Current version of schema "PUBLIC": << Empty Schema >>
+2026-11-30T21:14:32.816Z  INFO [] 30714 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "1 - foundation"
+2026-11-30T21:14:32.860Z  INFO [] 30714 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Successfully applied 1 migration to schema "PUBLIC", now at version v1 (execution time 00:00.035s)
+2026-11-30T21:14:33.466Z  INFO [] 30714 --- [smg] [           main] o.s.b.a.e.web.EndpointLinksResolver      : Exposing 2 endpoints beneath base path '/actuator'
+2026-11-30T21:14:33.544Z  INFO [] 30714 --- [smg] [           main] o.s.boot.tomcat.TomcatWebServer          : Tomcat started on port 44475 (http) with context path '/'
+2026-11-30T21:14:33.551Z  INFO [] 30714 --- [smg] [           main] com.smg.app.SmgApplication               : Started SmgApplication in 3.908 seconds (process running for 4.979)
+2026-11-30T21:14:33.575Z  WARN [] 30714 --- [smg] [           main] o.s.core.events.SpringDocAppInitializer  : SpringDoc /v3/api-docs endpoint is enabled by default. To disable it in production, set the property 'springdoc.api-docs.enabled=false'
+2026-11-30T21:14:33.575Z  WARN [] 30714 --- [smg] [           main] o.s.core.events.SpringDocAppInitializer  : SpringDoc /swagger-ui.html endpoint is enabled by default. To disable it in production, set the property 'springdoc.swagger-ui.enabled=false'
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 4.184 s -- in com.smg.app.SmgApplicationTest
 [INFO] Running com.smg.app.AppTest
-2026-11-30T21:07:54.847Z  INFO [] 26148 --- [smg] [           main] t.c.s.AnnotationConfigContextLoaderUtils : Could not detect default configuration classes for test class [com.smg.app.AppTest]: AppTest does not declare any static, non-private, non-final, nested classes annotated with @Configuration.
-2026-11-30T21:07:54.887Z  INFO [] 26148 --- [smg] [           main] .b.t.c.SpringBootTestContextBootstrapper : Found @SpringBootConfiguration com.smg.app.SmgApplication for test class com.smg.app.AppTest
+2026-11-30T21:14:33.611Z  INFO [] 30714 --- [smg] [           main] t.c.s.AnnotationConfigContextLoaderUtils : Could not detect default configuration classes for test class [com.smg.app.AppTest]: AppTest does not declare any static, non-private, non-final, nested classes annotated with @Configuration.
+2026-11-30T21:14:33.642Z  INFO [] 30714 --- [smg] [           main] .b.t.c.SpringBootTestContextBootstrapper : Found @SpringBootConfiguration com.smg.app.SmgApplication for test class com.smg.app.AppTest
 
   .   ____          _            __ _ _
  /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
@@ -428,33 +428,33 @@ Picked up _JAVA_OPTIONS: -XX:+UnlockDiagnosticVMOptions -XX:DisableIntrinsic=_ba
 
  :: Spring Boot ::                (v4.2.0)
 
-2026-11-30T21:07:54.965Z  INFO [] 26148 --- [smg] [           main] com.smg.app.AppTest                      : Starting AppTest using Java 21.0.13.1 with PID 26148 (started by root in /home/user/Skills-Matrix-Generation/backend/smg-app)
-2026-11-30T21:07:54.965Z  INFO [] 26148 --- [smg] [           main] com.smg.app.AppTest                      : The following 1 profile is active: "test"
-2026-11-30T21:07:55.292Z  INFO [] 26148 --- [smg] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-2 - Starting...
-2026-11-30T21:07:55.295Z  INFO [] 26148 --- [smg] [           main] com.zaxxer.hikari.pool.HikariPool        : HikariPool-2 - Added connection conn10: url=jdbc:h2:mem:smg-test user=SA
-2026-11-30T21:07:55.296Z  INFO [] 26148 --- [smg] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-2 - Start completed.
-2026-11-30T21:07:55.296Z  INFO [] 26148 --- [smg] [           main] org.flywaydb.core.FlywayExecutor         : Database: jdbc:h2:mem:smg-test (H2 2.5)
-2026-11-30T21:07:55.301Z  WARN [] 26148 --- [smg] [           main] o.f.c.internal.database.base.Database    : Using H2 2.5.252 which is newer than the version Flyway has been verified with. The latest verified version of H2 is 2.3.232.
-2026-11-30T21:07:55.304Z  INFO [] 26148 --- [smg] [           main] o.f.c.i.s.JdbcTableSchemaHistory         : Schema history table "PUBLIC"."flyway_schema_history" does not exist yet
-2026-11-30T21:07:55.304Z  INFO [] 26148 --- [smg] [           main] o.f.core.internal.command.DbValidate     : Successfully validated 1 migration (execution time 00:00.001s)
-2026-11-30T21:07:55.306Z  INFO [] 26148 --- [smg] [           main] o.f.c.i.s.JdbcTableSchemaHistory         : Creating Schema History table "PUBLIC"."flyway_schema_history" ...
-2026-11-30T21:07:55.312Z  INFO [] 26148 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Current version of schema "PUBLIC": << Empty Schema >>
-2026-11-30T21:07:55.317Z  INFO [] 26148 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "1 - foundation"
-2026-11-30T21:07:55.343Z  INFO [] 26148 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Successfully applied 1 migration to schema "PUBLIC", now at version v1 (execution time 00:00.024s)
-2026-11-30T21:07:55.559Z  INFO [] 26148 --- [smg] [           main] o.s.b.t.m.w.SpringBootMockServletContext : Initializing Spring TestDispatcherServlet ''
-2026-11-30T21:07:55.559Z  INFO [] 26148 --- [smg] [           main] o.s.t.web.servlet.TestDispatcherServlet  : Initializing Servlet ''
-2026-11-30T21:07:55.561Z  INFO [] 26148 --- [smg] [           main] o.s.b.a.e.web.EndpointLinksResolver      : Exposing 2 endpoints beneath base path '/actuator'
-2026-11-30T21:07:55.564Z  INFO [] 26148 --- [smg] [           main] o.s.t.web.servlet.TestDispatcherServlet  : Completed initialization in 5 ms
-2026-11-30T21:07:55.586Z  INFO [] 26148 --- [smg] [           main] com.smg.app.AppTest                      : Started AppTest in 0.66 seconds (process running for 5.637)
-2026-11-30T21:07:55.589Z  WARN [] 26148 --- [smg] [           main] o.s.core.events.SpringDocAppInitializer  : SpringDoc /v3/api-docs endpoint is enabled by default. To disable it in production, set the property 'springdoc.api-docs.enabled=false'
-2026-11-30T21:07:55.590Z  WARN [] 26148 --- [smg] [           main] o.s.core.events.SpringDocAppInitializer  : SpringDoc /swagger-ui.html endpoint is enabled by default. To disable it in production, set the property 'springdoc.swagger-ui.enabled=false'
+2026-11-30T21:14:33.701Z  INFO [] 30714 --- [smg] [           main] com.smg.app.AppTest                      : Starting AppTest using Java 21.0.13.1 with PID 30714 (started by root in /home/user/Skills-Matrix-Generation/backend/smg-app)
+2026-11-30T21:14:33.701Z  INFO [] 30714 --- [smg] [           main] com.smg.app.AppTest                      : The following 1 profile is active: "test"
+2026-11-30T21:14:33.970Z  INFO [] 30714 --- [smg] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-2 - Starting...
+2026-11-30T21:14:33.972Z  INFO [] 30714 --- [smg] [           main] com.zaxxer.hikari.pool.HikariPool        : HikariPool-2 - Added connection conn10: url=jdbc:h2:mem:smg-test user=SA
+2026-11-30T21:14:33.972Z  INFO [] 30714 --- [smg] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-2 - Start completed.
+2026-11-30T21:14:33.973Z  INFO [] 30714 --- [smg] [           main] org.flywaydb.core.FlywayExecutor         : Database: jdbc:h2:mem:smg-test (H2 2.5)
+2026-11-30T21:14:33.976Z  WARN [] 30714 --- [smg] [           main] o.f.c.internal.database.base.Database    : Using H2 2.5.252 which is newer than the version Flyway has been verified with. The latest verified version of H2 is 2.3.232.
+2026-11-30T21:14:33.979Z  INFO [] 30714 --- [smg] [           main] o.f.c.i.s.JdbcTableSchemaHistory         : Schema history table "PUBLIC"."flyway_schema_history" does not exist yet
+2026-11-30T21:14:33.979Z  INFO [] 30714 --- [smg] [           main] o.f.core.internal.command.DbValidate     : Successfully validated 1 migration (execution time 00:00.001s)
+2026-11-30T21:14:33.980Z  INFO [] 30714 --- [smg] [           main] o.f.c.i.s.JdbcTableSchemaHistory         : Creating Schema History table "PUBLIC"."flyway_schema_history" ...
+2026-11-30T21:14:33.985Z  INFO [] 30714 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Current version of schema "PUBLIC": << Empty Schema >>
+2026-11-30T21:14:33.990Z  INFO [] 30714 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "1 - foundation"
+2026-11-30T21:14:34.013Z  INFO [] 30714 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Successfully applied 1 migration to schema "PUBLIC", now at version v1 (execution time 00:00.020s)
+2026-11-30T21:14:34.187Z  INFO [] 30714 --- [smg] [           main] o.s.b.t.m.w.SpringBootMockServletContext : Initializing Spring TestDispatcherServlet ''
+2026-11-30T21:14:34.187Z  INFO [] 30714 --- [smg] [           main] o.s.t.web.servlet.TestDispatcherServlet  : Initializing Servlet ''
+2026-11-30T21:14:34.188Z  INFO [] 30714 --- [smg] [           main] o.s.b.a.e.web.EndpointLinksResolver      : Exposing 2 endpoints beneath base path '/actuator'
+2026-11-30T21:14:34.191Z  INFO [] 30714 --- [smg] [           main] o.s.t.web.servlet.TestDispatcherServlet  : Completed initialization in 4 ms
+2026-11-30T21:14:34.214Z  INFO [] 30714 --- [smg] [           main] com.smg.app.AppTest                      : Started AppTest in 0.543 seconds (process running for 5.641)
+2026-11-30T21:14:34.216Z  WARN [] 30714 --- [smg] [           main] o.s.core.events.SpringDocAppInitializer  : SpringDoc /v3/api-docs endpoint is enabled by default. To disable it in production, set the property 'springdoc.api-docs.enabled=false'
+2026-11-30T21:14:34.217Z  WARN [] 30714 --- [smg] [           main] o.s.core.events.SpringDocAppInitializer  : SpringDoc /swagger-ui.html endpoint is enabled by default. To disable it in production, set the property 'springdoc.swagger-ui.enabled=false'
 Mockito is currently self-attaching to enable the inline-mock-maker. This will no longer work in future releases of the JDK. Please add Mockito as an agent to your build as described in Mockito's documentation: https://javadoc.io/doc/org.mockito/mockito-core/latest/org.mockito/org/mockito/Mockito.html#0.3
 OpenJDK 64-Bit Server VM warning: Sharing is only supported for boot loader classes because bootstrap classpath has been appended
 WARNING: A Java agent has been loaded dynamically (/root/.m2/repository/net/bytebuddy/byte-buddy-agent/1.18.17/byte-buddy-agent-1.18.17.jar)
 WARNING: If a serviceability tool is in use, please run with -XX:+EnableDynamicAgentLoading to hide this warning
 WARNING: If a serviceability tool is not in use, please run with -Djdk.instrument.traceUsage for more information
 WARNING: Dynamic loading of agents will be disallowed by default in a future release
-2026-11-30T21:07:56.311Z ERROR [94b6abeb-b65b-4938-aaf1-d1d26c537150] 26148 --- [smg] [           main] com.smg.app.ApiExceptionHandler          : Unhandled exception
+2026-11-30T21:14:34.937Z ERROR [30f68cf0-c010-492b-a65b-a01787be1e01] 30714 --- [smg] [           main] com.smg.app.ApiExceptionHandler          : Unhandled exception
 
 java.lang.IllegalStateException: secret internals
 	at com.smg.app.TestProbeController.boom(TestProbeController.java:20) ~[test-classes/:na]
@@ -577,8 +577,8 @@ java.lang.IllegalStateException: secret internals
 	at org.apache.maven.surefire.booter.ForkedBooter.run(ForkedBooter.java:507) ~[surefire-booter-3.5.2.jar:3.5.2]
 	at org.apache.maven.surefire.booter.ForkedBooter.main(ForkedBooter.java:495) ~[surefire-booter-3.5.2.jar:3.5.2]
 
-2026-11-30T21:07:56.755Z  INFO [a991ac41-60df-4b0a-a0f5-c1ad185ab8f4] 26148 --- [smg] [           main] o.springdoc.api.AbstractOpenApiResource  : Init duration for springdoc-openapi is: 94 ms
-[INFO] Tests run: 9, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.978 s -- in com.smg.app.AppTest
+2026-11-30T21:14:35.392Z  INFO [ab0b6f71-91f6-4b93-8a74-f8745c20d453] 30714 --- [smg] [           main] o.springdoc.api.AbstractOpenApiResource  : Init duration for springdoc-openapi is: 107 ms
+[INFO] Tests run: 9, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.838 s -- in com.smg.app.AppTest
 [INFO] 
 [INFO] Results:
 [INFO] 
@@ -660,24 +660,24 @@ java.lang.IllegalStateException: secret internals
 [INFO] Defaulting target classes to match packages in build directory
 [INFO] Defaulting target tests to match packages in test build directory
 [INFO] Replacing properties in argLine -javaagent:/root/.m2/repository/org/jacoco/org.jacoco.agent/0.8.16/org.jacoco.agent-0.8.16-runtime.jar=destfile=/home/user/Skills-Matrix-Generation/backend/smg-app/target/jacoco.exec
-9:07:57?PM PIT >> INFO : Verbose logging is disabled. If you encounter a problem, please enable it before reporting an issue.
-9:07:57?PM PIT >> INFO : Created 5 mutation test units in pre scan
-9:07:57?PM PIT >> INFO : MINION : Picked up JAVA_TOOL_OPTIONS: -Djavax.net.ssl.trustStore=/etc/ssl/certs/java/cacerts -Djavax.net.ssl.trustStoreType=JKS -Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=40621 -Dhttp.nonProxyHosts=localhost|127.0.0.1|::1|127.*|0.*|::|169.254.*|api.anthropic.com|api-staging.anthropic.com|api-pr-preview.anthropic.com|mcp-proxy.anthropic.com|mcp-proxy-staging.anthropic.com|registry.npmjs.org|jsr.io|npm.jsr.io|pypi.org|files.pythonhosted.org|index.crates.io|proxy.golang.org|host.docker.internal|10.*|172.16.*|172.17.*|172.18.*|172.19.*|172.20.*|172.21.*|172.22.*|172.23.*|172.24.*|172.25.*|172.26.*|172.27.*|172.28.*|172.29.*|172.30.*|172.31.*|192.168.*|100.64.0.0/10|*.svc.cluster.local|*.svc.cluster.local -Djdk.http.auth.tunneling.disabledSchemes= -Djdk.http.auth.proxying.disabledSchemes=
-9:07:57?PM PIT >> INFO : MINION : Picked up _JAVA_OPTIONS: -XX:+UnlockDiagnosticVMOptions -XX:DisableIntrinsic=_base64_encodeBlock,_base64_decodeBlock
-9:07:57?PM PIT >> INFO : Sending 10 test classes to minion
-9:07:57?PM PIT >> INFO : Sent tests to minion
-9:08:00?PM PIT >> INFO : MINION : Mockito is currently self-attaching to enable the inline-mock-maker. This will no longer work in future releases of the JDK. Please add Mockito as an agent to your build as described in Mockito's documentation: https://javadoc.io/doc/org.mockito/mockito-core/latest/org.mockito/org/mockito/Mockito.html#0.3
-9:08:00?PM PIT >> INFO : MINION : WARNING: A Java agent has been loaded dynamically (/root/.m2/repository/net/bytebuddy/byte-buddy-agent/1.18.17/byte-buddy-agent-1.18.17.jar)
-9:08:00?PM PIT >> INFO : MINION : WARNING: If a serviceability tool is in use, please run with -XX:+EnableDynamicAgentLoading to hide this warning
-9:08:00?PM PIT >> INFO : MINION : WARNING: If a serviceability tool is not in use, please run with -Djdk.instrument.traceUsage for more information
-9:08:00?PM PIT >> INFO : MINION : WARNING: Dynamic loading of agents will be disallowed by default in a future release
-9:08:00?PM PIT >> INFO : MINION : OpenJDK 64-Bit Server VM warning: Sharing is only supported for boot loader classes because bootstrap classpath has been appended
-/-\|/-\|/-9:08:01?PM PIT >> INFO : Calculated coverage in 4 seconds.
-9:08:01?PM PIT >> INFO : 0 tests took longer than 2000 ms
-9:08:01?PM PIT >> INFO : Slowest test ([engine:junit-jupiter]/[class:com.smg.app.AppTest]/[method:unexpectedErrorIsGeneric500()]) took 580 ms
-9:08:01?PM PIT >> INFO : Largest test ([engine:junit-jupiter]/[class:com.smg.app.AppTest]/[method:unexpectedErrorIsGeneric500()]) covered 72 blocks
-9:08:02?PM PIT >> INFO : Created 4 mutation test units
-/-\|9:08:20?PM PIT >> INFO : Completed in 23 seconds
+9:14:35?PM PIT >> INFO : Verbose logging is disabled. If you encounter a problem, please enable it before reporting an issue.
+9:14:35?PM PIT >> INFO : Created 5 mutation test units in pre scan
+9:14:35?PM PIT >> INFO : MINION : Picked up JAVA_TOOL_OPTIONS: -Djavax.net.ssl.trustStore=/etc/ssl/certs/java/cacerts -Djavax.net.ssl.trustStoreType=JKS -Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=40621 -Dhttp.nonProxyHosts=localhost|127.0.0.1|::1|127.*|0.*|::|169.254.*|api.anthropic.com|api-staging.anthropic.com|api-pr-preview.anthropic.com|mcp-proxy.anthropic.com|mcp-proxy-staging.anthropic.com|registry.npmjs.org|jsr.io|npm.jsr.io|pypi.org|files.pythonhosted.org|index.crates.io|proxy.golang.org|host.docker.internal|10.*|172.16.*|172.17.*|172.18.*|172.19.*|172.20.*|172.21.*|172.22.*|172.23.*|172.24.*|172.25.*|172.26.*|172.27.*|172.28.*|172.29.*|172.30.*|172.31.*|192.168.*|100.64.0.0/10|*.svc.cluster.local|*.svc.cluster.local -Djdk.http.auth.tunneling.disabledSchemes= -Djdk.http.auth.proxying.disabledSchemes=
+9:14:35?PM PIT >> INFO : MINION : Picked up _JAVA_OPTIONS: -XX:+UnlockDiagnosticVMOptions -XX:DisableIntrinsic=_base64_encodeBlock,_base64_decodeBlock
+9:14:35?PM PIT >> INFO : Sending 10 test classes to minion
+9:14:35?PM PIT >> INFO : Sent tests to minion
+9:14:38?PM PIT >> INFO : MINION : Mockito is currently self-attaching to enable the inline-mock-maker. This will no longer work in future releases of the JDK. Please add Mockito as an agent to your build as described in Mockito's documentation: https://javadoc.io/doc/org.mockito/mockito-core/latest/org.mockito/org/mockito/Mockito.html#0.3
+9:14:39?PM PIT >> INFO : MINION : WARNING: A Java agent has been loaded dynamically (/root/.m2/repository/net/bytebuddy/byte-buddy-agent/1.18.17/byte-buddy-agent-1.18.17.jar)
+9:14:39?PM PIT >> INFO : MINION : WARNING: If a serviceability tool is in use, please run with -XX:+EnableDynamicAgentLoading to hide this warning
+9:14:39?PM PIT >> INFO : MINION : WARNING: If a serviceability tool is not in use, please run with -Djdk.instrument.traceUsage for more information
+9:14:39?PM PIT >> INFO : MINION : WARNING: Dynamic loading of agents will be disallowed by default in a future release
+9:14:39?PM PIT >> INFO : MINION : OpenJDK 64-Bit Server VM warning: Sharing is only supported for boot loader classes because bootstrap classpath has been appended
+/-\|/-\|/-9:14:40?PM PIT >> INFO : Calculated coverage in 4 seconds.
+9:14:40?PM PIT >> INFO : 0 tests took longer than 2000 ms
+9:14:40?PM PIT >> INFO : Slowest test ([engine:junit-jupiter]/[class:com.smg.app.AppTest]/[method:unexpectedErrorIsGeneric500()]) took 504 ms
+9:14:40?PM PIT >> INFO : Largest test ([engine:junit-jupiter]/[class:com.smg.app.AppTest]/[method:unexpectedErrorIsGeneric500()]) covered 72 blocks
+9:14:40?PM PIT >> INFO : Created 4 mutation test units
+/-\|9:14:57?PM PIT >> INFO : Completed in 21 seconds
 ================================================================================
 - Mutators
 ================================================================================
@@ -706,12 +706,12 @@ java.lang.IllegalStateException: secret internals
 > scan classpath : < 1 second
 > coverage and dependency analysis : 4 seconds
 > build mutation tests : < 1 second
-> run mutation analysis : 18 seconds
+> run mutation analysis : 17 seconds
 --------------------------------------------------------------------------------
-> Total  : 23 seconds
+> Total  : 21 seconds
 --------------------------------------------------------------------------------
 > 0 tests took longer than 2000 ms
-> Slowest test ([engine:junit-jupiter]/[class:com.smg.app.AppTest]/[method:unexpectedErrorIsGeneric500()]) took 580 ms
+> Slowest test ([engine:junit-jupiter]/[class:com.smg.app.AppTest]/[method:unexpectedErrorIsGeneric500()]) took 504 ms
 > Largest test ([engine:junit-jupiter]/[class:com.smg.app.AppTest]/[method:unexpectedErrorIsGeneric500()]) covered 72 blocks
 ================================================================================
 - Statistics
@@ -731,15 +731,15 @@ Build messages:-
 [INFO] ------------------------------------------------------------------------
 [INFO] Reactor Summary for Skill Matrix Generator 0.1.0-SNAPSHOT:
 [INFO] 
-[INFO] Skill Matrix Generator ............................. SUCCESS [  0.681 s]
-[INFO] taskctl ............................................ SUCCESS [ 15.519 s]
-[INFO] smg-db ............................................. SUCCESS [  2.346 s]
-[INFO] smg-app ............................................ SUCCESS [ 31.485 s]
+[INFO] Skill Matrix Generator ............................. SUCCESS [  0.705 s]
+[INFO] taskctl ............................................ SUCCESS [ 16.292 s]
+[INFO] smg-db ............................................. SUCCESS [  2.223 s]
+[INFO] smg-app ............................................ SUCCESS [ 29.610 s]
 [INFO] ------------------------------------------------------------------------
 [INFO] BUILD SUCCESS
 [INFO] ------------------------------------------------------------------------
-[INFO] Total time:  50.229 s
-[INFO] Finished at: 2026-11-30T21:08:20Z
+[INFO] Total time:  49.003 s
+[INFO] Finished at: 2026-11-30T21:14:57Z
 [INFO] ------------------------------------------------------------------------
 
  RUN  v5.1.2 /home/user/Skills-Matrix-Generation/frontend
@@ -748,10 +748,10 @@ Build messages:-
 
  Test Files  6 passed (6)
       Tests  12 passed (12)
-   Start at  21:08:21
-   Duration  1.77s (environment 54%, setup 31%, tests 7%, worker 4%, import 3%, transform 1%)
+   Start at  21:14:58
+   Duration  1.76s (environment 53%, setup 31%, tests 7%, worker 4%, import 3%, transform 1%)
 
-Environment  jsdom was created 6 times · 2.06s total, 54% of tracked time
+Environment  jsdom was created 6 times · 2.05s total, 53% of tracked time
              create it once per worker with pool: 'vmThreads' (keeps per-file isolation) or isolate: false (shares it across files)
              learn more: https://vitest.dev/guide/improving-performance#test-environments
 
@@ -765,12 +765,12 @@ Branches     : 100% ( 0/0 )
 Functions    : 100% ( 4/4 )
 Lines        : 100% ( 16/16 )
 ================================================================================
-[32m21:08:23 (26664) INFO ProjectReader[39m Found 9 of 64 file(s) to be mutated.
-[32m21:08:23 (26664) INFO Instrumenter[39m Instrumented 9 source file(s) with 74 mutant(s)
-[32m21:08:24 (26664) INFO ConcurrencyTokenProvider[39m Creating 4 test runner process(es).
-[32m21:08:24 (26664) INFO DryRunExecutor[39m Starting initial test run (vitest test runner with "perTest" coverage analysis). This may take a while.
-[32m21:08:28 (26664) INFO DryRunExecutor[39m Initial test run succeeded. Ran 12 tests in 3 seconds (net 231.10148099999924 ms, overhead 3736.8985190000008 ms).
-[33m21:08:28 (26664) WARN MutantTestPlanner[39m Detected 69 static mutants (93% of total) that are estimated to take 98% of the time running the tests!
+[32m21:15:00 (31241) INFO ProjectReader[39m Found 9 of 64 file(s) to be mutated.
+[32m21:15:00 (31241) INFO Instrumenter[39m Instrumented 9 source file(s) with 74 mutant(s)
+[32m21:15:00 (31241) INFO ConcurrencyTokenProvider[39m Creating 4 test runner process(es).
+[32m21:15:01 (31241) INFO DryRunExecutor[39m Starting initial test run (vitest test runner with "perTest" coverage analysis). This may take a while.
+[32m21:15:05 (31241) INFO DryRunExecutor[39m Initial test run succeeded. Ran 12 tests in 3 seconds (net 217.18677400000047 ms, overhead 3591.8132259999993 ms).
+[33m21:15:05 (31241) WARN MutantTestPlanner[39m Detected 69 static mutants (93% of total) that are estimated to take 98% of the time running the tests!
   You might want to enable "ignoreStatic" to ignore these static mutants for your next run. 
   For more information about static mutants visit: https://stryker-mutator.io/docs/mutation-testing-elements/static-mutants
   (disable "warnings.slow" to ignore this warning)
@@ -796,7 +796,7 @@ All tests
     ✓ bootstraps the app [line 11] (killed 17)
     ✓ logs a bootstrap failure [line 19] (killed 1)
 
-Ran 4.32 tests per mutant on average.
+Ran 4.30 tests per mutant on average.
 ----------------------------|------------------|----------|-----------|------------|----------|----------|
                             | % Mutation score |          |           |            |          |          |
 File                        |  total | covered | # killed | # timeout | # survived | # no cov | # errors |
@@ -813,5 +813,5 @@ All files                   | 100.00 |  100.00 |       74 |         0 |         
   environment.ts            | 100.00 |  100.00 |        2 |         0 |          0 |        0 |        0 |
  main.ts                    | 100.00 |  100.00 |        1 |         0 |          0 |        0 |        0 |
 ----------------------------|--------|---------|----------|-----------|------------|----------|----------|
-[32m21:09:00 (26664) INFO MutationTestReportHelper[39m Final mutation score of 100.00 is greater than or equal to break threshold 100
-[32m21:09:00 (26664) INFO MutationTestExecutor[39m Done in 37 seconds.
+[32m21:15:36 (31241) INFO MutationTestReportHelper[39m Final mutation score of 100.00 is greater than or equal to break threshold 100
+[32m21:15:36 (31241) INFO MutationTestExecutor[39m Done in 36 seconds.

@@ -5,3 +5,4 @@
 - 2026-11-30 | T01 | DONE | gate PASS f6adf0d (taskctl: 157/157 mutants, 100% line/branch). T02b -> EXTERNAL_WAIT. T02a claimed by agent-a.
 - 2026-11-30 | T02a | DONE | 62 fixtures (source-backed/derived/assumed flagged), capability matrix, env-check scripts. T03 claimed by agent-a.
 - 2026-11-30 | T03 | DONE | gate PASS 874bfb5. data model (all groups, owners), V1 foundation, threat model. Added T31 (Angular shell) -> T06. T04 claimed agent-a, T31 claimed agent-b.
+- 2026-11-30 | R0 | DONE | re-review PASS_WITH_FIXES; Sev2 fixed by lead; Sev3 -> T32. T04, T31 DONE (gate PASS 2d5f6b8). T05 agent-a, T12 agent-c, T32 agent-c2 claimed.

@@ -78,26 +78,26 @@ tasks:
     title: Spring Boot 4 modular monolith, Angular shell, OpenAPI foundation
     depends_on: [T01, T03]
     effort: 4
-    status: TESTING
+    status: DONE
     external: false
     owner: agent-a
     branch: claude/happy-turing-7gk9jv
     base_commit: 874bfb5015c308adfce99ef5fc974aa99fec0ac9
-    head_commit: null
-    lease_expires_at: '2026-11-30T21:23:58Z'
+    head_commit: 2d5f6b81da0b27086b9a3a4c06b981480edcb775
+    lease_expires_at: null
     retry_count: 0
   - id: T05
     parent: P1
     title: Local authentication, sessions, RBAC, audit
     depends_on: [T03, T04]
     effort: 5
-    status: BLOCKED
+    status: RUNNING
     external: false
-    owner: null
-    branch: null
-    base_commit: null
+    owner: agent-a
+    branch: claude/happy-turing-7gk9jv
+    base_commit: 2d5f6b81da0b27086b9a3a4c06b981480edcb775
     head_commit: null
-    lease_expires_at: null
+    lease_expires_at: '2026-11-30T21:45:55Z'
     retry_count: 0
   - id: T06
     parent: P1
@@ -195,13 +195,13 @@ tasks:
     title: Oracle task DAG, leases, checkpoints, recovery
     depends_on: [T03, T04]
     effort: 5
-    status: BLOCKED
+    status: RUNNING
     external: false
-    owner: null
-    branch: null
-    base_commit: null
+    owner: agent-c
+    branch: claude/happy-turing-7gk9jv
+    base_commit: 2d5f6b81da0b27086b9a3a4c06b981480edcb775
     head_commit: null
-    lease_expires_at: null
+    lease_expires_at: '2026-11-30T21:45:56Z'
     retry_count: 0
   - id: T13
     parent: P3
@@ -429,13 +429,13 @@ tasks:
     title: Independent review of phase P0
     depends_on: [T01, T02a, T03]
     effort: 1
-    status: FIXING
+    status: DONE
     external: false
     owner: reviewer-r0
     branch: null
     base_commit: b483eeba758d7def58c092612167a7e95f80dd87
-    head_commit: null
-    lease_expires_at: '2026-11-30T21:24:27Z'
+    head_commit: 2d5f6b81da0b27086b9a3a4c06b981480edcb775
+    lease_expires_at: null
     retry_count: 0
   - id: R1
     parent: P1
@@ -559,24 +559,24 @@ tasks:
     title: Angular 22 shell, routing, auth guard stub, Vitest 100% + Stryker 100% frontend gate
     depends_on: [T01]
     effort: 3
-    status: TESTING
+    status: DONE
     external: false
     owner: agent-b
     branch: claude/happy-turing-7gk9jv
     base_commit: 874bfb5015c308adfce99ef5fc974aa99fec0ac9
-    head_commit: null
-    lease_expires_at: '2026-11-30T21:23:59Z'
+    head_commit: 2d5f6b81da0b27086b9a3a4c06b981480edcb775
+    lease_expires_at: null
     retry_count: 0
   - id: T32
     parent: P0
     title: 'taskctl hardening II: mandatory --base, strict descendant sha, gate log sha256 binding (R0 re-review Sev3)'
     depends_on: [T01]
     effort: 1
-    status: BLOCKED
+    status: RUNNING
     external: false
-    owner: null
-    branch: null
-    base_commit: null
+    owner: agent-c2
+    branch: claude/happy-turing-7gk9jv
+    base_commit: 2d5f6b81da0b27086b9a3a4c06b981480edcb775
     head_commit: null
-    lease_expires_at: null
+    lease_expires_at: '2026-11-30T21:45:56Z'
     retry_count: 0
