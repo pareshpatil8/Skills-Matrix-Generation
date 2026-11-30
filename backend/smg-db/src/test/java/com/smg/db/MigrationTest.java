@@ -1,0 +1,193 @@
+package com.smg.db;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
+
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.util.ArrayList;
+import java.util.List;
+import org.flywaydb.core.Flyway;
+import org.flywaydb.core.api.output.MigrateResult;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+/** Runs on H2 MODE=Oracle by default and on real Oracle under the oracle-it profile (README.md). */
+class MigrationTest {
+
+  static final String URL = System.getProperty("smg.db.url", "jdbc:h2:mem:smg;MODE=Oracle;DB_CLOSE_DELAY=-1");
+  static final String USER = System.getProperty("smg.db.user", "sa");
+  static final String PASSWORD = System.getProperty("smg.db.password", "");
+  static final boolean H2 = URL.startsWith("jdbc:h2:");
+
+  static final String USER_ROW = "INSERT INTO app_user (id, username, display_name, password_hash) "
+      + "VALUES (900001, 'it-user', 'IT User', '{bcrypt}x')";
+
+  static Flyway flyway;
+  static MigrateResult first;
+
+  @BeforeAll
+  static void migrateFromEmpty() {
+    // Oracle: the schema must be a throwaway one; clean wipes it. Guarded by an explicit opt-in.
+    boolean cleanOk = H2 || "true".equals(System.getenv("SMG_ORACLE_ALLOW_CLEAN"));
+    assertTrue(cleanOk, "set SMG_ORACLE_ALLOW_CLEAN=true to confirm the Oracle schema may be wiped");
+    flyway = Flyway.configure().dataSource(URL, USER, PASSWORD).cleanDisabled(H2).load();
+    if (!H2) {
+      flyway.clean();
+    }
+    first = flyway.migrate();
+  }
+
+  static Connection connect() throws SQLException {
+    Connection c = DriverManager.getConnection(URL, USER, PASSWORD);
+    c.setAutoCommit(false);
+    return c;
+  }
+
+  @Test
+  void appliesAllMigrationsFromEmpty() {
+    assertTrue(first.success);
+    assertEquals(flyway.info().applied().length, first.migrationsExecuted);
+    assertTrue(first.migrationsExecuted >= 1);
+  }
+
+  @Test
+  void reRunIsIdempotentAndValidates() {
+    assertEquals(0, flyway.migrate().migrationsExecuted);
+    assertTrue(flyway.validateWithResult().validationSuccessful);
+  }
+
+  @Test
+  void createsOnlyFoundationTables() throws SQLException {
+    List<String> tables = new ArrayList<>();
+    try (Connection c = connect();
+        ResultSet rs = c.getMetaData().getTables(null, c.getSchema(), "%", new String[] {"TABLE"})) {
+      while (rs.next()) {
+        tables.add(rs.getString("TABLE_NAME").toUpperCase());
+      }
+    }
+    tables.remove("FLYWAY_SCHEMA_HISTORY");
+    assertEquals(List.of("APP_PERMISSION", "APP_ROLE", "APP_ROLE_PERMISSION", "APP_USER", "APP_USER_ROLE",
+        "AUDIT_EVENT", "CREDENTIAL_ALIAS", "EXECUTION_DOMAIN", "SCHEDULER_LOCK", "SOURCE_ENDPOINT",
+        "SPRING_SESSION", "SPRING_SESSION_ATTRIBUTES"), tables.stream().sorted().toList());
+  }
+
+  @Test
+  void validRowsAreAccepted() throws SQLException {
+    try (Connection c = connect(); Statement s = c.createStatement()) {
+      s.executeUpdate(USER_ROW);
+      s.executeUpdate("INSERT INTO app_role (id, code, name) VALUES (900001, 'IT_ROLE', 'IT')");
+      s.executeUpdate("INSERT INTO app_user_role (user_id, role_id) VALUES (900001, 900001)");
+      s.executeUpdate("INSERT INTO audit_event (category, action, outcome, actor_user_id) "
+          + "VALUES ('SECURITY', 'LOGIN', 'SUCCESS', 900001)");
+      s.executeUpdate("INSERT INTO credential_alias (id, alias, secret_ciphertext, key_id, created_by) "
+          + "VALUES (900001, 'gitlab-ro', HEXTORAW('0A0B'), 'k1', 900001)");
+      s.executeUpdate("INSERT INTO source_endpoint (kind, name, base_url, credential_alias_id) "
+          + "VALUES ('GITLAB', 'gl', 'https://gitlab.local', 900001)");
+      s.executeUpdate("INSERT INTO execution_domain (id, domain_id, claimed_by) VALUES (1, 'prod-ocp', 'pod-1')");
+      try (ResultSet rs = s.executeQuery("SELECT status, failed_login_count FROM app_user WHERE id = 900001")) {
+        assertTrue(rs.next());
+        assertEquals("ACTIVE", rs.getString(1));
+        assertEquals(0, rs.getInt(2));
+      }
+      c.rollback();
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {
+      // unique
+      "INSERT INTO app_user (username, display_name, password_hash) VALUES ('it-user', 'Dup', 'x')",
+      // foreign key
+      "INSERT INTO app_user_role (user_id, role_id) VALUES (900001, 424242)",
+      "INSERT INTO audit_event (category, action, outcome, actor_user_id) VALUES ('SECURITY', 'X', 'SUCCESS', 424242)",
+      "INSERT INTO source_endpoint (kind, name, base_url, credential_alias_id) VALUES ('GITLAB', 'g', 'https://g', 424242)",
+      // not null, including Oracle's '' = NULL (H2 MODE=Oracle behaves the same)
+      "INSERT INTO app_user (username, password_hash) VALUES ('nn', 'x')",
+      "INSERT INTO app_user (username, display_name, password_hash) VALUES ('empty', '', 'x')",
+      "INSERT INTO audit_event (category, outcome) VALUES ('SECURITY', 'SUCCESS')",
+      // check
+      "INSERT INTO app_user (username, display_name, password_hash, status) VALUES ('ck', 'Ck', 'x', 'BOGUS')",
+      "INSERT INTO app_user (username, display_name, password_hash, failed_login_count) VALUES ('ck2', 'Ck', 'x', -1)",
+      "INSERT INTO audit_event (category, action, outcome) VALUES ('OTHER', 'X', 'SUCCESS')",
+      "INSERT INTO audit_event (category, action, outcome) VALUES ('SECURITY', 'X', 'MAYBE')",
+      "INSERT INTO source_endpoint (kind, name, base_url) VALUES ('JIRA', 'j', 'https://j')",
+      "INSERT INTO source_endpoint (kind, name, base_url, enabled) VALUES ('GITLAB', 'e', 'https://e', 2)",
+      "INSERT INTO execution_domain (id, domain_id, claimed_by) VALUES (2, 'second', 'pod')",
+      "INSERT INTO scheduler_lock (lock_name, holder, locked_at, lease_until) "
+          + "VALUES ('s', 'pod', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP - INTERVAL '1' MINUTE)"
+  })
+  void constraintsRejectInvalidRows(String sql) throws SQLException {
+    try (Connection c = connect(); Statement s = c.createStatement()) {
+      s.executeUpdate(USER_ROW);
+      SQLException e = assertThrows(SQLException.class, () -> s.executeUpdate(sql));
+      assertTrue(e.getSQLState().startsWith("23"), e.getSQLState() + " " + e.getMessage());
+      c.rollback();
+    }
+  }
+
+  @Test
+  void executionDomainHoldsAtMostOneRow() throws SQLException {
+    try (Connection c = connect(); Statement s = c.createStatement()) {
+      s.executeUpdate("INSERT INTO execution_domain (id, domain_id, claimed_by) VALUES (1, 'win-desk', 'pc')");
+      SQLException e = assertThrows(SQLException.class, () -> s.executeUpdate(
+          "INSERT INTO execution_domain (id, domain_id, claimed_by) VALUES (1, 'prod-ocp', 'pod')"));
+      assertTrue(e.getSQLState().startsWith("23"), e.getSQLState());
+      c.rollback();
+    }
+  }
+
+  /** Compatibility rule: claim with FOR UPDATE SKIP LOCKED, no FETCH FIRST (ORA-02014 on Oracle). */
+  @Test
+  void skipLockedSkipsRowsHeldByAnotherTransaction() throws SQLException {
+    try (Connection setup = connect(); Statement s = setup.createStatement()) {
+      s.executeUpdate("INSERT INTO scheduler_lock VALUES ('it-a', 'p', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)");
+      s.executeUpdate("INSERT INTO scheduler_lock VALUES ('it-b', 'p', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)");
+      setup.commit();
+      try (Connection a = connect(); Connection b = connect();
+          Statement sa = a.createStatement(); Statement sb = b.createStatement()) {
+        try (ResultSet held = sa.executeQuery("SELECT lock_name FROM scheduler_lock WHERE lock_name = 'it-a' FOR UPDATE")) {
+          assertTrue(held.next());
+        }
+        List<String> claimed = new ArrayList<>();
+        try (ResultSet rs = sb.executeQuery(
+            "SELECT lock_name FROM scheduler_lock WHERE lock_name LIKE 'it-%' FOR UPDATE SKIP LOCKED")) {
+          while (rs.next()) {
+            claimed.add(rs.getString(1));
+          }
+        }
+        assertEquals(List.of("it-b"), claimed);
+        a.rollback();
+        b.rollback();
+      } finally {
+        s.executeUpdate("DELETE FROM scheduler_lock WHERE lock_name LIKE 'it-%'");
+        setup.commit();
+      }
+    }
+  }
+
+  /** Append-only audit as a deployment control: the runtime user is granted SELECT, INSERT only. */
+  @Test
+  void runtimeUserCannotUpdateOrDeleteAudit() throws SQLException {
+    assumeTrue(H2, "Oracle grants are verified by the runbook (needs CREATE USER)");
+    try (Connection c = connect(); Statement s = c.createStatement()) {
+      s.execute("CREATE USER IF NOT EXISTS smg_app PASSWORD 'it'");
+      s.execute("GRANT SELECT, INSERT ON audit_event TO smg_app");
+      c.commit();
+    }
+    try (Connection app = DriverManager.getConnection(URL.replace(";DB_CLOSE_DELAY=-1", ""), "smg_app", "it"); Statement s = app.createStatement()) {
+      s.executeUpdate("INSERT INTO audit_event (category, action, outcome) VALUES ('SECURITY', 'IT', 'SUCCESS')");
+      for (String sql : List.of("UPDATE audit_event SET outcome = 'FAILURE'", "DELETE FROM audit_event")) {
+        SQLException e = assertThrows(SQLException.class, () -> s.executeUpdate(sql));
+        assertEquals("90096", e.getSQLState(), e.getMessage()); // H2 "not enough rights"
+      }
+    }
+  }
+}

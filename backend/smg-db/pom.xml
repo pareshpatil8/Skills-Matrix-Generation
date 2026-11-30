@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>com.smg</groupId>
+    <artifactId>smg-parent</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+    <relativePath>../../pom.xml</relativePath>
+  </parent>
+  <artifactId>smg-db</artifactId>
+  <name>smg-db</name>
+  <description>Flyway migrations (Oracle 19c / H2 MODE=Oracle). Resources plus tests, no main Java code.</description>
+
+  <properties>
+    <!-- H2 by default; the oracle-it profile points the same tests at real Oracle. -->
+    <smg.db.url>jdbc:h2:mem:smg;MODE=Oracle;DB_CLOSE_DELAY=-1</smg.db.url>
+    <smg.db.user>sa</smg.db.user>
+    <smg.db.password></smg.db.password>
+  </properties>
+
+  <dependencies>
+    <dependency>
+      <groupId>org.flywaydb</groupId>
+      <artifactId>flyway-core</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.flywaydb</groupId>
+      <artifactId>flyway-database-oracle</artifactId>
+      <scope>runtime</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.h2database</groupId>
+      <artifactId>h2</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-compiler-plugin</artifactId>
+        <version>3.13.0</version>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-surefire-plugin</artifactId>
+        <version>3.5.2</version>
+        <configuration>
+          <systemPropertyVariables>
+            <smg.db.url>${smg.db.url}</smg.db.url>
+            <smg.db.user>${smg.db.user}</smg.db.user>
+            <smg.db.password>${smg.db.password}</smg.db.password>
+          </systemPropertyVariables>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
+
+  <profiles>
+    <!-- Real Oracle 19c verification. Off by default; activates only when SMG_ORACLE_URL is set. See README.md. -->
+    <profile>
+      <id>oracle-it</id>
+      <activation><property><name>env.SMG_ORACLE_URL</name></property></activation>
+      <properties>
+        <smg.db.url>${env.SMG_ORACLE_URL}</smg.db.url>
+        <smg.db.user>${env.SMG_ORACLE_USER}</smg.db.user>
+        <smg.db.password>${env.SMG_ORACLE_PASSWORD}</smg.db.password>
+      </properties>
+      <dependencies>
+        <dependency>
+          <groupId>com.oracle.database.jdbc</groupId>
+          <artifactId>ojdbc11</artifactId>
+          <scope>test</scope>
+        </dependency>
+      </dependencies>
+    </profile>
+  </profiles>
+</project>
