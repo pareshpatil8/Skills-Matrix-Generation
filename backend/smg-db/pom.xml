@@ -16,7 +16,6 @@
     <!-- H2 by default; the oracle-it profile points the same tests at real Oracle. -->
     <smg.db.url>jdbc:h2:mem:smg;MODE=Oracle;DB_CLOSE_DELAY=-1</smg.db.url>
     <smg.db.user>sa</smg.db.user>
-    <smg.db.password></smg.db.password>
   </properties>
 
   <dependencies>
@@ -56,7 +55,6 @@
           <systemPropertyVariables>
             <smg.db.url>${smg.db.url}</smg.db.url>
             <smg.db.user>${smg.db.user}</smg.db.user>
-            <smg.db.password>${smg.db.password}</smg.db.password>
           </systemPropertyVariables>
         </configuration>
       </plugin>
@@ -71,7 +69,6 @@
       <properties>
         <smg.db.url>${env.SMG_ORACLE_URL}</smg.db.url>
         <smg.db.user>${env.SMG_ORACLE_USER}</smg.db.user>
-        <smg.db.password>${env.SMG_ORACLE_PASSWORD}</smg.db.password>
       </properties>
       <dependencies>
         <dependency>

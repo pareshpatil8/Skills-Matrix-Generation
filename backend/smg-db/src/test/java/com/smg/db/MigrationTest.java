@@ -24,8 +24,9 @@ class MigrationTest {
 
   static final String URL = System.getProperty("smg.db.url", "jdbc:h2:mem:smg;MODE=Oracle;DB_CLOSE_DELAY=-1");
   static final String USER = System.getProperty("smg.db.user", "sa");
-  static final String PASSWORD = System.getProperty("smg.db.password", "");
   static final boolean H2 = URL.startsWith("jdbc:h2:");
+  // Oracle password is read from the environment here, never passed as a system property (it would reach surefire XML).
+  static final String PASSWORD = H2 ? "" : System.getenv("SMG_ORACLE_PASSWORD");
 
   static final String USER_ROW = "INSERT INTO app_user (id, username, display_name, password_hash) "
       + "VALUES (900001, 'it-user', 'IT User', '{bcrypt}x')";
@@ -85,8 +86,8 @@ class MigrationTest {
       s.executeUpdate(USER_ROW);
       s.executeUpdate("INSERT INTO app_role (id, code, name) VALUES (900001, 'IT_ROLE', 'IT')");
       s.executeUpdate("INSERT INTO app_user_role (user_id, role_id) VALUES (900001, 900001)");
-      s.executeUpdate("INSERT INTO audit_event (category, action, outcome, actor_user_id) "
-          + "VALUES ('SECURITY', 'LOGIN', 'SUCCESS', 900001)");
+      s.executeUpdate("INSERT INTO audit_event (category, action, outcome, actor_user_id, reason, "
+          + "prior_version_id, new_version_id) VALUES ('CONFIG', 'ROLE_GRANT', 'SUCCESS', 900001, 'why', 'v1', 'v2')");
       s.executeUpdate("INSERT INTO credential_alias (id, alias, secret_ciphertext, key_id, created_by) "
           + "VALUES (900001, 'gitlab-ro', HEXTORAW('0A0B'), 'k1', 900001)");
       s.executeUpdate("INSERT INTO source_endpoint (kind, name, base_url, credential_alias_id) "
@@ -105,6 +106,9 @@ class MigrationTest {
   @ValueSource(strings = {
       // unique
       "INSERT INTO app_user (username, display_name, password_hash) VALUES ('it-user', 'Dup', 'x')",
+      // username is stored lower case: mixed case, and a case-variant duplicate, are rejected
+      "INSERT INTO app_user (username, display_name, password_hash) VALUES ('Mixed', 'M', 'x')",
+      "INSERT INTO app_user (username, display_name, password_hash) VALUES ('IT-USER', 'Dup', 'x')",
       // foreign key
       "INSERT INTO app_user_role (user_id, role_id) VALUES (900001, 424242)",
       "INSERT INTO audit_event (category, action, outcome, actor_user_id) VALUES ('SECURITY', 'X', 'SUCCESS', 424242)",
