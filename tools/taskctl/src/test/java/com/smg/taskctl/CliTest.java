@@ -2,6 +2,7 @@ package com.smg.taskctl;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayOutputStream;
@@ -12,6 +13,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -33,6 +35,18 @@ class CliTest {
     Path dir;
     Path file;
     Set<String> commits = new HashSet<>();
+    Set<String> ancestry = new HashSet<>(); // "a>b" means a is an ancestor of b
+    Git git = new Git() {
+        @Override
+        public boolean commitExists(String sha) {
+            return commits.contains(sha);
+        }
+
+        @Override
+        public boolean isAncestor(String a, String b) {
+            return ancestry.contains(a + ">" + b);
+        }
+    };
     ByteArrayOutputStream out = new ByteArrayOutputStream();
     ByteArrayOutputStream err = new ByteArrayOutputStream();
     Cli cli;
@@ -41,7 +55,7 @@ class CliTest {
     void setUp() {
         file = dir.resolve("g.yaml");
         Clock clock = Clock.fixed(Instant.parse("2026-01-01T00:00:00.123456Z"), ZoneOffset.UTC);
-        cli = new Cli(clock, commits::contains, new PrintStream(out), new PrintStream(err));
+        cli = new Cli(clock, git, new PrintStream(out), new PrintStream(err));
     }
 
     static String task(String id, String deps, int effort, String status) {
@@ -313,16 +327,44 @@ class CliTest {
         assertEquals(1, go("status", "A"));
     }
 
+    @Test
+    void statusReadyNeedsSatisfiedDependencies() throws Exception {
+        assertEquals(1, run(task("A", "GO", 1, "BLOCKED"), "status", "A", "READY"));
+        assertEquals("error: A has unmet dependencies\n", stderr());
+        assertEquals(0, run(task("A", "GR", 1, "BLOCKED"), "status", "A", "READY"));
+        assertTrue(saved().contains("status: READY"));
+    }
+
+    @Test
+    void statusLeasedNeedsOwnerAndRefreshesLease() throws Exception {
+        for (String s : new String[] {"RUNNING", "TESTING", "FIXING"}) {
+            assertEquals(1, run(task("A", "", 1, "REVIEW"), "status", "A", s), s);
+            assertEquals("error: A has no owner; use claim\n", stderr());
+            Files.writeString(file, HEAD + task("A", "", 1, "REVIEW").replace("owner: null", "owner: o"));
+            assertEquals(0, go("status", "A", s), s);
+            assertTrue(saved().contains("status: " + s + "\n"), s);
+            assertTrue(saved().contains("lease_expires_at: '2026-01-01T00:30:00Z'"), s);
+        }
+    }
+
+    @Test
+    void statusNonLeasedKeepsLease() throws Exception {
+        assertEquals(0, run(lease("A", "", 1, "RUNNING", "'2020-01-01T00:00:00Z'", 0, false), "status", "A", "REVIEW"));
+        assertTrue(saved().contains("lease_expires_at: '2020-01-01T00:00:00Z'"));
+    }
+
     // complete
 
     void gate(String text) throws Exception {
         Files.createDirectories(dir.resolve("reports"));
         Files.writeString(dir.resolve("reports/A-gate.txt"), text);
+        Files.writeString(dir.resolve("reports/A-gate.log"), "[INFO] BUILD SUCCESS\n");
     }
 
     @Test
     void completeHappyPath() throws Exception {
         commits.add(SHA);
+        ancestry.add(SHA + ">HEAD");
         gate("GATE PASS " + SHA + "\nmore detail\n");
         assertEquals(0, run(lease("A", "", 1, "REVIEW", "'2026-01-01T00:00:00Z'", 0, false), "complete", "A", SHA));
         String s = saved();
@@ -333,6 +375,7 @@ class CliTest {
     @Test
     void completeRefusals() throws Exception {
         commits.add(SHA);
+        ancestry.add(SHA + ">HEAD");
         String t = task("A", "", 1, "REVIEW");
         Files.writeString(file, HEAD + t);
         assertEquals(1, go("complete", "A", SHA));
@@ -356,9 +399,47 @@ class CliTest {
     }
 
     @Test
+    void completeRefusesWrongStatusUnmetDepsMissingLogNotOnHeadBadBase() throws Exception {
+        commits.add(SHA);
+        ancestry.add(SHA + ">HEAD");
+        gate("GATE PASS " + SHA + "\n");
+        for (String s : new String[] {"BLOCKED", "READY", "DONE", "RECOVERING"}) {
+            assertEquals(1, run(task("A", "", 1, s), "complete", "A", SHA), s);
+            assertEquals("error: A is " + s + ", not in progress\n", stderr());
+        }
+        for (String s : new String[] {"RUNNING", "TESTING", "REVIEW", "FIXING"}) {
+            assertEquals(0, run(task("A", "", 1, s), "complete", "A", SHA), s);
+        }
+        assertEquals(1, run(task("A", "GO", 1, "REVIEW"), "complete", "A", SHA));
+        assertEquals("error: A has unmet dependencies\n", stderr());
+        assertEquals(0, run(task("A", "GR", 1, "REVIEW"), "complete", "A", SHA));
+        String t = task("A", "", 1, "REVIEW");
+        Files.writeString(file, HEAD + t);
+        Files.delete(dir.resolve("reports/A-gate.log"));
+        assertEquals(1, go("complete", "A", SHA));
+        assertTrue(stderr().contains("must contain 'BUILD SUCCESS'"), stderr());
+        Files.writeString(dir.resolve("reports/A-gate.log"), "BUILD FAILURE\n");
+        assertEquals(1, go("complete", "A", SHA));
+        gate("GATE PASS " + SHA + "\n");
+        ancestry.clear();
+        assertEquals(1, go("complete", "A", SHA));
+        assertEquals("error: " + SHA + " is not on HEAD\n", stderr());
+        ancestry.add(SHA + ">HEAD");
+        Files.writeString(file, HEAD + t.replace("base_commit: null", "base_commit: 1111111"));
+        assertEquals(1, go("complete", "A", SHA));
+        assertEquals("error: base_commit 1111111 is not an ancestor of " + SHA + "\n", stderr());
+        Files.writeString(file, HEAD + t.replace("base_commit: null", "base_commit: --x"));
+        assertEquals(1, go("complete", "A", SHA));
+        ancestry.add("1111111>" + SHA);
+        Files.writeString(file, HEAD + t.replace("base_commit: null", "base_commit: 1111111"));
+        assertEquals(0, go("complete", "A", SHA));
+    }
+
+    @Test
     void completeAcceptsFullLengthShaAndRejectsTooLong() throws Exception {
         String full = "a".repeat(40);
         commits.add(full);
+        ancestry.add(full + ">HEAD");
         gate("GATE PASS " + full + "\n");
         assertEquals(0, run(task("A", "", 1, "REVIEW"), "complete", "A", full));
         String tooLong = "a".repeat(41);
@@ -368,13 +449,63 @@ class CliTest {
 
     @Test
     void completeReportsGitFailure() throws Exception {
-        Cli broken = new Cli(Clock.systemUTC(), s -> {
-            throw new java.io.IOException("no git");
+        Cli broken = new Cli(Clock.systemUTC(), new Git() {
+            public boolean commitExists(String sha) throws java.io.IOException {
+                throw new java.io.IOException("no git");
+            }
+
+            public boolean isAncestor(String a, String b) {
+                return true;
+            }
         }, new PrintStream(out), new PrintStream(err));
         gate("GATE PASS " + SHA + "\n");
         Files.writeString(file, HEAD + task("A", "", 1, "REVIEW"));
         assertEquals(1, broken.run("--file", file.toString(), "complete", "A", SHA));
         assertEquals("error: no git\n", stderr());
+    }
+
+    // link
+
+    @Test
+    void linkAddsDependency() throws Exception {
+        assertEquals(0, run(task("A", "", 1, "READY") + task("B", "", 1, "READY"), "link", "B", "A"));
+        assertTrue(saved().contains("id: B\n    parent: P0\n    title: t-B\n    depends_on: [A]\n"), saved());
+    }
+
+    @Test
+    void linkRefusesBadInputAndDoesNotSave() throws Exception {
+        String t = task("A", "GR", 1, "READY") + task("B", "A", 1, "READY");
+        assertEquals(1, run(t, "link", "B", "A"));
+        assertEquals("error: B already depends on A\n", stderr());
+        assertEquals(1, go("link", "A", "Q"));
+        assertEquals("error: A: unknown dependency Q\n", stderr());
+        assertEquals(1, go("link", "Q", "A"));
+        assertEquals(1, go("link", "A", "B"));
+        assertTrue(stderr().contains("cycle"), stderr());
+        assertEquals(1, go("link", "A", "A"));
+        assertEquals(1, go("link", "A"));
+        assertEquals(HEAD + t, saved());
+    }
+
+    @Test
+    void saveIsAtomicAndLeavesNoTempFile() throws Exception {
+        assertEquals(0, run(task("A", "", 1, "READY"), "status", "A", "REVIEW"));
+        try (var f = Files.list(dir)) {
+            assertEquals(List.of("g.yaml"), f.map(p -> p.getFileName().toString()).toList());
+        }
+        Files.delete(file);
+        Files.createDirectories(file.resolve("keep"));
+        Graph g = Graph.load(dir.resolve("other.yaml").toFile().exists() ? file : writeOther());
+        assertThrows(java.io.IOException.class, () -> g.save(file));
+        try (var f = Files.list(dir)) {
+            assertEquals(List.of("g.yaml", "other.yaml"), f.map(p -> p.getFileName().toString()).sorted().toList());
+        }
+    }
+
+    Path writeOther() throws Exception {
+        Path o = dir.resolve("other.yaml");
+        Files.writeString(o, HEAD + task("A", "", 1, "READY"));
+        return o;
     }
 
     // add-child

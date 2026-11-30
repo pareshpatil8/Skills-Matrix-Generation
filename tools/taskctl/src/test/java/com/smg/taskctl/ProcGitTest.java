@@ -36,6 +36,20 @@ class ProcGitTest {
     }
 
     @Test
+    void ancestry() throws Exception {
+        git("init", "-q");
+        git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "x");
+        String a = git("rev-parse", "HEAD");
+        git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "y");
+        String b = git("rev-parse", "HEAD");
+        ProcGit g = new ProcGit(repo);
+        assertTrue(g.isAncestor(a, b));
+        assertTrue(g.isAncestor(b, b));
+        assertFalse(g.isAncestor(b, a));
+        assertTrue(g.isAncestor(a, "HEAD"));
+    }
+
+    @Test
     void failsWhenGitCannotRun() {
         assertThrows(IOException.class, () -> new ProcGit(repo.resolve("missing")).commitExists("abcdef0"));
     }

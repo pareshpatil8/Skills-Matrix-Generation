@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.io.Writer;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -43,8 +44,14 @@ public final class Graph {
         o.setIndent(4);
         o.setIndicatorIndent(2);
         o.setWidth(Integer.MAX_VALUE);
-        try (Writer w = Files.newBufferedWriter(file)) {
-            new Yaml(o).dump(doc, w);
+        Path tmp = Files.createTempFile(file.toAbsolutePath().getParent(), ".graph", ".tmp");
+        try {
+            try (Writer w = Files.newBufferedWriter(tmp)) {
+                new Yaml(o).dump(doc, w);
+            }
+            Files.move(tmp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } finally {
+            Files.deleteIfExists(tmp);
         }
     }
 

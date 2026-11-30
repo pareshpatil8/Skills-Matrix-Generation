@@ -19,7 +19,7 @@ Apply `.claude/skills/ponytail/SKILL.md` at level `full` in every session and ev
 - Reviewers: Ponytail shapes their *output* (concise findings, minimal fixes). It never reduces review depth, security checks or PRD/DRD traceability.
 
 ## Task protocol
-- Task graph: `docs/execution/task-graph.yaml`. **Only the lead edits it**, via `scripts/taskctl` (validate, next, critical-path, claim, heartbeat, status, complete, add-child, recover, report).
+- Task graph: `docs/execution/task-graph.yaml`. **Only the lead edits it**, via `scripts/taskctl` (validate, next, critical-path, claim, heartbeat, status, complete, link, add-child, recover, report).
 - Agents work only from their brief (`docs/execution/briefs/<task>.md`) and write only their report (`docs/execution/reports/<task>.md`).
 - Unplanned work: add `NEW_TASK_REQUEST` (reason, proposed parent, deps, blocking impact, acceptance evidence, effort) to the report and stop that part. Never expand scope silently.
 - Agent progress report format (≤250 words): Task / Parent / Status / Progress % / Commit / Tests / Acceptance x/y / Blockers / New task requests / Next action / Last update.

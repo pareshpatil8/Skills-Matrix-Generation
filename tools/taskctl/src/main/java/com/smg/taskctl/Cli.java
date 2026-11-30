@@ -13,6 +13,7 @@ import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.IntConsumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -71,6 +72,7 @@ public final class Cli {
                 case "heartbeat" -> heartbeat(g, need(a, 1), file);
                 case "status" -> status(g, need(a, 2), file);
                 case "complete" -> complete(g, need(a, 2), file);
+                case "link" -> link(g, need(a, 2), file);
                 case "add-child" -> addChild(g, need(a, 3), opt, file);
                 case "recover" -> recover(g, file);
                 default -> throw new IllegalArgumentException("unknown command " + pos.get(0));
@@ -153,23 +155,59 @@ public final class Cli {
         if (s == Status.DONE) {
             throw new IllegalArgumentException("use complete to mark DONE");
         }
+        if (s == Status.READY && !Graph.deps(t).stream().allMatch(g::satisfied)) {
+            throw new IllegalArgumentException(a.get(0) + " has unmet dependencies");
+        }
+        if (s.leased()) {
+            if (t.get("owner") == null) {
+                throw new IllegalArgumentException(a.get(0) + " has no owner; use claim");
+            }
+            t.put("lease_expires_at", lease());
+        }
         t.put("status", s.name());
+        save(g, file);
+    }
+
+    private void link(Graph g, List<String> a, Path file) throws Exception {
+        List<String> deps = Graph.deps(g.task(a.get(0)));
+        if (deps.contains(a.get(1))) {
+            throw new IllegalArgumentException(a.get(0) + " already depends on " + a.get(1));
+        }
+        deps.add(a.get(1));
         save(g, file);
     }
 
     private void complete(Graph g, List<String> a, Path file) throws Exception {
         Map<String, Object> t = g.task(a.get(0));
         String sha = a.get(1);
-        Path gate = file.resolveSibling("reports").resolve(a.get(0) + "-gate.txt");
+        Path reports = file.resolveSibling("reports");
+        Path gate = reports.resolve(a.get(0) + "-gate.txt");
         if (!SHA.matcher(sha).matches()) {
             throw new IllegalArgumentException("not a commit sha: " + sha);
+        }
+        if (!Set.of(Status.RUNNING, Status.TESTING, Status.REVIEW, Status.FIXING).contains(Graph.status(t))) {
+            throw new IllegalArgumentException(a.get(0) + " is " + t.get("status") + ", not in progress");
+        }
+        if (!Graph.deps(t).stream().allMatch(g::satisfied)) {
+            throw new IllegalArgumentException(a.get(0) + " has unmet dependencies");
         }
         if (!Files.isRegularFile(gate)
                 || !Files.readString(gate).lines().findFirst().orElse("").equals("GATE PASS " + sha)) {
             throw new IllegalArgumentException(gate + " must start with 'GATE PASS " + sha + "'");
         }
+        Path log = reports.resolve(a.get(0) + "-gate.log");
+        if (!Files.isRegularFile(log) || !Files.readString(log).contains("BUILD SUCCESS")) {
+            throw new IllegalArgumentException(log + " must contain 'BUILD SUCCESS'");
+        }
         if (!git.commitExists(sha)) {
             throw new IllegalArgumentException("commit not found: " + sha);
+        }
+        if (!git.isAncestor(sha, "HEAD")) {
+            throw new IllegalArgumentException(sha + " is not on HEAD");
+        }
+        String base = java.util.Objects.toString(t.get("base_commit"), null); // an all-digit sha parses as a YAML int
+        if (base != null && (!SHA.matcher(base).matches() || !git.isAncestor(base, sha))) {
+            throw new IllegalArgumentException("base_commit " + base + " is not an ancestor of " + sha);
         }
         t.put("status", "DONE");
         t.put("head_commit", sha);
