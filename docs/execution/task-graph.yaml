@@ -78,7 +78,7 @@ tasks:
     title: Spring Boot 4 modular monolith, Angular shell, OpenAPI foundation
     depends_on: [T01, T03]
     effort: 4
-    status: RUNNING
+    status: TESTING
     external: false
     owner: agent-a
     branch: claude/happy-turing-7gk9jv
