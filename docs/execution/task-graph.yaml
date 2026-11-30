@@ -559,7 +559,7 @@ tasks:
     title: Angular 22 shell, routing, auth guard stub, Vitest 100% + Stryker 100% frontend gate
     depends_on: [T01]
     effort: 3
-    status: RUNNING
+    status: TESTING
     external: false
     owner: agent-b
     branch: claude/happy-turing-7gk9jv
