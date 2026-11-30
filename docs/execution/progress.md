@@ -7,3 +7,4 @@
 - 2026-11-30 | T03 | DONE | gate PASS 874bfb5. data model (all groups, owners), V1 foundation, threat model. Added T31 (Angular shell) -> T06. T04 claimed agent-a, T31 claimed agent-b.
 - 2026-11-30 | R0 | DONE | re-review PASS_WITH_FIXES; Sev2 fixed by lead; Sev3 -> T32. T04, T31 DONE (gate PASS 2d5f6b8). T05 agent-a, T12 agent-c, T32 agent-c2 claimed.
 - 2026-11-30 | T12 | TESTING | task engine done (clean-copy gate PASS); combined gate after T05. NEW_TASK: T33 oracle-it for smg-app (blocks T30); data-model T12 note added by lead.
+- 2026-11-30 | T05,T12,T32 | DONE | gate PASS 3e810be. Added T34 (auto-unlock), T35 (Angular sign-in). Claimed T06 agent-a, T13 agent-c, T35 agent-b.
