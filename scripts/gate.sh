@@ -17,7 +17,7 @@ force="-Dpit.skip=false -Djacoco.skip=false -DskipTests=false -Dmaven.test.skip=
 fail() { for t in "${tasks[@]}"; do echo "GATE FAIL ${sha}" > "docs/execution/reports/${t}-gate.txt"; done; echo "GATE FAIL: $1"; tail -30 "$log"; exit 1; }
 # clean: no stale reports can satisfy the per-module check below
 mvn -B $force clean verify > "$log" 2>&1 || fail "maven verify"
-for m in $(find . -path ./node_modules -prune -o -path '*/src/main/java' -type d -print | sed 's#/src/main/java##'); do
+for m in $(find . \( -path ./node_modules -o -path ./.worktrees -o -path ./frontend \) -prune -o -path '*/src/main/java' -type d -print | sed 's#/src/main/java##'); do
   [ -f "$m/target/pit-reports/mutations.xml" ] && [ -f "$m/target/site/jacoco/jacoco.xml" ] || fail "missing coverage/mutation report in $m"
 done
 if [ -f frontend/package.json ]; then (cd frontend && npm run -s gate) >> "$log" 2>&1 || fail "frontend gate"; fi
