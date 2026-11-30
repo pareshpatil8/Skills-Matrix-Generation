@@ -1,0 +1,7 @@
+{
+  "testRunner": "vitest",
+  "mutate": ["src/**/*.ts", "!src/**/*.spec.ts", "!src/test-setup.ts"],
+  "coverageAnalysis": "perTest",
+  "reporters": ["clear-text"],
+  "thresholds": { "high": 100, "low": 100, "break": 100 }
+}
