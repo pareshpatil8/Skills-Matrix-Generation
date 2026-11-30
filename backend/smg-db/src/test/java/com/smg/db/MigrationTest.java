@@ -31,6 +31,9 @@ class MigrationTest {
   static final String USER_ROW = "INSERT INTO app_user (id, username, display_name, password_hash) "
       + "VALUES (900001, 'it-user', 'IT User', '{bcrypt}x')";
 
+  static final String TASK_ROW = "INSERT INTO analysis_task (id, compatibility_fingerprint, task_type, state, max_attempts) "
+      + "VALUES (900001, 'fp-1', 'T', 'READY', 3)";
+
   static Flyway flyway;
   static MigrateResult first;
 
@@ -66,7 +69,7 @@ class MigrationTest {
   }
 
   @Test
-  void createsOnlyFoundationTables() throws SQLException {
+  void createsOnlyPlannedTables() throws SQLException {
     List<String> tables = new ArrayList<>();
     try (Connection c = connect();
         ResultSet rs = c.getMetaData().getTables(null, c.getSchema(), "%", new String[] {"TABLE"})) {
@@ -75,9 +78,9 @@ class MigrationTest {
       }
     }
     tables.remove("FLYWAY_SCHEMA_HISTORY");
-    assertEquals(List.of("APP_PERMISSION", "APP_ROLE", "APP_ROLE_PERMISSION", "APP_USER", "APP_USER_ROLE",
+    assertEquals(List.of("ANALYSIS_TASK", "APP_PERMISSION", "APP_ROLE", "APP_ROLE_PERMISSION", "APP_USER", "APP_USER_ROLE",
         "AUDIT_EVENT", "CREDENTIAL_ALIAS", "EXECUTION_DOMAIN", "SCHEDULER_LOCK", "SOURCE_ENDPOINT",
-        "SPRING_SESSION", "SPRING_SESSION_ATTRIBUTES"), tables.stream().sorted().toList());
+        "SPRING_SESSION", "SPRING_SESSION_ATTRIBUTES", "TASK_DEPENDENCY"), tables.stream().sorted().toList());
   }
 
   @Test
@@ -93,6 +96,10 @@ class MigrationTest {
       s.executeUpdate("INSERT INTO source_endpoint (kind, name, base_url, credential_alias_id) "
           + "VALUES ('GITLAB', 'gl', 'https://gitlab.local', 900001)");
       s.executeUpdate("INSERT INTO execution_domain (id, domain_id, claimed_by) VALUES (1, 'prod-ocp', 'pod-1')");
+      s.executeUpdate(TASK_ROW);
+      s.executeUpdate("INSERT INTO analysis_task (id, compatibility_fingerprint, task_type, state, pending_deps, max_attempts) "
+          + "VALUES (900002, 'fp-2', 'T', 'PENDING', 1, 3)");
+      s.executeUpdate("INSERT INTO task_dependency (task_id, depends_on_id) VALUES (900002, 900001)");
       try (ResultSet rs = s.executeQuery("SELECT status, failed_login_count FROM app_user WHERE id = 900001")) {
         assertTrue(rs.next());
         assertEquals("ACTIVE", rs.getString(1));
@@ -126,11 +133,24 @@ class MigrationTest {
       "INSERT INTO source_endpoint (kind, name, base_url, enabled) VALUES ('GITLAB', 'e', 'https://e', 2)",
       "INSERT INTO execution_domain (id, domain_id, claimed_by) VALUES (2, 'second', 'pod')",
       "INSERT INTO scheduler_lock (lock_name, holder, locked_at, lease_until) "
-          + "VALUES ('s', 'pod', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP - INTERVAL '1' MINUTE)"
+          + "VALUES ('s', 'pod', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP - INTERVAL '1' MINUTE)",
+      // task engine (V2): fingerprint unique, state set, pending/attempt bounds, lease columns follow state, DAG FKs
+      "INSERT INTO analysis_task (compatibility_fingerprint, task_type, state, max_attempts) VALUES ('fp-1', 'T', 'READY', 3)",
+      "INSERT INTO analysis_task (compatibility_fingerprint, task_type, state, max_attempts) VALUES ('x', 'T', 'DONE', 3)",
+      "INSERT INTO analysis_task (compatibility_fingerprint, task_type, state, max_attempts) VALUES ('x', 'T', 'PENDING', 3)",
+      "INSERT INTO analysis_task (compatibility_fingerprint, task_type, state, max_attempts) VALUES ('x', 'T', 'READY', 0)",
+      "INSERT INTO analysis_task (compatibility_fingerprint, task_type, state, attempt_count, max_attempts) "
+          + "VALUES ('x', 'T', 'READY', 4, 3)",
+      "INSERT INTO analysis_task (compatibility_fingerprint, task_type, state, max_attempts) VALUES ('x', 'T', 'LEASED', 3)",
+      "INSERT INTO analysis_task (compatibility_fingerprint, task_type, state, max_attempts, lease_owner) "
+          + "VALUES ('x', 'T', 'READY', 3, 'w')",
+      "INSERT INTO task_dependency (task_id, depends_on_id) VALUES (900001, 900001)",
+      "INSERT INTO task_dependency (task_id, depends_on_id) VALUES (900001, 424242)"
   })
   void constraintsRejectInvalidRows(String sql) throws SQLException {
     try (Connection c = connect(); Statement s = c.createStatement()) {
       s.executeUpdate(USER_ROW);
+      s.executeUpdate(TASK_ROW);
       SQLException e = assertThrows(SQLException.class, () -> s.executeUpdate(sql));
       assertTrue(e.getSQLState().startsWith("23"), e.getSQLState() + " " + e.getMessage());
       c.rollback();

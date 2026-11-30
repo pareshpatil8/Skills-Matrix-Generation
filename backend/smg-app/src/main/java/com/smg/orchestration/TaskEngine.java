@@ -1,0 +1,243 @@
+package com.smg.orchestration;
+
+import static com.smg.orchestration.TaskState.FAILED_TERMINAL;
+import static com.smg.orchestration.TaskState.RETRY_WAIT;
+import static com.smg.orchestration.TaskState.RUNNING;
+import static com.smg.orchestration.TaskState.SUCCEEDED;
+import static com.smg.orchestration.TaskState.VALIDATING;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.OffsetDateTime;
+import java.time.temporal.ChronoUnit;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import javax.sql.DataSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.support.DataAccessUtils;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.support.GeneratedKeyHolder;
+import org.springframework.jdbc.support.KeyHolder;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * Durable task DAG with leases and checkpoints (DRD §5.4, §7.1, §7.3; PR-F014, PR-F016). Every public mutation is
+ * one short transaction. Holder operations lock the task row, then check owner, attempt and lease expiry.
+ */
+public class TaskEngine {
+  static final int MAX_JSON_CHARS = 32_768;
+  static final int MAX_ERROR_CHARS = 2_000;
+
+  // No FETCH FIRST with SKIP LOCKED (ORA-02014): the cursor is capped at one row instead; Oracle locks as it fetches.
+  private static final String CLAIM_SQL = "SELECT id FROM analysis_task WHERE state IN ('READY', 'RETRY_WAIT') "
+      + "AND (lease_until IS NULL OR lease_until <= ?) ORDER BY priority DESC, id FOR UPDATE SKIP LOCKED";
+  // A dependent's counter only includes dependencies that had not SUCCEEDED when it was created (rows locked then).
+  private static final String RELEASE_SQL = "UPDATE analysis_task SET pending_deps = pending_deps - 1, "
+      + "state = CASE WHEN pending_deps = 1 THEN 'READY' ELSE 'PENDING' END, updated_at = ? "
+      + "WHERE state = 'PENDING' AND id IN (SELECT task_id FROM task_dependency WHERE depends_on_id = ?)";
+  private static final String RECOVER_SQL = "UPDATE analysis_task SET "
+      + "state = CASE WHEN attempt_count < max_attempts THEN 'READY' ELSE 'FAILED_TERMINAL' END, "
+      + "last_error = CASE WHEN attempt_count < max_attempts THEN last_error "
+      + "ELSE 'lease expired; retry budget exhausted' END, "
+      + "lease_owner = NULL, lease_until = NULL, updated_at = ? "
+      + "WHERE state IN ('LEASED', 'RUNNING', 'VALIDATING') AND lease_until <= ?";
+  private static final JsonMapper JSON = JsonMapper.builder().build();
+
+  private record Held(TaskState state, String owner, int attempt, int maxAttempts, OffsetDateTime until) {
+  }
+
+  private final JdbcClient jdbc;
+  private final JdbcTemplate claimQuery;
+  private final TransactionTemplate tx;
+  private final OrchestrationProperties props;
+  private final Clock clock;
+
+  @Autowired
+  public TaskEngine(DataSource dataSource, PlatformTransactionManager txManager, OrchestrationProperties props) {
+    this(dataSource, txManager, props, Clock.systemUTC());
+  }
+
+  TaskEngine(DataSource dataSource, PlatformTransactionManager txManager, OrchestrationProperties props, Clock clock) {
+    this.jdbc = JdbcClient.create(dataSource);
+    this.claimQuery = new JdbcTemplate(dataSource);
+    this.claimQuery.setMaxRows(1);
+    this.tx = new TransactionTemplate(txManager);
+    this.props = props;
+    this.clock = clock;
+  }
+
+  /**
+   * Creates a task depending on existing tasks. Edges only point at tasks that already exist and the new id cannot
+   * be referenced yet, so the graph stays acyclic by construction; unknown ids are rejected.
+   */
+  public long create(String fingerprint, String taskType, int priority, Set<Long> dependsOn) {
+    return inTx(now -> {
+      List<String> depStates = dependsOn.isEmpty() ? List.of()
+          : jdbc.sql("SELECT state FROM analysis_task WHERE id IN (:ids) ORDER BY id FOR UPDATE")
+              .param("ids", dependsOn).query(String.class).list();
+      if (depStates.size() != dependsOn.size()) {
+        throw new IllegalArgumentException("unknown dependency among " + dependsOn);
+      }
+      long pending = depStates.stream().filter(s -> !s.equals(SUCCEEDED.name())).count();
+      KeyHolder key = new GeneratedKeyHolder();
+      jdbc.sql("INSERT INTO analysis_task (compatibility_fingerprint, task_type, state, priority, pending_deps, "
+              + "max_attempts, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+          .params(fingerprint, taskType, pending > 0 ? "PENDING" : "READY", priority, pending, props.maxAttempts(),
+              now, now)
+          .update(key, "id");
+      long id = key.getKey().longValue();
+      for (Long dep : dependsOn) {
+        jdbc.sql("INSERT INTO task_dependency (task_id, depends_on_id) VALUES (?, ?)").params(id, dep).update();
+      }
+      return id;
+    });
+  }
+
+  /** Claims the highest-priority READY task (dependencies all SUCCEEDED) or RETRY_WAIT task whose backoff ended. */
+  public Optional<Lease> claimNext(String workerId, Duration leaseDuration) {
+    if (workerId.isBlank() || !leaseDuration.isPositive()) {
+      throw new IllegalArgumentException("worker id must be non-blank and lease duration positive");
+    }
+    return inTx(now -> {
+      Long id = DataAccessUtils.singleResult(claimQuery.queryForList(CLAIM_SQL, Long.class, now));
+      if (id == null) {
+        return Optional.empty();
+      }
+      jdbc.sql("UPDATE analysis_task SET state = 'LEASED', lease_owner = ?, lease_until = ?, "
+              + "attempt_count = attempt_count + 1, updated_at = ? WHERE id = ?")
+          .params(workerId, now.plus(leaseDuration), now, id).update();
+      return Optional.of(jdbc.sql("SELECT compatibility_fingerprint, task_type, attempt_count, checkpoint_json "
+              + "FROM analysis_task WHERE id = ?").param(id)
+          .query((rs, n) -> new Lease(id, workerId, rs.getInt(3), leaseDuration, rs.getString(1), rs.getString(2),
+              rs.getString(4)))
+          .single());
+    });
+  }
+
+  /** Extends the lease by its original duration; throws LeaseLostException if the caller no longer holds it. */
+  public void heartbeat(Lease lease) {
+    inTxVoid(now -> {
+      lockHeld(lease, now);
+      jdbc.sql("UPDATE analysis_task SET lease_until = ?, updated_at = ? WHERE id = ?")
+          .params(now.plus(lease.leaseDuration()), now, lease.taskId()).update();
+    });
+  }
+
+  /** Persists a resume cursor (JSON object). A later attempt receives it in {@link Lease#checkpointJson()}. */
+  public void checkpoint(Lease lease, String cursorJson) {
+    String cursor = jsonObject(cursorJson);
+    inTxVoid(now -> {
+      lockHeld(lease, now);
+      jdbc.sql("UPDATE analysis_task SET checkpoint_json = ?, updated_at = ? WHERE id = ?")
+          .params(cursor, now, lease.taskId()).update();
+    });
+  }
+
+  /** LEASED -> RUNNING. */
+  public void start(Lease lease) {
+    advance(lease, RUNNING);
+  }
+
+  /** RUNNING -> VALIDATING. */
+  public void beginValidation(Lease lease) {
+    advance(lease, VALIDATING);
+  }
+
+  /** VALIDATING -> SUCCEEDED, releases the lease and makes dependents whose last dependency this was READY. */
+  public void complete(Lease lease, String resultJson) {
+    String result = jsonObject(resultJson);
+    inTxVoid(now -> {
+      requireTransition(lease, lockHeld(lease, now).state(), SUCCEEDED);
+      jdbc.sql("UPDATE analysis_task SET state = 'SUCCEEDED', lease_owner = NULL, lease_until = NULL, "
+              + "result_json = ?, updated_at = ? WHERE id = ?")
+          .params(result, now, lease.taskId()).update();
+      jdbc.sql(RELEASE_SQL).params(now, lease.taskId()).update();
+    });
+  }
+
+  /** Retryable failure with budget left -> RETRY_WAIT until the backoff ends; otherwise FAILED_TERMINAL. */
+  public void fail(Lease lease, String error, boolean retryable) {
+    String bounded = error.substring(0, Math.min(error.length(), MAX_ERROR_CHARS));
+    inTxVoid(now -> {
+      Held held = lockHeld(lease, now);
+      boolean retry = retryable && held.attempt() < held.maxAttempts();
+      requireTransition(lease, held.state(), retry ? RETRY_WAIT : FAILED_TERMINAL);
+      jdbc.sql("UPDATE analysis_task SET state = ?, lease_owner = NULL, lease_until = ?, last_error = ?, "
+              + "updated_at = ? WHERE id = ?")
+          .params(retry ? RETRY_WAIT.name() : FAILED_TERMINAL.name(),
+              retry ? now.plus(props.backoffAfter(held.attempt())) : null, bounded, now, lease.taskId())
+          .update();
+    });
+  }
+
+  /** Expired leases become READY again (the attempt was counted at claim), or FAILED_TERMINAL with no budget left. */
+  @Scheduled(fixedDelayString = "${smg.orchestration.recovery-interval:PT30S}")
+  public int recoverExpiredLeases() {
+    OffsetDateTime now = now();
+    return jdbc.sql(RECOVER_SQL).params(now, now).update();
+  }
+
+  private void advance(Lease lease, TaskState to) {
+    inTxVoid(now -> {
+      requireTransition(lease, lockHeld(lease, now).state(), to);
+      jdbc.sql("UPDATE analysis_task SET state = ?, updated_at = ? WHERE id = ?")
+          .params(to.name(), now, lease.taskId()).update();
+    });
+  }
+
+  private Held lockHeld(Lease lease, OffsetDateTime now) {
+    Held held = jdbc.sql("SELECT state, lease_owner, attempt_count, max_attempts, lease_until "
+            + "FROM analysis_task WHERE id = ? FOR UPDATE").param(lease.taskId())
+        .query((rs, n) -> new Held(TaskState.valueOf(rs.getString(1)), rs.getString(2), rs.getInt(3), rs.getInt(4),
+            rs.getObject(5, OffsetDateTime.class)))
+        .single();
+    if (!lease.workerId().equals(held.owner()) || lease.attempt() != held.attempt() || !held.until().isAfter(now)) {
+      throw new LeaseLostException(lease);
+    }
+    return held;
+  }
+
+  private static void requireTransition(Lease lease, TaskState from, TaskState to) {
+    if (!from.canMoveTo(to)) {
+      throw new IllegalStateException("task " + lease.taskId() + ": " + from + " -> " + to + " is not allowed");
+    }
+  }
+
+  static String jsonObject(String json) {
+    if (json.length() > MAX_JSON_CHARS) {
+      throw new IllegalArgumentException("JSON longer than " + MAX_JSON_CHARS + " chars");
+    }
+    JsonNode node;
+    try {
+      node = JSON.readTree(json);
+    } catch (JacksonException e) {
+      throw new IllegalArgumentException("invalid JSON", e);
+    }
+    if (!node.isObject()) {
+      throw new IllegalArgumentException("JSON must be an object");
+    }
+    return json;
+  }
+
+  private void inTxVoid(Consumer<OffsetDateTime> work) {
+    tx.executeWithoutResult(status -> work.accept(now()));
+  }
+
+  private <T> T inTx(Function<OffsetDateTime, T> work) {
+    return tx.execute(status -> work.apply(now()));
+  }
+
+  // Columns hold microseconds; truncating keeps Java-side expiry checks identical to what the database stores.
+  private OffsetDateTime now() {
+    return OffsetDateTime.now(clock).truncatedTo(ChronoUnit.MICROS);
+  }
+}

@@ -11,4 +11,6 @@ spring:
     user: ${SMG_FLYWAY_USER}
     password: ${SMG_FLYWAY_PASSWORD}
 smg.execution-domain.id: ${SMG_EXECUTION_DOMAIN_ID}
+# First start with an empty user table refuses to run without SMG_BOOTSTRAP_ADMIN_USERNAME/_PASSWORD.
+smg.bootstrap.admin.required: true
 logging.structured.format.console: ecs

@@ -2,6 +2,15 @@ spring:
   application.name: smg
   flyway.enabled: true
   mvc.problemdetails.enabled: true
+  # Flyway V1 owns the SPRING_SESSION tables.
+  session.jdbc.initialize-schema: never
+server.servlet.session:
+  timeout: ${SMG_SESSION_TIMEOUT:30m}
+  cookie:
+    secure: true
+    http-only: true
+    same-site: strict
+smg.security.max-failed-logins: ${SMG_MAX_FAILED_LOGINS:5}
 management:
   endpoints.web.exposure.include: health,info
 springdoc:
