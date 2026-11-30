@@ -5,9 +5,9 @@ spring:
     password: ""
 springdoc.writer-with-default-pretty-printer: true
 smg.execution-domain.id: smg-test
-server.servlet.session.timeout: 15m
+spring.session.timeout: 15m
 smg.security.max-failed-logins: 3
 # Test-only credentials (in-memory DB); never reuse.
 smg.bootstrap.admin:
   username: Admin
-  password: Test-Admin-Pw-2026!
+  password: Test-Root-Pw-2026!

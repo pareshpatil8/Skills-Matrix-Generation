@@ -531,7 +531,7 @@ tasks:
   - id: T30
     parent: P8
     title: Full testing, pilot, release evidence, sign-off
-    depends_on: [T11, T18, T22, T25, T27, T28, T29, T02b, T09-ENV, D-04, R0, R1, R2, R3, R4, R5, R6, R7, T32, T33]
+    depends_on: [T11, T18, T22, T25, T27, T28, T29, T02b, T09-ENV, D-04, R0, R1, R2, R3, R4, R5, R6, R7, T32, T33, T34]
     effort: 5
     status: BLOCKED
     external: false
@@ -584,6 +584,19 @@ tasks:
     parent: P3
     title: oracle-it profile for smg-app (task-engine SKIP LOCKED concurrency on real Oracle)
     depends_on: [T12]
+    effort: 1
+    status: BLOCKED
+    external: false
+    owner: null
+    branch: null
+    base_commit: null
+    head_commit: null
+    lease_expires_at: null
+    retry_count: 0
+  - id: T34
+    parent: P1
+    title: Time-based automatic account unlock + admin unlock API (prevents attacker locking out sole admin)
+    depends_on: [T05]
     effort: 1
     status: BLOCKED
     external: false

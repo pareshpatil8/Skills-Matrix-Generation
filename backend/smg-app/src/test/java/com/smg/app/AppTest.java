@@ -2,7 +2,6 @@ package com.smg.app;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -58,7 +57,7 @@ class AppTest {
 
   @Test
   void validationIsProblemDetail() throws Exception {
-    mvc.perform(post("/probe/validate").with(csrf().asHeader()).contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"\"}"))
+    mvc.perform(post("/probe/validate").cookie(new jakarta.servlet.http.Cookie("XSRF-TOKEN", "t")).header("X-XSRF-TOKEN", "t").contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"\"}"))
         .andExpect(status().isBadRequest())
         .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
         .andExpect(jsonPath("$.status").value(400));

@@ -53,19 +53,19 @@ class UserAdminController {
   }
 
   @PutMapping("/{id}/status")
-  ResponseEntity<Void> status(@PathVariable long id, @Valid @RequestBody StatusChange body, Authentication auth) {
+  ResponseEntity<Void> status(@PathVariable("id") long id, @Valid @RequestBody StatusChange body, Authentication auth) {
     users.setStatus(id, body.status().name(), auth.getName());
     return ResponseEntity.noContent().build();
   }
 
   @PutMapping("/{id}/roles/{role}")
-  ResponseEntity<Void> grant(@PathVariable long id, @PathVariable @Size(max = 64) String role, Authentication auth) {
+  ResponseEntity<Void> grant(@PathVariable("id") long id, @PathVariable("role") @Size(max = 64) String role, Authentication auth) {
     users.grant(id, role, auth.getName());
     return ResponseEntity.noContent().build();
   }
 
   @DeleteMapping("/{id}/roles/{role}")
-  ResponseEntity<Void> revoke(@PathVariable long id, @PathVariable @Size(max = 64) String role, Authentication auth) {
+  ResponseEntity<Void> revoke(@PathVariable("id") long id, @PathVariable("role") @Size(max = 64) String role, Authentication auth) {
     users.revoke(id, role, auth.getName());
     return ResponseEntity.noContent().build();
   }

@@ -99,7 +99,8 @@ class AuthController {
   @GetMapping("/me")
   Me me(Authentication auth) {
     return new Me(auth.getName(), users.displayName(auth.getName()),
-        auth.getAuthorities().stream().map(GrantedAuthority::getAuthority).sorted().toList());
+        auth.getAuthorities().stream().map(GrantedAuthority::getAuthority).filter(a -> !a.startsWith("FACTOR_")) // MFA markers
+            .sorted().toList());
   }
 
   private static ResponseEntity<ProblemDetail> failed() {

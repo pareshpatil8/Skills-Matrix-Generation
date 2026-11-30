@@ -32,6 +32,7 @@ import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfAuthenticationStrategy;
 import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.security.web.csrf.CsrfToken;
+import org.springframework.session.web.http.DefaultCookieSerializer;
 
 /**
  * Deny by default: everything needs a session except login and health. Cookie session (Spring Session JDBC, DEC-005),
@@ -63,6 +64,15 @@ class SecurityConfig {
     CookieCsrfTokenRepository repo = CookieCsrfTokenRepository.withHttpOnlyFalse(); // the SPA must read it
     repo.setCookieCustomizer(c -> c.secure(true).sameSite("Strict"));
     return repo;
+  }
+
+  /** Session cookie: HttpOnly is the serializer default; Secure and SameSite=Strict set here for every deployment mode. */
+  @Bean
+  DefaultCookieSerializer cookieSerializer() {
+    DefaultCookieSerializer serializer = new DefaultCookieSerializer();
+    serializer.setUseSecureCookie(true);
+    serializer.setSameSite("Strict");
+    return serializer;
   }
 
   @Bean

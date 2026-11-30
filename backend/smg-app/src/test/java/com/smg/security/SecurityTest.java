@@ -3,7 +3,6 @@ package com.smg.security;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.spy;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -44,10 +43,11 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
 /** T05 security boundary: authentication, sessions, CSRF, lockout, RBAC, user admin, bootstrap, log hygiene. */
-@SpringBootTest
+@SpringBootTest(classes = com.smg.app.SmgApplication.class)
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 class SecurityTest {
@@ -79,6 +79,21 @@ class SecurityTest {
     return jdbc.sql("SELECT id FROM app_user WHERE username = ?").param(username).query(Long.class).single();
   }
 
+  /**
+   * SPA double-submit: the XSRF-TOKEN cookie echoed in the header. Spring's csrf() post-processor is not used: it swaps
+   * the shared filter's repository for a session-backed one and masks the header, which the SPA handler rejects.
+   */
+  static RequestPostProcessor xsrf() {
+    return req -> {
+      Cookie[] old = req.getCookies() == null ? new Cookie[0] : req.getCookies();
+      Cookie[] all = java.util.Arrays.copyOf(old, old.length + 1);
+      all[old.length] = new Cookie("XSRF-TOKEN", "test-xsrf");
+      req.setCookies(all);
+      req.addHeader("X-XSRF-TOKEN", "test-xsrf");
+      return req;
+    };
+  }
+
   static UserRequestPostProcessor admin() {
     return user("admin").authorities(() -> "MANAGE_USERS");
   }
@@ -89,7 +104,7 @@ class SecurityTest {
   }
 
   MvcResult login(String username, String password) throws Exception {
-    return mvc.perform(loginRequest(username, password).with(csrf().asHeader())).andReturn();
+    return mvc.perform(loginRequest(username, password).with(xsrf())).andReturn();
   }
 
   String session(String username) throws Exception {
@@ -149,7 +164,7 @@ class SecurityTest {
   @Test
   void loginCreatesHardenedServerSessionAndAudits() throws Exception {
     String name = newUser("MANAGEMENT_VIEWER", "SECURITY_ADMIN");
-    MvcResult r = mvc.perform(loginRequest(name.toUpperCase(), PW).with(csrf().asHeader()).header("X-Request-Id", "corr-" + name))
+    MvcResult r = mvc.perform(loginRequest(name.toUpperCase(), PW).with(xsrf()).header("X-Request-Id", "corr-" + name))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.username").value(name))
         .andExpect(jsonPath("$.displayName").value("Name " + name))
@@ -175,7 +190,7 @@ class SecurityTest {
   void logoutEndsSessionAndAudits() throws Exception {
     String name = newUser();
     String sid = session(name);
-    mvc.perform(post("/api/v1/auth/logout").with(csrf().asHeader()).cookie(new Cookie("SESSION", sid)))
+    mvc.perform(post("/api/v1/auth/logout").with(xsrf()).cookie(new Cookie("SESSION", sid)))
         .andExpect(status().isNoContent());
     assertThat(me(sid)).isEqualTo(401);
     assertThat(jdbc.sql("SELECT COUNT(*) FROM SPRING_SESSION WHERE PRINCIPAL_NAME = ?").param(name).query(Long.class).single()).isZero();
@@ -187,7 +202,7 @@ class SecurityTest {
     String a = newUser();
     String b = newUser();
     String sidA = session(a);
-    MvcResult r = mvc.perform(loginRequest(b, PW).with(csrf().asHeader()).cookie(new Cookie("SESSION", sidA))).andReturn();
+    MvcResult r = mvc.perform(loginRequest(b, PW).with(xsrf()).cookie(new Cookie("SESSION", sidA))).andReturn();
     String sidB = cookie(r, "SESSION");
     assertThat(sidB).isNotEqualTo(sidA);
     assertThat(me(sidA)).isEqualTo(401);
@@ -204,7 +219,7 @@ class SecurityTest {
     String unknown = "nobody-" + System.nanoTime();
     List<String> bodies = new ArrayList<>();
     for (String[] attempt : new String[][] {{unknown, PW}, {wrong, "Wr0ng-Passw0rd!"}, {locked, PW}, {disabled, PW}}) {
-      MvcResult r = mvc.perform(loginRequest(attempt[0], attempt[1]).with(csrf().asHeader()))
+      MvcResult r = mvc.perform(loginRequest(attempt[0], attempt[1]).with(xsrf()))
           .andExpect(status().isUnauthorized())
           .andExpect(jsonPath("$.detail").value("Authentication failed"))
           .andReturn();
@@ -238,7 +253,7 @@ class SecurityTest {
     assertThat(login(name, PW).getResponse().getStatus()).isEqualTo(401);
     assertThat(auditCount("LOGIN", name, "LockedException")).isEqualTo(1);
 
-    mvc.perform(put("/api/v1/users/" + id(name) + "/status").with(admin()).with(csrf().asHeader())
+    mvc.perform(put("/api/v1/users/" + id(name) + "/status").with(admin()).with(xsrf())
         .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"ACTIVE\"}")).andExpect(status().isNoContent());
     assertThat(account(name)).isEqualTo(new Account("ACTIVE", 0));
     assertThat(auditCount("USER_STATUS_CHANGED", "admin", "ACTIVE")).isPositive();
@@ -270,7 +285,10 @@ class SecurityTest {
   void spaCsrfCookieFlowWithRotationOnLogin() throws Exception {
     String name = newUser();
     MvcResult first = mvc.perform(get("/api/v1/auth/me")).andExpect(status().isUnauthorized()).andReturn();
-    assertThat(setCookie(first, "XSRF-TOKEN")).contains("Secure", "SameSite=Strict").doesNotContain("HttpOnly");
+    Cookie xsrf = first.getResponse().getCookie("XSRF-TOKEN");
+    assertThat(xsrf.getSecure()).isTrue();
+    assertThat(xsrf.isHttpOnly()).isFalse(); // the SPA reads it
+    assertThat(xsrf.getAttribute("SameSite")).isEqualTo("Strict");
     String t1 = cookie(first, "XSRF-TOKEN");
     MvcResult in = mvc.perform(loginRequest(name, PW).cookie(new Cookie("XSRF-TOKEN", t1)).header("X-XSRF-TOKEN", t1))
         .andExpect(status().isOk()).andReturn();
@@ -336,9 +354,9 @@ class SecurityTest {
         new Endpoint(() -> get("/api/v1/audit"), "VIEW_AUDIT"));
     for (Endpoint e : endpoints) {
       String[] others = ALL_PERMISSIONS.stream().filter(p -> !p.equals(e.permission())).toArray(String[]::new);
-      mvc.perform(e.request().get().with(user("x").authorities(authorities(others))).with(csrf().asHeader()))
+      mvc.perform(e.request().get().with(user("x").authorities(authorities(others))).with(xsrf()))
           .andExpect(status().isForbidden());
-      int allowed = mvc.perform(e.request().get().with(user("x").authorities(authorities(e.permission()))).with(csrf().asHeader()))
+      int allowed = mvc.perform(e.request().get().with(user("x").authorities(authorities(e.permission()))).with(xsrf()))
           .andReturn().getResponse().getStatus();
       assertThat(allowed).as(e.permission()).isIn(200, 404);
     }
@@ -371,7 +389,7 @@ class SecurityTest {
   @Test
   void createListGrantRevokeAreAudited() throws Exception {
     String name = "created-" + System.nanoTime();
-    String location = mvc.perform(post("/api/v1/users").with(admin()).with(csrf().asHeader()).contentType(MediaType.APPLICATION_JSON)
+    String location = mvc.perform(post("/api/v1/users").with(admin()).with(xsrf()).contentType(MediaType.APPLICATION_JSON)
             .content("{\"username\":\"" + name.toUpperCase() + "\",\"displayName\":\"C\",\"password\":\"" + PW
                 + "\",\"roles\":[\"REPORT_EXPORTER\",\"MANAGEMENT_VIEWER\"]}"))
         .andExpect(status().isCreated()).andReturn().getResponse().getHeader("Location");
@@ -391,15 +409,15 @@ class SecurityTest {
         .andExpect(jsonPath("$[?(@.username == '" + name + "')].id").value((int) id))
         .andExpect(jsonPath("$[?(@.username == '" + bare + "')].roles[*]").isEmpty());
 
-    mvc.perform(put("/api/v1/users/" + id + "/roles/SME_REVIEWER").with(admin()).with(csrf().asHeader())).andExpect(status().isNoContent());
-    mvc.perform(put("/api/v1/users/" + id + "/roles/SME_REVIEWER").with(admin()).with(csrf().asHeader())).andExpect(status().isNoContent());
+    mvc.perform(put("/api/v1/users/" + id + "/roles/SME_REVIEWER").with(admin()).with(xsrf())).andExpect(status().isNoContent());
+    mvc.perform(put("/api/v1/users/" + id + "/roles/SME_REVIEWER").with(admin()).with(xsrf())).andExpect(status().isNoContent());
     assertThat(auditCount("ROLE_GRANTED", "admin", "SME_REVIEWER")).isPositive();
     assertThat(jdbc.sql("SELECT COUNT(*) FROM audit_event WHERE action = 'ROLE_GRANTED' AND target_id = ? AND reason = 'SME_REVIEWER'")
         .param(name).query(Long.class).single()).isEqualTo(1);
-    mvc.perform(delete("/api/v1/users/" + id + "/roles/SME_REVIEWER").with(admin()).with(csrf().asHeader())).andExpect(status().isNoContent());
+    mvc.perform(delete("/api/v1/users/" + id + "/roles/SME_REVIEWER").with(admin()).with(xsrf())).andExpect(status().isNoContent());
     assertThat(jdbc.sql("SELECT COUNT(*) FROM audit_event WHERE action = 'ROLE_REVOKED' AND target_id = ? AND reason = 'SME_REVIEWER' "
         + "AND actor_name = 'admin'").param(name).query(Long.class).single()).isEqualTo(1);
-    mvc.perform(delete("/api/v1/users/" + id + "/roles/SME_REVIEWER").with(admin()).with(csrf().asHeader()))
+    mvc.perform(delete("/api/v1/users/" + id + "/roles/SME_REVIEWER").with(admin()).with(xsrf()))
         .andExpect(status().isNotFound()).andExpect(jsonPath("$.detail").value("Role not granted"));
   }
 
@@ -420,16 +438,16 @@ class SecurityTest {
     assertThat(jdbc.sql("SELECT COUNT(*) FROM app_user WHERE username = ?").param(rolledBack).query(Long.class).single()).isZero();
 
     long id = id(taken);
-    mvc.perform(put("/api/v1/users/" + id + "/status").with(admin()).with(csrf().asHeader()).contentType(MediaType.APPLICATION_JSON)
+    mvc.perform(put("/api/v1/users/" + id + "/status").with(admin()).with(xsrf()).contentType(MediaType.APPLICATION_JSON)
         .content("{\"status\":\"LOCKED\"}")).andExpect(status().isBadRequest());
-    mvc.perform(put("/api/v1/users/0/status").with(admin()).with(csrf().asHeader()).contentType(MediaType.APPLICATION_JSON)
+    mvc.perform(put("/api/v1/users/0/status").with(admin()).with(xsrf()).contentType(MediaType.APPLICATION_JSON)
         .content("{\"status\":\"DISABLED\"}")).andExpect(status().isNotFound()).andExpect(jsonPath("$.detail").value("Unknown user"));
-    mvc.perform(put("/api/v1/users/0/roles/SME_REVIEWER").with(admin()).with(csrf().asHeader())).andExpect(status().isNotFound());
-    mvc.perform(put("/api/v1/users/" + id + "/roles/NO_SUCH_ROLE").with(admin()).with(csrf().asHeader())).andExpect(status().isNotFound());
+    mvc.perform(put("/api/v1/users/0/roles/SME_REVIEWER").with(admin()).with(xsrf())).andExpect(status().isNotFound());
+    mvc.perform(put("/api/v1/users/" + id + "/roles/NO_SUCH_ROLE").with(admin()).with(xsrf())).andExpect(status().isNotFound());
   }
 
   MockHttpServletRequestBuilder createRequest(String json) {
-    return post("/api/v1/users").with(admin()).with(csrf().asHeader()).contentType(MediaType.APPLICATION_JSON).content(json);
+    return post("/api/v1/users").with(admin()).with(xsrf()).contentType(MediaType.APPLICATION_JSON).content(json);
   }
 
   @Test
@@ -437,13 +455,13 @@ class SecurityTest {
     String name = newUser("MANAGEMENT_VIEWER");
     long id = id(name);
     String sid = session(name);
-    mvc.perform(put("/api/v1/users/" + id + "/roles/REPORT_EXPORTER").with(admin()).with(csrf().asHeader())).andExpect(status().isNoContent());
+    mvc.perform(put("/api/v1/users/" + id + "/roles/REPORT_EXPORTER").with(admin()).with(xsrf())).andExpect(status().isNoContent());
     assertThat(me(sid)).isEqualTo(401);
     sid = session(name);
-    mvc.perform(delete("/api/v1/users/" + id + "/roles/REPORT_EXPORTER").with(admin()).with(csrf().asHeader())).andExpect(status().isNoContent());
+    mvc.perform(delete("/api/v1/users/" + id + "/roles/REPORT_EXPORTER").with(admin()).with(xsrf())).andExpect(status().isNoContent());
     assertThat(me(sid)).isEqualTo(401);
     sid = session(name);
-    mvc.perform(put("/api/v1/users/" + id + "/status").with(admin()).with(csrf().asHeader()).contentType(MediaType.APPLICATION_JSON)
+    mvc.perform(put("/api/v1/users/" + id + "/status").with(admin()).with(xsrf()).contentType(MediaType.APPLICATION_JSON)
         .content("{\"status\":\"DISABLED\"}")).andExpect(status().isNoContent());
     assertThat(me(sid)).isEqualTo(401);
     assertThat(account(name).status()).isEqualTo("DISABLED");
@@ -456,23 +474,23 @@ class SecurityTest {
     // Only the bootstrap admin may hold MANAGE_USERS for this test; other test-created holders are disabled.
     jdbc.sql("UPDATE app_user SET status = 'DISABLED' WHERE username <> 'admin' AND id IN (SELECT ur.user_id FROM app_user_role ur "
         + "JOIN app_role r ON r.id = ur.role_id WHERE r.code = 'SECURITY_ADMIN')").update();
-    mvc.perform(put("/api/v1/users/" + admin + "/status").with(admin()).with(csrf().asHeader()).contentType(MediaType.APPLICATION_JSON)
+    mvc.perform(put("/api/v1/users/" + admin + "/status").with(admin()).with(xsrf()).contentType(MediaType.APPLICATION_JSON)
         .content("{\"status\":\"DISABLED\"}")).andExpect(status().isConflict())
         .andExpect(jsonPath("$.detail").value("The last active user administrator cannot be removed"));
-    mvc.perform(delete("/api/v1/users/" + admin + "/roles/SECURITY_ADMIN").with(admin()).with(csrf().asHeader()))
+    mvc.perform(delete("/api/v1/users/" + admin + "/roles/SECURITY_ADMIN").with(admin()).with(xsrf()))
         .andExpect(status().isConflict());
     assertThat(account("admin").status()).isEqualTo("ACTIVE");
     assertThat(users.list().stream().filter(u -> u.username().equals("admin")).findFirst().orElseThrow().roles()).contains("SECURITY_ADMIN");
 
     String second = newUser("SECURITY_ADMIN");
     jdbc.sql("UPDATE app_user SET status = 'LOCKED' WHERE username = ?").param(second).update();
-    mvc.perform(delete("/api/v1/users/" + admin + "/roles/SECURITY_ADMIN").with(admin()).with(csrf().asHeader()))
+    mvc.perform(delete("/api/v1/users/" + admin + "/roles/SECURITY_ADMIN").with(admin()).with(xsrf()))
         .andExpect(status().isConflict()); // a locked holder does not count
     jdbc.sql("UPDATE app_user SET status = 'ACTIVE' WHERE username = ?").param(second).update();
-    mvc.perform(delete("/api/v1/users/" + admin + "/roles/SECURITY_ADMIN").with(admin()).with(csrf().asHeader()))
+    mvc.perform(delete("/api/v1/users/" + admin + "/roles/SECURITY_ADMIN").with(admin()).with(xsrf()))
         .andExpect(status().isNoContent());
     mvc.perform(put("/api/v1/users/" + admin + "/roles/SECURITY_ADMIN").with(user(second).authorities(() -> "MANAGE_USERS"))
-        .with(csrf().asHeader())).andExpect(status().isNoContent());
+        .with(xsrf())).andExpect(status().isNoContent());
   }
 
   // ---- bootstrap, password policy, log hygiene ---------------------------------------------------------------

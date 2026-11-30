@@ -24,14 +24,14 @@ class AuditController {
   @GetMapping
   @PreAuthorize("hasAuthority('VIEW_AUDIT')")
   AuditService.Page list(
-      @RequestParam(required = false) AuditService.Category category,
-      @RequestParam(required = false) @Size(max = 64) String action,
-      @RequestParam(required = false) AuditService.Outcome outcome,
-      @RequestParam(required = false) @Size(max = 100) String actor,
-      @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) OffsetDateTime from,
-      @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) OffsetDateTime to,
-      @RequestParam(defaultValue = "0") @Min(0) @Max(1_000_000) int page,
-      @RequestParam(defaultValue = "50") @Min(1) @Max(200) int size) {
+      @RequestParam(name = "category", required = false) AuditService.Category category,
+      @RequestParam(name = "action", required = false) @Size(max = 64) String action,
+      @RequestParam(name = "outcome", required = false) AuditService.Outcome outcome,
+      @RequestParam(name = "actor", required = false) @Size(max = 100) String actor,
+      @RequestParam(name = "from", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) OffsetDateTime from,
+      @RequestParam(name = "to", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) OffsetDateTime to,
+      @RequestParam(name = "page", defaultValue = "0") @Min(0) @Max(1_000_000) int page,
+      @RequestParam(name = "size", defaultValue = "50") @Min(1) @Max(200) int size) {
     return audit.query(new AuditService.Filter(Objects.toString(category, null), action,
         Objects.toString(outcome, null), actor, from, to), page, size);
   }
