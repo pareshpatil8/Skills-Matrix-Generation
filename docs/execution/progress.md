@@ -2,3 +2,4 @@
 
 - 2026-11-30 | KICKOFF | User approved development kickoff. All pre-kickoff items closed (see PENDING_ITEMS_RESOLUTION.md §11–12).
 - 2026-11-30 | T01 | RUNNING (lead) | Root pom with 100%/100% gates, task graph (41 nodes), CLAUDE.md, Ponytail vendored, CI, gate.sh, spec sources. taskctl delegated to agent-c.
+- 2026-11-30 | T01 | DONE | gate PASS f6adf0d (taskctl: 157/157 mutants, 100% line/branch). T02b -> EXTERNAL_WAIT. T02a claimed by agent-a.
