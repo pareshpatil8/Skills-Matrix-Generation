@@ -5,6 +5,10 @@ import static com.smg.audit.AuditService.Outcome.SUCCESS;
 
 import com.smg.audit.AuditService;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -43,14 +47,19 @@ class UserService implements UserDetailsService {
   private final AuditService audit;
   private final FindByIndexNameSessionRepository<?> sessions;
   private final int maxFailedLogins;
+  private final Duration lockoutDuration;
+  private final Clock clock;
 
   UserService(JdbcClient jdbc, PasswordEncoder encoder, AuditService audit, FindByIndexNameSessionRepository<?> sessions,
-      @Value("${smg.security.max-failed-logins}") int maxFailedLogins) {
+      @Value("${smg.security.max-failed-logins}") int maxFailedLogins,
+      @Value("${smg.security.lockout-duration}") Duration lockoutDuration, Clock clock) {
     this.jdbc = jdbc;
     this.encoder = encoder;
     this.audit = audit;
     this.sessions = sessions;
     this.maxFailedLogins = maxFailedLogins;
+    this.lockoutDuration = lockoutDuration;
+    this.clock = clock;
   }
 
   /** Password policy: 12+ characters, at most 72 bytes (bcrypt limit), 3 of 4 character classes, no username. */
@@ -63,6 +72,7 @@ class UserService implements UserDetailsService {
   /** Status is checked after the password (post-authentication), so locked/disabled accounts cost the same time. */
   @Override
   public UserDetails loadUserByUsername(String username) {
+    autoUnlock(username);
     record Row(long id, String passwordHash, String status) {}
     Row row = jdbc.sql("SELECT id, password_hash, status FROM app_user WHERE username = ?").param(username)
         .query(Row.class).optional().orElseThrow(() -> new UsernameNotFoundException("unknown"));
@@ -71,6 +81,20 @@ class UserService implements UserDetailsService {
             + "WHERE ur.user_id = ?").param(row.id()).query(String.class).list().toArray(String[]::new);
     return User.withUsername(username).password(row.passwordHash()).authorities(permissions)
         .disabled("DISABLED".equals(row.status())).accountLocked("LOCKED".equals(row.status())).build();
+  }
+
+  /** Runs for every attempt (unknown names update zero rows) so timing does not reveal the account state. */
+  private void autoUnlock(String username) {
+    int rows = jdbc.sql("UPDATE app_user SET status = 'ACTIVE', failed_login_count = 0, locked_until = NULL, "
+            + "updated_at = CURRENT_TIMESTAMP, row_version = row_version + 1 "
+            + "WHERE username = ? AND status = 'LOCKED' AND locked_until <= ?").params(username, now()).update();
+    if (rows == 1) {
+      audit.record(SECURITY, "AUTO_UNLOCK", SUCCESS, username, "USER", username, "lockout expired");
+    }
+  }
+
+  private OffsetDateTime now() {
+    return OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
   }
 
   String displayName(String username) {
@@ -90,8 +114,9 @@ class UserService implements UserDetailsService {
   boolean loginFailed(String username) {
     int rows = jdbc.sql("UPDATE app_user SET failed_login_count = failed_login_count + 1, "
             + "status = CASE WHEN failed_login_count + 1 >= ? THEN 'LOCKED' ELSE status END, "
+            + "locked_until = CASE WHEN failed_login_count + 1 >= ? THEN ? ELSE locked_until END, "
             + "updated_at = CURRENT_TIMESTAMP, row_version = row_version + 1 WHERE username = ? AND status = 'ACTIVE'")
-        .params(maxFailedLogins, username).update();
+        .params(maxFailedLogins, maxFailedLogins, now().plus(lockoutDuration), username).update();
     return rows == 1 && "LOCKED".equals(
         jdbc.sql("SELECT status FROM app_user WHERE username = ?").param(username).query(String.class).single());
   }
@@ -133,11 +158,24 @@ class UserService implements UserDetailsService {
   void setStatus(long id, String status, String actor) {
     long manageUsers = lockAdmins();
     String name = username(id);
-    jdbc.sql("UPDATE app_user SET status = ?, failed_login_count = 0, updated_at = CURRENT_TIMESTAMP, "
+    jdbc.sql("UPDATE app_user SET status = ?, failed_login_count = 0, locked_until = NULL, updated_at = CURRENT_TIMESTAMP, "
         + "row_version = row_version + 1 WHERE id = ?").params(status, id).update();
     requireActiveAdmin(manageUsers);
     revokeSessions(name);
     audit.record(SECURITY, "USER_STATUS_CHANGED", SUCCESS, actor, "USER", name, status);
+  }
+
+  /** Admin unlock of a LOCKED account only (DISABLED stays disabled). */
+  @Transactional
+  void unlock(long id, String actor) {
+    String name = username(id);
+    int rows = jdbc.sql("UPDATE app_user SET status = 'ACTIVE', failed_login_count = 0, locked_until = NULL, "
+        + "updated_at = CURRENT_TIMESTAMP, row_version = row_version + 1 WHERE id = ? AND status = 'LOCKED'")
+        .param(id).update();
+    if (rows == 0) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "Account is not locked");
+    }
+    audit.record(SECURITY, "ADMIN_UNLOCK", SUCCESS, actor, "USER", name, null);
   }
 
   /** Idempotent: granting a held role changes nothing. */

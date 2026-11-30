@@ -7,6 +7,7 @@ springdoc.writer-with-default-pretty-printer: true
 smg.execution-domain.id: smg-test
 spring.session.timeout: 15m
 smg.security.max-failed-logins: 3
+smg.security.lockout-duration: PT15M
 # Test-only credentials (in-memory DB); never reuse.
 smg.bootstrap.admin:
   username: Admin

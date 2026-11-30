@@ -58,6 +58,12 @@ class UserAdminController {
     return ResponseEntity.noContent().build();
   }
 
+  @PostMapping("/{id}/unlock")
+  ResponseEntity<Void> unlock(@PathVariable("id") long id, Authentication auth) {
+    users.unlock(id, auth.getName());
+    return ResponseEntity.noContent().build();
+  }
+
   @PutMapping("/{id}/roles/{role}")
   ResponseEntity<Void> grant(@PathVariable("id") long id, @PathVariable("role") @Size(max = 64) String role, Authentication auth) {
     users.grant(id, role, auth.getName());

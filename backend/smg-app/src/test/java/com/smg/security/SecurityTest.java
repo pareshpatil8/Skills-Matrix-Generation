@@ -545,7 +545,7 @@ class SecurityTest {
           + secrets.get(1) + "\",\"roles\":[]}")).andExpect(status().isCreated());
       mvc.perform(createRequest("{\"username\":\"weak-" + System.nanoTime() + "\",\"displayName\":\"L\",\"password\":\""
           + secrets.get(2) + "\",\"roles\":[]}")).andExpect(status().isBadRequest());
-      UserService fresh = spy(new UserService(jdbc, encoder, audit, sessions, 3));
+      UserService fresh = spy(new UserService(jdbc, encoder, audit, sessions, 3, java.time.Duration.ofMinutes(15), java.time.Clock.systemUTC()));
       doReturn(0L).when(fresh).count();
       new BootstrapAdmin(fresh, audit, "bootlog-" + System.nanoTime(), secrets.get(3), true).run(null);
     } finally {

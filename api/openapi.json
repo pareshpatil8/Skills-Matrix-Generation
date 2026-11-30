@@ -277,6 +277,26 @@
         }
       }
     },
+    "/api/v1/users/{id}/unlock" : {
+      "post" : {
+        "tags" : [ "user-admin-controller" ],
+        "operationId" : "unlock",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK"
+          }
+        }
+      }
+    },
     "/api/v1/sources" : {
       "get" : {
         "tags" : [ "source-controller" ],

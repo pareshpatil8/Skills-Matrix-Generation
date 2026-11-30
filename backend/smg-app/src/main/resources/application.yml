@@ -7,6 +7,7 @@ spring:
   # Idle timeout of server-side sessions; cookie flags are set in SecurityConfig.cookieSerializer.
   session.timeout: ${SMG_SESSION_TIMEOUT:30m}
 smg.security.max-failed-logins: ${SMG_MAX_FAILED_LOGINS:5}
+smg.security.lockout-duration: ${SMG_LOCKOUT_DURATION:PT15M}
 management:
   endpoints.web.exposure.include: health,info
 springdoc:
