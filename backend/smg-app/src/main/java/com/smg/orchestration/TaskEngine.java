@@ -39,7 +39,12 @@ public class TaskEngine {
 
   // No FETCH FIRST with SKIP LOCKED (ORA-02014): the cursor is capped at one row instead; Oracle locks as it fetches.
   private static final String CLAIM_SQL = "SELECT id FROM analysis_task WHERE state IN ('READY', 'RETRY_WAIT') "
-      + "AND (lease_until IS NULL OR lease_until <= ?) ORDER BY priority DESC, id FOR UPDATE SKIP LOCKED";
+      + "AND (lease_until IS NULL OR lease_until <= ?) "
+      // Claimable unless every ACTIVE subscriber run is paused; a task nobody subscribes to is always claimable.
+      + "AND (NOT EXISTS (SELECT 1 FROM task_subscriber s WHERE s.task_id = analysis_task.id AND s.status = 'ACTIVE') "
+      + "OR EXISTS (SELECT 1 FROM task_subscriber s JOIN run_control r ON r.run_id = s.run_id "
+      + "WHERE s.task_id = analysis_task.id AND s.status = 'ACTIVE' AND r.paused = 0)) "
+      + "ORDER BY priority DESC, id FOR UPDATE SKIP LOCKED";
   // A dependent's counter only includes dependencies that had not SUCCEEDED when it was created (rows locked then).
   private static final String RELEASE_SQL = "UPDATE analysis_task SET pending_deps = pending_deps - 1, "
       + "state = CASE WHEN pending_deps = 1 THEN 'READY' ELSE 'PENDING' END, updated_at = ? "

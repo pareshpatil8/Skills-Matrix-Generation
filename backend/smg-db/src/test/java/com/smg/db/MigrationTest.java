@@ -79,8 +79,8 @@ class MigrationTest {
     }
     tables.remove("FLYWAY_SCHEMA_HISTORY");
     assertEquals(List.of("ANALYSIS_TASK", "APP_PERMISSION", "APP_ROLE", "APP_ROLE_PERMISSION", "APP_USER", "APP_USER_ROLE",
-        "AUDIT_EVENT", "CREDENTIAL_ALIAS", "EXECUTION_DOMAIN", "SCHEDULER_LOCK", "SOURCE_ENDPOINT",
-        "SPRING_SESSION", "SPRING_SESSION_ATTRIBUTES", "TASK_DEPENDENCY"), tables.stream().sorted().toList());
+        "AUDIT_EVENT", "CREDENTIAL_ALIAS", "EXECUTION_DOMAIN", "RUN_CONTROL", "SCHEDULER_LOCK", "SOURCE_ENDPOINT",
+        "SPRING_SESSION", "SPRING_SESSION_ATTRIBUTES", "TASK_DEPENDENCY", "TASK_SUBSCRIBER"), tables.stream().sorted().toList());
   }
 
   @Test
@@ -145,7 +145,13 @@ class MigrationTest {
       "INSERT INTO analysis_task (compatibility_fingerprint, task_type, state, max_attempts, lease_owner) "
           + "VALUES ('x', 'T', 'READY', 3, 'w')",
       "INSERT INTO task_dependency (task_id, depends_on_id) VALUES (900001, 900001)",
-      "INSERT INTO task_dependency (task_id, depends_on_id) VALUES (900001, 424242)"
+      "INSERT INTO task_dependency (task_id, depends_on_id) VALUES (900001, 424242)",
+      // task sharing (V5): bounded manual retries, run pause flag, subscriber FKs
+      "INSERT INTO analysis_task (compatibility_fingerprint, task_type, state, max_attempts, manual_retries) "
+          + "VALUES ('x', 'T', 'READY', 3, -1)",
+      "INSERT INTO run_control (run_id, paused) VALUES (1, 2)",
+      "INSERT INTO task_subscriber (task_id, run_id, status) VALUES (900001, 424242, 'ACTIVE')",
+      "INSERT INTO task_subscriber (task_id, run_id, status) VALUES (424242, 1, 'ACTIVE')"
   })
   void constraintsRejectInvalidRows(String sql) throws SQLException {
     try (Connection c = connect(); Statement s = c.createStatement()) {
