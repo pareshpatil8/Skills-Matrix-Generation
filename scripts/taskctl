@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+set -e
+cd "$(dirname "$0")/.."
+[ -f tools/taskctl/target/taskctl.jar ] || mvn -q -B -pl tools/taskctl -DskipTests package >&2
+exec java -jar tools/taskctl/target/taskctl.jar "$@" 2> >(grep -v "^Picked up" >&2)

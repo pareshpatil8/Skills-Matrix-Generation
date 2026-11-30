@@ -41,7 +41,7 @@
         <artifactId>maven-jar-plugin</artifactId>
         <version>3.4.1</version>
         <configuration>
-          <archive><manifest><mainClass>com.smg.taskctl.Main</mainClass></manifest></archive>
+          <archive><manifest><mainClass>com.smg.taskctl.Cli</mainClass></manifest></archive>
         </configuration>
       </plugin>
       <!-- bundles snakeyaml so the jar runs with plain `java -jar` -->

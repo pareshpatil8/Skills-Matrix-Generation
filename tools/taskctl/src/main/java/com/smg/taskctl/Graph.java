@@ -6,6 +6,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -22,7 +23,7 @@ public final class Graph {
     /** Critical-path result: total remaining points, topological order, float per open task. */
     public record Plan(int total, List<String> order, Map<String, Integer> slack) {
         List<String> critical() {
-            return order.stream().filter(id -> slack.containsKey(id) && slack.get(id) == 0).toList();
+            return order.stream().filter(id -> Integer.valueOf(0).equals(slack.get(id))).toList();
         }
     }
 
@@ -39,10 +40,8 @@ public final class Graph {
 
     public void save(Path file) throws IOException {
         DumperOptions o = new DumperOptions();
-        o.setDefaultFlowStyle(DumperOptions.FlowStyle.AUTO);
         o.setIndent(4);
         o.setIndicatorIndent(2);
-        o.setIndentWithIndicator(true);
         o.setWidth(Integer.MAX_VALUE);
         try (Writer w = Files.newBufferedWriter(file)) {
             new Yaml(o).dump(doc, w);
@@ -68,7 +67,7 @@ public final class Graph {
     }
 
     @SuppressWarnings("unchecked")
-    private static List<String> deps(Map<String, Object> task) {
+    static List<String> deps(Map<String, Object> task) {
         return (List<String>) task.get("depends_on");
     }
 
@@ -78,7 +77,7 @@ public final class Graph {
 
     public List<String> validate() {
         List<String> errors = new ArrayList<>();
-        Set<String> seen = new java.util.HashSet<>();
+        Set<String> seen = new HashSet<>();
         Stream.of("phases", "gates", "tasks").flatMap(k -> list(k).stream()).forEach(n -> {
             if (!seen.add((String) n.get("id"))) {
                 errors.add("duplicate id " + n.get("id"));
@@ -104,7 +103,7 @@ public final class Graph {
             }
             try {
                 status(t);
-            } catch (IllegalArgumentException | NullPointerException e) {
+            } catch (RuntimeException e) {
                 errors.add(id + ": invalid status " + t.get("status"));
             }
             if (!(t.get("effort") instanceof Integer e) || e < 0) {
@@ -125,7 +124,7 @@ public final class Graph {
     private void cycle(List<String> errors) {
         Map<String, Map<String, Object>> byId = new HashMap<>();
         tasks().forEach(t -> byId.put((String) t.get("id"), t));
-        Set<String> done = new java.util.HashSet<>();
+        Set<String> done = new HashSet<>();
         for (String id : byId.keySet().stream().sorted().toList()) {
             walk(id, new ArrayList<>(), byId, done, errors);
         }
@@ -154,16 +153,10 @@ public final class Graph {
         tasks().forEach(t -> byId.put((String) t.get("id"), t));
         Map<String, Integer> start = new LinkedHashMap<>(); // insertion order is topological
         byId.keySet().forEach(id -> early(id, byId, start));
-        int total = 0;
-        for (String id : start.keySet()) {
-            total = Math.max(total, start.get(id) + remaining(byId.get(id)));
-        }
-        Map<String, Integer> finish = new HashMap<>();
-        start.keySet().forEach(id -> finish.put(id, 0));
+        int total = start.keySet().stream().mapToInt(id -> start.get(id) + remaining(byId.get(id))).max().orElse(0);
         List<String> order = new ArrayList<>(start.keySet());
-        for (String id : order) {
-            finish.put(id, total);
-        }
+        Map<String, Integer> finish = new HashMap<>(); // latest finish, tightened by successors
+        order.forEach(id -> finish.put(id, total));
         Map<String, Integer> slack = new LinkedHashMap<>();
         for (int i = order.size() - 1; i >= 0; i--) {
             String id = order.get(i);
@@ -201,9 +194,5 @@ public final class Graph {
                 .map(t -> status(t) == Status.DONE)
                 .orElseGet(() -> list("gates").stream()
                         .anyMatch(g -> g.get("id").equals(dep) && "RESOLVED".equals(g.get("status"))));
-    }
-
-    public static List<String> depsOf(Map<String, Object> task) {
-        return deps(task);
     }
 }
