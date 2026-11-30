@@ -4,7 +4,12 @@ import com.smg.audit.AuditService;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.ToIntFunction;
 import javax.sql.DataSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -23,12 +28,19 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class JobService {
   /** Operator retries allowed per task, on top of the automatic attempts. */
   static final int MAX_MANUAL_RETRIES = 3;
+  static final String DEPENDENCY_CANCELLED = "DEPENDENCY_CANCELLED";
 
   public record Attachment(long taskId, boolean created) {}
 
-  private record Row(long id, String state) {}
+  private record Row(long id, String state, String lastError) {}
 
   private static final String RUN_TASKS = "(SELECT task_id FROM task_subscriber WHERE run_id = ? AND status = 'ACTIVE')";
+
+  // Repeated until stable: a failed dependent orphans its own dependents. Operator retry cannot revive these.
+  private static final String FAIL_ORPHANS = "UPDATE analysis_task SET state = 'FAILED_TERMINAL', last_error = ?, "
+      + "updated_at = ? WHERE state = 'PENDING' AND EXISTS (SELECT 1 FROM task_dependency d "
+      + "JOIN analysis_task p ON p.id = d.depends_on_id WHERE d.task_id = analysis_task.id AND (p.state = 'CANCELED' "
+      + "OR p.state = 'FAILED_TERMINAL' AND p.last_error = ?))";
 
   private final JdbcClient jdbc;
   private final TransactionTemplate tx;
@@ -91,6 +103,10 @@ public class JobService {
           .params(now, runId, runId).update();
       jdbc.sql("UPDATE task_subscriber SET status = 'CANCELLED' WHERE run_id = ? AND status = 'ACTIVE'")
           .param(runId).update();
+      // Safety net (the attach invariant normally prevents it): never leave a dependent waiting on a cancelled task.
+      while (jdbc.sql(FAIL_ORPHANS).params(DEPENDENCY_CANCELLED, now, DEPENDENCY_CANCELLED).update() > 0) {
+        continue;
+      }
       return cancelled;
     });
   }
@@ -99,8 +115,8 @@ public class JobService {
   public int retry(long runId, String actor) {
     return control("RETRY", runId, actor, now -> jdbc.sql("UPDATE analysis_task SET state = 'READY', "
             + "attempt_count = 0, manual_retries = manual_retries + 1, updated_at = ? WHERE state = 'FAILED_TERMINAL' "
-            + "AND manual_retries < ? AND id IN " + RUN_TASKS)
-        .params(now, MAX_MANUAL_RETRIES, runId).update());
+            + "AND manual_retries < ? AND (last_error IS NULL OR last_error <> ?) AND id IN " + RUN_TASKS)
+        .params(now, MAX_MANUAL_RETRIES, DEPENDENCY_CANCELLED, runId).update());
   }
 
   /** Sets the claim priority of the run's unclaimed tasks (higher first); returns how many changed. */
@@ -127,35 +143,63 @@ public class JobService {
     return affected;
   }
 
+  /**
+   * Invariant: a run subscribed to a task is ACTIVE on all its transitive dependencies, so a shared dependency is
+   * never cancelled while a dependent still has an active run. Locks (run, then tasks by ascending id) are all
+   * taken before anything changes; dependencies have lower ids, so they are revived before their dependents.
+   */
   private Attachment attachOrCreate(long runId, TaskSpec spec) {
     lockRun(runId);
-    Optional<Row> existing = jdbc.sql("SELECT id, state FROM analysis_task WHERE compatibility_fingerprint = ? "
-            + "FOR UPDATE").param(spec.fingerprint())
-        .query((rs, n) -> new Row(rs.getLong(1), rs.getString(2))).optional();
-    boolean created = existing.isEmpty();
-    long taskId;
-    if (created) {
-      taskId = engine.create(spec.fingerprint(), spec.taskType(), spec.priority(), spec.dependsOn());
-    } else {
-      taskId = existing.get().id();
-      if (existing.get().state().equals(TaskState.CANCELED.name())) {
-        revive(taskId);
+    Optional<Long> existing = jdbc.sql("SELECT id FROM analysis_task WHERE compatibility_fingerprint = ?")
+        .param(spec.fingerprint()).query(Long.class).optional();
+    Set<Long> closure = closure(existing.isPresent() ? Set.of(existing.get()) : spec.dependsOn());
+    List<Row> locked = closure.isEmpty() ? List.of()
+        : jdbc.sql("SELECT id, state, last_error FROM analysis_task WHERE id IN (:ids) ORDER BY id FOR UPDATE")
+            .param("ids", closure).query((rs, n) -> new Row(rs.getLong(1), rs.getString(2), rs.getString(3))).list();
+    Long createdId = existing.isPresent() ? null
+        : engine.create(spec.fingerprint(), spec.taskType(), spec.priority(), spec.dependsOn());
+    for (Row row : locked) {
+      if (row.state().equals(TaskState.CANCELED.name())
+          || DEPENDENCY_CANCELLED.equals(row.lastError()) && row.state().equals(TaskState.FAILED_TERMINAL.name())) {
+        revive(row.id());
+      }
+      subscribe(row.id(), runId);
+    }
+    if (createdId != null) {
+      subscribe(createdId, runId);
+    }
+    return new Attachment(createdId != null ? createdId : existing.get(), createdId != null);
+  }
+
+  /** The tasks themselves plus everything they transitively depend on. */
+  private Set<Long> closure(Set<Long> roots) {
+    Set<Long> seen = new TreeSet<>(roots);
+    Deque<Long> todo = new ArrayDeque<>(roots);
+    while (!todo.isEmpty()) {
+      for (Long dep : jdbc.sql("SELECT depends_on_id FROM task_dependency WHERE task_id = ?").param(todo.poll())
+          .query(Long.class).list()) {
+        if (seen.add(dep)) {
+          todo.add(dep);
+        }
       }
     }
+    return seen;
+  }
+
+  private void subscribe(long taskId, long runId) {
     int reactivated = jdbc.sql("UPDATE task_subscriber SET status = 'ACTIVE' WHERE task_id = ? AND run_id = ?")
         .params(taskId, runId).update();
     if (reactivated == 0) {
       jdbc.sql("INSERT INTO task_subscriber (task_id, run_id, status, subscribed_at) VALUES (?, ?, 'ACTIVE', ?)")
           .params(taskId, runId, now()).update();
     }
-    return new Attachment(taskId, created);
   }
 
   private void revive(long taskId) {
     long unfinished = jdbc.sql("SELECT COUNT(*) FROM task_dependency d JOIN analysis_task p ON p.id = d.depends_on_id "
         + "WHERE d.task_id = ? AND p.state <> 'SUCCEEDED'").param(taskId).query(Long.class).single();
     jdbc.sql("UPDATE analysis_task SET state = ?, pending_deps = ?, attempt_count = 0, manual_retries = 0, "
-            + "updated_at = ? WHERE id = ?")
+            + "last_error = NULL, updated_at = ? WHERE id = ?")
         .params(unfinished > 0 ? "PENDING" : "READY", unfinished, now(), taskId).update();
   }
 

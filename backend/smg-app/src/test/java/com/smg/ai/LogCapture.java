@@ -22,7 +22,7 @@ final class LogCapture implements AutoCloseable {
 
   /** Level, message and throwable chain of every captured event, one per line. */
   String text() {
-    synchronized (appender.list) {
+    synchronized (appender) { // AppenderBase.doAppend locks the appender
       return appender.list.stream().map(e -> e.getLevel() + " " + e.getFormattedMessage() + throwable(e.getThrowableProxy()))
           .collect(Collectors.joining("\n"));
     }

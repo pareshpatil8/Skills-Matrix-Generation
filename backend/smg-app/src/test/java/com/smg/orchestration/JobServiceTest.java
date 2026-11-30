@@ -297,6 +297,83 @@ class JobServiceTest {
     assertThat(db.state(task)).isEqualTo("READY");
   }
 
+  // ---- dependency invariant --------------------------------------------------------------------------------
+
+  TaskSpec child(String fp, long... deps) {
+    return new TaskSpec("T", fp, 0, java.util.Arrays.stream(deps).boxed().collect(java.util.stream.Collectors.toSet()));
+  }
+
+  @Test
+  void sharedDependencySurvivesUntilEveryDependentRunIsCancelled() {
+    long d = submit(1, "d");
+    submit(2, "d");
+    long x = jobs.submitOrAttach(2, child("x", d)).taskId();
+
+    assertThat(jobs.cancel(1, "alice")).isZero();
+    assertThat(db.state(d)).isEqualTo("READY");
+    assertThat(db.state(x)).isEqualTo("PENDING");
+
+    assertThat(jobs.cancel(2, "alice")).isEqualTo(2);
+    assertThat(db.state(d)).isEqualTo("CANCELED");
+    assertThat(db.state(x)).isEqualTo("CANCELED");
+  }
+
+  @Test
+  void attachingToADependentAlsoSubscribesToItsTransitiveDependencies() {
+    long d = submit(1, "d");
+    long x = jobs.submitOrAttach(1, child("x", d)).taskId();
+    long e = jobs.submitOrAttach(1, child("e", x, d)).taskId(); // diamond: d reachable twice
+
+    assertThat(jobs.submitOrAttach(2, child("e", x, d)).taskId()).isEqualTo(e);
+    for (long t : new long[] {d, x, e}) {
+      assertThat(subscriber(t, 2)).isEqualTo("ACTIVE");
+    }
+    assertThat(jobs.cancel(1, "alice")).isZero();
+    assertThat(db.state(d)).isEqualTo("READY");
+    assertThat(jobs.cancel(2, "alice")).isEqualTo(3);
+  }
+
+  @Test
+  void newDependentSubscribesTheRunToItsDependencies() {
+    long d = submit(1, "d");
+    jobs.cancel(1, "alice");
+    long x = jobs.submitOrAttach(2, child("x", d)).taskId(); // d is cancelled: revived for the new dependent
+    assertThat(db.state(d)).isEqualTo("READY");
+    assertThat(subscriber(d, 2)).isEqualTo("ACTIVE");
+    assertThat(db.state(x)).isEqualTo("PENDING");
+  }
+
+  @Test
+  void dependentLeftWaitingOnACancelledTaskIsFailedTransitivelyAndRevivedOnResubmit() {
+    long d = submit(1, "d");
+    long x = engine.create("x", "T", 0, Set.of(d)); // created outside the sharing API: no subscriber
+    long y = engine.create("y", "T", 0, Set.of(x));
+
+    assertThat(jobs.cancel(1, "alice")).isEqualTo(1);
+    for (long t : new long[] {x, y}) {
+      assertThat(db.state(t)).isEqualTo("FAILED_TERMINAL");
+      assertThat(db.jdbc.sql("SELECT last_error FROM analysis_task WHERE id = ?").param(t).query(String.class)
+          .single()).isEqualTo("DEPENDENCY_CANCELLED");
+    }
+
+    jobs.submitOrAttach(2, child("y", x));
+    assertThat(db.state(d)).isEqualTo("READY");
+    assertThat(db.state(x)).isEqualTo("PENDING");
+    assertThat(db.state(y)).isEqualTo("PENDING");
+    assertThat(db.jdbc.sql("SELECT last_error FROM analysis_task WHERE id = ?").param(x).query(String.class)
+        .optional()).isEmpty();
+  }
+
+  @Test
+  void operatorRetryDoesNotRequeueDependencyCancelledTasks() {
+    long d = submit(1, "d");
+    long x = engine.create("x", "T", 0, Set.of(d));
+    jobs.cancel(1, "alice");
+    db.jdbc.sql("INSERT INTO task_subscriber (task_id, run_id, status) VALUES (?, 1, 'ACTIVE')").param(x).update();
+    assertThat(jobs.retry(1, "alice")).isZero();
+    assertThat(db.state(x)).isEqualTo("FAILED_TERMINAL");
+  }
+
   // ---- pause / resume --------------------------------------------------------------------------------------
 
   @Test
