@@ -208,13 +208,13 @@ tasks:
     title: Shared-task deduplication and job controls
     depends_on: [T12]
     effort: 4
-    status: RUNNING
+    status: TESTING
     external: false
     owner: agent-c
     branch: claude/happy-turing-7gk9jv
     base_commit: 3e810bee25d6d2568d2aba1c00933bbae6a47b23
     head_commit: null
-    lease_expires_at: '2026-11-30T22:29:49Z'
+    lease_expires_at: '2026-11-30T23:09:15Z'
     retry_count: 0
   - id: T14
     parent: P3
