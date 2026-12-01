@@ -45,8 +45,8 @@ class TaxonomyCandidateTest {
 
   @BeforeEach
   void wipe() {
-    for (String t : List.of("role_target", "competency_indicator", "skill_candidate", "competency", "technology",
-        "taxonomy_version")) {
+    for (String t : List.of("methodology_version", "role_target", "competency_indicator", "skill_candidate", "competency",
+        "technology", "taxonomy_version")) {
       jdbc.sql("DELETE FROM " + t).update();
     }
   }

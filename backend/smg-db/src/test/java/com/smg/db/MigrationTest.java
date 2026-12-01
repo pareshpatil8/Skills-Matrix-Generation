@@ -199,7 +199,19 @@ class MigrationTest {
       "INSERT INTO technology (taxonomy_version_id, code, name) SELECT id, 'JAVA_SPRING_BOOT', 'dup' FROM taxonomy_version",
       "INSERT INTO role_target (taxonomy_version_id, role_code, competency_id, target_level) "
           + "SELECT taxonomy_version_id, 'R', id, 11 FROM competency",
-      "INSERT INTO skill_candidate (technology_code, code, name, status, proposed_by) VALUES ('T', 'C', 'N', 'ACCEPTED', 'u')"
+      "INSERT INTO skill_candidate (technology_code, code, name, status, proposed_by) VALUES ('T', 'C', 'N', 'ACCEPTED', 'u')",
+      // scoring (V18): status set, ACTIVE <=> slot 1 with activation time, one ACTIVE, unique name
+      "INSERT INTO methodology_version (name, taxonomy_version_id, mapping_rule_version, params_json, status) "
+          + "SELECT 'm', id, 'r', '{}', 'LIVE' FROM taxonomy_version",
+      "INSERT INTO methodology_version (name, taxonomy_version_id, mapping_rule_version, params_json, status, active_slot) "
+          + "SELECT 'm', id, 'r', '{}', 'DRAFT', 1 FROM taxonomy_version",
+      "INSERT INTO methodology_version (name, taxonomy_version_id, mapping_rule_version, params_json, status, active_slot) "
+          + "SELECT 'm', id, 'r', '{}', 'ACTIVE', 1 FROM taxonomy_version",
+      "INSERT INTO methodology_version (name, taxonomy_version_id, mapping_rule_version, params_json, status, active_slot, "
+          + "activated_at) SELECT 'm1', id, 'r', '{}', 'ACTIVE', 1, CURRENT_TIMESTAMP FROM taxonomy_version "
+          + "UNION ALL SELECT 'm2', id, 'r', '{}', 'ACTIVE', 1, CURRENT_TIMESTAMP FROM taxonomy_version",
+      "INSERT INTO methodology_version (name, taxonomy_version_id, mapping_rule_version, params_json, status) "
+          + "SELECT 'Pilot methodology (EXPERIMENTAL)', id, 'r', '{}', 'DRAFT' FROM taxonomy_version"
   })
   void constraintsRejectInvalidRows(String sql) throws SQLException {
     try (Connection c = connect(); Statement s = c.createStatement()) {
