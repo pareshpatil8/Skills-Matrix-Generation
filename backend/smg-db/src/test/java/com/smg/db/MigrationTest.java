@@ -80,11 +80,11 @@ class MigrationTest {
     tables.remove("FLYWAY_SCHEMA_HISTORY");
     assertEquals(List.of("ANALYSIS_TASK", "API_SLOT_LEASE", "APP_PERMISSION", "APP_ROLE", "APP_ROLE_PERMISSION", "APP_USER", "APP_USER_ROLE",
         "AUDIT_EVENT", "COLLECTION_BATCH", "COLLECTION_COVERAGE", "COMPETENCY", "COMPETENCY_INDICATOR",
-        "CREDENTIAL_ALIAS", "EXECUTION_DOMAIN", "GITLAB_PROJECT",
-        "MODEL_CONFIG_VERSION", "ROLE_TARGET", "RUN_CONTROL", "SCHEDULER_LOCK", "SKILL_CANDIDATE", "SOURCE_ENDPOINT", "SOURCE_OBJECT",
-        "SOURCE_OBJECT_VERSION", "SOURCE_SYNC_CURSOR",
-        "SPRING_SESSION", "SPRING_SESSION_ATTRIBUTES", "TASK_ATTEMPT", "TASK_DEPENDENCY", "TASK_SUBSCRIBER", "TAXONOMY_VERSION",
-        "TECHNOLOGY"), tables.stream().sorted().toList());
+        "CREDENTIAL_ALIAS", "EXECUTION_DOMAIN", "GITLAB_PROJECT", "MODEL_CONFIG_VERSION", "ROLE_TARGET", "RUN_CONTROL",
+        "SCHEDULER_LOCK", "SKILL_CANDIDATE", "SONAR_CAPABILITY", "SONAR_COVERAGE", "SONAR_CURSOR",
+        "SONAR_PROJECT_LINK", "SOURCE_ENDPOINT", "SOURCE_OBJECT", "SOURCE_OBJECT_VERSION", "SOURCE_SYNC_CURSOR",
+        "SPRING_SESSION", "SPRING_SESSION_ATTRIBUTES", "TASK_ATTEMPT", "TASK_DEPENDENCY", "TASK_SUBSCRIBER",
+        "TAXONOMY_VERSION", "TECHNOLOGY"), tables.stream().sorted().toList());
   }
 
   /** D-03: the pilot taxonomy (Java/Spring Boot, Angular, Oracle SQL) is seeded as an EXPERIMENTAL DRAFT, never ACTIVE. */
@@ -208,6 +208,41 @@ class MigrationTest {
       s.executeUpdate(TASK_ROW);
       SQLException e = assertThrows(SQLException.class, () -> s.executeUpdate(sql));
       assertTrue(e.getSQLState().startsWith("23"), e.getSQLState() + " " + e.getMessage());
+      c.rollback();
+    }
+  }
+
+  @Test
+  void sonarTablesEnforceTheirRules() throws SQLException {
+    try (Connection c = connect(); Statement s = c.createStatement()) {
+      s.executeUpdate(USER_ROW);
+      s.executeUpdate("INSERT INTO source_endpoint (id, kind, name, base_url) VALUES (900001, 'SONARQUBE', 'sq', 'https://sq')");
+      s.executeUpdate("INSERT INTO sonar_project_link (endpoint_id, gitlab_project_ref, sonar_project_key, created_by) "
+          + "VALUES (900001, 'g/a', 'k:a', 900001)");
+      s.executeUpdate("INSERT INTO sonar_capability (endpoint_id, capability, status, server_version, edition) "
+          + "VALUES (900001, 'ISSUES', 'AVAILABLE', '10.0', 'COMMUNITY')");
+      s.executeUpdate("INSERT INTO sonar_coverage (endpoint_id, project_key, evidence, status, object_count) "
+          + "VALUES (900001, 'k:a', 'ISSUES', 'PARTIAL', 0)");
+      for (String sql : List.of(
+          "INSERT INTO sonar_project_link (endpoint_id, gitlab_project_ref, sonar_project_key, created_by) VALUES (900001, 'g/a', 'k:b', 900001)",
+          "INSERT INTO sonar_project_link (endpoint_id, gitlab_project_ref, sonar_project_key, created_by) VALUES (900001, 'g/b', 'k:a', 900001)",
+          "INSERT INTO sonar_project_link (endpoint_id, gitlab_project_ref, sonar_project_key, created_by) VALUES (424242, 'g/c', 'k:c', 900001)",
+          "INSERT INTO sonar_project_link (endpoint_id, gitlab_project_ref, sonar_project_key, status, created_by) VALUES (900001, 'g/d', 'k:d', 'ENDED', 900001)",
+          "INSERT INTO sonar_capability (endpoint_id, capability, status, server_version, edition) VALUES (900001, 'ISSUES', 'AVAILABLE', '1', 'C')",
+          "INSERT INTO sonar_capability (endpoint_id, capability, status, server_version, edition) VALUES (900001, 'X', 'MAYBE', '1', 'C')",
+          "INSERT INTO sonar_coverage (endpoint_id, project_key, evidence, status, object_count) VALUES (900001, 'k:a', 'ISSUES', 'AVAILABLE', 0)",
+          "INSERT INTO sonar_coverage (endpoint_id, project_key, evidence, status, object_count) VALUES (900001, 'k:b', 'OTHER', 'AVAILABLE', 0)",
+          "INSERT INTO sonar_coverage (endpoint_id, project_key, evidence, status, object_count) VALUES (900001, 'k:b', 'ISSUES', 'BOGUS', 0)",
+          "INSERT INTO sonar_coverage (endpoint_id, project_key, evidence, status, object_count) VALUES (900001, 'k:b', 'ISSUES', 'AVAILABLE', -1)")) {
+        SQLException e = assertThrows(SQLException.class, () -> s.executeUpdate(sql), sql);
+        assertTrue(e.getSQLState().startsWith("23"), e.getSQLState() + " " + sql);
+      }
+      s.executeUpdate("DELETE FROM source_endpoint WHERE id = 900001"); // derived Sonar rows go with the endpoint
+      try (ResultSet rs = s.executeQuery("SELECT (SELECT COUNT(*) FROM sonar_project_link) + (SELECT COUNT(*) FROM sonar_capability) "
+          + "+ (SELECT COUNT(*) FROM sonar_coverage) FROM dual")) {
+        assertTrue(rs.next());
+        assertEquals(0, rs.getInt(1));
+      }
       c.rollback();
     }
   }
