@@ -13,3 +13,5 @@ smg.security.client-rate-limit: 10000
 smg.bootstrap.admin:
   username: Admin
   password: Test-Root-Pw-2026!
+# Workers stay off in tests: shared-DB tests create tasks that must not be claimed.
+smg.worker.enabled: false

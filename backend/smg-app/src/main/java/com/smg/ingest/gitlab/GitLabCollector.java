@@ -7,6 +7,7 @@ import static com.smg.ingest.gitlab.GitLabClient.time;
 import com.smg.orchestration.JobService;
 import com.smg.orchestration.Lease;
 import com.smg.orchestration.TaskEngine;
+import com.smg.orchestration.TaskHandler;
 import com.smg.orchestration.TaskSpec;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
@@ -47,7 +48,7 @@ import tools.jackson.databind.node.ObjectNode;
  * a crash in between re-reads one page, which the fingerprint check makes idempotent.
  */
 @Component
-public class GitLabCollector {
+public class GitLabCollector implements TaskHandler {
   public static final String TASK_TYPE = "GITLAB_COLLECT";
 
   enum Family {
@@ -135,7 +136,13 @@ public class GitLabCollector {
     return jobs.submitOrAttach(runId, new TaskSpec(TASK_TYPE, fingerprint, 0, Set.of())).taskId();
   }
 
+  @Override
+  public String taskType() {
+    return TASK_TYPE;
+  }
+
   /** Runs a claimed {@link #TASK_TYPE} task to completion, resuming from its checkpoint. */
+  @Override
   public void run(Lease lease) {
     String[] key = lease.fingerprint().split(":");
     long endpointId = Long.parseLong(key[1]);

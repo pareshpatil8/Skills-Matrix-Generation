@@ -971,6 +971,34 @@
         }
       }
     },
+    "/api/v1/jobs/refresh" : {
+      "post" : {
+        "tags" : [ "refresh-controller" ],
+        "operationId" : "refresh",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/Request"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/credentials" : {
       "get" : {
         "tags" : [ "credential-controller" ],
@@ -1156,6 +1184,24 @@
               "*/*" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/SystemInfo"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ops/orchestration" : {
+      "get" : {
+        "tags" : [ "ops-controller" ],
+        "operationId" : "state",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/State"
                 }
               }
             }
@@ -1614,6 +1660,30 @@
         },
         "required" : [ "baseUrl", "enabled", "kind", "name" ]
       },
+      "Request" : {
+        "type" : "object",
+        "properties" : {
+          "runId" : {
+            "type" : "integer",
+            "format" : "int64",
+            "minimum" : 1
+          },
+          "endpointId" : {
+            "type" : "integer",
+            "format" : "int64",
+            "minimum" : 1
+          },
+          "projectIds" : {
+            "type" : "array",
+            "items" : {
+              "type" : "integer",
+              "format" : "int64",
+              "minimum" : 1
+            },
+            "uniqueItems" : true
+          }
+        }
+      },
       "LoginRequest" : {
         "type" : "object",
         "properties" : {
@@ -1806,6 +1876,30 @@
           },
           "plaintextHttp" : {
             "type" : "boolean"
+          }
+        }
+      },
+      "State" : {
+        "type" : "object",
+        "properties" : {
+          "throttled" : {
+            "type" : "boolean"
+          },
+          "cpu" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "heap" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "cpuMax" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "heapMax" : {
+            "type" : "number",
+            "format" : "double"
           }
         }
       },
