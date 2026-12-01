@@ -234,13 +234,13 @@ tasks:
     title: Transactional outbox, SSE, REST polling, replay
     depends_on: [T12, T13, T14]
     effort: 4
-    status: TESTING
+    status: DONE
     external: false
     owner: agent-a
     branch: task/T15
     base_commit: a40e60791cde6f8bd76524b9f49232f4924769c2
-    head_commit: null
-    lease_expires_at: '2026-12-01T09:57:53Z'
+    head_commit: f694a8099a2270247b7953d5cddc60f873b99c84
+    lease_expires_at: null
     retry_count: 1
   - id: T16
     parent: P4
@@ -416,7 +416,7 @@ tasks:
     title: Windows and OpenShift packaging and runbooks
     depends_on: [T04, T05, T14, T15, D-07]
     effort: 5
-    status: BLOCKED
+    status: READY
     external: false
     owner: null
     branch: null
@@ -468,7 +468,7 @@ tasks:
     title: Independent review of phase P3
     depends_on: [T12, T13, T14, T15]
     effort: 1
-    status: BLOCKED
+    status: READY
     external: false
     owner: null
     branch: null
