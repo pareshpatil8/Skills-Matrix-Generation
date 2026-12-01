@@ -36,7 +36,8 @@ class GitLabCollectorTest {
   final DataSourceTransactionManager txm = new DataSourceTransactionManager(db.ds);
   final TaskEngine engine = EngineFixture.engine(db.ds, db.clock);
   final JobService jobs = new JobService(db.ds, txm, engine, mock(AuditService.class));
-  final GitLabCollector collector = new GitLabCollector(db.endpoints(d -> { }), db.ds, txm, engine, jobs,
+  final GitFetchDiffTask gitFetch = new GitFetchDiffTask(db.endpoints(d -> { }), null, db.ds, txm, engine, db.clock);
+  final GitLabCollector collector = new GitLabCollector(db.endpoints(d -> { }), db.ds, txm, engine, jobs, gitFetch,
       Duration.ofMinutes(10), db.clock);
   final long projectId = project(4, "ACTIVE");
 
@@ -76,6 +77,12 @@ class GitLabCollectorTest {
 
   void claimAndRun(Duration leaseFor) {
     Lease lease = engine.claimNext("w1", leaseFor).orElseThrow();
+    while (lease.taskType().equals(GitFetchDiffTask.TASK_TYPE)) { // handled in GitFetchDiffTaskTest
+      engine.start(lease);
+      engine.beginValidation(lease);
+      engine.complete(lease, "{}");
+      lease = engine.claimNext("w1", leaseFor).orElseThrow();
+    }
     collector.run(lease);
   }
 
@@ -199,6 +206,12 @@ class GitLabCollectorTest {
           .isEqualTo("0:truncated by GitLab diff limits");
       assertThat(coverage("MR_CHANGES")).isEqualTo("TRUNCATED");
     }
+    // one GIT_FETCH_DIFF task per truncated version, none for the same version twice
+    assertThat(db.count("SELECT COUNT(*) FROM analysis_task WHERE task_type = 'GIT_FETCH_DIFF'")).isEqualTo(4);
+    assertThat(db.count("SELECT COUNT(*) FROM analysis_task t JOIN source_object_version v "
+        + "ON t.compatibility_fingerprint = 'gitfetch:' || v.id WHERE v.diff_complete = 0")).isEqualTo(4);
+    gitFetch.submit(db.count("SELECT MAX(id) FROM source_object_version"));
+    assertThat(db.count("SELECT COUNT(*) FROM analysis_task WHERE task_type = 'GIT_FETCH_DIFF'")).isEqualTo(4);
   }
 
   @Test
@@ -211,6 +224,7 @@ class GitLabCollectorTest {
     assertThat(state(t1)).isEqualTo("SUCCEEDED");
     assertThat(mrVersion("v.diff_complete || ':' || v.diff_incomplete_reason")).isEqualTo("0:changes unavailable");
     assertThat(mrVersion("v.payload_json")).contains("\"approvals\":null", "\"changes\":null");
+    assertThat(db.count("SELECT COUNT(*) FROM analysis_task WHERE task_type = 'GIT_FETCH_DIFF'")).isZero();
     assertThat(coverage("MR_APPROVALS")).isEqualTo("FORBIDDEN");
     assertThat(coverage("MR_CHANGES")).isEqualTo("UNAVAILABLE");
     assertThat(coverage("COMMIT")).isEqualTo("UNAVAILABLE");
@@ -311,9 +325,9 @@ class GitLabCollectorTest {
     long excluded = project(5, "EXCLUDED");
     assertThatThrownBy(() -> collector.submit(1, excluded, Window.ALL, AS_OF)).isInstanceOf(IllegalArgumentException.class);
     assertThatThrownBy(() -> collector.submit(1, 999, Window.ALL, AS_OF)).isInstanceOf(IllegalArgumentException.class);
-    assertThatThrownBy(() -> new GitLabCollector(null, db.ds, txm, engine, jobs, Duration.ofSeconds(-1), db.clock))
+    assertThatThrownBy(() -> new GitLabCollector(null, db.ds, txm, engine, jobs, gitFetch, Duration.ofSeconds(-1), db.clock))
         .isInstanceOf(IllegalArgumentException.class);
-    assertThat(new GitLabCollector(null, db.ds, txm, engine, jobs, Duration.ZERO, db.clock)).isNotNull();
+    assertThat(new GitLabCollector(null, db.ds, txm, engine, jobs, gitFetch, Duration.ZERO, db.clock)).isNotNull();
     assertThatThrownBy(() -> GitLabCollector.digest("NOPE-256", "x")).isInstanceOf(IllegalStateException.class);
     assertThat(GitLabCollector.digest("SHA-256", "abc"))
         .isEqualTo("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");

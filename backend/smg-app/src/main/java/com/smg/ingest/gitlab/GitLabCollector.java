@@ -90,6 +90,7 @@ public class GitLabCollector implements TaskHandler {
 
   private record Cursor(long id, OffsetDateTime watermark) {}
 
+  private static final String TRUNCATED_REASON = "truncated by GitLab diff limits";
   private static final JsonMapper JSON = JsonMapper.builder().build();
   private static final BinaryOperator<Coverage> WORST = BinaryOperator.maxBy(Comparator.naturalOrder());
   private static final Family[] FAMILIES = Family.values();
@@ -100,17 +101,19 @@ public class GitLabCollector implements TaskHandler {
   private final TransactionTemplate tx;
   private final TaskEngine engine;
   private final JobService jobs;
+  private final GitFetchDiffTask gitFetch;
   private final Duration overlap;
   private final Clock clock;
 
   @Autowired
   GitLabCollector(GitLabEndpoints endpoints, DataSource dataSource, PlatformTransactionManager txManager,
-      TaskEngine engine, JobService jobs, @Value("${smg.gitlab.overlap:PT10M}") Duration overlap) {
-    this(endpoints, dataSource, txManager, engine, jobs, overlap, Clock.systemUTC());
+      TaskEngine engine, JobService jobs, GitFetchDiffTask gitFetch,
+      @Value("${smg.gitlab.overlap:PT10M}") Duration overlap) {
+    this(endpoints, dataSource, txManager, engine, jobs, gitFetch, overlap, Clock.systemUTC());
   }
 
   GitLabCollector(GitLabEndpoints endpoints, DataSource dataSource, PlatformTransactionManager txManager,
-      TaskEngine engine, JobService jobs, Duration overlap, Clock clock) {
+      TaskEngine engine, JobService jobs, GitFetchDiffTask gitFetch, Duration overlap, Clock clock) {
     if (overlap.isNegative()) {
       throw new IllegalArgumentException("smg.gitlab.overlap must not be negative");
     }
@@ -119,6 +122,7 @@ public class GitLabCollector implements TaskHandler {
     this.tx = new TransactionTemplate(txManager);
     this.engine = engine;
     this.jobs = jobs;
+    this.gitFetch = gitFetch;
     this.overlap = overlap;
     this.clock = clock;
   }
@@ -185,8 +189,9 @@ public class GitLabCollector implements TaskHandler {
     // The watermark only moves once the whole listing is stored; a denied page never moves it.
     boolean complete = listing.next() == null && listing != DENIED;
     OffsetDateTime newest = max;
-    tx.executeWithoutResult(s -> store(endpoint.id(), projectId, cursor.id(), items, newest, complete,
+    List<Long> truncated = tx.execute(s -> store(endpoint.id(), projectId, cursor.id(), items, newest, complete,
         after, lease.taskId(), coverage, started));
+    truncated.forEach(gitFetch::submit); // after the commit, so the task can read the version (CR-04)
     Checkpoint result = listing.next() == null ? new Checkpoint(cp.family() + 1, null, null)
         : new Checkpoint(cp.family(), listing.next(), max);
     engine.heartbeat(lease);
@@ -194,24 +199,30 @@ public class GitLabCollector implements TaskHandler {
     return result;
   }
 
-  private void store(long endpointId, long projectId, long cursorId, List<Item> items, OffsetDateTime newest,
+  /** Returns the ids of the versions stored with a truncated diff. */
+  private List<Long> store(long endpointId, long projectId, long cursorId, List<Item> items, OffsetDateTime newest,
       boolean complete, OffsetDateTime after, long taskId, Map<String, Coverage> coverage, OffsetDateTime started) {
     KeyHolder key = new GeneratedKeyHolder();
     jdbc.sql("INSERT INTO collection_batch (cursor_id, object_count, started_at, finished_at) VALUES (?, ?, ?, ?)")
         .params(cursorId, items.size(), started, now()).update(key, "id");
     long batchId = key.getKey().longValue();
+    List<Long> truncated = new ArrayList<>();
     for (Item item : items) {
       long objectId = object(endpointId, projectId, item);
       String fingerprint = digest("SHA-256", item.payload());
       List<String> revisions = jdbc.sql("SELECT content_fingerprint FROM source_object_version "
           + "WHERE source_object_id = ? ORDER BY revision DESC").param(objectId).query(String.class).list();
       if (revisions.isEmpty() || !revisions.get(0).equals(fingerprint)) {
+        KeyHolder version = new GeneratedKeyHolder();
         jdbc.sql("INSERT INTO source_object_version (source_object_id, revision, content_fingerprint, event_time, "
                 + "updated_time, batch_id, payload_json, diff_complete, diff_incomplete_reason) "
                 + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
             .params(objectId, revisions.size() + 1, fingerprint, item.event(), item.updated(), batchId, item.payload(),
                 item.diffComplete(), item.reason())
-            .update();
+            .update(version, "id");
+        if (TRUNCATED_REASON.equals(item.reason())) { // an unavailable diff has no commit ids to fetch
+          truncated.add(version.getKey().longValue());
+        }
       }
     }
     if (complete) { // never backwards: an overlap re-read can end below the stored watermark
@@ -230,6 +241,7 @@ public class GitLabCollector implements TaskHandler {
             .params(projectId, e.getKey(), status.name(), taskId, now()).update();
       }
     }
+    return truncated;
   }
 
   /** Locks an existing object row so concurrent writers of the same object serialise on its revision numbers. */
@@ -261,8 +273,7 @@ public class GitLabCollector implements TaskHandler {
         payload.set("discussions", sub(() -> JSON.createArrayNode().addAll(client.all(mr + "/discussions")),
             "MR_DISCUSSIONS", coverage));
         payload.set("approvals", sub(() -> client.get(mr + "/approvals"), "MR_APPROVALS", coverage));
-        String reason = changes.isNull() ? "changes unavailable" : truncated(changes) ? "truncated by GitLab diff limits"
-            : null;
+        String reason = changes.isNull() ? "changes unavailable" : truncated(changes) ? TRUNCATED_REASON : null;
         if (reason != null) {
           coverage.merge("MR_CHANGES", Coverage.TRUNCATED, WORST); // keeps FORBIDDEN/UNAVAILABLE when worse
         }

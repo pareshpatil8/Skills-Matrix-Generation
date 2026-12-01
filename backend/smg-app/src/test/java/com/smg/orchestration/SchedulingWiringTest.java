@@ -30,7 +30,7 @@ class SchedulingWiringTest {
     Map<String, TaskHandler> handlers = ctx.getBeansOfType(TaskHandler.class);
     assertThat(handlers.values()).extracting(TaskHandler::taskType)
         .containsExactlyInAnyOrder(GitLabCollector.TASK_TYPE, com.smg.identity.AttributionTask.TASK_TYPE,
-            com.smg.extract.ExtractionTask.TASK_TYPE);
+            com.smg.extract.ExtractionTask.TASK_TYPE, "GIT_FETCH_DIFF");
     assertThat(ctx.getBean(TaskWorkers.class).isRunning()).isTrue();
 
     long id = engine.create("wiring", "NO_SUCH_TYPE", 0, java.util.Set.of());

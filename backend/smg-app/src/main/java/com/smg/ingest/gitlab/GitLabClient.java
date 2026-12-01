@@ -50,6 +50,7 @@ class GitLabClient {
   private record Response(int status, HttpHeaders headers, String body) {}
 
   private final HttpClient http;
+  private final String base;
   private final String api;
   private final String token;
   private final Duration timeout;
@@ -58,10 +59,20 @@ class GitLabClient {
   /** {@code baseUrl} must already have passed the source URL policy. */
   GitLabClient(String baseUrl, String token, Duration timeout, Sleeper sleeper) {
     this.http = HttpClient.newBuilder().connectTimeout(timeout).followRedirects(HttpClient.Redirect.NEVER).build();
+    this.base = baseUrl;
     this.api = baseUrl + "/api/v4";
     this.token = token;
     this.timeout = timeout;
     this.sleeper = sleeper;
+  }
+
+  /** Git remote of a project on the same instance; the token goes to git through its environment, never the URL. */
+  String remote(String pathWithNamespace) {
+    return base + "/" + pathWithNamespace + ".git";
+  }
+
+  String token() {
+    return token;
   }
 
   /** One JSON document; {@code path} is relative to the API base, e.g. {@code /projects/1}. */
