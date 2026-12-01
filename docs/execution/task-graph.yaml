@@ -676,11 +676,11 @@ tasks:
     title: 'TRIAGE_RECHECK task handler: re-check fallback-triaged items with primary Qwen on recovery'
     depends_on: [T18]
     effort: 1
-    status: READY
+    status: RUNNING
     external: false
-    owner: null
-    branch: null
-    base_commit: null
+    owner: agent-a
+    branch: task/T40
+    base_commit: 8f9563e8b2c7ad092f40df24ca92ab949f9bb71a
     head_commit: null
-    lease_expires_at: null
+    lease_expires_at: '2026-12-01T13:43:12Z'
     retry_count: 0
