@@ -4458,3 +4458,21 @@ WHERE S.PRINCIPAL_NAME = ?
 3:11:57?AM PIT >> INFO : Largest test ([engine:junit-jupiter]/[class:com.smg.ai.AiHealthControllerTest]/[method:othersAreDenied()]) covered 1271 blocks
 3:11:57?AM PIT >> INFO : Created 64 mutation test units
 /3:12:32?AM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
+3:13:44?AM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
+3:14:02?AM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
+-\|3:14:31?AM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
+/-3:15:26?AM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
+\|3:16:07?AM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
+3:16:37?AM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
+3:17:16?AM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
+3:17:57?AM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
+3:18:37?AM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
+3:19:19?AM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
+3:20:04?AM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
+3:20:39?AM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
+3:21:08?AM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
+3:21:42?AM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
+3:22:08?AM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
+3:22:34?AM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
+/-\|/-\|/-\|/-3:23:22?AM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
+\|/-\|/-\|/-\|/-\|/-\|/-\|
