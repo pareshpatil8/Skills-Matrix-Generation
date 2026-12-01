@@ -1443,10 +1443,10 @@ index 0000000..aa8a7ea
 +}
 diff --git a/backend/smg-app/src/main/java/com/smg/taxonomy/TaxonomyExcel.java b/backend/smg-app/src/main/java/com/smg/taxonomy/TaxonomyExcel.java
 new file mode 100644
-index 0000000..e13bc11
+index 0000000..1d38953
 --- /dev/null
 +++ b/backend/smg-app/src/main/java/com/smg/taxonomy/TaxonomyExcel.java
-@@ -0,0 +1,250 @@
+@@ -0,0 +1,252 @@
 +package com.smg.taxonomy;
 +
 +import com.smg.taxonomy.Taxonomy.Comp;
@@ -1504,6 +1504,8 @@ index 0000000..e13bc11
 +  private static final Pattern TRIGGER = Pattern.compile("^[=+\\-@\\t\\r]");
 +  private static final Pattern CODE = Pattern.compile(Taxonomy.CODE);
 +  private static final Pattern LEVEL = Pattern.compile("10|[0-9]");
++
++  private TaxonomyExcel() {}
 +
 +  // ---- export --------------------------------------------------------------------------------------------------
 +
@@ -2844,10 +2846,10 @@ index 0000000..c938fb5
 +}
 diff --git a/backend/smg-app/src/test/java/com/smg/taxonomy/TaxonomyExcelTest.java b/backend/smg-app/src/test/java/com/smg/taxonomy/TaxonomyExcelTest.java
 new file mode 100644
-index 0000000..d7ee157
+index 0000000..a4a8b31
 --- /dev/null
 +++ b/backend/smg-app/src/test/java/com/smg/taxonomy/TaxonomyExcelTest.java
-@@ -0,0 +1,300 @@
+@@ -0,0 +1,312 @@
 +package com.smg.taxonomy;
 +
 +import static org.assertj.core.api.Assertions.assertThat;
@@ -3146,6 +3148,18 @@ index 0000000..d7ee157
 +        rows(new Object[] {"X", "", "n", null}), rows(new Object[] {"", "", 99})))
 +        .extracting(RowError::sheet).containsExactly("Technologies", "Competencies", "Competencies", "Competencies",
 +            "Indicators", "Indicators", "RoleTargets", "RoleTargets", "RoleTargets");
++  }
++
++  @Test
++  void missingParentCodesReportOnlyTheMissingField() throws IOException {
++    assertThat(errors(TECH, rows(new Object[] {null, "SPRING", "s"}),
++        rows(new Object[] {null, "DI", "n", null}, new Object[] {"SPRING", null, "n", null}),
++        rows(new Object[] {null, "SPRING", 1}, new Object[] {"R", null, 1}, new Object[] {"R", "SPRING", 1})))
++        .containsExactly(err("Competencies", 2, "technology_code", Kind.MISSING_FIELD),
++            err("Indicators", 2, "competency_code", Kind.MISSING_FIELD),
++            err("Indicators", 3, "code", Kind.MISSING_FIELD),
++            err("RoleTargets", 2, "role_code", Kind.MISSING_FIELD),
++            err("RoleTargets", 3, "competency_code", Kind.MISSING_FIELD));
 +  }
 +}
 diff --git a/backend/smg-db/src/main/resources/db/migration/V11__taxonomy.sql b/backend/smg-db/src/main/resources/db/migration/V11__taxonomy.sql
