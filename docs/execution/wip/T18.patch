@@ -1,0 +1,2060 @@
+diff --git a/backend/smg-app/src/main/java/com/smg/ai/AttemptLog.java b/backend/smg-app/src/main/java/com/smg/ai/AttemptLog.java
+new file mode 100644
+index 0000000..a804dc4
+--- /dev/null
++++ b/backend/smg-app/src/main/java/com/smg/ai/AttemptLog.java
+@@ -0,0 +1,57 @@
++package com.smg.ai;
++
++import java.time.Clock;
++import java.time.Duration;
++import java.time.Instant;
++import java.time.OffsetDateTime;
++import java.time.ZoneOffset;
++import java.util.UUID;
++import org.slf4j.MDC;
++import org.springframework.dao.DuplicateKeyException;
++import org.springframework.jdbc.core.simple.JdbcClient;
++import org.springframework.jdbc.support.GeneratedKeyHolder;
++import org.springframework.jdbc.support.KeyHolder;
++
++/** model_config_version and task_attempt writes shared by the primary and the fallback adapter. */
++final class AttemptLog {
++  record Recorded(long id, long latencyMs) {}
++
++  private final JdbcClient jdbc;
++  private final Clock clock;
++
++  AttemptLog(JdbcClient jdbc, Clock clock) {
++    this.jdbc = jdbc;
++    this.clock = clock;
++  }
++
++  /** Id of the model_config_version row for this model and prompt/schema version (created on first use). */
++  long modelConfigId(String model, String endpoint, boolean plaintext, String promptVersion, String schemaVersion) {
++    try {
++      jdbc.sql("INSERT INTO model_config_version (model_identifier, endpoint_ref, prompt_version, schema_version, "
++              + "transport) VALUES (?, ?, ?, ?, ?)")
++          .params(model, endpoint, promptVersion, schemaVersion, plaintext ? "HTTP" : "HTTPS").update();
++    } catch (DuplicateKeyException e) {
++      // already registered (possibly by a concurrent caller)
++    }
++    return jdbc.sql("SELECT id FROM model_config_version WHERE model_identifier = ? AND prompt_version = ? "
++        + "AND schema_version = ?").params(model, promptVersion, schemaVersion).query(Long.class).single();
++  }
++
++  Recorded record(String mode, long taskId, long modelConfigId, String status, Integer promptTokens,
++      Integer completionTokens, Instant start, String failure, String requestId) {
++    long latency = Duration.between(start, clock.instant()).toMillis();
++    KeyHolder key = new GeneratedKeyHolder();
++    jdbc.sql("INSERT INTO task_attempt (task_id, model_config_id, attempt_mode, status, prompt_tokens, "
++            + "completion_tokens, latency_ms, failure_reason, request_id, started_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
++        .params(taskId, modelConfigId, mode, status, promptTokens, completionTokens, latency, failure, requestId,
++            OffsetDateTime.ofInstant(start, ZoneOffset.UTC))
++        .update(key, "id");
++    return new Recorded(key.getKey().longValue(), latency);
++  }
++
++  /** The caller's correlation id (already validated by RequestIdFilter) or a fresh one for background work. */
++  static String requestId() {
++    String id = MDC.get("requestId");
++    return id != null ? id : UUID.randomUUID().toString();
++  }
++}
+diff --git a/backend/smg-app/src/main/java/com/smg/ai/CircuitBreaker.java b/backend/smg-app/src/main/java/com/smg/ai/CircuitBreaker.java
+index 874b014..3162394 100644
+--- a/backend/smg-app/src/main/java/com/smg/ai/CircuitBreaker.java
++++ b/backend/smg-app/src/main/java/com/smg/ai/CircuitBreaker.java
+@@ -46,6 +46,11 @@ final class CircuitBreaker {
+     }
+   }
+ 
++  /** True while calls would still fail fast (OPEN and the open period has not passed). */
++  synchronized boolean isOpen() {
++    return state == State.OPEN && clock.instant().isBefore(openedAt.plus(openFor));
++  }
++
+   synchronized State state() {
+     return state;
+   }
+diff --git a/backend/smg-app/src/main/java/com/smg/ai/FallbackBenchmark.java b/backend/smg-app/src/main/java/com/smg/ai/FallbackBenchmark.java
+new file mode 100644
+index 0000000..8a6addf
+--- /dev/null
++++ b/backend/smg-app/src/main/java/com/smg/ai/FallbackBenchmark.java
+@@ -0,0 +1,142 @@
++package com.smg.ai;
++
++import com.smg.ai.QwenException.Kind;
++import com.smg.ai.QwenService.ChatResult;
++import java.io.IOException;
++import java.io.PrintStream;
++import java.nio.file.Files;
++import java.nio.file.Path;
++import java.time.Clock;
++import java.time.Instant;
++import java.time.format.DateTimeFormatter;
++import java.util.ArrayList;
++import java.util.HashMap;
++import java.util.List;
++import java.util.Map;
++import java.util.function.LongSupplier;
++import tools.jackson.core.JacksonException;
++import tools.jackson.databind.JsonNode;
++import tools.jackson.databind.SerializationFeature;
++import tools.jackson.databind.json.JsonMapper;
++
++/**
++ * DEP-04 benchmark of the CPU fallback: sends the labelled triage cases one by one, measures latency and agreement
++ * with the labels and writes a JSON report (no case text, no prompts). Standalone: it needs no database.
++ * <pre>java -cp smg-app.jar -Dloader.main=com.smg.ai.FallbackBenchmark org.springframework.boot.loader.launch.PropertiesLauncher
++ *   --base-url=http://localhost:8081 --model=NAME [--cases=contracts/fallback/triage-cases.json] [--out=env-results]
++ *   [--server-pid=PID]</pre>
++ * Env SMG_FALLBACK_API_KEY is sent as a bearer token when set. The JVM exits non-zero when no report was written.
++ */
++public final class FallbackBenchmark {
++  record Case(String id, String text, TriageVerdict expected) {}
++
++  record CaseResult(String id, String expected, String actual, boolean agree, long latencyMs, String error) {}
++
++  record Latency(long p50, long p95, long max) {}
++
++  record Report(String model, String baseUrl, String startedAt, int cases, int errors, double agreement,
++      Latency latencyMs, Long peakRssKb, List<CaseResult> results) {}
++
++  private static final JsonMapper JSON = JsonMapper.builder().enable(SerializationFeature.INDENT_OUTPUT).build();
++  private static final String DEFAULT_CASES = "contracts/fallback/triage-cases.json";
++  private static final String USAGE = "usage: --base-url=URL --model=NAME [--cases=FILE] [--out=DIR] [--server-pid=PID]";
++
++  public static void main(String[] args) {
++    // An uncaught exception ends the JVM with a non-zero status (and exiting here would make this untestable).
++    if (execute(args, System.getenv(), System.out, Clock.systemUTC(), System::nanoTime) != 0) {
++      throw new IllegalStateException("fallback benchmark did not complete; see the message above");
++    }
++  }
++
++  static int execute(String[] args, Map<String, String> env, PrintStream out, Clock clock, LongSupplier nanos) {
++    try {
++      Map<String, String> opts = options(args);
++      if (!opts.containsKey("base-url") || !opts.containsKey("model")) {
++        out.println(USAGE);
++        return 2;
++      }
++      FallbackProperties props = new FallbackProperties(opts.get("base-url"), opts.get("model"),
++          FallbackProperties.Authority.TRIAGE_ONLY, java.time.Duration.ofSeconds(5), java.time.Duration.ofMinutes(5),
++          256, 1, java.time.Duration.ofMinutes(1), java.time.Duration.ofMinutes(1));
++      QwenClient client = new QwenClient(props.transport(), env.getOrDefault("SMG_FALLBACK_API_KEY", ""));
++      Long rss = opts.containsKey("server-pid")
++          ? peakRssKb(Path.of("/proc", Long.parseLong(opts.get("server-pid")) + "", "status")) : null;
++      Instant started = clock.instant();
++      Report report = run(props, client, load(Path.of(opts.getOrDefault("cases", DEFAULT_CASES))), nanos, started, rss);
++      Path dir = Path.of(opts.getOrDefault("out", "env-results"));
++      Files.createDirectories(dir);
++      Path file = dir.resolve("fallback-benchmark-" + props.model().replaceAll("[^A-Za-z0-9._-]", "_") + "-"
++          + DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'").withZone(java.time.ZoneOffset.UTC).format(started)
++          + ".json");
++      Files.writeString(file, JSON.writeValueAsString(report));
++      out.printf("agreement %.2f over %d cases (%d errors), p50 %d ms, p95 %d ms%nreport: %s%n", report.agreement(),
++          report.cases(), report.errors(), report.latencyMs().p50(), report.latencyMs().p95(), file);
++      return 0;
++    } catch (IllegalArgumentException | IllegalStateException | IOException | JacksonException e) {
++      out.println("benchmark failed: " + e.getMessage());
++      return 1;
++    }
++  }
++
++  static Report run(FallbackProperties props, QwenClient client, List<Case> cases, LongSupplier nanos, Instant started,
++      Long peakRssKb) {
++    List<CaseResult> results = new ArrayList<>();
++    for (Case c : cases) {
++      long t0 = nanos.getAsLong();
++      String actual = null;
++      String error = null;
++      try {
++        ChatResult r = client.chat(Triage.prompt(c.text()), "benchmark-" + c.id());
++        actual = Triage.parse(r.content()).name();
++      } catch (QwenException e) {
++        error = e.getMessage();
++      }
++      long ms = (nanos.getAsLong() - t0) / 1_000_000;
++      results.add(new CaseResult(c.id(), c.expected().name(), actual, c.expected().name().equals(actual), ms, error));
++    }
++    List<Long> times = results.stream().map(CaseResult::latencyMs).sorted().toList();
++    long agree = results.stream().filter(CaseResult::agree).count();
++    return new Report(props.model(), props.baseUrl(), started.toString(), cases.size(),
++        (int) results.stream().filter(r -> r.error() != null).count(), (double) agree / cases.size(),
++        new Latency(percentile(times, 50), percentile(times, 95), times.get(times.size() - 1)), peakRssKb, results);
++  }
++
++  /** Nearest-rank percentile of an ascending, non-empty list. */
++  static long percentile(List<Long> sorted, int p) {
++    return sorted.get((int) Math.ceil(p / 100.0 * sorted.size()) - 1);
++  }
++
++  static List<Case> load(Path file) throws IOException {
++    JsonNode root = JSON.readTree(Files.readString(file));
++    if (!root.isArray() || root.isEmpty()) {
++      throw new IllegalArgumentException("cases file must hold a non-empty JSON array");
++    }
++    return root.valueStream().map(n -> new Case(n.path("id").asString(), n.path("text").asString(),
++        TriageVerdict.valueOf(n.path("expected").asString()))).toList();
++  }
++
++  /** VmHWM (peak resident set) of a Linux process from its status file, or null when not readable (Windows, macOS). */
++  static Long peakRssKb(Path status) {
++    try {
++      return Files.readAllLines(status).stream().filter(l -> l.startsWith("VmHWM:"))
++          .map(l -> Long.parseLong(l.replaceAll("\\D+", ""))).findFirst().orElse(null);
++    } catch (IOException e) {
++      return null;
++    }
++  }
++
++  private static Map<String, String> options(String[] args) {
++    Map<String, String> m = new HashMap<>();
++    for (String a : args) {
++      int eq = a.indexOf('=');
++      if (!a.startsWith("--") || eq < 3) {
++        throw new IllegalArgumentException("bad argument '" + a + "'; " + USAGE);
++      }
++      m.put(a.substring(2, eq), a.substring(eq + 1));
++    }
++    return m;
++  }
++
++  private FallbackBenchmark() {
++  }
++}
+diff --git a/backend/smg-app/src/main/java/com/smg/ai/FallbackConfig.java b/backend/smg-app/src/main/java/com/smg/ai/FallbackConfig.java
+new file mode 100644
+index 0000000..780bc3a
+--- /dev/null
++++ b/backend/smg-app/src/main/java/com/smg/ai/FallbackConfig.java
+@@ -0,0 +1,32 @@
++package com.smg.ai;
++
++import com.smg.orchestration.TaskEngine;
++import java.time.Clock;
++import javax.sql.DataSource;
++import org.springframework.beans.factory.annotation.Value;
++import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
++import org.springframework.boot.context.properties.EnableConfigurationProperties;
++import org.springframework.context.annotation.Bean;
++import org.springframework.context.annotation.Configuration;
++import org.springframework.jdbc.core.simple.JdbcClient;
++
++/** Wires the CPU fallback and its router when both smg.ai.fallback.base-url and smg.ai.qwen.base-url are set. */
++@Configuration(proxyBeanMethods = false)
++@ConditionalOnProperty(prefix = "smg.ai", name = {"fallback.base-url", "qwen.base-url"})
++@EnableConfigurationProperties(FallbackProperties.class)
++class FallbackConfig {
++  @Bean
++  FallbackService fallbackService(FallbackProperties props,
++      @Value("${smg.ai.fallback.api-key:${SMG_FALLBACK_API_KEY:}}") String apiKey, DataSource ds) {
++    JdbcClient jdbc = JdbcClient.create(ds);
++    return new FallbackService(props, apiKey, jdbc, Clock.systemUTC(), new FallbackQualifications(jdbc),
++        new FallbackRecheck(jdbc));
++  }
++
++  @Bean
++  FallbackRouter fallbackRouter(QwenService primary, FallbackService fallback, TaskEngine engine,
++      FallbackProperties props, DataSource ds) {
++    return new FallbackRouter(primary, fallback, engine, new FallbackRecheck(JdbcClient.create(ds)), props,
++        Clock.systemUTC());
++  }
++}
+diff --git a/backend/smg-app/src/main/java/com/smg/ai/FallbackProperties.java b/backend/smg-app/src/main/java/com/smg/ai/FallbackProperties.java
+new file mode 100644
+index 0000000..a06c805
+--- /dev/null
++++ b/backend/smg-app/src/main/java/com/smg/ai/FallbackProperties.java
+@@ -0,0 +1,62 @@
++package com.smg.ai;
++
++import java.net.URI;
++import java.time.Duration;
++import org.springframework.boot.context.properties.ConfigurationProperties;
++import org.springframework.boot.context.properties.bind.DefaultValue;
++
++/**
++ * Local CPU fallback (CR-02, D-02): an OpenAI-compatible server such as llama.cpp or Ollama. {@code authority} decides
++ * what its answers may be used for; TRIAGE_ONLY (default) can never produce a competency claim. Plain http:// is
++ * accepted only for a loopback host; any other host needs https://.
++ */
++@ConfigurationProperties("smg.ai.fallback")
++public record FallbackProperties(
++    String baseUrl,
++    String model,
++    @DefaultValue("TRIAGE_ONLY") Authority authority,
++    @DefaultValue("PT5S") Duration connectTimeout,
++    @DefaultValue("PT5M") Duration requestTimeout,
++    @DefaultValue("256") int maxOutputTokens,
++    @DefaultValue("1") int maxConcurrency,
++    @DefaultValue("PT1M") Duration concurrencyWait,
++    @DefaultValue("PT1M") Duration deferFor) {
++
++  public enum Authority { TRIAGE_ONLY, SEMANTIC_QUALIFIED }
++
++  static final String PLAINTEXT_REFUSED = "smg.ai.fallback.base-url uses plaintext http:// for a non-loopback host; "
++      + "use https:// or a localhost fallback server";
++
++  public FallbackProperties {
++    URI uri = URI.create(baseUrl);
++    String scheme = uri.getScheme();
++    if (uri.getHost() == null || uri.getUserInfo() != null || !("https".equals(scheme) || "http".equals(scheme))) {
++      throw new IllegalArgumentException(
++          "smg.ai.fallback.base-url must be http(s)://host[:port][/path] without credentials");
++    }
++    if ("http".equals(scheme) && !loopback(uri.getHost())) {
++      throw new IllegalStateException(PLAINTEXT_REFUSED);
++    }
++    if (model == null || model.isBlank() || maxOutputTokens < 1 || maxConcurrency < 1 || !connectTimeout.isPositive()
++        || !requestTimeout.isPositive() || concurrencyWait.isNegative() || !deferFor.isPositive()) {
++      throw new IllegalArgumentException("smg.ai.fallback: need model, max-output-tokens and max-concurrency >= 1, "
++          + "positive timeouts and defer-for, concurrency-wait >= 0");
++    }
++    baseUrl = baseUrl.replaceAll("/+$", "");
++  }
++
++  private static boolean loopback(String host) {
++    return host.equals("localhost") || host.startsWith("127.") || host.equals("[::1]");
++  }
++
++  boolean plaintext() {
++    return baseUrl.startsWith("http:");
++  }
++
++  /** Transport settings for the shared client: one attempt, default JDK trust (loopback http is allowed above). */
++  QwenProperties transport() {
++    return new QwenProperties(baseUrl, model, plaintext(), connectTimeout, requestTimeout, maxOutputTokens, 1,
++        Duration.ofSeconds(1), Duration.ofSeconds(1), 1, Duration.ofSeconds(1), Duration.ofSeconds(1), Duration.ZERO,
++        null, null);
++  }
++}
+diff --git a/backend/smg-app/src/main/java/com/smg/ai/FallbackQualifications.java b/backend/smg-app/src/main/java/com/smg/ai/FallbackQualifications.java
+new file mode 100644
+index 0000000..db88a53
+--- /dev/null
++++ b/backend/smg-app/src/main/java/com/smg/ai/FallbackQualifications.java
+@@ -0,0 +1,17 @@
++package com.smg.ai;
++
++import org.springframework.jdbc.core.simple.JdbcClient;
++
++/** Stored benchmark qualification records (fallback_qualification, V13), one per model id. */
++class FallbackQualifications {
++  private final JdbcClient jdbc;
++
++  FallbackQualifications(JdbcClient jdbc) {
++    this.jdbc = jdbc;
++  }
++
++  boolean isQualified(String model) {
++    return jdbc.sql("SELECT COUNT(*) FROM fallback_qualification WHERE model_identifier = ?").param(model)
++        .query(Integer.class).single() > 0;
++  }
++}
+diff --git a/backend/smg-app/src/main/java/com/smg/ai/FallbackRecheck.java b/backend/smg-app/src/main/java/com/smg/ai/FallbackRecheck.java
+new file mode 100644
+index 0000000..1416018
+--- /dev/null
++++ b/backend/smg-app/src/main/java/com/smg/ai/FallbackRecheck.java
+@@ -0,0 +1,46 @@
++package com.smg.ai;
++
++import java.time.OffsetDateTime;
++import java.time.ZoneOffset;
++import java.util.List;
++import org.springframework.dao.DuplicateKeyException;
++import org.springframework.jdbc.core.simple.JdbcClient;
++
++/** Fallback verdicts that dropped work and must be re-checked by the primary after recovery (PR-F020). */
++class FallbackRecheck {
++  record Pending(long taskId, TriageVerdict verdict) {}
++
++  private final JdbcClient jdbc;
++
++  FallbackRecheck(JdbcClient jdbc) {
++    this.jdbc = jdbc;
++  }
++
++  /** Flags a SKIP or LOW_VALUE verdict; a task flagged before keeps its first flag. */
++  void flag(long taskId, TriageVerdict verdict, long attemptId) {
++    if (verdict == TriageVerdict.ANALYSE_WITH_PRIMARY) {
++      return;
++    }
++    try {
++      jdbc.sql("INSERT INTO fallback_recheck (task_id, verdict, fallback_attempt_id) VALUES (?, ?, ?)")
++          .params(taskId, verdict.name(), attemptId).update();
++    } catch (DuplicateKeyException e) {
++      // already flagged
++    }
++  }
++
++  List<Pending> pending() {
++    return jdbc.sql("SELECT task_id, verdict FROM fallback_recheck WHERE requeued_at IS NULL ORDER BY task_id")
++        .query((rs, n) -> new Pending(rs.getLong(1), TriageVerdict.valueOf(rs.getString(2)))).list();
++  }
++
++  void markRequeued(long taskId, long recheckTaskId, OffsetDateTime at) {
++    jdbc.sql("UPDATE fallback_recheck SET recheck_task_id = ?, requeued_at = ? WHERE task_id = ?")
++        .params(recheckTaskId, at.withOffsetSameInstant(ZoneOffset.UTC), taskId).update();
++  }
++
++  long taskByFingerprint(String fingerprint) {
++    return jdbc.sql("SELECT id FROM analysis_task WHERE compatibility_fingerprint = ?").param(fingerprint)
++        .query(Long.class).single();
++  }
++}
+diff --git a/backend/smg-app/src/main/java/com/smg/ai/FallbackRouter.java b/backend/smg-app/src/main/java/com/smg/ai/FallbackRouter.java
+new file mode 100644
+index 0000000..a2afd32
+--- /dev/null
++++ b/backend/smg-app/src/main/java/com/smg/ai/FallbackRouter.java
+@@ -0,0 +1,118 @@
++package com.smg.ai;
++
++import com.smg.ai.FallbackProperties.Authority;
++import com.smg.ai.QwenService.ChatResult;
++import com.smg.ai.QwenService.Message;
++import com.smg.ai.TriageResult.Source;
++import com.smg.orchestration.Lease;
++import com.smg.orchestration.TaskEngine;
++import java.time.Clock;
++import java.time.OffsetDateTime;
++import java.util.List;
++import java.util.Optional;
++import java.util.Set;
++import org.springframework.dao.DuplicateKeyException;
++import org.springframework.scheduling.annotation.Scheduled;
++
++/**
++ * Outage routing (AT-07, PR-F019, PR-F020). The primary is unavailable when its breaker is open or its retries are
++ * exhausted. Then triage goes to the fallback; semantic work goes to the fallback only under SEMANTIC_QUALIFIED,
++ * otherwise it waits (RETRY_WAIT with a reason, durable checkpoint, no score). An empty Optional means the task was
++ * deferred: the handler must stop. Other primary failures (rejected, truncated, TLS) are not outages and propagate.
++ */
++public class FallbackRouter {
++  static final String RECHECK_TYPE = "TRIAGE_RECHECK";
++
++  private final QwenService primary;
++  private final FallbackService fallback;
++  private final TaskEngine engine;
++  private final FallbackRecheck rechecks;
++  private final FallbackProperties props;
++  private final Clock clock;
++
++  FallbackRouter(QwenService primary, FallbackService fallback, TaskEngine engine, FallbackRecheck rechecks,
++      FallbackProperties props, Clock clock) {
++    this.primary = primary;
++    this.fallback = fallback;
++    this.engine = engine;
++    this.rechecks = rechecks;
++    this.props = props;
++    this.clock = clock;
++  }
++
++  /** Triage on the primary; on outage on the fallback. Empty when both are unavailable (task deferred). */
++  public Optional<TriageResult> triage(Lease lease, long primaryConfigId, long fallbackConfigId, String item) {
++    try {
++      ChatResult r = primary.chat(lease.taskId(), primaryConfigId, Triage.prompt(item));
++      return Optional.of(new TriageResult(Triage.parse(r.content()), Source.PRIMARY));
++    } catch (PrimaryUnavailable | QwenException e) {
++      String down = outage(e);
++      try {
++        return Optional.of(fallback.triage(lease.taskId(), fallbackConfigId, item));
++      } catch (QwenException f) {
++        engine.defer(lease, down + "; fallback failed: " + f.kind(), props.deferFor());
++        return Optional.empty();
++      }
++    }
++  }
++
++  /**
++   * Semantic work on the primary. On outage the checkpoint is stored and the task waits, unless the fallback is
++   * qualified for semantic work. Empty when the task was deferred.
++   */
++  public Optional<ChatResult> semantic(Lease lease, long primaryConfigId, long fallbackConfigId,
++      List<Message> messages, String checkpointJson) {
++    try {
++      return Optional.of(primary.chat(lease.taskId(), primaryConfigId, messages));
++    } catch (PrimaryUnavailable | QwenException e) {
++      String down = outage(e);
++      if (fallback.authority() == Authority.SEMANTIC_QUALIFIED) {
++        try {
++          return Optional.of(fallback.complete(lease.taskId(), fallbackConfigId, messages));
++        } catch (QwenException f) {
++          wait(lease, checkpointJson, down + "; fallback failed: " + f.kind());
++          return Optional.empty();
++        }
++      }
++      wait(lease, checkpointJson, down + "; semantic work needs the primary (fallback authority "
++          + fallback.authority() + ")");
++      return Optional.empty();
++    }
++  }
++
++  /** Once the primary is reachable again: one TRIAGE_RECHECK task per flagged fallback verdict. */
++  @Scheduled(fixedDelayString = "${smg.ai.fallback.recheck-interval:PT1M}")
++  public int requeueRechecks() {
++    if (!primary.available()) {
++      return 0;
++    }
++    List<FallbackRecheck.Pending> pending = rechecks.pending();
++    for (FallbackRecheck.Pending p : pending) {
++      String fingerprint = "fallback-recheck:" + p.taskId();
++      long id;
++      try {
++        id = engine.create(fingerprint, RECHECK_TYPE, 0, Set.of());
++      } catch (DuplicateKeyException e) {
++        id = rechecks.taskByFingerprint(fingerprint); // created before a crash; only the flag was not updated
++      }
++      rechecks.markRequeued(p.taskId(), id, OffsetDateTime.now(clock));
++    }
++    return pending.size();
++  }
++
++  private void wait(Lease lease, String checkpointJson, String reason) {
++    engine.checkpoint(lease, checkpointJson);
++    engine.defer(lease, reason, props.deferFor());
++  }
++
++  /** The outage reason: breaker open, or the kind of the last retryable failure. Non-retryable failures are rethrown. */
++  private static String outage(RuntimeException e) {
++    if (e instanceof QwenException q) {
++      if (!q.kind().retryable()) {
++        throw q;
++      }
++      return "PRIMARY_UNAVAILABLE " + q.kind();
++    }
++    return "PRIMARY_UNAVAILABLE BREAKER_OPEN";
++  }
++}
+diff --git a/backend/smg-app/src/main/java/com/smg/ai/FallbackService.java b/backend/smg-app/src/main/java/com/smg/ai/FallbackService.java
+new file mode 100644
+index 0000000..6b3c18c
+--- /dev/null
++++ b/backend/smg-app/src/main/java/com/smg/ai/FallbackService.java
+@@ -0,0 +1,98 @@
++package com.smg.ai;
++
++import com.smg.ai.FallbackProperties.Authority;
++import com.smg.ai.QwenException.Kind;
++import com.smg.ai.QwenService.ChatResult;
++import com.smg.ai.QwenService.Message;
++import com.smg.ai.TriageResult.Source;
++import java.time.Clock;
++import java.time.Instant;
++import java.util.List;
++import java.util.concurrent.Semaphore;
++import java.util.function.Function;
++import org.springframework.jdbc.core.simple.JdbcClient;
++
++/**
++ * Local CPU fallback adapter (CR-02; PR-F019). Same transport and error mapping as the primary, no global slots, its
++ * own concurrency limit, no retries or breaker (a failure leaves the work waiting). Every issued request is a
++ * task_attempt row with mode FALLBACK. Under TRIAGE_ONLY the only public result is {@link TriageResult}.
++ */
++public class FallbackService {
++  private record Done<T>(T value, long attemptId) {}
++
++  private final FallbackProperties props;
++  private final QwenClient client;
++  private final AttemptLog log;
++  private final FallbackRecheck rechecks;
++  private final Semaphore permits;
++  private final Clock clock;
++
++  /** Fails startup when SEMANTIC_QUALIFIED is configured for a model without a stored qualification record. */
++  FallbackService(FallbackProperties props, String apiKey, JdbcClient jdbc, Clock clock,
++      FallbackQualifications qualifications, FallbackRecheck rechecks) {
++    if (props.authority() == Authority.SEMANTIC_QUALIFIED && !qualifications.isQualified(props.model())) {
++      throw new IllegalStateException("smg.ai.fallback.authority=SEMANTIC_QUALIFIED needs a fallback_qualification "
++          + "record for model '" + props.model() + "'; run the benchmark and record the qualification first");
++    }
++    this.props = props;
++    this.client = new QwenClient(props.transport(), apiKey);
++    this.log = new AttemptLog(jdbc, clock);
++    this.rechecks = rechecks;
++    this.permits = new Semaphore(props.maxConcurrency());
++    this.clock = clock;
++  }
++
++  public Authority authority() {
++    return props.authority();
++  }
++
++  public long modelConfigId(String promptVersion, String schemaVersion) {
++    return log.modelConfigId(props.model(), props.baseUrl(), props.plaintext(), promptVersion, schemaVersion);
++  }
++
++  /** Classifies one item. A SKIP or LOW_VALUE verdict is flagged for a primary re-check after recovery. */
++  public TriageResult triage(long taskId, long modelConfigId, String item) {
++    Done<TriageVerdict> done = attempt(taskId, modelConfigId, Triage.prompt(item), r -> Triage.parse(r.content()));
++    rechecks.flag(taskId, done.value(), done.attemptId());
++    return new TriageResult(done.value(), Source.FALLBACK);
++  }
++
++  /** Free-form completion for semantic work. Refused unless the authority is SEMANTIC_QUALIFIED. */
++  public ChatResult complete(long taskId, long modelConfigId, List<Message> messages) {
++    if (props.authority() != Authority.SEMANTIC_QUALIFIED) {
++      throw new IllegalStateException("fallback authority is " + props.authority() + ": semantic work is not allowed");
++    }
++    return attempt(taskId, modelConfigId, messages, Function.identity()).value();
++  }
++
++  private <T> Done<T> attempt(long taskId, long modelConfigId, List<Message> messages,
++      Function<ChatResult, T> parse) {
++    String requestId = AttemptLog.requestId();
++    acquire();
++    Instant start = clock.instant();
++    try {
++      ChatResult r = client.chat(messages, requestId);
++      T value = parse.apply(r);
++      long id = log.record("FALLBACK", taskId, modelConfigId, "SUCCEEDED", r.promptTokens(), r.completionTokens(),
++          start, null, requestId).id();
++      return new Done<>(value, id);
++    } catch (QwenException e) {
++      log.record("FALLBACK", taskId, modelConfigId, e.kind().attemptStatus(), null, null, start, e.getMessage(),
++          requestId);
++      throw e;
++    } finally {
++      permits.release();
++    }
++  }
++
++  private void acquire() {
++    try {
++      if (!permits.tryAcquire(props.concurrencyWait().toMillis(), java.util.concurrent.TimeUnit.MILLISECONDS)) {
++        throw new QwenException(Kind.NO_SLOT, 0);
++      }
++    } catch (InterruptedException e) {
++      Thread.currentThread().interrupt();
++      throw new QwenException(Kind.INTERRUPTED, 0);
++    }
++  }
++}
+diff --git a/backend/smg-app/src/main/java/com/smg/ai/QwenService.java b/backend/smg-app/src/main/java/com/smg/ai/QwenService.java
+index 1c1919e..60ace39 100644
+--- a/backend/smg-app/src/main/java/com/smg/ai/QwenService.java
++++ b/backend/smg-app/src/main/java/com/smg/ai/QwenService.java
+@@ -3,14 +3,9 @@ package com.smg.ai;
+ import java.time.Clock;
+ import java.time.Duration;
+ import java.time.Instant;
+-import java.time.OffsetDateTime;
+-import java.time.ZoneOffset;
+ import java.util.List;
+-import java.util.UUID;
+ import java.util.function.DoubleSupplier;
+ import javax.sql.DataSource;
+-import org.slf4j.MDC;
+-import org.springframework.dao.DuplicateKeyException;
+ import org.springframework.jdbc.core.simple.JdbcClient;
+ import org.springframework.transaction.PlatformTransactionManager;
+ 
+@@ -31,7 +26,7 @@ public class QwenService {
+   private final QwenClient client;
+   private final SlotLeases slots;
+   private final CircuitBreaker breaker;
+-  private final JdbcClient jdbc;
++  private final AttemptLog log;
+   private final Clock clock;
+   private final Sleeper sleeper;
+   private final DoubleSupplier jitter;
+@@ -47,7 +42,7 @@ public class QwenService {
+     this.client = new QwenClient(props, apiKey);
+     this.slots = new SlotLeases(ds, txManager, clock, props.slotLease(), props.slotWait(), sleeper);
+     this.breaker = new CircuitBreaker(props.breakerFailureThreshold(), props.breakerOpenDuration(), clock);
+-    this.jdbc = JdbcClient.create(ds);
++    this.log = new AttemptLog(JdbcClient.create(ds), clock);
+     this.clock = clock;
+     this.sleeper = sleeper;
+     this.jitter = jitter;
+@@ -55,7 +50,7 @@ public class QwenService {
+ 
+   /** Runs one completion for {@code taskId}; non-retryable failures and the last retryable one are rethrown. */
+   public ChatResult chat(long taskId, long modelConfigId, List<Message> messages) {
+-    String requestId = requestId();
++    String requestId = AttemptLog.requestId();
+     for (int attempt = 1; ; attempt++) {
+       breaker.check();
+       SlotLeases.Slot slot = slots.acquire();
+@@ -83,7 +78,7 @@ public class QwenService {
+     breaker.check();
+     SlotLeases.Slot slot = slots.acquire();
+     try (slot) {
+-      List<String> ids = client.models(requestId());
++      List<String> ids = client.models(AttemptLog.requestId());
+       breaker.success();
+       return ids;
+     } catch (QwenException e) {
+@@ -96,16 +91,7 @@ public class QwenService {
+ 
+   /** Id of the model_config_version row for the configured model and the caller's prompt/schema versions. */
+   public long modelConfigId(String promptVersion, String schemaVersion) {
+-    try {
+-      jdbc.sql("INSERT INTO model_config_version (model_identifier, endpoint_ref, prompt_version, schema_version, "
+-              + "transport) VALUES (?, ?, ?, ?, ?)")
+-          .params(props.model(), props.baseUrl(), promptVersion, schemaVersion, props.plaintext() ? "HTTP" : "HTTPS")
+-          .update();
+-    } catch (DuplicateKeyException e) {
+-      // already registered (possibly by a concurrent caller)
+-    }
+-    return jdbc.sql("SELECT id FROM model_config_version WHERE model_identifier = ? AND prompt_version = ? "
+-            + "AND schema_version = ?").params(props.model(), promptVersion, schemaVersion).query(Long.class).single();
++    return log.modelConfigId(props.model(), props.baseUrl(), props.plaintext(), promptVersion, schemaVersion);
+   }
+ 
+   public Health health() {
+@@ -121,19 +107,12 @@ public class QwenService {
+ 
+   private void record(long taskId, long modelConfigId, String status, Integer promptTokens, Integer completionTokens,
+       Instant start, String failure, String requestId) {
+-    long latency = Duration.between(start, clock.instant()).toMillis();
+-    lastLatencyMs = latency;
+-    jdbc.sql("INSERT INTO task_attempt (task_id, model_config_id, attempt_mode, status, prompt_tokens, "
+-            + "completion_tokens, latency_ms, failure_reason, request_id, started_at) "
+-            + "VALUES (?, ?, 'PRIMARY', ?, ?, ?, ?, ?, ?, ?)")
+-        .params(taskId, modelConfigId, status, promptTokens, completionTokens, latency, failure, requestId,
+-            OffsetDateTime.ofInstant(start, ZoneOffset.UTC))
+-        .update();
++    lastLatencyMs = log.record("PRIMARY", taskId, modelConfigId, status, promptTokens, completionTokens, start, failure,
++        requestId).latencyMs();
+   }
+ 
+-  /** The caller's correlation id (already validated by RequestIdFilter) or a fresh one for background work. */
+-  private static String requestId() {
+-    String id = MDC.get("requestId");
+-    return id != null ? id : UUID.randomUUID().toString();
++  /** Whether the breaker would let a call through (closed, or open period over). Used to decide fallback recovery. */
++  public boolean available() {
++    return !breaker.isOpen();
+   }
+ }
+diff --git a/backend/smg-app/src/main/java/com/smg/ai/Triage.java b/backend/smg-app/src/main/java/com/smg/ai/Triage.java
+new file mode 100644
+index 0000000..02e5d13
+--- /dev/null
++++ b/backend/smg-app/src/main/java/com/smg/ai/Triage.java
+@@ -0,0 +1,36 @@
++package com.smg.ai;
++
++import com.smg.ai.QwenException.Kind;
++import com.smg.ai.QwenService.Message;
++import java.util.List;
++import tools.jackson.core.JacksonException;
++import tools.jackson.databind.JsonNode;
++import tools.jackson.databind.json.JsonMapper;
++
++/** The triage prompt and its strict parser, shared by the primary path, the fallback and the benchmark. */
++final class Triage {
++  static final String SYSTEM = "You triage one GitLab change for a developer competency review. Reply with JSON only: "
++      + "{\"verdict\":\"SKIP\"} or {\"verdict\":\"LOW_VALUE\"} or {\"verdict\":\"ANALYSE_WITH_PRIMARY\"}. "
++      + "SKIP: generated, vendored or lock files, formatting-only, merge or revert commits. "
++      + "LOW_VALUE: trivial edits (typos, comments, renames, version bumps) that show no skill. "
++      + "ANALYSE_WITH_PRIMARY: real logic, design, tests, security or data changes.";
++
++  private static final JsonMapper JSON = JsonMapper.builder().build();
++
++  static List<Message> prompt(String item) {
++    return List.of(new Message("system", SYSTEM), new Message("user", item));
++  }
++
++  /** Exactly one of the three verdicts in a "verdict" field; anything else, including extra claims, is ignored or rejected. */
++  static TriageVerdict parse(String content) {
++    try {
++      JsonNode verdict = JSON.readTree(content).path("verdict");
++      return TriageVerdict.valueOf(verdict.asString());
++    } catch (JacksonException | IllegalArgumentException e) {
++      throw new QwenException(Kind.INVALID_RESPONSE, 200);
++    }
++  }
++
++  private Triage() {
++  }
++}
+diff --git a/backend/smg-app/src/main/java/com/smg/ai/TriageResult.java b/backend/smg-app/src/main/java/com/smg/ai/TriageResult.java
+new file mode 100644
+index 0000000..8c6e4aa
+--- /dev/null
++++ b/backend/smg-app/src/main/java/com/smg/ai/TriageResult.java
+@@ -0,0 +1,9 @@
++package com.smg.ai;
++
++/**
++ * The only output of fallback triage. It holds enums only, so it cannot carry model text, a claim, a level or evidence:
++ * a TRIAGE_ONLY fallback cannot create a competency claim by construction.
++ */
++public record TriageResult(TriageVerdict verdict, Source source) {
++  public enum Source { PRIMARY, FALLBACK }
++}
+diff --git a/backend/smg-app/src/main/java/com/smg/ai/TriageVerdict.java b/backend/smg-app/src/main/java/com/smg/ai/TriageVerdict.java
+new file mode 100644
+index 0000000..c6c0024
+--- /dev/null
++++ b/backend/smg-app/src/main/java/com/smg/ai/TriageVerdict.java
+@@ -0,0 +1,4 @@
++package com.smg.ai;
++
++/** What triage may decide about one work item. No competency claim exists in this vocabulary (CR-02). */
++public enum TriageVerdict { SKIP, LOW_VALUE, ANALYSE_WITH_PRIMARY }
+diff --git a/backend/smg-app/src/main/java/com/smg/orchestration/TaskEngine.java b/backend/smg-app/src/main/java/com/smg/orchestration/TaskEngine.java
+index d720200..826ee1c 100644
+--- a/backend/smg-app/src/main/java/com/smg/orchestration/TaskEngine.java
++++ b/backend/smg-app/src/main/java/com/smg/orchestration/TaskEngine.java
+@@ -36,6 +36,7 @@ import tools.jackson.databind.json.JsonMapper;
+ public class TaskEngine {
+   static final int MAX_JSON_CHARS = 32_768;
+   static final int MAX_ERROR_CHARS = 2_000;
++  static final int MAX_REASON_CHARS = 256;
+ 
+   // No FETCH FIRST with SKIP LOCKED (ORA-02014): the cursor is capped at one row instead; Oracle locks as it fetches.
+   private static final String CLAIM_SQL = "SELECT id FROM analysis_task WHERE state IN ('READY', 'RETRY_WAIT') "
+@@ -118,7 +119,7 @@ public class TaskEngine {
+         return Optional.empty();
+       }
+       jdbc.sql("UPDATE analysis_task SET state = 'LEASED', lease_owner = ?, lease_until = ?, "
+-              + "attempt_count = attempt_count + 1, updated_at = ? WHERE id = ?")
++              + "attempt_count = attempt_count + 1, deferred_reason = NULL, updated_at = ? WHERE id = ?")
+           .params(workerId, now.plus(leaseDuration), now, id).update();
+       return Optional.of(jdbc.sql("SELECT compatibility_fingerprint, task_type, attempt_count, checkpoint_json "
+               + "FROM analysis_task WHERE id = ?").param(id)
+@@ -184,6 +185,24 @@ public class TaskEngine {
+     });
+   }
+ 
++  /**
++   * The task cannot run now for a reason that is not its fault (for example the primary model is down and the work
++   * may not go to the fallback): RETRY_WAIT until {@code retryAfter} has passed, with {@code reason} stored in
++   * deferred_reason. The checkpoint is kept and the attempt does not count against the retry budget.
++   */
++  public void defer(Lease lease, String reason, Duration retryAfter) {
++    if (reason.isBlank() || !retryAfter.isPositive()) {
++      throw new IllegalArgumentException("defer needs a reason and a positive delay");
++    }
++    String bounded = reason.substring(0, Math.min(reason.length(), MAX_REASON_CHARS));
++    inTxVoid(now -> {
++      lockHeld(lease, now);
++      jdbc.sql("UPDATE analysis_task SET state = 'RETRY_WAIT', lease_owner = NULL, lease_until = ?, "
++              + "max_attempts = max_attempts + 1, deferred_reason = ?, updated_at = ? WHERE id = ?")
++          .params(now.plus(retryAfter), bounded, now, lease.taskId()).update();
++    });
++  }
++
+   /** Expired leases become READY again (the attempt was counted at claim), or FAILED_TERMINAL with no budget left. */
+   @Scheduled(fixedDelayString = "${smg.orchestration.recovery-interval:PT30S}")
+   public int recoverExpiredLeases() {
+diff --git a/backend/smg-app/src/test/java/com/smg/ai/FallbackBenchmarkTest.java b/backend/smg-app/src/test/java/com/smg/ai/FallbackBenchmarkTest.java
+new file mode 100644
+index 0000000..0089cb4
+--- /dev/null
++++ b/backend/smg-app/src/test/java/com/smg/ai/FallbackBenchmarkTest.java
+@@ -0,0 +1,219 @@
++package com.smg.ai;
++
++import static com.smg.ai.FallbackFixtures.verdict;
++import static com.smg.ai.QwenStub.body;
++import static org.assertj.core.api.Assertions.assertThat;
++import static org.assertj.core.api.Assertions.assertThatThrownBy;
++
++import java.io.ByteArrayOutputStream;
++import java.io.IOException;
++import java.io.PrintStream;
++import java.nio.charset.StandardCharsets;
++import java.nio.file.Files;
++import java.nio.file.Path;
++import java.util.List;
++import java.util.Map;
++import java.util.concurrent.atomic.AtomicInteger;
++import java.util.function.LongSupplier;
++import java.util.stream.LongStream;
++import org.junit.jupiter.api.AfterEach;
++import org.junit.jupiter.api.Test;
++import org.junit.jupiter.api.io.TempDir;
++import org.junit.jupiter.params.ParameterizedTest;
++import org.junit.jupiter.params.provider.ValueSource;
++import tools.jackson.databind.JsonNode;
++
++/** DEP-04 harness against the stub: latency percentiles, agreement, report file, usage and failures. */
++class FallbackBenchmarkTest {
++  static final Path CASES = Path.of("../../contracts/fallback/triage-cases.json");
++
++  @TempDir
++  Path tmp;
++  QwenStub stub;
++  final ByteArrayOutputStream captured = new ByteArrayOutputStream();
++  final PrintStream out = new PrintStream(captured, true, StandardCharsets.UTF_8);
++  final TestClock clock = new TestClock();
++
++  @AfterEach
++  void close() {
++    if (stub != null) {
++      stub.close();
++    }
++  }
++
++  /** Returns the given millisecond marks in order, as nanoseconds. */
++  static LongSupplier marks(long... ms) {
++    AtomicInteger i = new AtomicInteger();
++    return () -> ms[i.getAndIncrement()] * 1_000_000;
++  }
++
++  int run(Map<String, String> env, LongSupplier nanos, String... args) {
++    return FallbackBenchmark.execute(args, env, out, clock, nanos);
++  }
++
++  String text() {
++    return captured.toString(StandardCharsets.UTF_8);
++  }
++
++  Path threeCases() throws IOException {
++    Path f = tmp.resolve("cases.json");
++    Files.writeString(f, "[{\"id\":\"a\",\"text\":\"secret text A\",\"expected\":\"SKIP\"},"
++        + "{\"id\":\"b\",\"text\":\"secret text B\",\"expected\":\"LOW_VALUE\"},"
++        + "{\"id\":\"c\",\"text\":\"secret text C\",\"expected\":\"ANALYSE_WITH_PRIMARY\"}]");
++    return f;
++  }
++
++  @Test
++  void shippedCasesAre20AndBalanced() throws Exception {
++    List<FallbackBenchmark.Case> cases = FallbackBenchmark.load(CASES);
++    assertThat(cases).hasSize(20).extracting(FallbackBenchmark.Case::id).doesNotHaveDuplicates();
++    assertThat(cases.stream().filter(c -> c.expected() == TriageVerdict.SKIP)).hasSize(7);
++    assertThat(cases.stream().filter(c -> c.expected() == TriageVerdict.LOW_VALUE)).hasSize(5);
++    assertThat(cases.stream().filter(c -> c.expected() == TriageVerdict.ANALYSE_WITH_PRIMARY)).hasSize(8);
++  }
++
++  @Test
++  void percentilesAreNearestRank() {
++    List<Long> v = LongStream.rangeClosed(1, 20).boxed().toList();
++    assertThat(FallbackBenchmark.percentile(v, 50)).isEqualTo(10);
++    assertThat(FallbackBenchmark.percentile(v, 95)).isEqualTo(19);
++    assertThat(FallbackBenchmark.percentile(List.of(7L), 95)).isEqualTo(7);
++  }
++
++  @Test
++  void reportHasLatencyAgreementErrorsAndNoCaseText() throws Exception {
++    stub = QwenStub.http(verdict("SKIP"), verdict("SKIP"), body(500, "{}"));
++    Path outDir = tmp.resolve("env-results");
++    int code = run(Map.of("SMG_FALLBACK_API_KEY", "k-9"), marks(0, 10, 10, 40, 40, 100), "--base-url=" + stub.url(),
++        "--model=Tiny CPU/Model:1", "--cases=" + threeCases(), "--out=" + outDir, "--server-pid=999999999");
++    assertThat(code).isZero();
++    Path file = outDir.resolve("fallback-benchmark-Tiny_CPU_Model_1-20260101T000000Z.json");
++    assertThat(file).exists();
++    String json = Files.readString(file);
++    assertThat(json).doesNotContain("secret text");
++    JsonNode r = QwenStub.JSON.readTree(json);
++    assertThat(r.get("model").asString()).isEqualTo("Tiny CPU/Model:1");
++    assertThat(r.get("startedAt").asString()).isEqualTo("2026-01-01T00:00:00Z");
++    assertThat(r.get("cases").asInt()).isEqualTo(3);
++    assertThat(r.get("errors").asInt()).isEqualTo(1);
++    assertThat(r.get("agreement").asDouble()).isEqualTo(1.0 / 3);
++    assertThat(r.get("latencyMs").get("p50").asLong()).isEqualTo(30);
++    assertThat(r.get("latencyMs").get("p95").asLong()).isEqualTo(60);
++    assertThat(r.get("latencyMs").get("max").asLong()).isEqualTo(60);
++    assertThat(r.get("peakRssKb").isNull()).isTrue();
++    JsonNode res = r.get("results");
++    assertThat(res.get(0).get("agree").asBoolean()).isTrue();
++    assertThat(res.get(1).get("actual").asString()).isEqualTo("SKIP");
++    assertThat(res.get(1).get("agree").asBoolean()).isFalse();
++    assertThat(res.get(2).get("error").asString()).isEqualTo("HTTP_RETRYABLE 500");
++    assertThat(res.get(2).get("actual").isNull()).isTrue();
++    assertThat(stub.headers.get(0).getFirst("Authorization")).isEqualTo("Bearer k-9");
++    assertThat(text()).contains("agreement 0.33 over 3 cases (1 errors), p50 30 ms, p95 60 ms").contains(file.toString());
++  }
++
++  @Test
++  void invalidModelAnswerCountsAsDisagreementNotAnError() throws Exception {
++    stub = QwenStub.http(FallbackFixtures.chat("no idea"));
++    Path outDir = tmp.resolve("o");
++    assertThat(run(Map.of(), System::nanoTime, "--base-url=" + stub.url(), "--model=m", "--cases=" + CASES,
++        "--out=" + outDir)).isZero();
++    JsonNode r = QwenStub.JSON.readTree(Files.readString(outDir.resolve(
++        "fallback-benchmark-m-20260101T000000Z.json")));
++    assertThat(r.get("cases").asInt()).isEqualTo(20);
++    assertThat(r.get("errors").asInt()).isEqualTo(20);
++    assertThat(r.get("agreement").asDouble()).isZero();
++    assertThat(stub.headers.get(0).getFirst("Authorization")).isNull();
++  }
++
++  @Test
++  void peakRssIsReadFromTheStatusFile() throws Exception {
++    Path status = tmp.resolve("status");
++    Files.writeString(status, "Name:\tllama\nVmPeak:\t 9999 kB\nVmHWM:\t  123456 kB\nVmRSS:\t 100 kB\n");
++    assertThat(FallbackBenchmark.peakRssKb(status)).isEqualTo(123456L);
++    Files.writeString(status, "Name:\tllama\n");
++    assertThat(FallbackBenchmark.peakRssKb(status)).isNull();
++    assertThat(FallbackBenchmark.peakRssKb(tmp.resolve("missing"))).isNull();
++  }
++
++  @Test
++  void ownProcessStatusGivesAPeakWhereProcExists() throws Exception {
++    Path proc = Path.of("/proc", ProcessHandle.current().pid() + "", "status");
++    if (Files.exists(proc)) {
++      assertThat(FallbackBenchmark.peakRssKb(proc)).isPositive();
++    }
++  }
++
++  @ParameterizedTest
++  @ValueSource(strings = {"", "--model=m", "--base-url=http://localhost:1"})
++  void missingRequiredOptionsExitWith2AndPrintUsage(String arg) {
++    String[] args = arg.isEmpty() ? new String[0] : new String[] {arg};
++    assertThat(run(Map.of(), System::nanoTime, args)).isEqualTo(2);
++    assertThat(text()).startsWith("usage: ");
++  }
++
++  @ParameterizedTest
++  @ValueSource(strings = {"positional", "-x=1", "--flag", "--=x"})
++  void malformedArgumentsFailWithExitCode1(String arg) {
++    assertThat(run(Map.of(), System::nanoTime, "--base-url=http://localhost:1", "--model=m", arg)).isEqualTo(1);
++    assertThat(text()).startsWith("benchmark failed: bad argument '" + arg + "'; usage: ");
++  }
++
++  @Test
++  void unknownOneLetterOptionsAreIgnored() throws Exception {
++    stub = QwenStub.http(verdict("SKIP"));
++    assertThat(run(Map.of(), System::nanoTime, "--x=1", "--base-url=" + stub.url(), "--model=m", "--cases=" + CASES,
++        "--out=" + tmp.resolve("o"))).isZero();
++  }
++
++  @Test
++  void usageNeedsBothRequiredOptionsEvenWithOthers() {
++    assertThat(run(Map.of(), System::nanoTime, "--base-url=http://localhost:1", "--out=x")).isEqualTo(2);
++    assertThat(run(Map.of(), System::nanoTime, "--model=m", "--out=x")).isEqualTo(2);
++  }
++
++  @Test
++  void failuresAreReportedWithExitCode1() throws Exception {
++    stub = QwenStub.http(verdict("SKIP"));
++    String base = "--base-url=" + stub.url();
++    Path badJson = tmp.resolve("bad.json");
++    Files.writeString(badJson, "{not json");
++    Path notArray = tmp.resolve("obj.json");
++    Files.writeString(notArray, "{}");
++    Path empty = tmp.resolve("empty.json");
++    Files.writeString(empty, "[]");
++    Path aFile = tmp.resolve("afile");
++    Files.writeString(aFile, "x");
++    for (String[] args : List.of(
++        new String[] {"--base-url=http://llm.example", "--model=m", "--cases=" + CASES},
++        new String[] {base, "--model=m", "--cases=" + tmp.resolve("missing.json")},
++        new String[] {base, "--model=m", "--cases=" + badJson},
++        new String[] {base, "--model=m", "--cases=" + notArray},
++        new String[] {base, "--model=m", "--cases=" + empty},
++        new String[] {base, "--model=m", "--cases=" + CASES, "--server-pid=abc"},
++        new String[] {base, "--model=m", "--cases=" + CASES, "--out=" + aFile})) {
++      assertThat(run(Map.of(), System::nanoTime, args)).as(String.join(" ", args)).isEqualTo(1);
++    }
++    assertThat(text()).contains("benchmark failed: ");
++  }
++
++  @Test
++  void mainWritesTheReportOrThrows() throws Exception {
++    stub = QwenStub.http(verdict("SKIP"));
++    Path outDir = tmp.resolve("main-out");
++    FallbackBenchmark.main(new String[] {"--base-url=" + stub.url(), "--model=m", "--cases=" + CASES,
++        "--out=" + outDir});
++    try (var files = Files.list(outDir)) {
++      assertThat(files).hasSize(1);
++    }
++    assertThatThrownBy(() -> FallbackBenchmark.main(new String[0])).isInstanceOf(IllegalStateException.class);
++  }
++
++  @Test
++  void loadRejectsEmptyAndNonArrayFiles() throws Exception {
++    Path f = tmp.resolve("x.json");
++    Files.writeString(f, "{\"a\":1}");
++    assertThatThrownBy(() -> FallbackBenchmark.load(f)).isInstanceOf(IllegalArgumentException.class);
++    Files.writeString(f, "[]");
++    assertThatThrownBy(() -> FallbackBenchmark.load(f)).isInstanceOf(IllegalArgumentException.class);
++  }
++}
+diff --git a/backend/smg-app/src/test/java/com/smg/ai/FallbackConfigTest.java b/backend/smg-app/src/test/java/com/smg/ai/FallbackConfigTest.java
+new file mode 100644
+index 0000000..365abf0
+--- /dev/null
++++ b/backend/smg-app/src/test/java/com/smg/ai/FallbackConfigTest.java
+@@ -0,0 +1,56 @@
++package com.smg.ai;
++
++import static org.assertj.core.api.Assertions.assertThat;
++import static org.mockito.Mockito.mock;
++
++import com.smg.audit.AuditService;
++import com.smg.orchestration.TaskEngine;
++import javax.sql.DataSource;
++import org.junit.jupiter.api.Test;
++import org.springframework.boot.test.context.runner.ApplicationContextRunner;
++import org.springframework.transaction.PlatformTransactionManager;
++
++/** The fallback loads only when both it and the primary are configured; bad settings fail startup. */
++class FallbackConfigTest {
++  final AiDb db = new AiDb();
++
++  ApplicationContextRunner runner() {
++    return new ApplicationContextRunner().withUserConfiguration(AiConfig.class, FallbackConfig.class)
++        .withBean(AuditService.class, () -> mock(AuditService.class)).withBean(DataSource.class, () -> db.ds)
++        .withBean(PlatformTransactionManager.class, () -> db.tx)
++        .withBean(TaskEngine.class, () -> com.smg.orchestration.EngineFixture.engine(db.ds, java.time.Clock.systemUTC()));
++  }
++
++  @Test
++  void wiredWhenBothAreConfigured() {
++    runner().withPropertyValues("smg.ai.qwen.base-url=https://qwen.example", "smg.ai.qwen.model=m",
++        "smg.ai.fallback.base-url=http://localhost:8081", "smg.ai.fallback.model=tiny", "smg.ai.fallback.api-key=k")
++        .run(ctx -> {
++          assertThat(ctx).hasNotFailed();
++          assertThat(ctx.getBean(FallbackService.class).authority())
++              .isEqualTo(FallbackProperties.Authority.TRIAGE_ONLY);
++          assertThat(ctx.getBean(FallbackRouter.class).requeueRechecks()).isZero();
++        });
++    db.close();
++  }
++
++  @Test
++  void notWiredWithoutTheFallbackOrWithoutThePrimary() {
++    runner().withPropertyValues("smg.ai.qwen.base-url=https://qwen.example", "smg.ai.qwen.model=m")
++        .run(ctx -> assertThat(ctx).hasNotFailed().doesNotHaveBean(FallbackService.class));
++    runner().withPropertyValues("smg.ai.fallback.base-url=http://localhost:8081", "smg.ai.fallback.model=tiny")
++        .run(ctx -> assertThat(ctx).hasNotFailed().doesNotHaveBean(FallbackRouter.class));
++    db.close();
++  }
++
++  @Test
++  void semanticQualifiedWithoutARecordFailsStartup() {
++    runner().withPropertyValues("smg.ai.qwen.base-url=https://qwen.example", "smg.ai.qwen.model=m",
++        "smg.ai.fallback.base-url=http://localhost:8081", "smg.ai.fallback.model=tiny",
++        "smg.ai.fallback.authority=SEMANTIC_QUALIFIED").run(ctx -> {
++          assertThat(ctx).hasFailed();
++          assertThat(ctx.getStartupFailure()).rootCause().hasMessageContaining("fallback_qualification");
++        });
++    db.close();
++  }
++}
+diff --git a/backend/smg-app/src/test/java/com/smg/ai/FallbackFixtures.java b/backend/smg-app/src/test/java/com/smg/ai/FallbackFixtures.java
+new file mode 100644
+index 0000000..d1444a6
+--- /dev/null
++++ b/backend/smg-app/src/test/java/com/smg/ai/FallbackFixtures.java
+@@ -0,0 +1,43 @@
++package com.smg.ai;
++
++import com.smg.ai.QwenStub.Reply;
++import java.util.HashMap;
++import java.util.List;
++import java.util.Map;
++import org.springframework.boot.context.properties.bind.Binder;
++import org.springframework.boot.context.properties.source.MapConfigurationPropertySource;
++
++/** Shared helpers for the fallback tests. */
++final class FallbackFixtures {
++  /** A 200 chat completion whose message content is {@code content}. */
++  static Reply chat(String content) {
++    String json = QwenStub.JSON.writeValueAsString(Map.of("id", "c1", "choices",
++        List.of(Map.of("message", Map.of("role", "assistant", "content", content), "finish_reason", "stop")),
++        "usage", Map.of("prompt_tokens", 5, "completion_tokens", 3)));
++    return QwenStub.body(200, json);
++  }
++
++  static Reply verdict(String v) {
++    return chat("{\"verdict\":\"" + v + "\"}");
++  }
++
++  /** Binds smg.ai.fallback.* with a localhost base url and model preset; "key=value" overrides, "key=NULL" removes. */
++  static FallbackProperties props(String baseUrl, String... overrides) {
++    Map<String, String> m = new HashMap<>(Map.of("base-url", baseUrl, "model", "tiny-cpu-model",
++        "concurrency-wait", "0s"));
++    for (String o : overrides) {
++      String[] kv = o.split("=", 2);
++      if (kv[1].equals("NULL")) {
++        m.remove(kv[0]);
++      } else {
++        m.put(kv[0], kv[1]);
++      }
++    }
++    Map<String, String> full = new HashMap<>();
++    m.forEach((k, v) -> full.put("smg.ai.fallback." + k, v));
++    return new Binder(new MapConfigurationPropertySource(full)).bind("smg.ai.fallback", FallbackProperties.class).get();
++  }
++
++  private FallbackFixtures() {
++  }
++}
+diff --git a/backend/smg-app/src/test/java/com/smg/ai/FallbackPropertiesTest.java b/backend/smg-app/src/test/java/com/smg/ai/FallbackPropertiesTest.java
+new file mode 100644
+index 0000000..b5cdcce
+--- /dev/null
++++ b/backend/smg-app/src/test/java/com/smg/ai/FallbackPropertiesTest.java
+@@ -0,0 +1,69 @@
++package com.smg.ai;
++
++import static com.smg.ai.FallbackFixtures.props;
++import static org.assertj.core.api.Assertions.assertThat;
++import static org.assertj.core.api.Assertions.assertThatThrownBy;
++
++import com.smg.ai.FallbackProperties.Authority;
++import java.time.Duration;
++import org.junit.jupiter.api.Test;
++import org.junit.jupiter.params.ParameterizedTest;
++import org.junit.jupiter.params.provider.ValueSource;
++
++class FallbackPropertiesTest {
++  @Test
++  void defaultsAreTriageOnlyOneSlotAndNormalisedUrl() {
++    FallbackProperties p = props("http://localhost:8081/");
++    assertThat(p.baseUrl()).isEqualTo("http://localhost:8081");
++    assertThat(p.authority()).isEqualTo(Authority.TRIAGE_ONLY);
++    assertThat(p.maxConcurrency()).isEqualTo(1);
++    assertThat(p.requestTimeout()).isEqualTo(Duration.ofMinutes(5));
++    assertThat(p.deferFor()).isEqualTo(Duration.ofMinutes(1));
++    assertThat(p.plaintext()).isTrue();
++  }
++
++  @ParameterizedTest
++  @ValueSource(strings = {"http://localhost:1", "http://127.0.0.1:1", "http://127.1.2.3", "http://[::1]:1"})
++  void plaintextIsAllowedOnLoopbackOnly(String url) {
++    assertThat(props(url).plaintext()).isTrue();
++  }
++
++  @ParameterizedTest
++  @ValueSource(strings = {"http://llm.example", "http://10.0.0.5:8080", "http://localhostx", "http://[::2]:1"})
++  void plaintextToAnotherHostIsRefused(String url) {
++    assertThatThrownBy(() -> props(url)).rootCause().isInstanceOf(IllegalStateException.class)
++        .hasMessage(FallbackProperties.PLAINTEXT_REFUSED);
++  }
++
++  @Test
++  void httpsOnAnotherHostIsFine() {
++    assertThat(props("https://llm.example", "authority=SEMANTIC_QUALIFIED").authority())
++        .isEqualTo(Authority.SEMANTIC_QUALIFIED);
++    assertThat(props("https://llm.example").plaintext()).isFalse();
++  }
++
++  @ParameterizedTest
++  @ValueSource(strings = {"base-url=ftp://localhost", "base-url=https:///v1", "base-url=localhost",
++      "base-url=https://u:p@llm.example", "model=NULL", "model= ", "max-output-tokens=0", "max-concurrency=0",
++      "connect-timeout=0s", "request-timeout=0s", "concurrency-wait=-1s", "defer-for=0s", "authority=ANYTHING"})
++  void invalidValuesFailStartup(String override) {
++    assertThatThrownBy(() -> props("http://localhost:1", override)).isInstanceOf(RuntimeException.class);
++  }
++
++  @Test
++  void smallestValidValuesAreAccepted() {
++    FallbackProperties p = props("http://localhost:1", "max-output-tokens=1", "max-concurrency=1", "defer-for=1s",
++        "concurrency-wait=0s");
++    assertThat(p.maxOutputTokens()).isEqualTo(1);
++  }
++
++  @Test
++  void transportReusesTheQwenClientSettingsWithASingleAttempt() {
++    QwenProperties t = props("http://localhost:8081", "max-output-tokens=64").transport();
++    assertThat(t.baseUrl()).isEqualTo("http://localhost:8081");
++    assertThat(t.model()).isEqualTo("tiny-cpu-model");
++    assertThat(t.maxOutputTokens()).isEqualTo(64);
++    assertThat(t.retryMaxAttempts()).isEqualTo(1);
++    assertThat(t.truststore()).isNull();
++  }
++}
+diff --git a/backend/smg-app/src/test/java/com/smg/ai/FallbackRouterTest.java b/backend/smg-app/src/test/java/com/smg/ai/FallbackRouterTest.java
+new file mode 100644
+index 0000000..d670971
+--- /dev/null
++++ b/backend/smg-app/src/test/java/com/smg/ai/FallbackRouterTest.java
+@@ -0,0 +1,247 @@
++package com.smg.ai;
++
++import static com.smg.ai.FallbackFixtures.chat;
++import static com.smg.ai.FallbackFixtures.props;
++import static com.smg.ai.FallbackFixtures.verdict;
++import static com.smg.ai.QwenStub.body;
++import static org.assertj.core.api.Assertions.assertThat;
++import static org.assertj.core.api.Assertions.assertThatThrownBy;
++
++import com.smg.ai.QwenException.Kind;
++import com.smg.ai.QwenService.Message;
++import com.smg.ai.TriageResult.Source;
++import com.smg.orchestration.EngineFixture;
++import com.smg.orchestration.Lease;
++import com.smg.orchestration.TaskEngine;
++import java.time.Clock;
++import java.time.Duration;
++import java.util.List;
++import java.util.Optional;
++import java.util.Set;
++import org.junit.jupiter.api.AfterEach;
++import org.junit.jupiter.api.Test;
++import org.springframework.jdbc.core.simple.JdbcClient;
++
++/** AT-07 routing, semantic work waits, PR-F020 re-queue on recovery. */
++class FallbackRouterTest {
++  static final List<Message> SEMANTIC = List.of(new Message("user", "Rate Kafka skill"));
++  static final String CHECKPOINT = "{\"cursor\":42}";
++
++  final AiDb db = new AiDb();
++  final TestClock clock = new TestClock();
++  final TaskEngine engine = EngineFixture.engine(db.ds, Clock.systemUTC());
++  final JdbcClient jdbc = JdbcClient.create(db.ds);
++  QwenStub primaryStub;
++  QwenStub fallbackStub;
++  QwenService primary;
++  FallbackService fallback;
++  FallbackRouter router;
++  long primaryCfg;
++  long fallbackCfg;
++
++  @AfterEach
++  void close() {
++    primaryStub.close();
++    fallbackStub.close();
++    db.close();
++  }
++
++  void setup(QwenStub p, QwenStub f, List<String> primaryOpts, String... fallbackOpts) {
++    primaryStub = p;
++    fallbackStub = f;
++    List<String> o = new java.util.ArrayList<>(List.of("base-url=" + p.url(), "allow-plaintext-http=true",
++        "slot-wait=0s"));
++    o.addAll(primaryOpts);
++    primary = new QwenService(QwenPropertiesTest.bind(o.toArray(String[]::new)), "", db.ds, db.tx, clock, d -> { },
++        () -> 0.5);
++    FallbackProperties fp = props(f.url(), fallbackOpts);
++    fallback = new FallbackService(fp, "", jdbc, Clock.systemUTC(), new FallbackQualifications(jdbc),
++        new FallbackRecheck(jdbc));
++    router = new FallbackRouter(primary, fallback, engine, new FallbackRecheck(jdbc), fp, Clock.systemUTC());
++    primaryCfg = primary.modelConfigId("p", "s");
++    fallbackCfg = fallback.modelConfigId("p", "s");
++  }
++
++  void qualify() {
++    jdbc.sql("INSERT INTO fallback_qualification (model_identifier, sample_size, agreement, qualified_by) "
++        + "VALUES ('tiny-cpu-model', 20, 0.95, 'admin')").update();
++  }
++
++  int n;
++
++  Lease lease() {
++    engine.create("task-" + n++, "EXTRACT", 0, Set.of());
++    return engine.claimNext("w", Duration.ofMinutes(1)).orElseThrow();
++  }
++
++  String state(long id) {
++    return jdbc.sql("SELECT state FROM analysis_task WHERE id = ?").param(id).query(String.class).single();
++  }
++
++  Optional<String> column(long id, String col) {
++    return jdbc.sql("SELECT " + col + " FROM analysis_task WHERE id = ?").param(id).query(String.class).optional();
++  }
++
++  List<String> modes(long task) {
++    return jdbc.sql("SELECT attempt_mode FROM task_attempt WHERE task_id = ? ORDER BY id").param(task)
++        .query(String.class).list();
++  }
++
++  @Test
++  void healthyPrimaryHandlesTriageAndFallbackIsUntouched() throws Exception {
++    setup(QwenStub.http(verdict("ANALYSE_WITH_PRIMARY")), QwenStub.http(verdict("SKIP")), List.of());
++    Lease l = lease();
++    assertThat(router.triage(l, primaryCfg, fallbackCfg, "item"))
++        .contains(new TriageResult(TriageVerdict.ANALYSE_WITH_PRIMARY, Source.PRIMARY));
++    assertThat(fallbackStub.requests).hasValue(0);
++    assertThat(modes(l.taskId())).containsExactly("PRIMARY");
++  }
++
++  @Test
++  void exhaustedRetriesRouteTriageToTheFallback() throws Exception {
++    setup(QwenStub.http(body(503, "{}")), QwenStub.http(verdict("LOW_VALUE")),
++        List.of("retry-max-attempts=2", "breaker-failure-threshold=99"));
++    Lease l = lease();
++    assertThat(router.triage(l, primaryCfg, fallbackCfg, "item"))
++        .contains(new TriageResult(TriageVerdict.LOW_VALUE, Source.FALLBACK));
++    assertThat(primaryStub.requests).hasValue(2);
++    assertThat(modes(l.taskId())).containsExactly("PRIMARY", "PRIMARY", "FALLBACK");
++    assertThat(jdbc.sql("SELECT COUNT(*) FROM fallback_recheck").query(Integer.class).single()).isEqualTo(1);
++  }
++
++  @Test
++  void openBreakerRoutesTriageToTheFallbackWithoutCallingThePrimary() throws Exception {
++    setup(QwenStub.http(body(503, "{}")), QwenStub.http(verdict("ANALYSE_WITH_PRIMARY")),
++        List.of("retry-max-attempts=1", "breaker-failure-threshold=1"));
++    assertThat(router.triage(lease(), primaryCfg, fallbackCfg, "item")).isPresent();
++    assertThat(primary.available()).isFalse();
++    assertThat(router.triage(lease(), primaryCfg, fallbackCfg, "item"))
++        .contains(new TriageResult(TriageVerdict.ANALYSE_WITH_PRIMARY, Source.FALLBACK));
++    assertThat(primaryStub.requests).hasValue(1);
++    assertThat(fallbackStub.requests).hasValue(2);
++  }
++
++  @Test
++  void otherPrimaryFailuresAreNotOutages() throws Exception {
++    setup(QwenStub.http(body(400, "{}")), QwenStub.http(verdict("SKIP")), List.of());
++    Lease l = lease();
++    assertThatThrownBy(() -> router.triage(l, primaryCfg, fallbackCfg, "item")).isInstanceOfSatisfying(
++        QwenException.class, e -> assertThat(e.kind()).isEqualTo(Kind.REJECTED));
++    assertThatThrownBy(() -> router.semantic(l, primaryCfg, fallbackCfg, SEMANTIC, CHECKPOINT))
++        .isInstanceOf(QwenException.class);
++    assertThat(fallbackStub.requests).hasValue(0);
++    assertThat(state(l.taskId())).isEqualTo("LEASED");
++  }
++
++  @Test
++  void invalidPrimaryVerdictIsNotAnOutage() throws Exception {
++    setup(QwenStub.http(chat("{\"verdict\":\"???\"}")), QwenStub.http(verdict("SKIP")), List.of());
++    Lease l = lease();
++    assertThatThrownBy(() -> router.triage(l, primaryCfg, fallbackCfg, "item")).isInstanceOfSatisfying(
++        QwenException.class, e -> assertThat(e.kind()).isEqualTo(Kind.INVALID_RESPONSE));
++    assertThat(fallbackStub.requests).hasValue(0);
++  }
++
++  @Test
++  void triageDefersWhenThePrimaryIsDownAndTheFallbackFailsToo() throws Exception {
++    setup(QwenStub.http(body(503, "{}")), QwenStub.http(body(500, "{}")), List.of("retry-max-attempts=1"));
++    Lease l = lease();
++    assertThat(router.triage(l, primaryCfg, fallbackCfg, "item")).isEmpty();
++    assertThat(state(l.taskId())).isEqualTo("RETRY_WAIT");
++    assertThat(column(l.taskId(), "deferred_reason").orElseThrow())
++        .isEqualTo("PRIMARY_UNAVAILABLE HTTP_RETRYABLE; fallback failed: HTTP_RETRYABLE");
++  }
++
++  @Test
++  void breakerOpenReasonIsStoredWhenTheFallbackFails() throws Exception {
++    setup(QwenStub.http(body(503, "{}")), QwenStub.http(body(500, "{}")),
++        List.of("retry-max-attempts=1", "breaker-failure-threshold=1"));
++    router.triage(lease(), primaryCfg, fallbackCfg, "item");
++    Lease l = lease();
++    assertThat(router.triage(l, primaryCfg, fallbackCfg, "item")).isEmpty();
++    assertThat(column(l.taskId(), "deferred_reason").orElseThrow()).startsWith("PRIMARY_UNAVAILABLE BREAKER_OPEN");
++  }
++
++  @Test
++  void semanticWorkWaitsWithAReasonAndACheckpointAndIsNeverScoredUnderTriageOnly() throws Exception {
++    setup(QwenStub.http(body(503, "{}")), QwenStub.http(chat("{\"level\":9}")), List.of("retry-max-attempts=1"));
++    Lease l = lease();
++    assertThat(router.semantic(l, primaryCfg, fallbackCfg, SEMANTIC, CHECKPOINT)).isEmpty();
++    assertThat(fallbackStub.requests).hasValue(0);
++    assertThat(state(l.taskId())).isEqualTo("RETRY_WAIT");
++    assertThat(column(l.taskId(), "deferred_reason").orElseThrow())
++        .isEqualTo("PRIMARY_UNAVAILABLE HTTP_RETRYABLE; semantic work needs the primary (fallback authority TRIAGE_ONLY)");
++    assertThat(column(l.taskId(), "checkpoint_json")).contains(CHECKPOINT);
++    assertThat(column(l.taskId(), "result_json")).isEmpty();
++    assertThat(modes(l.taskId())).containsOnly("PRIMARY");
++  }
++
++  @Test
++  void semanticWorkOnAHealthyPrimaryIsReturned() throws Exception {
++    setup(QwenStub.http(chat("{\"level\":3}")), QwenStub.http(chat("fb")), List.of());
++    assertThat(router.semantic(lease(), primaryCfg, fallbackCfg, SEMANTIC, CHECKPOINT))
++        .hasValueSatisfying(r -> assertThat(r.content()).isEqualTo("{\"level\":3}"));
++  }
++
++  @Test
++  void qualifiedFallbackMayHandleSemanticWorkDuringAnOutage() throws Exception {
++    qualify();
++    setup(QwenStub.http(body(503, "{}")), QwenStub.http(chat("{\"level\":2}")), List.of("retry-max-attempts=1"),
++        "authority=SEMANTIC_QUALIFIED");
++    Lease l = lease();
++    assertThat(router.semantic(l, primaryCfg, fallbackCfg, SEMANTIC, CHECKPOINT))
++        .hasValueSatisfying(r -> assertThat(r.content()).isEqualTo("{\"level\":2}"));
++    assertThat(modes(l.taskId())).containsExactly("PRIMARY", "FALLBACK");
++    assertThat(state(l.taskId())).isEqualTo("LEASED");
++  }
++
++  @Test
++  void qualifiedFallbackFailureStillLeavesTheSemanticWorkWaiting() throws Exception {
++    qualify();
++    setup(QwenStub.http(body(503, "{}")), QwenStub.http(body(500, "{}")), List.of("retry-max-attempts=1"),
++        "authority=SEMANTIC_QUALIFIED");
++    Lease l = lease();
++    assertThat(router.semantic(l, primaryCfg, fallbackCfg, SEMANTIC, CHECKPOINT)).isEmpty();
++    assertThat(state(l.taskId())).isEqualTo("RETRY_WAIT");
++    assertThat(column(l.taskId(), "deferred_reason").orElseThrow()).endsWith("fallback failed: HTTP_RETRYABLE");
++    assertThat(column(l.taskId(), "checkpoint_json")).contains(CHECKPOINT);
++  }
++
++  @Test
++  void flaggedVerdictsAreRequeuedToThePrimaryOnlyAfterRecovery() throws Exception {
++    setup(QwenStub.http(body(503, "{}")), QwenStub.http(verdict("SKIP"), verdict("ANALYSE_WITH_PRIMARY"),
++        verdict("LOW_VALUE")), List.of("retry-max-attempts=1", "breaker-failure-threshold=1"));
++    Lease skipped = lease();
++    router.triage(skipped, primaryCfg, fallbackCfg, "a");
++    router.triage(lease(), primaryCfg, fallbackCfg, "b");
++    Lease low = lease();
++    router.triage(low, primaryCfg, fallbackCfg, "c");
++
++    assertThat(router.requeueRechecks()).isZero();      // breaker still open
++    clock.advance(Duration.ofSeconds(31));              // open period over
++    assertThat(router.requeueRechecks()).isEqualTo(2);  // SKIP and LOW_VALUE only
++    assertThat(router.requeueRechecks()).isZero();      // nothing pending any more
++
++    List<Long> recheckTasks = jdbc.sql("SELECT recheck_task_id FROM fallback_recheck ORDER BY task_id")
++        .query(Long.class).list();
++    assertThat(recheckTasks).hasSize(2).doesNotContainNull();
++    assertThat(jdbc.sql("SELECT task_type FROM analysis_task WHERE id = ?").param(recheckTasks.get(0))
++        .query(String.class).single()).isEqualTo("TRIAGE_RECHECK");
++    assertThat(state(recheckTasks.get(0))).isEqualTo("READY");
++    // both provenances remain: the FALLBACK attempt on the original task, the re-check is its own task
++    assertThat(modes(skipped.taskId())).containsExactly("PRIMARY", "FALLBACK");
++    assertThat(jdbc.sql("SELECT COUNT(*) FROM fallback_recheck r JOIN task_attempt a ON a.id = r.fallback_attempt_id "
++        + "WHERE a.attempt_mode = 'FALLBACK'").query(Integer.class).single()).isEqualTo(2);
++  }
++
++  @Test
++  void aRecheckTaskCreatedBeforeACrashIsReusedNotDuplicated() throws Exception {
++    setup(QwenStub.http(body(503, "{}")), QwenStub.http(verdict("SKIP")), List.of("retry-max-attempts=1"));
++    Lease l = lease();
++    router.triage(l, primaryCfg, fallbackCfg, "a");
++    long existing = engine.create("fallback-recheck:" + l.taskId(), FallbackRouter.RECHECK_TYPE, 0, Set.of());
++    assertThat(router.requeueRechecks()).isEqualTo(1);
++    assertThat(jdbc.sql("SELECT recheck_task_id FROM fallback_recheck").query(Long.class).single())
++        .isEqualTo(existing);
++  }
++}
+diff --git a/backend/smg-app/src/test/java/com/smg/ai/FallbackServiceTest.java b/backend/smg-app/src/test/java/com/smg/ai/FallbackServiceTest.java
+new file mode 100644
+index 0000000..db2cec2
+--- /dev/null
++++ b/backend/smg-app/src/test/java/com/smg/ai/FallbackServiceTest.java
+@@ -0,0 +1,209 @@
++package com.smg.ai;
++
++import static com.smg.ai.FallbackFixtures.chat;
++import static com.smg.ai.FallbackFixtures.props;
++import static com.smg.ai.FallbackFixtures.verdict;
++import static com.smg.ai.QwenStub.body;
++import static org.assertj.core.api.Assertions.assertThat;
++import static org.assertj.core.api.Assertions.assertThatThrownBy;
++
++import com.smg.ai.QwenException.Kind;
++import com.smg.ai.QwenService.Message;
++import com.smg.ai.TriageResult.Source;
++import java.time.Clock;
++import java.util.List;
++import java.util.Map;
++import java.util.concurrent.CompletableFuture;
++import org.junit.jupiter.api.AfterEach;
++import org.junit.jupiter.api.Test;
++import org.springframework.jdbc.core.simple.JdbcClient;
++
++/** CR-02 authority, FALLBACK attempts, own concurrency limit (PR-F019). */
++class FallbackServiceTest {
++  static final String ITEM = "Updates package-lock.json";
++
++  final AiDb db = new AiDb();
++  QwenStub stub;
++
++  @AfterEach
++  void close() {
++    if (stub != null) {
++      stub.close();
++    }
++    db.close();
++  }
++
++  FallbackService service(String... overrides) {
++    JdbcClient jdbc = JdbcClient.create(db.ds);
++    return new FallbackService(props(stub.url(), overrides), "", jdbc, Clock.systemUTC(),
++        new FallbackQualifications(jdbc), new FallbackRecheck(jdbc));
++  }
++
++  List<Map<String, Object>> attempts() {
++    return db.jdbc.sql("SELECT attempt_mode, status, failure_reason, prompt_tokens, completion_tokens "
++        + "FROM task_attempt ORDER BY id").query().listOfRows();
++  }
++
++  int rechecks() {
++    return db.jdbc.sql("SELECT COUNT(*) FROM fallback_recheck").query(Integer.class).single();
++  }
++
++  void qualify() {
++    db.jdbc.sql("INSERT INTO fallback_qualification (model_identifier, sample_size, agreement, qualified_by) "
++        + "VALUES ('tiny-cpu-model', 20, 0.95, 'admin')").update();
++  }
++
++  @Test
++  void triageRecordsAFallbackAttemptAndReturnsOnlyAVerdict() throws Exception {
++    stub = QwenStub.http(verdict("ANALYSE_WITH_PRIMARY"));
++    FallbackService s = service();
++    long task = db.task();
++    long cfg = s.modelConfigId("triage-1", "verdict-1");
++    assertThat(s.triage(task, cfg, ITEM)).isEqualTo(new TriageResult(TriageVerdict.ANALYSE_WITH_PRIMARY, Source.FALLBACK));
++    assertThat(attempts()).hasSize(1);
++    assertThat(attempts().get(0)).containsEntry("ATTEMPT_MODE", "FALLBACK").containsEntry("STATUS", "SUCCEEDED");
++    assertThat(attempts().get(0).get("PROMPT_TOKENS")).hasToString("5");
++    assertThat(attempts().get(0).get("COMPLETION_TOKENS")).hasToString("3");
++    assertThat(rechecks()).isZero();
++    assertThat(db.jdbc.sql("SELECT transport FROM model_config_version WHERE id = ?").param(cfg).query(String.class)
++        .single()).isEqualTo("HTTP");
++    assertThat(stub.paths).containsExactly("POST /v1/chat/completions");
++  }
++
++  @Test
++  void droppedWorkIsFlaggedForRecheckOnceAndAnalyseIsNot() throws Exception {
++    stub = QwenStub.http(verdict("SKIP"), verdict("LOW_VALUE"), verdict("SKIP"));
++    FallbackService s = service();
++    long t1 = db.task();
++    long t2 = db.task();
++    long cfg = s.modelConfigId("p", "s");
++    assertThat(s.triage(t1, cfg, ITEM).verdict()).isEqualTo(TriageVerdict.SKIP);
++    assertThat(s.triage(t2, cfg, ITEM).verdict()).isEqualTo(TriageVerdict.LOW_VALUE);
++    assertThat(s.triage(t1, cfg, ITEM).verdict()).isEqualTo(TriageVerdict.SKIP);
++    assertThat(db.jdbc.sql("SELECT task_id, verdict FROM fallback_recheck ORDER BY task_id").query().listOfRows())
++        .extracting(r -> r.get("VERDICT")).containsExactly("SKIP", "LOW_VALUE");
++    assertThat(db.jdbc.sql("SELECT fallback_attempt_id FROM fallback_recheck WHERE task_id = ?").param(t1)
++        .query(Long.class).single()).isEqualTo(1L);
++  }
++
++  @Test
++  void invalidAnswerIsRejectedAndRecordedWithoutBodyOrFlag() throws Exception {
++    stub = QwenStub.http(chat("{\"verdict\":\"MAYBE\",\"claims\":[\"Kafka L9\"]}"));
++    FallbackService s = service();
++    long task = db.task();
++    long cfg = s.modelConfigId("p", "s");
++    assertThatThrownBy(() -> s.triage(task, cfg, ITEM)).isInstanceOfSatisfying(QwenException.class,
++        e -> assertThat(e.kind()).isEqualTo(Kind.INVALID_RESPONSE));
++    assertThat(attempts().get(0)).containsEntry("STATUS", "REJECTED").containsEntry("FAILURE_REASON",
++        "INVALID_RESPONSE 200");
++    assertThat(rechecks()).isZero();
++  }
++
++  @Test
++  void httpFailureIsOneAttemptWithNoRetry() throws Exception {
++    stub = QwenStub.http(body(503, "{}"));
++    FallbackService s = service();
++    long task = db.task();
++    long cfg = s.modelConfigId("p", "s");
++    assertThatThrownBy(() -> s.triage(task, cfg, ITEM)).isInstanceOfSatisfying(QwenException.class,
++        e -> assertThat(e.kind()).isEqualTo(Kind.HTTP_RETRYABLE));
++    assertThat(stub.requests).hasValue(1);
++    assertThat(attempts().get(0)).containsEntry("STATUS", "RETRYABLE_ERROR").containsEntry("FAILURE_REASON",
++        "HTTP_RETRYABLE 503");
++  }
++
++  @Test
++  void triageOnlyRefusesSemanticCompletions() throws Exception {
++    stub = QwenStub.http(chat("anything"));
++    FallbackService s = service();
++    assertThat(s.authority()).isEqualTo(FallbackProperties.Authority.TRIAGE_ONLY);
++    long task = db.task();
++    assertThatThrownBy(() -> s.complete(task, 1, List.of(new Message("user", "x"))))
++        .isInstanceOf(IllegalStateException.class).hasMessageContaining("TRIAGE_ONLY");
++    assertThat(stub.requests).hasValue(0);
++    assertThat(attempts()).isEmpty();
++  }
++
++  @Test
++  void semanticQualifiedRefusedAtStartupWithoutAQualificationRecord() throws Exception {
++    stub = QwenStub.http(chat("x"));
++    assertThatThrownBy(() -> service("authority=SEMANTIC_QUALIFIED")).isInstanceOf(IllegalStateException.class)
++        .hasMessageContaining("fallback_qualification").hasMessageContaining("tiny-cpu-model");
++    // a record for another model does not help
++    db.jdbc.sql("INSERT INTO fallback_qualification (model_identifier, sample_size, agreement, qualified_by) "
++        + "VALUES ('other-model', 20, 0.95, 'admin')").update();
++    assertThatThrownBy(() -> service("authority=SEMANTIC_QUALIFIED")).isInstanceOf(IllegalStateException.class);
++  }
++
++  @Test
++  void semanticQualifiedWithARecordAllowsCompletionsAsFallbackAttempts() throws Exception {
++    stub = QwenStub.http(chat("{\"level\":3}"));
++    qualify();
++    FallbackService s = service("authority=SEMANTIC_QUALIFIED");
++    long task = db.task();
++    long cfg = s.modelConfigId("p", "s");
++    assertThat(s.complete(task, cfg, List.of(new Message("user", "x"))).content()).isEqualTo("{\"level\":3}");
++    assertThat(attempts().get(0)).containsEntry("ATTEMPT_MODE", "FALLBACK");
++  }
++
++  @Test
++  void ownConcurrencyLimitOfOneRejectsAParallelCallWithoutAnAttempt() throws Exception {
++    stub = QwenStub.http(verdict("SKIP").delayed(400));
++    FallbackService s = service();
++    long t1 = db.task();
++    long t2 = db.task();
++    long cfg = s.modelConfigId("p", "s");
++    CompletableFuture<TriageResult> first = CompletableFuture.supplyAsync(() -> s.triage(t1, cfg, ITEM));
++    while (stub.inFlight.get() == 0) {
++      Thread.sleep(5);
++    }
++    assertThatThrownBy(() -> s.triage(t2, cfg, ITEM)).isInstanceOfSatisfying(QwenException.class,
++        e -> assertThat(e.kind()).isEqualTo(Kind.NO_SLOT));
++    assertThat(first.get().verdict()).isEqualTo(TriageVerdict.SKIP);
++    assertThat(stub.maxInFlight).hasValue(1);
++    assertThat(attempts()).hasSize(1);
++    // the permit is back
++    assertThat(s.triage(t2, cfg, ITEM).verdict()).isEqualTo(TriageVerdict.SKIP);
++  }
++
++  @Test
++  void higherLimitAllowsParallelCallsAndWaitingCallerGetsAPermit() throws Exception {
++    stub = QwenStub.http(verdict("ANALYSE_WITH_PRIMARY").delayed(200));
++    FallbackService s = service("max-concurrency=2", "concurrency-wait=5s");
++    long cfg = s.modelConfigId("p", "s");
++    List<Long> tasks = List.of(db.task(), db.task(), db.task());
++    List<CompletableFuture<TriageResult>> all = tasks.stream()
++        .map(t -> CompletableFuture.supplyAsync(() -> s.triage(t, cfg, ITEM))).toList();
++    for (CompletableFuture<TriageResult> f : all) {
++      assertThat(f.get().source()).isEqualTo(Source.FALLBACK);
++    }
++    assertThat(stub.maxInFlight.get()).isEqualTo(2);
++    assertThat(attempts()).hasSize(3);
++  }
++
++  @Test
++  void interruptedWhileWaitingForAPermit() throws Exception {
++    stub = QwenStub.http(verdict("SKIP"));
++    FallbackService s = service("concurrency-wait=5s");
++    long task = db.task();
++    Thread.currentThread().interrupt();
++    try {
++      assertThatThrownBy(() -> s.triage(task, 1, ITEM)).isInstanceOfSatisfying(QwenException.class,
++          e -> assertThat(e.kind()).isEqualTo(Kind.INTERRUPTED));
++      assertThat(Thread.currentThread().isInterrupted()).isTrue();
++    } finally {
++      Thread.interrupted();
++    }
++  }
++
++  @Test
++  void bearerKeyIsSentWhenConfigured() throws Exception {
++    stub = QwenStub.http(verdict("SKIP"));
++    JdbcClient jdbc = JdbcClient.create(db.ds);
++    FallbackService s = new FallbackService(props(stub.url()), "k-1", jdbc, Clock.systemUTC(),
++        new FallbackQualifications(jdbc), new FallbackRecheck(jdbc));
++    long task = db.task();
++    s.triage(task, s.modelConfigId("p", "s"), ITEM);
++    assertThat(stub.headers.get(0).getFirst("Authorization")).isEqualTo("Bearer k-1");
++  }
++}
+diff --git a/backend/smg-app/src/test/java/com/smg/ai/TriageTest.java b/backend/smg-app/src/test/java/com/smg/ai/TriageTest.java
+new file mode 100644
+index 0000000..807d424
+--- /dev/null
++++ b/backend/smg-app/src/test/java/com/smg/ai/TriageTest.java
+@@ -0,0 +1,50 @@
++package com.smg.ai;
++
++import static org.assertj.core.api.Assertions.assertThat;
++import static org.assertj.core.api.Assertions.assertThatThrownBy;
++
++import com.smg.ai.QwenException.Kind;
++import java.lang.reflect.RecordComponent;
++import java.util.Arrays;
++import org.junit.jupiter.api.Test;
++import org.junit.jupiter.params.ParameterizedTest;
++import org.junit.jupiter.params.provider.ValueSource;
++
++/** CR-02: a triage answer is a verdict and nothing else. */
++class TriageTest {
++  @Test
++  void promptHasTheInstructionsAndTheItem() {
++    assertThat(Triage.prompt("item text")).extracting("role", "content")
++        .containsExactly(org.assertj.core.groups.Tuple.tuple("system", Triage.SYSTEM),
++            org.assertj.core.groups.Tuple.tuple("user", "item text"));
++  }
++
++  @ParameterizedTest
++  @ValueSource(strings = {"SKIP", "LOW_VALUE", "ANALYSE_WITH_PRIMARY"})
++  void parsesEachVerdict(String v) {
++    assertThat(Triage.parse("{\"verdict\":\"" + v + "\"}")).isEqualTo(TriageVerdict.valueOf(v));
++  }
++
++  @Test
++  void extraFieldsSuchAsClaimsAreDropped() {
++    assertThat(Triage.parse("{\"verdict\":\"SKIP\",\"level\":9,\"claims\":[{\"skill\":\"Kafka\"}]}"))
++        .isEqualTo(TriageVerdict.SKIP);
++  }
++
++  @ParameterizedTest
++  @ValueSource(strings = {"{}", "{\"verdict\":\"skip\"}", "{\"verdict\":\"MAYBE\"}", "{\"verdict\":3}", "not json",
++      "[\"SKIP\"]", "{\"verdict\":null}"})
++  void anythingElseIsInvalidResponse(String content) {
++    assertThatThrownBy(() -> Triage.parse(content)).isInstanceOfSatisfying(QwenException.class,
++        e -> assertThat(e.kind()).isEqualTo(Kind.INVALID_RESPONSE));
++  }
++
++  @Test
++  void resultTypeCannotCarryClaimsOrText() {
++    assertThat(TriageResult.class.getRecordComponents()).extracting(RecordComponent::getName)
++        .containsExactly("verdict", "source");
++    assertThat(Arrays.stream(TriageResult.class.getRecordComponents()).map(RecordComponent::getType))
++        .allMatch(Class::isEnum);
++    assertThat(TriageVerdict.values()).extracting(Enum::name).containsExactly("SKIP", "LOW_VALUE", "ANALYSE_WITH_PRIMARY");
++  }
++}
+diff --git a/backend/smg-app/src/test/java/com/smg/orchestration/TaskEngineTest.java b/backend/smg-app/src/test/java/com/smg/orchestration/TaskEngineTest.java
+index c0e7ae1..0ecfc4b 100644
+--- a/backend/smg-app/src/test/java/com/smg/orchestration/TaskEngineTest.java
++++ b/backend/smg-app/src/test/java/com/smg/orchestration/TaskEngineTest.java
+@@ -349,4 +349,46 @@ class TaskEngineTest {
+     assertThat(db.jdbc.sql("SELECT COUNT(*) FROM analysis_task WHERE state = 'LEASED'").query(Integer.class).single())
+         .isEqualTo(1);
+   }
++
++  @Test
++  void deferWaitsWithReasonKeepsCheckpointAndDoesNotSpendBudget() {
++    long id = task("t", 0);
++    Lease a1 = claim("w");
++    engine.start(a1);
++    engine.checkpoint(a1, "{\"n\":1}");
++    engine.defer(a1, "r".repeat(TaskEngine.MAX_REASON_CHARS + 1), Duration.ofMinutes(5));
++    assertThat(db.state(id)).isEqualTo("RETRY_WAIT");
++    assertThat(leaseUntil(id)).isEqualTo(now().plusMinutes(5));
++    assertThat(db.jdbc.sql("SELECT deferred_reason FROM analysis_task WHERE id = ?").param(id).query(String.class)
++        .single()).hasSize(TaskEngine.MAX_REASON_CHARS);
++    assertThat(db.jdbc.sql("SELECT max_attempts FROM analysis_task WHERE id = ?").param(id).query(Integer.class)
++        .single()).isEqualTo(a1.attempt() + 3);
++    assertThatThrownBy(() -> engine.heartbeat(a1)).isInstanceOf(LeaseLostException.class);
++    db.clock.advance(Duration.ofMinutes(5).minus(MICRO));
++    assertThat(engine.claimNext("w", LEASE)).isEmpty();
++    db.clock.advance(MICRO);
++    Lease a2 = claim("w");
++    assertThat(a2.attempt()).isEqualTo(2);
++    assertThat(a2.checkpointJson()).isEqualTo("{\"n\":1}");
++    assertThat(db.jdbc.sql("SELECT deferred_reason FROM analysis_task WHERE id = ?").param(id).query(String.class)
++        .optional()).isEmpty();
++  }
++
++  @ParameterizedTest
++  @ValueSource(strings = {" ", ""})
++  void deferRejectsBlankReason(String reason) {
++    task("t", 0);
++    Lease lease = claim("w");
++    assertThatThrownBy(() -> engine.defer(lease, reason, Duration.ofSeconds(1)))
++        .isInstanceOf(IllegalArgumentException.class);
++  }
++
++  @Test
++  void deferRejectsNonPositiveDelayAndStaleLease() {
++    task("t", 0);
++    Lease lease = claim("w");
++    assertThatThrownBy(() -> engine.defer(lease, "r", Duration.ZERO)).isInstanceOf(IllegalArgumentException.class);
++    db.clock.advance(LEASE);
++    assertThatThrownBy(() -> engine.defer(lease, "r", Duration.ofSeconds(1))).isInstanceOf(LeaseLostException.class);
++  }
+ }
+diff --git a/backend/smg-db/src/main/resources/db/migration/V13__ai_fallback.sql b/backend/smg-db/src/main/resources/db/migration/V13__ai_fallback.sql
+new file mode 100644
+index 0000000..e55127e
+--- /dev/null
++++ b/backend/smg-db/src/main/resources/db/migration/V13__ai_fallback.sql
+@@ -0,0 +1,33 @@
++-- T18: CPU fallback (CR-02 / D-02; DRD §7.4, §43; PR-F019, PR-F020).
++-- fallback_qualification: a benchmark-qualified model id. smg.ai.fallback.authority=SEMANTIC_QUALIFIED refuses to start
++-- without a row for the configured model. The row is entered deliberately (DBA/admin), never by the benchmark itself.
++CREATE TABLE fallback_qualification (
++  model_identifier VARCHAR2(128 CHAR) NOT NULL,
++  sample_size      NUMBER(10) NOT NULL,
++  agreement        NUMBER(5,4) NOT NULL,
++  qualified_by     VARCHAR2(128 CHAR) NOT NULL,
++  qualified_at     TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL,
++  CONSTRAINT pk_fallback_qualification PRIMARY KEY (model_identifier),
++  CONSTRAINT ck_fbq_numbers CHECK (sample_size > 0 AND agreement >= 0 AND agreement <= 1)
++);
++
++-- A triage verdict that dropped work (SKIP, LOW_VALUE) made by the fallback; re-queued to the primary on recovery.
++-- The fallback attempt stays in task_attempt (mode FALLBACK); the re-check task gets PRIMARY attempts: both provenances.
++CREATE TABLE fallback_recheck (
++  task_id             NUMBER(19) NOT NULL,
++  verdict             VARCHAR2(24 CHAR) NOT NULL,
++  fallback_attempt_id NUMBER(19) NOT NULL,
++  flagged_at          TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL,
++  recheck_task_id     NUMBER(19),
++  requeued_at         TIMESTAMP WITH TIME ZONE,
++  CONSTRAINT pk_fallback_recheck PRIMARY KEY (task_id),
++  CONSTRAINT fk_fbr_task FOREIGN KEY (task_id) REFERENCES analysis_task (id),
++  CONSTRAINT fk_fbr_attempt FOREIGN KEY (fallback_attempt_id) REFERENCES task_attempt (id),
++  CONSTRAINT fk_fbr_recheck_task FOREIGN KEY (recheck_task_id) REFERENCES analysis_task (id),
++  CONSTRAINT ck_fbr_verdict CHECK (verdict IN ('SKIP', 'LOW_VALUE')),
++  CONSTRAINT ck_fbr_requeued CHECK ((recheck_task_id IS NULL AND requeued_at IS NULL)
++    OR (recheck_task_id IS NOT NULL AND requeued_at IS NOT NULL))
++);
++CREATE INDEX ix_fbr_pending ON fallback_recheck (requeued_at);
++CREATE INDEX ix_fbr_attempt ON fallback_recheck (fallback_attempt_id);
++CREATE INDEX ix_fbr_recheck_task ON fallback_recheck (recheck_task_id);
+diff --git a/backend/smg-db/src/test/java/com/smg/db/MigrationTest.java b/backend/smg-db/src/test/java/com/smg/db/MigrationTest.java
+index 3ef3878..b036077 100644
+--- a/backend/smg-db/src/test/java/com/smg/db/MigrationTest.java
++++ b/backend/smg-db/src/test/java/com/smg/db/MigrationTest.java
+@@ -80,7 +80,7 @@ class MigrationTest {
+     tables.remove("FLYWAY_SCHEMA_HISTORY");
+     assertEquals(List.of("ANALYSIS_TASK", "API_SLOT_LEASE", "APP_PERMISSION", "APP_ROLE", "APP_ROLE_PERMISSION", "APP_USER", "APP_USER_ROLE",
+         "AUDIT_EVENT", "COLLECTION_BATCH", "COLLECTION_COVERAGE", "COMPETENCY", "COMPETENCY_INDICATOR",
+-        "CREDENTIAL_ALIAS", "EXECUTION_DOMAIN", "GITLAB_PROJECT", "MODEL_CONFIG_VERSION", "ROLE_TARGET", "RUN_CONTROL",
++        "CREDENTIAL_ALIAS", "EXECUTION_DOMAIN", "FALLBACK_QUALIFICATION", "FALLBACK_RECHECK", "GITLAB_PROJECT", "MODEL_CONFIG_VERSION", "ROLE_TARGET", "RUN_CONTROL",
+         "SCHEDULER_LOCK", "SKILL_CANDIDATE", "SONAR_CAPABILITY", "SONAR_COVERAGE", "SONAR_CURSOR",
+         "SONAR_PROJECT_LINK", "SOURCE_ENDPOINT", "SOURCE_OBJECT", "SOURCE_OBJECT_VERSION", "SOURCE_SYNC_CURSOR",
+         "SPRING_SESSION", "SPRING_SESSION_ATTRIBUTES", "TASK_ATTEMPT", "TASK_DEPENDENCY", "TASK_SUBSCRIBER",
+@@ -191,6 +191,11 @@ class MigrationTest {
+           + "VALUES ('m', 'https://q', 'p', 's', 'FTP')",
+       "INSERT INTO task_attempt (task_id, model_config_id, attempt_mode, status, latency_ms, started_at) "
+           + "VALUES (900001, 424242, 'PRIMARY', 'SUCCEEDED', 1, CURRENT_TIMESTAMP)",
++      // CPU fallback (V13): sample > 0, agreement 0..1, recheck verdict set, recheck columns together, FKs
++      "INSERT INTO fallback_qualification (model_identifier, sample_size, agreement, qualified_by) VALUES ('m', 0, 0.5, 'u')",
++      "INSERT INTO fallback_qualification (model_identifier, sample_size, agreement, qualified_by) VALUES ('m', 1, 1.5, 'u')",
++      "INSERT INTO fallback_recheck (task_id, verdict, fallback_attempt_id) VALUES (900001, 'SKIP', 424242)",
++      "INSERT INTO fallback_recheck (task_id, verdict, fallback_attempt_id, recheck_task_id) VALUES (900001, 'SKIP', 1, 900001)",
+       // taxonomy (V11): status set, unique name, ACTIVE <=> slot 1, approval recorded, level 0..10, candidate status
+       "INSERT INTO taxonomy_version (name, status) VALUES ('x', 'LIVE')",
+       "INSERT INTO taxonomy_version (name, status) VALUES ('Pilot taxonomy (EXPERIMENTAL)', 'DRAFT')",
+diff --git a/contracts/fallback/README.md b/contracts/fallback/README.md
+new file mode 100644
+index 0000000..eef9734
+--- /dev/null
++++ b/contracts/fallback/README.md
+@@ -0,0 +1,5 @@
++# Fallback triage benchmark cases
++
++`triage-cases.json`: 20 labelled work items (7 SKIP, 5 LOW_VALUE, 8 ANALYSE_WITH_PRIMARY) for `FallbackBenchmark` (T18, DEP-04).
++`expected` is the verdict a careful reviewer would give. These are synthetic descriptions, not real source. Add real, anonymised
++cases before treating agreement as a qualification result.
+diff --git a/contracts/fallback/triage-cases.json b/contracts/fallback/triage-cases.json
+new file mode 100644
+index 0000000..97fd78e
+--- /dev/null
++++ b/contracts/fallback/triage-cases.json
+@@ -0,0 +1,102 @@
++[
++ {
++  "id": "t01",
++  "text": "Updates package-lock.json: 212 lines of resolved versions and integrity hashes, no source files.",
++  "expected": "SKIP"
++ },
++ {
++  "id": "t02",
++  "text": "Regenerated OpenAPI client under src/generated/api (marked 'DO NOT EDIT'), 4,100 lines added.",
++  "expected": "SKIP"
++ },
++ {
++  "id": "t03",
++  "text": "Reformats 38 Java files with google-java-format; no token changes, whitespace and import order only.",
++  "expected": "SKIP"
++ },
++ {
++  "id": "t04",
++  "text": "Merge branch 'main' into feature/billing-export; no conflict resolutions, no own changes.",
++  "expected": "SKIP"
++ },
++ {
++  "id": "t05",
++  "text": "Revert 'Add retry to InvoiceClient'; restores the previous file contents exactly.",
++  "expected": "SKIP"
++ },
++ {
++  "id": "t06",
++  "text": "Vendored copy of a third-party minified JavaScript library added under static/vendor/.",
++  "expected": "SKIP"
++ },
++ {
++  "id": "t07",
++  "text": "Adds generated Flyway checksum report build/reports/flyway.html, no source change.",
++  "expected": "SKIP"
++ },
++ {
++  "id": "t08",
++  "text": "Fixes typo 'recieve' in a README paragraph and one Javadoc sentence.",
++  "expected": "LOW_VALUE"
++ },
++ {
++  "id": "t09",
++  "text": "Renames local variable 'tmp' to 'result' in a single private method; no behaviour change.",
++  "expected": "LOW_VALUE"
++ },
++ {
++  "id": "t10",
++  "text": "Bumps spring-boot-starter-parent from 3.3.1 to 3.3.2 in pom.xml; no other change.",
++  "expected": "LOW_VALUE"
++ },
++ {
++  "id": "t11",
++  "text": "Adds a license header comment to 12 source files.",
++  "expected": "LOW_VALUE"
++ },
++ {
++  "id": "t12",
++  "text": "Removes an unused import and a commented-out debug println.",
++  "expected": "LOW_VALUE"
++ },
++ {
++  "id": "t13",
++  "text": "Adds optimistic locking (@Version) to Order entity and handles OptimisticLockException with a bounded retry in OrderService, plus concurrency tests.",
++  "expected": "ANALYSE_WITH_PRIMARY"
++ },
++ {
++  "id": "t14",
++  "text": "Replaces string-concatenated SQL in ReportRepository with named parameters and adds an injection test.",
++  "expected": "ANALYSE_WITH_PRIMARY"
++ },
++ {
++  "id": "t15",
++  "text": "Implements Kafka consumer with idempotent processing keyed on event id, dead-letter topic and backoff configuration.",
++  "expected": "ANALYSE_WITH_PRIMARY"
++ },
++ {
++  "id": "t16",
++  "text": "Introduces an Angular signal-based store for the filter state, with OnPush components and unit tests for the reducers.",
++  "expected": "ANALYSE_WITH_PRIMARY"
++ },
++ {
++  "id": "t17",
++  "text": "Adds a composite index and rewrites a correlated subquery to a join in an Oracle migration, with an explain-plan note in the PR.",
++  "expected": "ANALYSE_WITH_PRIMARY"
++ },
++ {
++  "id": "t18",
++  "text": "Adds Spring Security method-level authorization on the export endpoint and tests for the 403 and 401 paths.",
++  "expected": "ANALYSE_WITH_PRIMARY"
++ },
++ {
++  "id": "t19",
++  "text": "Extracts payment retry policy into a strategy interface with three implementations and parameterised tests.",
++  "expected": "ANALYSE_WITH_PRIMARY"
++ },
++ {
++  "id": "t20",
++  "text": "Fixes a race in the cache refresher by replacing double-checked locking with a computeIfAbsent, adds a stress test.",
++  "expected": "ANALYSE_WITH_PRIMARY"
++ }
++]
+\ No newline at end of file
+diff --git a/docs/execution/reports/T18.md b/docs/execution/reports/T18.md
+new file mode 100644
+index 0000000..e30b8be
+--- /dev/null
++++ b/docs/execution/reports/T18.md
+@@ -0,0 +1,16 @@
++# T18 report (agent-a2)
++
++Task: T18 · Parent: P4 · Status: TESTING (local commits on task/T18, not pushed) · Acceptance 5/5 pending final verify
++
++## Delivered (`com.smg.ai`, V13)
++- `FallbackProperties` (`smg.ai.fallback.*`; http only for loopback, concurrency default 1, authority default TRIAGE_ONLY), `FallbackService` (reuses `QwenClient`; attempts as FALLBACK; no retry/breaker), `Triage*` (`TriageResult` holds enums only, so no claim can exist), `FallbackRouter`, `FallbackConfig`.
++- `SEMANTIC_QUALIFIED` fails startup without a `fallback_qualification` row for the model (admin SQL, documented).
++- Routing: breaker open or retries exhausted: triage goes to the fallback; semantic work gets checkpoint plus `TaskEngine.defer` (RETRY_WAIT, `deferred_reason`, retry budget unspent). Fallback SKIP/LOW_VALUE verdicts go to `fallback_recheck`; `requeueRechecks` (scheduled) creates a `TRIAGE_RECHECK` task once the primary is available.
++- `FallbackBenchmark` (standalone main), 20 cases in `contracts/fallback/`, README appended.
++- Refactor: `AttemptLog` shared with `QwenService`.
++
++## Outside brief paths
++`TaskEngine.defer` and claim clears `deferred_reason`; `MigrationTest`; `CircuitBreaker.isOpen`, `QwenService.available`.
++
++## NEW_TASK_REQUEST
++A `TRIAGE_RECHECK` handler (pipeline task that holds the item text). Without it a re-queued task fails non-retryably. Parent P4, S.
+diff --git a/scripts/env-check/README.md b/scripts/env-check/README.md
+index a9b0df1..238113d 100644
+--- a/scripts/env-check/README.md
++++ b/scripts/env-check/README.md
+@@ -12,3 +12,16 @@ Read-only probes of the real GitLab, SonarQube, Qwen and Oracle. They contain no
+ 
+ Send back the `env-results/` folder after reading it once: bodies contain real project and user names; no tokens are stored. Compare against `contracts/` and `docs/execution/capability-matrix.md`.
+ - Tokens must not contain `"` or `\` (curl config quoting); rotate such a token or pass it via a file.
++
++## CPU fallback benchmark (T18, DEP-04; run on the Windows 16 GB machine)
++
++Measures the local fallback model on 20 labelled triage cases (`contracts/fallback/triage-cases.json`): latency p50/p95, agreement with the labels and, optionally, peak memory. It needs only Java 21, the built `smg-app.jar` and a running OpenAI-compatible local server (llama.cpp `llama-server`, Ollama or similar). No database, no GitLab, no Qwen.
++
++1. Start the fallback server on localhost with the candidate model, for example `llama-server -m model.gguf --port 8081`. Plain `http://` is accepted for localhost only.
++2. From the repository root (so the default cases path resolves):
++   `java -cp backend\smg-app\target\smg-app.jar -Dloader.main=com.smg.ai.FallbackBenchmark org.springframework.boot.loader.launch.PropertiesLauncher --base-url=http://localhost:8081 --model=<model id as the server reports it> [--cases=FILE] [--out=env-results] [--server-pid=PID]`
++3. Output: a summary line and `env-results/fallback-benchmark-<model>-<UTC time>.json` (per-case verdict, agreement, latency, errors; no case text). An API key, if the server needs one, goes in env `SMG_FALLBACK_API_KEY`.
++4. `peakRssKb` is filled only on Linux with `--server-pid` (reads `VmHWM`). On Windows read the server's peak working set in Task Manager or `Get-Process <name> | Select PeakWorkingSet64` during the run and note it next to the report.
++5. Send back the JSON. The 20 cases are synthetic; add real anonymised cases before treating agreement as a qualification result.
++
++Authority stays `TRIAGE_ONLY` (`smg.ai.fallback.authority`). `SEMANTIC_QUALIFIED` makes startup fail unless an admin has stored a qualification for that model id: `INSERT INTO fallback_qualification (model_identifier, sample_size, agreement, qualified_by) VALUES ('<model id>', 20, 0.95, '<who>');`. The benchmark never writes this record.
