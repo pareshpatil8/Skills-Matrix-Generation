@@ -48,6 +48,8 @@ import org.springframework.session.web.http.DefaultCookieSerializer;
 @OpenAPIDefinition(security = {@SecurityRequirement(name = "session"), @SecurityRequirement(name = "csrf")})
 class SecurityConfig {
   static final String LOGIN = "/api/v1/auth/login";
+  /** Authenticated by the per-endpoint webhook secret (T09), not by session or CSRF token. */
+  static final String WEBHOOK = "/api/v1/webhooks/gitlab/*";
 
   /** Forces the deferred CSRF token so the SPA receives the XSRF-TOKEN cookie on its first request. */
   private static final Filter LOAD_CSRF_TOKEN = (req, res, chain) -> {
@@ -107,9 +109,10 @@ class SecurityConfig {
     return http
         .authorizeHttpRequests(a -> a
             .requestMatchers(HttpMethod.POST, LOGIN).permitAll()
+            .requestMatchers(HttpMethod.POST, WEBHOOK).permitAll()
             .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
             .anyRequest().authenticated())
-        .csrf(c -> c.spa().csrfTokenRepository(csrf))
+        .csrf(c -> c.spa().csrfTokenRepository(csrf).ignoringRequestMatchers(WEBHOOK))
         .addFilterAfter(LOAD_CSRF_TOKEN, CsrfFilter.class)
         .securityContext(s -> s.securityContextRepository(context))
         .exceptionHandling(e -> e

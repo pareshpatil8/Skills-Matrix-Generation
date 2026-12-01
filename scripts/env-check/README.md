@@ -25,3 +25,10 @@ Measures the local fallback model on 20 labelled triage cases (`contracts/fallba
 5. Send back the JSON. The 20 cases are synthetic; add real anonymised cases before treating agreement as a qualification result.
 
 Authority stays `TRIAGE_ONLY` (`smg.ai.fallback.authority`). `SEMANTIC_QUALIFIED` makes startup fail unless an admin has stored a qualification for that model id: `INSERT INTO fallback_qualification (model_identifier, sample_size, agreement, qualified_by) VALUES ('<model id>', 20, 0.95, '<who>');`. The benchmark never writes this record.
+
+## Webhooks (T09, T09-ENV)
+
+Runbook: `docs/runbooks/webhooks.md`; report template: `docs/runbooks/webhooks-report-template.md`. Needs `bash`, `curl`, `jq`; secrets only from env vars.
+
+- `scripts/webhook-simulator.sh` replays the 7 fixtures from `contracts/gitlab/webhooks/` against one SMG endpoint: valid token, wrong and missing token, a duplicate, out-of-order delivery and a burst. `WEBHOOK_URL=https://smg/api/v1/webhooks/gitlab/<id> WEBHOOK_TOKEN=... scripts/webhook-simulator.sh` (`BURST=20`, `FIXTURES=dir` optional). Exit 0 = all checks passed. Idempotency keys are generated per delivery because the fixtures share one.
+- `verify-webhooks.sh` (here): `SMG_URL SMG_USER SMG_PASSWORD SOURCE_ID GITLAB_URL GITLAB_TOKEN GITLAB_PROJECT [HOOK_ID] ./verify-webhooks.sh`. Creates a throwaway branch, commit, MR, note and pipeline in the test project, waits until SMG shows each event PROCESSED, optionally has GitLab resend a delivery (deduplication), cleans up and writes `env-results/webhooks-report.md`.

@@ -527,6 +527,61 @@
         }
       }
     },
+    "/api/v1/sources/{id}/webhook-secret" : {
+      "get" : {
+        "tags" : [ "webhook-secret-controller" ],
+        "operationId" : "get_1",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/State"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put" : {
+        "tags" : [ "webhook-secret-controller" ],
+        "operationId" : "set",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/Secret"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK"
+          }
+        }
+      }
+    },
     "/api/v1/sources/{id}/scope" : {
       "put" : {
         "tags" : [ "source-controller" ],
@@ -621,6 +676,36 @@
         "responses" : {
           "200" : {
             "description" : "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/webhooks/gitlab/{endpointId}" : {
+      "post" : {
+        "tags" : [ "webhook-controller" ],
+        "operationId" : "receive",
+        "parameters" : [ {
+          "name" : "endpointId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "object",
+                  "additionalProperties" : {
+                    "type" : "string"
+                  }
+                }
+              }
+            }
           }
         }
       }
@@ -1657,6 +1742,45 @@
         }
       }
     },
+    "/api/v1/sources/{id}/webhook-events" : {
+      "get" : {
+        "tags" : [ "webhook-event-controller" ],
+        "operationId" : "list_5",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }, {
+          "name" : "limit",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 50
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/View"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/sources/{endpointId}/sonar/projects/{projectKey}/coverage" : {
       "get" : {
         "tags" : [ "sonar-controller" ],
@@ -1985,7 +2109,7 @@
     "/api/v1/audit" : {
       "get" : {
         "tags" : [ "audit-controller" ],
-        "operationId" : "list_5",
+        "operationId" : "list_6",
         "parameters" : [ {
           "name" : "category",
           "in" : "query",
@@ -2241,6 +2365,17 @@
           }
         },
         "required" : [ "baseUrl", "enabled", "name" ]
+      },
+      "Secret" : {
+        "type" : "object",
+        "properties" : {
+          "secret" : {
+            "type" : "string",
+            "maxLength" : 255,
+            "minLength" : 16
+          }
+        },
+        "required" : [ "secret" ]
       },
       "Scope" : {
         "type" : "object",
@@ -2839,6 +2974,14 @@
           }
         }
       },
+      "State" : {
+        "type" : "object",
+        "properties" : {
+          "configured" : {
+            "type" : "boolean"
+          }
+        }
+      },
       "Link" : {
         "type" : "object",
         "properties" : {
@@ -2882,30 +3025,6 @@
               "type" : "integer",
               "format" : "int64"
             }
-          }
-        }
-      },
-      "State" : {
-        "type" : "object",
-        "properties" : {
-          "throttled" : {
-            "type" : "boolean"
-          },
-          "cpu" : {
-            "type" : "number",
-            "format" : "double"
-          },
-          "heap" : {
-            "type" : "number",
-            "format" : "double"
-          },
-          "cpuMax" : {
-            "type" : "number",
-            "format" : "double"
-          },
-          "heapMax" : {
-            "type" : "number",
-            "format" : "double"
           }
         }
       },

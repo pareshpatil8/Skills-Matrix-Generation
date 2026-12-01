@@ -26,7 +26,7 @@ import org.springframework.stereotype.Component;
  * Blobs sealed before that change (no AAD) no longer open; none exist in production, so there is no data migration.
  */
 @Component
-class SecretCipher {
+public class SecretCipher {
   private static final Logger LOG = LoggerFactory.getLogger(SecretCipher.class);
   private static final int NONCE_BYTES = 12;
   private static final SecureRandom RANDOM = new SecureRandom();
@@ -72,32 +72,41 @@ class SecretCipher {
     }
   }
 
-  String keyId() {
+  public String keyId() {
     return keyId;
   }
 
   byte[] seal(String secret, long aliasId) {
+    return seal(secret, "credential_alias:" + aliasId);
+  }
+
+  /** {@code aad} binds the blob to its row and table: a blob copied elsewhere fails to open. */
+  public byte[] seal(String secret, String aad) {
     byte[] nonce = new byte[NONCE_BYTES];
     RANDOM.nextBytes(nonce);
-    byte[] ct = run(Cipher.ENCRYPT_MODE, nonce, aliasId, secret.getBytes(StandardCharsets.UTF_8));
+    byte[] ct = run(Cipher.ENCRYPT_MODE, nonce, aad, secret.getBytes(StandardCharsets.UTF_8));
     return ByteBuffer.allocate(NONCE_BYTES + ct.length).put(nonce).put(ct).array();
   }
 
   /** A blob sealed under another key id is refused: master-key rotation is a re-seal runbook step (T29). */
   String open(byte[] blob, String storedKeyId, long aliasId) {
+    return open(blob, storedKeyId, "credential_alias:" + aliasId);
+  }
+
+  public String open(byte[] blob, String storedKeyId, String aad) {
     if (!keyId.equals(storedKeyId)) {
       throw new IllegalStateException("Secret was sealed with key '" + storedKeyId + "', active key is '" + keyId + "'");
     }
     byte[] nonce = Arrays.copyOfRange(blob, 0, NONCE_BYTES);
-    return new String(run(Cipher.DECRYPT_MODE, nonce, aliasId, Arrays.copyOfRange(blob, NONCE_BYTES, blob.length)),
+    return new String(run(Cipher.DECRYPT_MODE, nonce, aad, Arrays.copyOfRange(blob, NONCE_BYTES, blob.length)),
         StandardCharsets.UTF_8);
   }
 
-  private byte[] run(int mode, byte[] nonce, long aliasId, byte[] input) {
+  private byte[] run(int mode, byte[] nonce, String aad, byte[] input) {
     try {
       Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
       cipher.init(mode, key, new GCMParameterSpec(128, nonce));
-      cipher.updateAAD(("credential_alias:" + aliasId).getBytes(StandardCharsets.UTF_8));
+      cipher.updateAAD(aad.getBytes(StandardCharsets.UTF_8));
       return cipher.doFinal(input);
     } catch (GeneralSecurityException e) {
       throw new IllegalStateException("Secret could not be processed (wrong key or corrupted data)");

@@ -371,7 +371,8 @@ class SecurityTest {
   /** Deny by default for authorisation too: every /api handler needs @PreAuthorize unless listed here. */
   @Test
   void everyApiEndpointDeclaresAPermission() {
-    Set<String> anyAuthenticated = Set.of("/api/v1/auth/login", "/api/v1/auth/logout", "/api/v1/auth/me", "/api/v1/system/info");
+    Set<String> anyAuthenticated = Set.of("/api/v1/auth/login", "/api/v1/auth/logout", "/api/v1/auth/me", "/api/v1/system/info",
+        "/api/v1/webhooks/gitlab/{endpointId}"); // webhook: authenticated by its per-endpoint secret (T09)
     List<String> unguarded = new ArrayList<>();
     mappings.getHandlerMethods().forEach((info, method) -> {
       Set<String> paths = info.getPatternValues();
