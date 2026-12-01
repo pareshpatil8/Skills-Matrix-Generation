@@ -286,7 +286,7 @@ tasks:
     title: Attribution, typed observations, claim validators, quarantine
     depends_on: [T10, T16, T17, T18, T37]
     effort: 5
-    status: BLOCKED
+    status: READY
     external: false
     owner: null
     branch: null
@@ -637,13 +637,13 @@ tasks:
     title: CR-04 temporary shallow/partial git fetch for truncated MR diffs, cleaned cache
     depends_on: [T07]
     effort: 3
-    status: RUNNING
+    status: DONE
     external: false
     owner: agent-c
     branch: task/T37
     base_commit: 8040b1c7f192055a64db36f53018110fe38163d9
-    head_commit: null
-    lease_expires_at: '2026-12-01T07:00:59Z'
+    head_commit: 4216c081c8cf8add3850649b802c936d16303cee
+    lease_expires_at: null
     retry_count: 0
   - id: T38
     parent: P2
