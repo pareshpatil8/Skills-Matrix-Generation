@@ -1153,10 +1153,10 @@ index 0000000..343e61a
 +}
 diff --git a/backend/smg-app/src/test/java/com/smg/ingest/sonar/SonarIngestTest.java b/backend/smg-app/src/test/java/com/smg/ingest/sonar/SonarIngestTest.java
 new file mode 100644
-index 0000000..6917d9e
+index 0000000..20328f0
 --- /dev/null
 +++ b/backend/smg-app/src/test/java/com/smg/ingest/sonar/SonarIngestTest.java
-@@ -0,0 +1,530 @@
+@@ -0,0 +1,531 @@
 +package com.smg.ingest.sonar;
 +
 +import static org.assertj.core.api.Assertions.assertThat;
@@ -1643,9 +1643,10 @@ index 0000000..6917d9e
 +  void linkIsCreatedListedAndAudited() throws Exception {
 +    long ep = sonar(stub("webservices-list.community.json"));
 +    String ref = "grp/app-" + SEQ.incrementAndGet();
-+    mvc.perform(as(post(path(ep, "/links")), "MANAGE_SOURCES").content(link(ref, "grp:app")))
-+        .andExpect(status().isCreated()).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
-+            .string("Location", org.hamcrest.Matchers.startsWith("/api/v1/sources/" + ep + "/sonar/links/")));
++    String loc = mvc.perform(as(post(path(ep, "/links")), "MANAGE_SOURCES").content(link(ref, "grp:app")))
++        .andExpect(status().isCreated()).andReturn().getResponse().getHeader("Location");
++    long id = jdbc.sql("SELECT id FROM sonar_project_link WHERE gitlab_project_ref = ?").param(ref).query(Long.class).single();
++    assertThat(loc).isEqualTo("/api/v1/sources/" + ep + "/sonar/links/" + id);
 +    JsonNode list = JSON.readTree(send(get(path(ep, "/links")), "VIEW_ASSESSMENTS", null, 200));
 +    assertThat(list).hasSize(1);
 +    assertThat(list.get(0).path("gitlabProjectRef").asString()).isEqualTo(ref);
