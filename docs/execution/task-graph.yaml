@@ -130,13 +130,13 @@ tasks:
     title: Capability-adaptive SonarQube connector
     depends_on: [T02a, T03, T06]
     effort: 4
-    status: RUNNING
+    status: TESTING
     external: false
     owner: agent-a2
     branch: task/T08
     base_commit: c9a72b635c341025bfba8c6513c142867c8cba4b
     head_commit: null
-    lease_expires_at: '2026-12-01T03:58:18Z'
+    lease_expires_at: '2026-12-01T04:04:48Z'
     retry_count: 0
   - id: T09
     parent: P2
@@ -221,13 +221,13 @@ tasks:
     title: Scheduler, targeted refresh, adaptive throttling
     depends_on: [T12, T13]
     effort: 4
-    status: TESTING
+    status: DONE
     external: false
     owner: agent-c
     branch: task/T14
     base_commit: ed7e2a836d8d7a6f0968708dc32440e6a198ba0b
-    head_commit: null
-    lease_expires_at: '2026-12-01T03:38:56Z'
+    head_commit: 2e4c5cc5e91f88b8e4c4ac7d62f0a72d892aad95
+    lease_expires_at: null
     retry_count: 0
   - id: T15
     parent: P3
@@ -299,13 +299,13 @@ tasks:
     title: Versioned taxonomy, role targets, Excel import/export, candidates
     depends_on: [T04, T05, D-03]
     effort: 4
-    status: TESTING
+    status: DONE
     external: false
     owner: agent-a
     branch: task/T20
     base_commit: ed7e2a836d8d7a6f0968708dc32440e6a198ba0b
-    head_commit: null
-    lease_expires_at: '2026-12-01T03:03:06Z'
+    head_commit: 2e4c5cc5e91f88b8e4c4ac7d62f0a72d892aad95
+    lease_expires_at: null
     retry_count: 0
   - id: T21
     parent: P5
