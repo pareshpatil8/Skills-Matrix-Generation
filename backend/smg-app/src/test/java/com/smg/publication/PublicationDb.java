@@ -35,6 +35,9 @@ final class PublicationDb implements AutoCloseable {
   final long competencyA;
   final long competencyB;
   private long taskSeq;
+  private long endpoint;
+  private long modelConfig;
+  private long sourceSeq;
 
   PublicationDb() {
     ds.setJdbcUrl("jdbc:h2:mem:pub" + UUID.randomUUID() + ";MODE=Oracle;LOCK_TIMEOUT=10000");
@@ -43,7 +46,7 @@ final class PublicationDb implements AutoCloseable {
     jdbc = JdbcClient.create(ds);
     tx = new TransactionTemplate(new DataSourceTransactionManager(ds));
     publication = new Publication(ds, Clock.fixed(NOW.toInstant(), ZoneOffset.UTC));
-    long endpoint = insert("INSERT INTO source_endpoint (kind, name, base_url) VALUES ('GITLAB', 'gl', "
+    endpoint = insert("INSERT INTO source_endpoint (kind, name, base_url) VALUES ('GITLAB', 'gl', "
         + "'https://gl.example.internal')");
     project = insert("INSERT INTO gitlab_project (endpoint_id, gitlab_project_id, path_with_namespace, status) "
         + "VALUES (?, 1, 'g/a', 'ACTIVE')", endpoint);
@@ -97,6 +100,66 @@ final class PublicationDb implements AutoCloseable {
         competency, scopeKey, methodology, LocalDateTime.ofInstant(asOf.toInstant(), ZoneOffset.UTC),
         insufficient ? null : new BigDecimal("3.75"), new BigDecimal("40.00"), state,
         insufficient ? "{\"reason\":\"INSUFFICIENT_EVIDENCE\",\"failed\":[\"minSources\"]}" : "{}");
+  }
+
+  /** A score whose explanation lists {@code contributions} (as the scorer writes it). */
+  long scoreWith(long developer, long competency, String scopeKey, long methodology, OffsetDateTime asOf,
+      long... contributions) {
+    return insert("INSERT INTO competency_score (developer_id, competency_id, scope_key, methodology_version_id, "
+        + "as_of, proficiency, eci, evidence_state, explanation_json) VALUES (?, ?, ?, ?, ?, 5, 50, 'VERIFIED', ?)",
+        developer, competency, scopeKey, methodology, LocalDateTime.ofInstant(asOf.toInstant(), ZoneOffset.UTC),
+        "{\"contributions\":" + Arrays.toString(contributions).replace(" ", "") + "}");
+  }
+
+  /** An observation on a new GitLab merge request whose source event is at {@code eventTime}. */
+  long observation(OffsetDateTime eventTime, Long supersedes) {
+    long n = ++sourceSeq;
+    long object = insert("INSERT INTO source_object (endpoint_id, project_id, object_type, external_id) "
+        + "VALUES (?, ?, 'MERGE_REQUEST', ?)", endpoint, project, "mr-" + n);
+    long cursor = jdbc.sql("SELECT id FROM source_sync_cursor WHERE project_id = ?").param(project).query(Long.class)
+        .optional().orElseGet(() -> insert("INSERT INTO source_sync_cursor (endpoint_id, project_id, cursor_type) "
+            + "VALUES (?, ?, 'MERGE_REQUEST')", endpoint, project));
+    long batch = insert("INSERT INTO collection_batch (cursor_id, object_count, started_at, finished_at) "
+        + "VALUES (?, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)", cursor);
+    return observe(object, batch, eventTime, supersedes);
+  }
+
+  /** Once per database (one link per project): an observation on a new Sonar issue of the project's link, whose source event is at {@code eventTime}. */
+  long sonarObservation(OffsetDateTime eventTime) {
+    long n = ++sourceSeq;
+    long user = insert("INSERT INTO app_user (username, display_name, password_hash) VALUES (?, 'S', 'x')", "s" + n);
+    long link = insert("INSERT INTO sonar_project_link (endpoint_id, project_id, gitlab_project_ref, "
+        + "sonar_project_key, created_by) VALUES (?, ?, ?, ?, ?)", endpoint, project, "g/s" + n, "s" + n, user);
+    long cursor = insert("INSERT INTO sonar_cursor (endpoint_id, project_key) VALUES (?, ?)", endpoint, "s" + n);
+    long batch = insert("INSERT INTO collection_batch (sonar_cursor_id, object_count, started_at, finished_at) "
+        + "VALUES (?, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)", cursor);
+    long object = insert("INSERT INTO source_object (endpoint_id, sonar_project_link_id, object_type, external_id) "
+        + "VALUES (?, ?, 'SONAR_ISSUE', ?)", endpoint, link, "issue-" + n);
+    return observe(object, batch, eventTime, null);
+  }
+
+  private long observe(long object, long batch, OffsetDateTime eventTime, Long supersedes) {
+    if (modelConfig == 0) {
+      modelConfig = insert("INSERT INTO model_config_version (model_identifier, endpoint_ref, prompt_version, "
+          + "schema_version, transport) VALUES ('qwen', 'https://q', 'evidence-1', 'finding-1', 'HTTPS')");
+    }
+    String fingerprint = String.format("%064d", ++sourceSeq);
+    long version = insert("INSERT INTO source_object_version (source_object_id, revision, content_fingerprint, "
+        + "event_time, updated_time, batch_id, payload_json, diff_complete) VALUES (?, 1, ?, ?, CURRENT_TIMESTAMP, ?, "
+        + "'{}', 1)", object, fingerprint, eventTime, batch);
+    return insert("INSERT INTO technical_observation (object_version_id, claim_type, facts_json, extractor_version, "
+        + "model_config_id, prompt_version, validator_version, input_fingerprint, supersedes_id) "
+        + "VALUES (?, 'C', '{}', 'x1', ?, 'p', 'v1', ?, ?)", version, modelConfig, fingerprint, supersedes);
+  }
+
+  /** {@code developer}'s contribution from {@code observation} to the first indicator of {@code competency}. */
+  long contribution(long observation, long developer, long competency, long methodology) {
+    long indicator = jdbc.sql("SELECT MIN(id) FROM competency_indicator WHERE competency_id = ?").param(competency)
+        .query(Long.class).single();
+    long map = insert("INSERT INTO observation_competency_map (observation_id, indicator_id, mapping_rule_version) "
+        + "VALUES (?, ?, ?)", observation, indicator, "r" + methodology);
+    return insert("INSERT INTO competency_contribution (map_id, methodology_version_id, developer_id, competency_id, "
+        + "contribution_value) VALUES (?, ?, ?, ?, 1)", map, methodology, developer, competency);
   }
 
   void publish(long run, long methodology, OffsetDateTime asOf) {

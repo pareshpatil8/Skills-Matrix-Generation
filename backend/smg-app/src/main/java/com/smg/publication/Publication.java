@@ -7,14 +7,19 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
 import javax.sql.DataSource;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.jdbc.support.KeyHolder;
 import org.springframework.stereotype.Service;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -24,6 +29,8 @@ import tools.jackson.databind.json.JsonMapper;
  * <li>Every run writes its scores as scoped_result rows.</li>
  * <li>A complete (SUCCEEDED or SUCCEEDED_WITH_LIMITATIONS) org-wide run also moves the canonical projection to its
  * newer scores; a narrower scope never touches it (invariant 10).</li>
+ * <li>Each canonical replacement records its {@link ChangeReason} (invariant 6). A METHODOLOGY_CHANGE also marks the
+ * series break on this run's snapshot (method_comparison_marker, PR-F031); old snapshots stay untouched (AT-13).</li>
  * <li>A complete run gets an insert-only snapshot with its coverage (invariant 5).</li>
  * <li>Only a SUCCEEDED run is FINALIZED. Any other run is PARTIALLY_PUBLISHED, so it is provisional wherever its
  * results appear (PR-F029), until a later run replaces them. A FAILED run publishes nothing.</li>
@@ -43,6 +50,23 @@ public class Publication {
 
   private record Score(long id, long developerId, long competencyId) {
   }
+
+  private record Previous(long scoreId, OffsetDateTime sourceWatermark) {
+  }
+
+  private record Head(long methodologyVersionId, String scopeKey, String explanationJson) {
+  }
+
+  /** Bind-list size per IN list (Oracle allows 1000, ORA-01795). */
+  static final int CHUNK = 500;
+  private static final String OBSERVATIONS = "SELECT m.observation_id, "
+      + "CASE WHEN o.supersedes_id IS NULL THEN 0 ELSE 1 END, "
+      + "CASE WHEN EXISTS (SELECT 1 FROM technical_observation n WHERE n.supersedes_id = o.id) THEN 1 ELSE 0 END, "
+      + "sv.event_time, CASE WHEN so.sonar_project_link_id IS NULL THEN 0 ELSE 1 END "
+      + "FROM competency_contribution c JOIN observation_competency_map m ON m.id = c.map_id "
+      + "JOIN technical_observation o ON o.id = m.observation_id "
+      + "JOIN source_object_version sv ON sv.id = o.object_version_id "
+      + "JOIN source_object so ON so.id = sv.source_object_id WHERE c.id IN (:ids)";
 
   private final JdbcClient jdbc;
   private final Outbox outbox;
@@ -76,16 +100,21 @@ public class Publication {
     if (done.complete()) {
       Optional<Config> config = jdbc.sql("SELECT id, window_months FROM canonical_profile_config "
           + "WHERE status = 'ACTIVE'").query(Config.class).optional();
+      Set<Long> oldMethods = new TreeSet<>();
       if (config.isPresent() && orgWide(run, config.get())) {
-        scores.forEach(s -> project(config.get().id(), s, runId, done, run.sourceCutoff(), asOf, now));
+        scores.forEach(s -> project(config.get().id(), s, runId, done, run.sourceCutoff(), asOf, now)
+            .ifPresent(oldMethods::add));
       }
       KeyHolder key = new GeneratedKeyHolder();
       jdbc.sql("INSERT INTO assessment_snapshot (run_id, methodology_version_id, scope_fingerprint, source_cutoff, "
           + "coverage_json, finalized_at) VALUES (?, ?, ?, ?, ?, ?)")
           .params(runId, methodologyId, run.scopeKey(), run.sourceCutoff(), done.coverageJson(), now)
           .update(key, "id");
+      long snapshot = key.getKey().longValue();
       jdbc.sql("INSERT INTO snapshot_result (snapshot_id, score_id) SELECT ?, score_id FROM scoped_result "
-          + "WHERE run_id = ?").params(key.getKey().longValue(), runId).update();
+          + "WHERE run_id = ?").params(snapshot, runId).update();
+      oldMethods.forEach(old -> jdbc.sql("INSERT INTO method_comparison_marker (snapshot_id, old_methodology_id, "
+          + "new_methodology_id) VALUES (?, ?, ?)").params(snapshot, old, methodologyId).update());
     }
     String publication = done.state().equals("SUCCEEDED") ? "FINALIZED" : "PARTIALLY_PUBLISHED";
     jdbc.sql("UPDATE assessment_run SET publication_state = ? WHERE id = ?").params(publication, runId).update();
@@ -105,22 +134,54 @@ public class Publication {
         && s.from() == null && Objects.equals(s.months(), config.windowMonths());
   }
 
-  /** Moves the projection row to {@code s} unless it already holds a newer analysis. */
-  private void project(long configId, Score s, long runId, RunStates.Completion done, OffsetDateTime cutoff,
+  /**
+   * Moves the projection row to {@code s} unless it already holds a newer analysis, recording the change reason.
+   * Returns the replaced score's methodology when the reason is METHODOLOGY_CHANGE.
+   */
+  private Optional<Long> project(long configId, Score s, long runId, RunStates.Completion done, OffsetDateTime cutoff,
       OffsetDateTime asOf, OffsetDateTime now) {
     String coverage = done.coverageJson();
+    Optional<Previous> previous = jdbc.sql("SELECT score_id, source_watermark FROM canonical_current_profile "
+        + "WHERE config_id = ? AND developer_id = ? AND competency_id = ? FOR UPDATE") // concurrent runs queue here
+        .params(configId, s.developerId(), s.competencyId()).query(Previous.class).optional();
+    if (previous.isEmpty()) {
+      jdbc.sql("INSERT INTO canonical_current_profile (config_id, developer_id, competency_id, score_id, run_id, "
+          + "coverage_json, source_watermark, analysis_watermark, published_watermark) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ? "
+          + "FROM dual WHERE NOT EXISTS (SELECT 1 FROM canonical_current_profile WHERE config_id = ? "
+          + "AND developer_id = ? AND competency_id = ?)") // a concurrent first publication keeps its row
+          .params(configId, s.developerId(), s.competencyId(), s.id(), runId, coverage, cutoff, asOf, now, configId,
+              s.developerId(), s.competencyId())
+          .update();
+      return Optional.empty();
+    }
+    Previous p = previous.get();
     if (jdbc.sql("UPDATE canonical_current_profile SET score_id = ?, run_id = ?, coverage_json = ?, "
         + "source_watermark = ?, analysis_watermark = ?, published_watermark = ? WHERE config_id = ? "
         + "AND developer_id = ? AND competency_id = ? AND analysis_watermark <= ?")
         .params(s.id(), runId, coverage, cutoff, asOf, now, configId, s.developerId(), s.competencyId(), asOf)
         .update() == 0) {
-      jdbc.sql("INSERT INTO canonical_current_profile (config_id, developer_id, competency_id, score_id, run_id, "
-          + "coverage_json, source_watermark, analysis_watermark, published_watermark) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ? "
-          + "FROM dual WHERE NOT EXISTS (SELECT 1 FROM canonical_current_profile WHERE config_id = ? "
-          + "AND developer_id = ? AND competency_id = ?)")
-          .params(configId, s.developerId(), s.competencyId(), s.id(), runId, coverage, cutoff, asOf, now, configId,
-              s.developerId(), s.competencyId())
-          .update();
+      return Optional.empty();
     }
+    ChangeReason.Side from = side(p.scoreId());
+    String reason = ChangeReason.of(from, side(s.id()), p.sourceWatermark());
+    jdbc.sql("INSERT INTO score_change_reason (from_score_id, to_score_id, reason, created_at) VALUES (?, ?, ?, ?)")
+        .params(p.scoreId(), s.id(), reason, now).update();
+    return reason.equals("METHODOLOGY_CHANGE") ? Optional.of(from.methodologyId()) : Optional.empty();
+  }
+
+  /** A score's methodology, scope key and the observations behind its contributions. */
+  private ChangeReason.Side side(long scoreId) {
+    Head head = jdbc.sql("SELECT methodology_version_id, scope_key, explanation_json FROM competency_score WHERE id = ?")
+        .param(scoreId).query(Head.class).single();
+    List<Long> ids = JSON.readTree(head.explanationJson()).path("contributions").valueStream().map(JsonNode::asLong)
+        .toList();
+    Map<Long, ChangeReason.Obs> observations = new HashMap<>();
+    for (int i = 0; i < ids.size(); i += CHUNK) {
+      jdbc.sql(OBSERVATIONS).param("ids", ids.subList(i, Math.min(i + CHUNK, ids.size()))).query(rs -> {
+        observations.put(rs.getLong(1), new ChangeReason.Obs(rs.getInt(2) == 1, rs.getInt(3) == 1,
+            rs.getObject(4, OffsetDateTime.class), rs.getInt(5) == 1));
+      });
+    }
+    return new ChangeReason.Side(head.methodologyVersionId(), head.scopeKey(), observations);
   }
 }

@@ -1330,6 +1330,80 @@
         }
       }
     },
+    "/api/v1/ratings/{id}/reject" : {
+      "post" : {
+        "tags" : [ "rating-controller" ],
+        "operationId" : "reject_1",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/Decision"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Rating"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ratings/{id}/approve" : {
+      "post" : {
+        "tags" : [ "rating-controller" ],
+        "operationId" : "approve_1",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/Decision"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Rating"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/methodologies/{id}/submit" : {
       "post" : {
         "tags" : [ "scoring-controller" ],
@@ -1353,7 +1427,7 @@
     "/api/v1/methodologies/{id}/reject" : {
       "post" : {
         "tags" : [ "scoring-controller" ],
-        "operationId" : "reject_1",
+        "operationId" : "reject_2",
         "parameters" : [ {
           "name" : "id",
           "in" : "path",
@@ -1383,7 +1457,7 @@
     "/api/v1/methodologies/{id}/approve" : {
       "post" : {
         "tags" : [ "scoring-controller" ],
-        "operationId" : "approve_1",
+        "operationId" : "approve_2",
         "parameters" : [ {
           "name" : "id",
           "in" : "path",
@@ -1624,7 +1698,7 @@
     "/api/v1/identity/aliases/{id}/reject" : {
       "post" : {
         "tags" : [ "identity-controller" ],
-        "operationId" : "reject_2",
+        "operationId" : "reject_3",
         "parameters" : [ {
           "name" : "id",
           "in" : "path",
@@ -1677,6 +1751,71 @@
         "responses" : {
           "200" : {
             "description" : "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/competency-results/{scoreId}/ratings" : {
+      "get" : {
+        "tags" : [ "rating-controller" ],
+        "operationId" : "ratings",
+        "parameters" : [ {
+          "name" : "scoreId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/Rating"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post" : {
+        "tags" : [ "rating-controller" ],
+        "operationId" : "rate",
+        "parameters" : [ {
+          "name" : "scoreId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/NewRating"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "description" : "Created",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Rating"
+                }
+              }
+            }
           }
         }
       }
@@ -2470,6 +2609,64 @@
         }
       }
     },
+    "/api/v1/developers/{id}/progression" : {
+      "get" : {
+        "tags" : [ "progression-controller" ],
+        "operationId" : "progression",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }, {
+          "name" : "competencyId",
+          "in" : "query",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64",
+            "exclusiveMinimum" : 0
+          }
+        }, {
+          "name" : "page",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 0,
+            "maximum" : 1000000,
+            "minimum" : 0
+          }
+        }, {
+          "name" : "size",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PagePoint"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/competency-results/{scoreId}/explanation" : {
       "get" : {
         "tags" : [ "scoring-controller" ],
@@ -3172,6 +3369,53 @@
         },
         "required" : [ "gitlabProjectRef", "sonarProjectKey" ]
       },
+      "Decision" : {
+        "type" : "object",
+        "properties" : {
+          "rationale" : {
+            "type" : "string",
+            "maxLength" : 2000,
+            "minLength" : 0
+          }
+        },
+        "required" : [ "rationale" ]
+      },
+      "Rating" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "scoreId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "rater" : {
+            "type" : "string"
+          },
+          "kind" : {
+            "type" : "string"
+          },
+          "rating" : {
+            "type" : "number"
+          },
+          "state" : {
+            "type" : "string"
+          },
+          "rationale" : {
+            "type" : "string"
+          },
+          "decidesId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
       "Rejection" : {
         "type" : "object",
         "properties" : {
@@ -3225,6 +3469,26 @@
             "format" : "int64"
           }
         }
+      },
+      "NewRating" : {
+        "type" : "object",
+        "properties" : {
+          "kind" : {
+            "type" : "string",
+            "pattern" : "SELF|MANAGER|OFFICIAL"
+          },
+          "rating" : {
+            "type" : "number",
+            "maximum" : 10,
+            "minimum" : 0
+          },
+          "rationale" : {
+            "type" : "string",
+            "maxLength" : 2000,
+            "minLength" : 0
+          }
+        },
+        "required" : [ "kind", "rating", "rationale" ]
       },
       "LoginRequest" : {
         "type" : "object",
@@ -3887,6 +4151,116 @@
           "timeout" : {
             "type" : "integer",
             "format" : "int64"
+          }
+        }
+      },
+      "Change" : {
+        "type" : "object",
+        "properties" : {
+          "fromScoreId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "reason" : {
+            "type" : "string"
+          }
+        }
+      },
+      "MethodologyBreak" : {
+        "type" : "object",
+        "properties" : {
+          "oldMethodologyId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "newMethodologyId" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "PagePoint" : {
+        "type" : "object",
+        "properties" : {
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Point"
+            }
+          },
+          "total" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "page" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "size" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "Point" : {
+        "type" : "object",
+        "properties" : {
+          "snapshotId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "runId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "finalizedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "provisional" : {
+            "type" : "boolean"
+          },
+          "scoreId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "evidenceState" : {
+            "type" : "string"
+          },
+          "proficiency" : {
+            "type" : "number"
+          },
+          "eci" : {
+            "type" : "number"
+          },
+          "insufficientReason" : {
+            "type" : "string"
+          },
+          "methodologyId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "scopeKey" : {
+            "type" : "string"
+          },
+          "asOf" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "changes" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Change"
+            }
+          },
+          "methodologyBreaks" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/MethodologyBreak"
+            }
+          },
+          "evidence" : {
+            "type" : "string"
           }
         }
       },
