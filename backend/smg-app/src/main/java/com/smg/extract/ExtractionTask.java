@@ -1,11 +1,13 @@
 package com.smg.extract;
 
+import com.smg.evidence.EvidenceAnalysisTask;
 import com.smg.orchestration.JobService;
 import com.smg.orchestration.Lease;
 import com.smg.orchestration.TaskEngine;
 import com.smg.orchestration.TaskHandler;
 import com.smg.orchestration.TaskSpec;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
@@ -26,14 +28,16 @@ public class ExtractionTask implements TaskHandler {
   private final TransactionTemplate tx;
   private final TaskEngine engine;
   private final JobService jobs;
+  private final Optional<EvidenceAnalysisTask> analysis;
 
   ExtractionTask(JdbcClient jdbc, Extractor extractor, PlatformTransactionManager txManager, TaskEngine engine,
-      JobService jobs) {
+      JobService jobs, Optional<EvidenceAnalysisTask> analysis) {
     this.jdbc = jdbc;
     this.extractor = extractor;
     this.tx = new TransactionTemplate(txManager);
     this.engine = engine;
     this.jobs = jobs;
+    this.analysis = analysis;
   }
 
   /** Subscribes the run to extraction, started once the given attribution tasks are done. */
@@ -55,6 +59,9 @@ public class ExtractionTask implements TaskHandler {
         tx.execute(s -> extractor.extract(id)).forEach(stats::add);
       }
     }
+    // hand-off: AI analysis of every AI_ELIGIBLE part, when Qwen is configured
+    analysis.ifPresent(a -> a.submit(Long.parseLong(lease.fingerprint().substring("extract:".length())),
+        extractor.version()));
     engine.beginValidation(lease);
     engine.complete(lease, stats.json());
   }
