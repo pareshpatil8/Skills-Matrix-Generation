@@ -1,6 +1,7 @@
 package com.smg.taxonomy;
 
 import static com.smg.audit.AuditService.Category.CONFIG;
+import static com.smg.audit.AuditService.Outcome.DENIED;
 import static com.smg.audit.AuditService.Outcome.SUCCESS;
 
 import com.github.benmanes.caffeine.cache.Cache;
@@ -100,7 +101,7 @@ public class TaxonomyService {
     if (n.isEmpty() || n.length() > 100) {
       throw bad("A name of 1 to 100 characters is required");
     }
-    write("INSERT INTO taxonomy_version (name, status) VALUES (?, 'DRAFT')", n);
+    write("INSERT INTO taxonomy_version (name, status, created_by) VALUES (?, 'DRAFT', ?)", n, actor);
     long id = jdbc.sql("SELECT id FROM taxonomy_version WHERE name = ?").param(n).query(Long.class).single();
     model.technologies().forEach(t -> insert(id, t));
     model.competencies().forEach(c -> insert(id, c));
@@ -112,9 +113,10 @@ public class TaxonomyService {
 
   /**
    * DRAFT to ACTIVE, retiring the previous ACTIVE one; records approver and time (PR-F041). All version rows are locked
-   * in id order, so concurrent activations queue up instead of deadlocking.
+   * in id order, so concurrent activations queue up instead of deadlocking. The user who created the draft (import or
+   * clone) cannot activate it.
    */
-  @Transactional
+  @Transactional(noRollbackFor = SelfDecision.class)
   public void activate(long id, String actor) {
     jdbc.sql("SELECT id FROM taxonomy_version ORDER BY id FOR UPDATE").query(Long.class).list();
     Version v = version(id);
@@ -125,6 +127,12 @@ public class TaxonomyService {
         + "WHERE c.taxonomy_version_id = ?").param(id).query(Long.class).single();
     if (indicators == 0) {
       throw new ResponseStatusException(HttpStatus.CONFLICT, "A taxonomy without indicators cannot be activated");
+    }
+    if (jdbc.sql("SELECT COUNT(*) FROM taxonomy_version WHERE id = ? AND created_by = ?").params(id, actor)
+        .query(Long.class).single() > 0) {
+      String reason = "The creator of a taxonomy version cannot activate it";
+      audit.record(CONFIG, "TAXONOMY_ACTIVATED", DENIED, actor, "TAXONOMY", String.valueOf(id), reason);
+      throw new SelfDecision(reason);
     }
     jdbc.sql("UPDATE taxonomy_version SET status = 'RETIRED', active_slot = NULL WHERE status = 'ACTIVE'").update();
     jdbc.sql("UPDATE taxonomy_version SET status = 'ACTIVE', active_slot = 1, activated_at = CURRENT_TIMESTAMP, "

@@ -12,7 +12,9 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -39,7 +41,8 @@ public class ScoringTask implements TaskHandler {
   private static final JsonMapper JSON = JsonMapper.builder().build();
   // Scoring input (T19): latest validation VERIFIED/PARTIALLY_SUPPORTED, accepted attribution, not superseded; only
   // the run's frozen projects and developers, with the source event inside its window and cutoff.
-  private static final String INPUT = "SELECT o.id, o.claim_type, o.facts_json, o.object_version_id, a.developer_id, "
+  // The source id is the source object (so.id): revisions of one merge request are one source, not several.
+  private static final String INPUT = "SELECT o.id, o.claim_type, o.facts_json, so.id, a.developer_id, "
       + "a.confidence, v.outcome, sv.event_time FROM technical_observation o "
       + "JOIN observation_attribution a ON a.observation_id = o.id "
       + "JOIN claim_validation v ON v.id = (SELECT MAX(l.id) FROM claim_validation l WHERE l.observation_id = o.id) "
@@ -158,6 +161,7 @@ public class ScoringTask implements TaskHandler {
     jdbc.sql("SELECT code, id FROM eci_dimension").query(rs -> {
       eciDimensions.put(rs.getString(1), rs.getLong(2));
     });
+    LocalDateTime asOfUtc = LocalDateTime.ofInstant(asOf.toInstant(), ZoneOffset.UTC); // key column: TIMESTAMP, UTC
     int insufficient = 0;
     for (Map.Entry<Key, List<Contribution>> g : groups.entrySet()) {
       Key k = g.getKey();
@@ -166,12 +170,12 @@ public class ScoringTask implements TaskHandler {
       Eci.Result eci = Eci.score(g.getValue(), total, m.params().eci(technologies.get(k)), asOf);
       jdbc.sql("INSERT INTO sufficiency_result (scope_key, developer_id, competency_id, methodology_version_id, as_of, "
           + "met, explanation_json) VALUES (?, ?, ?, ?, ?, ?, ?)")
-          .params(scope, k.developerId(), k.competencyId(), m.id(), asOf, res.met() ? 1 : 0, res.sufficiencyJson())
+          .params(scope, k.developerId(), k.competencyId(), m.id(), asOfUtc, res.met() ? 1 : 0, res.sufficiencyJson())
           .update();
       KeyHolder scoreId = new GeneratedKeyHolder();
       jdbc.sql("INSERT INTO competency_score (developer_id, competency_id, scope_key, methodology_version_id, as_of, "
           + "proficiency, eci, evidence_state, explanation_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
-          .params(k.developerId(), k.competencyId(), scope, m.id(), asOf, res.proficiency(), eci.eci(), res.state(),
+          .params(k.developerId(), k.competencyId(), scope, m.id(), asOfUtc, res.proficiency(), eci.eci(), res.state(),
               res.scoreJson())
           .update(scoreId, "id");
       eci.observed().forEach((d, v) -> jdbc.sql("INSERT INTO eci_breakdown (score_id, dimension_id, observed_value, "

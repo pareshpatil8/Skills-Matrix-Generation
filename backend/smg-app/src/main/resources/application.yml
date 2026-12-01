@@ -6,6 +6,9 @@ spring:
   session.jdbc.initialize-schema: never
   # Idle timeout of server-side sessions; cookie flags are set in SecurityConfig.cookieSerializer.
   session.timeout: ${SMG_SESSION_TIMEOUT:30m}
+  # Taxonomy workbook upload (R5 #4); larger requests are refused with 413 before parsing.
+  servlet.multipart.max-file-size: 5MB
+  servlet.multipart.max-request-size: 5MB
 smg.security.max-failed-logins: ${SMG_MAX_FAILED_LOGINS:5}
 smg.security.lockout-duration: ${SMG_LOCKOUT_DURATION:PT15M}
 # Login attempts and anonymous 403s per client IP per minute (token bucket). Behind a reverse proxy set

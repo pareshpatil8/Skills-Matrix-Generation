@@ -17,6 +17,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.regex.Pattern;
+import org.apache.poi.openxml4j.util.ZipSecureFile;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellType;
 import org.apache.poi.ss.usermodel.DataFormatter;
@@ -31,7 +32,7 @@ import org.apache.poi.xssf.usermodel.XSSFWorkbook;
  * = + - @ tab or CR, or a real formula) are rejected on import and escaped with a leading apostrophe on export
  * (threat row 25).
  */
-final class TaxonomyExcel {
+interface TaxonomyExcel {
   enum Kind {
     UNREADABLE_FILE, MISSING_SHEET, BAD_HEADER, TOO_MANY_ROWS, MISSING_FIELD, INVALID_CODE, TOO_LONG, FORMULA_INJECTION,
     DUPLICATE, UNKNOWN_PARENT, CONFLICTING_PARENT, INVALID_LEVEL
@@ -42,21 +43,22 @@ final class TaxonomyExcel {
 
   record Parsed(Model model, List<RowError> errors) {}
 
-  static final String TECHNOLOGIES = "Technologies";
-  static final String COMPETENCIES = "Competencies";
-  static final String INDICATORS = "Indicators";
-  static final String ROLE_TARGETS = "RoleTargets";
-  static final int MAX_ROWS = 5000;
+  String TECHNOLOGIES = "Technologies";
+  String COMPETENCIES = "Competencies";
+  String INDICATORS = "Indicators";
+  String ROLE_TARGETS = "RoleTargets";
+  int MAX_ROWS = 5000;
+  /** Zip-bomb limits (R5 #4): at most 50x expansion per entry and 20 MB per inflated entry (POI: 100x, 4 GB). */
+  double MIN_INFLATE_RATIO = 0.02;
+  long MAX_ENTRY_BYTES = 20L * 1024 * 1024;
 
-  private static final Map<String, List<String>> HEADERS = Map.of(TECHNOLOGIES, List.of("code", "name"),
+  Map<String, List<String>> HEADERS = Map.of(TECHNOLOGIES, List.of("code", "name"),
       COMPETENCIES, List.of("technology_code", "code", "name"),
       INDICATORS, List.of("competency_code", "code", "name", "description"),
       ROLE_TARGETS, List.of("role_code", "competency_code", "target_level"));
-  private static final Pattern TRIGGER = Pattern.compile("^[=+\\-@\\t\\r]");
-  private static final Pattern CODE = Pattern.compile(Taxonomy.CODE);
-  private static final Pattern LEVEL = Pattern.compile("10|[0-9]");
-
-  private TaxonomyExcel() {}
+  Pattern TRIGGER = Pattern.compile("^[=+\\-@\\t\\r]");
+  Pattern CODE = Pattern.compile(Taxonomy.CODE);
+  Pattern LEVEL = Pattern.compile("10|[0-9]");
 
   // ---- export --------------------------------------------------------------------------------------------------
 
@@ -98,6 +100,8 @@ final class TaxonomyExcel {
 
   static Parsed parse(InputStream in) throws IOException {
     XSSFWorkbook wb;
+    ZipSecureFile.setMinInflateRatio(MIN_INFLATE_RATIO);
+    ZipSecureFile.setMaxEntrySize(MAX_ENTRY_BYTES);
     try {
       wb = new XSSFWorkbook(in);
     } catch (IOException | RuntimeException e) { // not an xlsx, corrupt, or refused by POI's zip-bomb limits
@@ -214,7 +218,7 @@ final class TaxonomyExcel {
   }
 
   /** The row being validated; every check records its error here. */
-  private static final class Ctx {
+  final class Ctx {
     private final List<RowError> errors;
     private final String sheet;
     private final List<String> cols;

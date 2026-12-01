@@ -12,7 +12,7 @@ import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.jdbc.support.KeyHolder;
 
 /**
- * Fresh migrated H2 (MODE=Oracle): two GitLab projects, two developers, a model config and a DRAFT taxonomy with
+ * Fresh migrated H2 (MODE=Oracle): two GitLab projects, two developers, a model config and a RETIRED taxonomy with
  * competency C (technology JAVA, indicators A and B) and competency D (technology SQL, indicator X).
  */
 final class ScoringDb implements AutoCloseable {
@@ -62,7 +62,9 @@ final class ScoringDb implements AutoCloseable {
         endpoint);
     config = insert("INSERT INTO model_config_version (model_identifier, endpoint_ref, prompt_version, schema_version, "
         + "transport) VALUES ('qwen', 'https://q', 'evidence-1', 'finding-1', 'HTTPS')");
-    taxonomy = insert("INSERT INTO taxonomy_version (name, status) VALUES ('test', 'DRAFT')");
+    // RETIRED (immutable): a methodology can only be submitted against an ACTIVE or RETIRED taxonomy.
+    taxonomy = insert("INSERT INTO taxonomy_version (name, status, approved_by, activated_at) "
+        + "VALUES ('test', 'RETIRED', ?, CURRENT_TIMESTAMP)", user("taxonomy-approver"));
     long java = insert("INSERT INTO technology (taxonomy_version_id, code, name) VALUES (?, 'JAVA', 'Java')", taxonomy);
     long sql = insert("INSERT INTO technology (taxonomy_version_id, code, name) VALUES (?, 'SQL', 'SQL')", taxonomy);
     competencyC = insert("INSERT INTO competency (taxonomy_version_id, technology_id, code, name) VALUES (?, ?, 'C', 'C')",
@@ -107,6 +109,14 @@ final class ScoringDb implements AutoCloseable {
     return insert("INSERT INTO source_object_version (source_object_id, revision, content_fingerprint, event_time, "
         + "updated_time, batch_id, payload_json, diff_complete) VALUES (?, 1, ?, ?, CURRENT_TIMESTAMP, ?, '{}', 1)",
         object, String.format("%064d", n), EVENT_TIME, batch);
+  }
+
+  /** The next revision of the source object behind {@code version} (same merge request, same event time). */
+  long revision(long version) {
+    return insert("INSERT INTO source_object_version (source_object_id, revision, content_fingerprint, event_time, "
+        + "updated_time, batch_id, payload_json, diff_complete) SELECT source_object_id, revision + 1, ?, event_time, "
+        + "CURRENT_TIMESTAMP, batch_id, '{}', 1 FROM source_object_version WHERE id = ?",
+        String.format("%064d", ++seq), version);
   }
 
   /** Accepted observation: attribution to {@code developer} and one validation with {@code outcome}. */

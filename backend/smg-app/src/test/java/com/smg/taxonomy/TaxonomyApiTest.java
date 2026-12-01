@@ -59,6 +59,7 @@ class TaxonomyApiTest {
   @Autowired MockMvc mvc;
   @Autowired JdbcClient jdbc;
   @Autowired TaxonomyService taxonomy;
+  @Autowired org.springframework.core.env.Environment env;
 
   @BeforeEach
   void wipe() {
@@ -87,7 +88,7 @@ class TaxonomyApiTest {
   }
 
   long draft(Model m) {
-    return taxonomy.createDraft(n("tax"), m, "TEST", null, "admin");
+    return taxonomy.createDraft(n("tax"), m, "TEST", null, "author");
   }
 
   long active() {
@@ -141,6 +142,16 @@ class TaxonomyApiTest {
     as(post(API + "/versions/999999/activate"), APPROVE).andExpect(status().isNotFound());
     assertThat(audits("TAXONOMY_ACTIVATED", a)).isOne();
     assertThat(audits("TAXONOMY_ACTIVATED", b)).isOne();
+  }
+
+  /** R5 #2: four-eyes; the creator (import or clone) cannot activate, the refusal is audited and changes nothing. */
+  @Test
+  void theCreatorCannotActivateTheirOwnDraft() throws Exception {
+    long id = idOf(upload("Mine", export(draft(SAMPLE)), MANAGE).andExpect(status().isCreated()));
+    as(post(API + "/versions/" + id + "/activate"), APPROVE).andExpect(status().isForbidden());
+    assertThat(taxonomy.version(id).status()).isEqualTo(Status.DRAFT);
+    assertThat(jdbc.sql("SELECT COUNT(*) FROM audit_event WHERE action = 'TAXONOMY_ACTIVATED' AND target_id = ? "
+        + "AND actor_name = 'admin' AND outcome = 'DENIED'").param(String.valueOf(id)).query(Long.class).single()).isOne();
   }
 
   @Test
@@ -413,6 +424,13 @@ class TaxonomyApiTest {
         + "AND category = 'EXPORT' AND actor_name = 'admin' AND outcome = 'SUCCESS'").param(String.valueOf(v))
         .query(Long.class).single()).isEqualTo(2);
     as(get(API + "/versions/999999/export"), MANAGE).andExpect(status().isNotFound());
+  }
+
+  /** R5 #4: explicit upload limits (Spring's implicit 1 MB default is not relied on); larger uploads get 413. */
+  @Test
+  void uploadsAreLimitedToFiveMegabytes() {
+    assertThat(env.getProperty("spring.servlet.multipart.max-file-size")).isEqualTo("5MB");
+    assertThat(env.getProperty("spring.servlet.multipart.max-request-size")).isEqualTo("5MB");
   }
 
   @Test

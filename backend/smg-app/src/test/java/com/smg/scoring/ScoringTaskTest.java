@@ -7,9 +7,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
-import static org.mockito.Mockito.verifyNoInteractions;
 
-import com.smg.ai.QwenService;
 import com.smg.assessment.TestRuns;
 import com.smg.audit.AuditService;
 import com.smg.orchestration.EngineFixture;
@@ -19,6 +17,7 @@ import com.smg.orchestration.TaskEngine;
 import com.smg.orchestration.TaskSpec;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -98,8 +97,8 @@ class ScoringTaskTest {
     evidence();
     task.submit(TestRuns.scoped(db.jdbc, 7), m, Set.of());
     task.run(engine.claimNext("w", Duration.ofMinutes(5)).orElseThrow());
-    assertThat(db.jdbc.sql("SELECT DISTINCT as_of FROM competency_score").query(OffsetDateTime.class).single())
-        .isEqualTo(T1);
+    assertThat(db.jdbc.sql("SELECT DISTINCT as_of FROM competency_score").query(LocalDateTime.class).single())
+        .isEqualTo(T1.toLocalDateTime());
     // Ann C: (1 + 1 + 2/3 + 0.969 + 1) / 5; the others have one source each and are capped at 60.
     assertThat(ecis()).containsExactly("ann C 2026 3.75 92.71", "ann D 2026 NULL 60.00", "bob C 2026 NULL 60.00",
         "bob D 2026 NULL 60.00");
@@ -127,7 +126,7 @@ class ScoringTaskTest {
         "ann C 2030 3.75 40.00");
     assertThat(db.jdbc.sql("SELECT b.cap_reason FROM eci_breakdown b JOIN competency_score s ON s.id = b.score_id "
         + "WHERE s.as_of > ? AND s.competency_id = ? AND s.developer_id = ? AND b.cap_reason IS NOT NULL")
-        .params(T1, db.competencyC, db.ann).query(String.class).list()).containsExactly("STALE_EVIDENCE");
+        .params(T1.toLocalDateTime(), db.competencyC, db.ann).query(String.class).list()).containsExactly("STALE_EVIDENCE");
   }
 
   @Test
@@ -182,19 +181,27 @@ class ScoringTaskTest {
         .containsExactly(current);
   }
 
-  /** Invariant 17: a methodology-only change re-scores from stored observations; Qwen is never called. */
+  /** R5 #5: revisions of one merge request are one source for CORROBORATION and ECI, not one per version. */
+  @Test
+  void revisionsOfOneSourceObjectCountAsOneSource() {
+    long m = db.methodology();
+    long s1 = db.source(db.project1);
+    db.observation(s1, "PARAMETERIZED_SQL", db.ann, 1, "VERIFIED");
+    db.observation(db.revision(s1), "UNIT_TEST_ADDED", db.ann, 1, "VERIFIED");
+    task.score(Methodology.load(db.jdbc, m), TestRuns.scoped(db.jdbc, 7), T1);
+    assertThat(db.jdbc.sql("SELECT explanation_json FROM sufficiency_result WHERE developer_id = ? AND competency_id = ?")
+        .params(db.ann, db.competencyC).query(String.class).single()).contains("\"sources\":1");
+  }
+
+  /** Invariant 17: a methodology-only change re-scores from stored observations (Qwen: ScoringIsolationTest). */
   @Test
   void aMethodologyChangeReScoresWithZeroQwenCalls() {
-    QwenService qwen = mock(QwenService.class, i -> {
-      throw new AssertionError("Qwen must not be called");
-    });
     long m1 = db.methodology();
     long m2 = db.methodology("m2", ScoringDb.params(ScoringDb.RULES, ScoringDb.GATE, "{\"BREADTH\":1}"));
     evidence();
     long run = TestRuns.scoped(db.jdbc, 7);
     task.score(Methodology.load(db.jdbc, m1), run, T1);
     task.score(Methodology.load(db.jdbc, m2), run, T2);
-    verifyNoInteractions(qwen);
     assertThat(db.count("task_attempt")).isZero();
     assertThat(db.count("observation_competency_map")).isEqualTo(3);
     assertThat(scores()).contains("ann C test-7 " + m1 + " 3.75 VERIFIED", "ann C test-7 " + m2 + " 10.00 VERIFIED");

@@ -52,7 +52,12 @@ class TaxonomyCandidateTest {
   }
 
   ResultActions send(MockHttpServletRequestBuilder b, String json, String... permissions) throws Exception {
-    return mvc.perform(b.with(user("admin").authorities(java.util.Arrays.stream(permissions)
+    return sendAs("admin", b, json, permissions);
+  }
+
+  ResultActions sendAs(String username, MockHttpServletRequestBuilder b, String json, String... permissions)
+      throws Exception {
+    return mvc.perform(b.with(user(username).authorities(java.util.Arrays.stream(permissions)
         .map(p -> (org.springframework.security.core.GrantedAuthority) () -> p).toList()))
         .cookie(new Cookie("XSRF-TOKEN", "t")).header("X-XSRF-TOKEN", "t").contentType(MediaType.APPLICATION_JSON)
         .content(json));
@@ -64,13 +69,13 @@ class TaxonomyCandidateTest {
   }
 
   long propose(String tech, String code) throws Exception {
-    String loc = send(post(API), proposal(tech, code), MANAGE).andExpect(status().isCreated()).andReturn().getResponse()
+    String loc = sendAs("proposer", post(API), proposal(tech, code), MANAGE).andExpect(status().isCreated()).andReturn().getResponse()
         .getHeader("Location");
     return Long.parseLong(loc.substring(loc.lastIndexOf('/') + 1));
   }
 
   long draft() {
-    return taxonomy.createDraft("draft" + SEQ.incrementAndGet(), BASE, "TEST", null, "admin");
+    return taxonomy.createDraft("draft" + SEQ.incrementAndGet(), BASE, "TEST", null, "author");
   }
 
   String statusOf(long id) {
@@ -78,9 +83,13 @@ class TaxonomyCandidateTest {
   }
 
   long audits(String action, long id) {
+    return audits(action, id, "admin", "SUCCESS");
+  }
+
+  long audits(String action, long id, String actor, String outcome) {
     return jdbc.sql("SELECT COUNT(*) FROM audit_event WHERE action = ? AND target_id = ? AND target_type = 'CANDIDATE' "
-        + "AND category = 'CONFIG' AND actor_name = 'admin' AND outcome = 'SUCCESS'")
-        .params(action, String.valueOf(id)).query(Long.class).single();
+        + "AND category = 'CONFIG' AND actor_name = ? AND outcome = ?")
+        .params(action, String.valueOf(id), actor, outcome).query(Long.class).single();
   }
 
   @Test
@@ -89,12 +98,12 @@ class TaxonomyCandidateTest {
     taxonomy.activate(active, "admin");
     long id = propose("JAVA", "KAFKA_STREAMS");
     assertThat(statusOf(id)).isEqualTo("PROPOSED");
-    assertThat(audits("CANDIDATE_PROPOSED", id)).isOne();
+    assertThat(audits("CANDIDATE_PROPOSED", id, "proposer", "SUCCESS")).isOne();
     assertThat(jdbc.sql("SELECT COUNT(*) FROM competency WHERE code = 'KAFKA_STREAMS'").query(Long.class).single()).isZero();
     assertThat(taxonomy.active().model().competencies()).extracting(Comp::code).containsExactly("SPRING");
     send(get(API), "", MANAGE).andExpect(status().isOk()).andExpect(jsonPath("$[0].id").value(id))
         .andExpect(jsonPath("$[0].status").value("PROPOSED")).andExpect(jsonPath("$[0].evidenceCount").value(14))
-        .andExpect(jsonPath("$[0].proposedBy").value("admin")).andExpect(jsonPath("$[0].technologyCode").value("JAVA"))
+        .andExpect(jsonPath("$[0].proposedBy").value("proposer")).andExpect(jsonPath("$[0].technologyCode").value("JAVA"))
         .andExpect(jsonPath("$[0].rationale").value("seen in 14 repos"))
         .andExpect(jsonPath("$[0].decidedBy").doesNotExist());
   }
@@ -125,6 +134,19 @@ class TaxonomyCandidateTest {
     send(post(API + "/" + id + "/approve"), "{\"draftVersionId\":" + other + "}", APPROVE).andExpect(status().isConflict());
     assertThat(taxonomy.tree(other).model().competencies()).hasSize(1);
     assertThat(audits("CANDIDATE_APPROVED", id)).isOne();
+  }
+
+  /** R5 #2: four-eyes; the proposer's own approval is refused, audited as DENIED and changes nothing. */
+  @Test
+  void theProposerCannotApproveTheirOwnCandidate() throws Exception {
+    long draft = draft();
+    long id = propose("JAVA", "KAFKA_STREAMS");
+    sendAs("proposer", post(API + "/" + id + "/approve"), "{\"draftVersionId\":" + draft + "}", APPROVE)
+        .andExpect(status().isForbidden());
+    assertThat(statusOf(id)).isEqualTo("PROPOSED");
+    assertThat(taxonomy.tree(draft).model().competencies()).hasSize(1);
+    assertThat(audits("CANDIDATE_APPROVED", id, "proposer", "DENIED")).isOne();
+    send(post(API + "/" + id + "/approve"), "{\"draftVersionId\":" + draft + "}", APPROVE).andExpect(status().isNoContent());
   }
 
   @Test

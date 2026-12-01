@@ -9,6 +9,7 @@ import com.smg.audit.AuditService;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Set;
 import java.util.function.ToIntBiFunction;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -46,16 +47,23 @@ class MethodologyService {
     this.clock = clock;
   }
 
+  /**
+   * DRAFT to PENDING. The bound taxonomy must be ACTIVE or RETIRED (immutable, so indicators cannot drift after approval),
+   * and params, gate bounds and every rule indicator must be valid against it (400 with the reasons).
+   */
   void submit(long id, String actor) {
     tx.executeWithoutResult(s -> {
       Version v = lock(id);
       if (!v.status().equals("DRAFT")) {
         throw new ResponseStatusException(HttpStatus.CONFLICT, "Only a DRAFT methodology can be submitted");
       }
-      try {
-        Methodology.load(jdbc, id);
-      } catch (JacksonException e) {
-        throw new ResponseStatusException(HttpStatus.CONFLICT, "Methodology params are invalid");
+      if (jdbc.sql("SELECT t.status FROM taxonomy_version t JOIN methodology_version m ON m.taxonomy_version_id = t.id "
+          + "WHERE m.id = ?").param(id).query(String.class).single().equals("DRAFT")) {
+        throw new ResponseStatusException(HttpStatus.CONFLICT, "The methodology's taxonomy must be ACTIVE or RETIRED");
+      }
+      List<String> problems = problems(id);
+      if (!problems.isEmpty()) {
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, String.join("; ", problems));
       }
       jdbc.sql("UPDATE methodology_version SET status = 'PENDING', submitted_by = ? WHERE id = ?")
           .params(userId(actor), id).update();
@@ -63,13 +71,32 @@ class MethodologyService {
     });
   }
 
-  /** Approves and activates; returns the number of re-scoring tasks enqueued in the same transaction. */
-  int approve(long id, String actor) {
-    return decide(id, actor, "APPROVED", null, (v, now) -> {
+  private List<String> problems(long id) {
+    Methodology m;
+    try {
+      m = Methodology.load(jdbc, id);
+    } catch (JacksonException e) {
+      return List.of(e.getCause() instanceof IllegalArgumentException bad ? bad.getMessage()
+          : "Methodology params are invalid");
+    }
+    Set<String> known = Set.copyOf(jdbc.sql("SELECT c.code || '/' || i.code FROM competency_indicator i "
+        + "JOIN competency c ON c.id = i.competency_id WHERE c.taxonomy_version_id = ?").param(m.taxonomyVersionId())
+        .query(String.class).list());
+    return m.params().mapping().stream().flatMap(r -> r.indicators().stream()).filter(c -> !known.contains(c))
+        .distinct().map(c -> "Unknown indicator " + c).toList();
+  }
+
+  /**
+   * Approves on recorded sampled-validation evidence (PR-F041) and activates; returns the number of re-scoring tasks
+   * enqueued in the same transaction.
+   */
+  int approve(long id, String actor, String sampleReviewRef) {
+    return decide(id, actor, "APPROVED", null, sampleReviewRef, (v, now) -> {
       jdbc.sql("UPDATE methodology_version SET status = 'RETIRED', active_slot = NULL WHERE status = 'ACTIVE'")
           .update();
       jdbc.sql("UPDATE methodology_version SET status = 'ACTIVE', active_slot = 1, activated_at = ? WHERE id = ?")
           .params(now, id).update();
+      audit.record(CONFIG, "METHODOLOGY_APPROVED", SUCCESS, actor, "METHODOLOGY", String.valueOf(id), sampleReviewRef);
       audit.record(CONFIG, "METHODOLOGY_ACTIVATED", SUCCESS, actor, "METHODOLOGY", String.valueOf(id), v.name());
       return rescore(id);
     });
@@ -77,7 +104,7 @@ class MethodologyService {
 
   /** PENDING back to DRAFT with a recorded rationale. */
   void reject(long id, String actor, String rationale) {
-    decide(id, actor, "REJECTED", rationale, (v, now) -> {
+    decide(id, actor, "REJECTED", rationale, null, (v, now) -> {
       jdbc.sql("UPDATE methodology_version SET status = 'DRAFT' WHERE id = ?").param(id).update();
       audit.record(CONFIG, "METHODOLOGY_REJECTED", SUCCESS, actor, "METHODOLOGY", String.valueOf(id), rationale);
       return 0;
@@ -88,7 +115,7 @@ class MethodologyService {
    * Records a decision on a PENDING version by someone other than its submitter, then applies {@code outcome}, all in
    * one transaction. A refused self-decision is audited after the rollback.
    */
-  private int decide(long id, String actor, String decision, String rationale,
+  private int decide(long id, String actor, String decision, String rationale, String sampleReviewRef,
       ToIntBiFunction<Version, OffsetDateTime> outcome) {
     try {
       return tx.execute(s -> {
@@ -104,8 +131,9 @@ class MethodologyService {
               "The submitter cannot decide on their own methodology");
         }
         OffsetDateTime now = OffsetDateTime.now(clock);
-        jdbc.sql("INSERT INTO method_approval (methodology_version_id, approver, decision, decided_at, rationale) "
-            + "VALUES (?, ?, ?, ?, ?)").params(id, approver, decision, now, rationale).update();
+        jdbc.sql("INSERT INTO method_approval (methodology_version_id, approver, decision, decided_at, rationale, "
+            + "sample_review_ref) VALUES (?, ?, ?, ?, ?, ?)").params(id, approver, decision, now, rationale,
+            sampleReviewRef).update();
         return outcome.applyAsInt(v, now);
       });
     } catch (ResponseStatusException e) {

@@ -44,8 +44,11 @@ class ExplanationTest {
     reference(o1, "src/A.java", 10);
     reference(o2, "src/ATest.java", 3);
     reference(other, "src/Other.java", 1);
+    // DEC-013: as_of is a zone-less key column holding UTC, whatever offset the caller's instant carries.
     new ScoringTask(db.jdbc, db.txm, null, null, ScoringTaskTest.CLOCK).score(Methodology.load(db.jdbc, m), TestRuns.scoped(db.jdbc, 7),
-        ScoringTaskTest.T1);
+        ScoringTaskTest.T1.withOffsetSameInstant(java.time.ZoneOffset.ofHours(5)));
+    assertThat(db.jdbc.sql("SELECT DISTINCT as_of FROM sufficiency_result").query(java.time.LocalDateTime.class)
+        .single()).isEqualTo(ScoringTaskTest.T1.toLocalDateTime());
 
     Explanation c = controller.explanation(score(db.competencyC));
     assertThat(c.scoreId()).isEqualTo(score(db.competencyC));

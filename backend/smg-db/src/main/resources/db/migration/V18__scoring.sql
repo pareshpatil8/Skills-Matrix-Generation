@@ -59,7 +59,7 @@ CREATE TABLE sufficiency_result (
   developer_id           NUMBER(19) NOT NULL,
   competency_id          NUMBER(19) NOT NULL,
   methodology_version_id NUMBER(19) NOT NULL,
-  as_of                  TIMESTAMP WITH TIME ZONE NOT NULL,
+  as_of                  TIMESTAMP NOT NULL, -- UTC; no zone: Oracle forbids TSTZ in a UNIQUE key (DEC-013)
   met                    NUMBER(1) NOT NULL,
   explanation_json       CLOB NOT NULL,
   CONSTRAINT pk_sufficiency_result PRIMARY KEY (id),
@@ -77,7 +77,7 @@ CREATE TABLE competency_score (
   competency_id          NUMBER(19) NOT NULL,
   scope_key              VARCHAR2(100 CHAR) NOT NULL,
   methodology_version_id NUMBER(19) NOT NULL,
-  as_of                  TIMESTAMP WITH TIME ZONE NOT NULL,
+  as_of                  TIMESTAMP NOT NULL, -- UTC; no zone: Oracle forbids TSTZ in a UNIQUE key (DEC-013)
   proficiency            NUMBER(4, 2),
   eci                    NUMBER(5, 2),
   evidence_state         VARCHAR2(16 CHAR) NOT NULL,

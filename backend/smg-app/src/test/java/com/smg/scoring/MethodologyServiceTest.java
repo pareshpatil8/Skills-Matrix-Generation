@@ -14,9 +14,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 
-import com.smg.ai.QwenService;
 import com.smg.assessment.RunService;
 import com.smg.assessment.TestRuns;
 import com.smg.audit.AuditService;
@@ -76,18 +74,50 @@ class MethodologyServiceTest {
   @Test
   void aDraftWithInvalidParamsCannotBeSubmitted() {
     long m = db.methodology("bad", "{}");
-    assertStatus(() -> service.submit(m, "author"), HttpStatus.CONFLICT);
+    assertReason(() -> service.submit(m, "author"), "Methodology params are invalid");
     assertThat(status(m)).isEqualTo("DRAFT");
+  }
+
+  static void assertReason(Runnable call, String reason) {
+    assertThatThrownBy(call::run).isInstanceOfSatisfying(ResponseStatusException.class, e -> {
+      assertThat(e.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+      assertThat(e.getReason()).isEqualTo(reason);
+    });
+  }
+
+  /** R5 #7: rule indicators must exist in the bound taxonomy, and gate values must be within bounds. */
+  @Test
+  void submitRejectsUnknownIndicatorsAndOutOfBoundsGatesWithReasons() {
+    long unknown = db.methodology("unknown", ScoringDb.params(ScoringDb.RULES.replace("\"C/B\"", "\"C/Z\",\"Q/A\",\"C/Z\""),
+        ScoringDb.GATE, ScoringDb.WEIGHTS));
+    assertReason(() -> service.submit(unknown, "author"), "Unknown indicator C/Z; Unknown indicator Q/A");
+    long gate = db.methodology("gate", ScoringDb.params(ScoringDb.RULES,
+        ScoringDb.GATE.replace("\"minSources\":2", "\"minSources\":0"), ScoringDb.WEIGHTS));
+    assertReason(() -> service.submit(gate, "author"), "invalid sufficiency gate");
+    assertThat(List.of(status(unknown), status(gate))).containsExactly("DRAFT", "DRAFT");
+  }
+
+  /** R5 #2: a DRAFT taxonomy is still editable, so a methodology bound to it cannot be submitted. */
+  @Test
+  void submitNeedsAnActiveOrRetiredTaxonomy() {
+    long m = db.methodology();
+    db.jdbc.sql("UPDATE taxonomy_version SET status = 'DRAFT', approved_by = NULL, activated_at = NULL WHERE id = ?")
+        .param(db.taxonomy).update();
+    assertStatus(() -> service.submit(m, "author"), HttpStatus.CONFLICT);
+    db.jdbc.sql("UPDATE taxonomy_version SET status = 'ACTIVE', active_slot = 1, approved_by = ?, "
+        + "activated_at = CURRENT_TIMESTAMP WHERE id = ?").params(approver, db.taxonomy).update();
+    service.submit(m, "author");
+    assertThat(status(m)).isEqualTo("PENDING");
   }
 
   @Test
   void onlyAPendingVersionCanBeApproved() {
     long m = db.methodology();
-    assertStatus(() -> service.approve(m, "approver"), HttpStatus.CONFLICT);
-    assertStatus(() -> service.approve(999_999, "approver"), HttpStatus.NOT_FOUND);
+    assertStatus(() -> service.approve(m, "approver", "sample-1"), HttpStatus.CONFLICT);
+    assertStatus(() -> service.approve(999_999, "approver", "sample-1"), HttpStatus.NOT_FOUND);
     service.submit(m, "author");
-    service.approve(m, "approver");
-    assertStatus(() -> service.approve(m, "approver"), HttpStatus.CONFLICT);
+    service.approve(m, "approver", "sample-1");
+    assertStatus(() -> service.approve(m, "approver", "sample-1"), HttpStatus.CONFLICT);
     verify(audit, never()).record(eq(CONFIG), anyString(), eq(DENIED), any(), any(), any(), any());
   }
 
@@ -95,7 +125,7 @@ class MethodologyServiceTest {
   void theSubmitterCannotApproveTheirOwnVersion() {
     long m = db.methodology();
     service.submit(m, "author");
-    assertStatus(() -> service.approve(m, "author"), HttpStatus.FORBIDDEN);
+    assertStatus(() -> service.approve(m, "author", "sample-1"), HttpStatus.FORBIDDEN);
     assertThat(status(m)).isEqualTo("PENDING");
     assertThat(db.count("method_approval")).isZero();
     verify(audit).record(CONFIG, "METHODOLOGY_APPROVED", DENIED, "author", "METHODOLOGY", String.valueOf(m),
@@ -124,6 +154,9 @@ class MethodologyServiceTest {
     assertThatThrownBy(() -> db.jdbc.sql("INSERT INTO method_approval (methodology_version_id, approver, decision, "
         + "decided_at) VALUES (?, ?, 'REJECTED', CURRENT_TIMESTAMP)").params(m, approver).update())
         .isInstanceOf(DataIntegrityViolationException.class);
+    assertThatThrownBy(() -> db.jdbc.sql("INSERT INTO method_approval (methodology_version_id, approver, decision, "
+        + "decided_at) VALUES (?, ?, 'APPROVED', CURRENT_TIMESTAMP)").params(m, approver).update())
+        .isInstanceOf(DataIntegrityViolationException.class);
   }
 
   /** The re-score enqueue is part of the activation: if it fails, nothing of the activation remains. */
@@ -135,11 +168,11 @@ class MethodologyServiceTest {
     long m1 = db.methodology();
     long m2 = db.methodology("m2", ScoringDb.params(ScoringDb.RULES, ScoringDb.GATE, ScoringDb.WEIGHTS));
     atomic.submit(m1, "author");
-    atomic.approve(m1, "approver");
+    atomic.approve(m1, "approver", "sample-1");
     db.observation(db.source(db.project1), "PARAMETERIZED_SQL", db.ann, 1, "VERIFIED");
     scoring.score(Methodology.load(db.jdbc, m1), TestRuns.scoped(db.jdbc, 7), ScoringTaskTest.T1);
     atomic.submit(m2, "author");
-    assertThatThrownBy(() -> atomic.approve(m2, "approver")).hasMessage("enqueue failed");
+    assertThatThrownBy(() -> atomic.approve(m2, "approver", "sample-1")).hasMessage("enqueue failed");
     assertThat(List.of(status(m1), status(m2))).containsExactly("ACTIVE", "PENDING");
     assertThat(db.count("method_approval")).isOne();
     assertThat(db.count("analysis_task")).isZero();
@@ -151,30 +184,29 @@ class MethodologyServiceTest {
     long m1 = db.methodology();
     long m2 = db.methodology("m2", ScoringDb.params(ScoringDb.RULES, ScoringDb.GATE, ScoringDb.WEIGHTS));
     service.submit(m1, "author");
-    assertThat(service.approve(m1, "approver")).isZero();
+    assertThat(service.approve(m1, "approver", "sample-1")).isZero();
     service.submit(m2, "approver");
-    service.approve(m2, "author");
+    service.approve(m2, "author", "sample-1");
     assertThat(status(m1)).isEqualTo("RETIRED");
     assertThat(status(m2)).isEqualTo("ACTIVE");
     assertThat(db.jdbc.sql("SELECT COUNT(*) FROM methodology_version WHERE status = 'ACTIVE'").query(Long.class)
         .single()).isOne();
     assertThat(db.jdbc.sql("SELECT activated_at FROM methodology_version WHERE id = ?").param(m2)
         .query(OffsetDateTime.class).single()).isEqualTo(ScoringTaskTest.T1);
-    assertThat(db.jdbc.sql("SELECT methodology_version_id || ' ' || approver || ' ' || decision FROM method_approval "
-        + "ORDER BY id").query(String.class).list())
-        .containsExactly(m1 + " " + approver + " APPROVED", m2 + " " + author + " APPROVED");
+    assertThat(db.jdbc.sql("SELECT methodology_version_id || ' ' || approver || ' ' || decision || ' ' "
+        + "|| sample_review_ref FROM method_approval ORDER BY id").query(String.class).list())
+        .containsExactly(m1 + " " + approver + " APPROVED sample-1", m2 + " " + author + " APPROVED sample-1");
+    verify(audit).record(CONFIG, "METHODOLOGY_APPROVED", SUCCESS, "author", "METHODOLOGY", String.valueOf(m2),
+        "sample-1");
     verify(audit).record(CONFIG, "METHODOLOGY_ACTIVATED", SUCCESS, "author", "METHODOLOGY", String.valueOf(m2), "m2");
   }
 
   /**
    * PR-F042, invariant 17: activation opens one RESCORE run per scored scope, a copy of that scope's latest run, and
-   * re-scores from stored observations; Qwen is never called.
+   * re-scores from stored observations; Qwen cannot be called (ScoringIsolationTest).
    */
   @Test
   void activationOpensAReScoreRunPerScoredScopeWithZeroQwenCalls() {
-    QwenService qwen = mock(QwenService.class, i -> {
-      throw new AssertionError("Qwen must not be called");
-    });
     long m1 = db.methodology();
     long m2 = db.methodology("m2", ScoringDb.params(ScoringDb.RULES, ScoringDb.GATE, "{\"BREADTH\":1}"));
     db.observation(db.source(db.project1), "PARAMETERIZED_SQL", db.ann, 1, "VERIFIED");
@@ -190,7 +222,7 @@ class MethodologyServiceTest {
     TestRuns.scoped(db.jdbc, 10); // never scored: no re-score
     long observations = db.count("technical_observation");
     service.submit(m2, "author");
-    assertThat(service.approve(m2, "approver")).isEqualTo(2);
+    assertThat(service.approve(m2, "approver", "sample-1")).isEqualTo(2);
     assertThat(db.jdbc.sql("SELECT scope_key || ' ' || run_type || ' ' || methodology_version_id || ' ' "
         + "|| COALESCE(TO_CHAR(window_from, 'YYYY-MM-DD'), '-') || ' ' || (SELECT COUNT(*) FROM run_scope_developer d "
         + "WHERE d.run_id = r.id) || ' ' || (SELECT COUNT(*) FROM run_scope_project p WHERE p.run_id = r.id) "
@@ -202,7 +234,6 @@ class MethodologyServiceTest {
     for (Lease lease; (lease = engine.claimNext("w", Duration.ofMinutes(5)).orElse(null)) != null; ) {
       scoring.run(lease);
     }
-    verifyNoInteractions(qwen);
     assertThat(db.count("technical_observation")).isEqualTo(observations);
     assertThat(db.jdbc.sql("SELECT DISTINCT scope_key FROM competency_score WHERE methodology_version_id = ? "
         + "ORDER BY 1").param(m2).query(String.class).list()).containsExactly("test-7", "test-8");

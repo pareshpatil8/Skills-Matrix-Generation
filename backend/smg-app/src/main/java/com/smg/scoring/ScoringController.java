@@ -4,7 +4,9 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
@@ -28,6 +30,10 @@ class ScoringController {
   record EciRow(String dimension, BigDecimal observedValue, double weight, String capReason) {
   }
 
+  /** PR-F041: reference to the sampled-validation evidence reviewed before approval. */
+  record Approval(@NotBlank @Size(max = 500) String sampleReviewRef) {
+  }
+
   record Rejection(@NotBlank @Size(max = 1000) String rationale) {
   }
 
@@ -44,7 +50,7 @@ class ScoringController {
       BigDecimal eci, List<EciRow> eciBreakdown, Method methodology, List<EvidenceRef> evidence) {
   }
 
-  private record Score(long id, long developerId, String competency, String scopeKey, OffsetDateTime asOf,
+  private record Score(long id, long developerId, String competency, String scopeKey, LocalDateTime asOf,
       String evidenceState, BigDecimal proficiency, BigDecimal eci, String explanationJson, long methodologyId,
       String methodologyName, String methodologyStatus) {
   }
@@ -81,7 +87,7 @@ class ScoringController {
         + "JOIN evidence_reference r ON r.observation_id = m.observation_id WHERE c.id IN (:ids) "
         + "ORDER BY r.observation_id, r.path, r.line_from").param("ids", contributions).query(EvidenceRef.class)
         .list();
-    return new Explanation(s.id(), s.developerId(), s.competency(), s.scopeKey(), s.asOf(), s.evidenceState(),
+    return new Explanation(s.id(), s.developerId(), s.competency(), s.scopeKey(), s.asOf().atOffset(ZoneOffset.UTC), s.evidenceState(),
         s.proficiency(), breakdown.path("reason").asString(null), breakdown, s.eci(), eci,
         new Method(s.methodologyId(), s.methodologyName(), s.methodologyStatus(), params.experimental()), evidence);
   }
@@ -95,8 +101,8 @@ class ScoringController {
 
   @PostMapping("/methodologies/{id}/approve")
   @PreAuthorize("hasAuthority('APPROVE_METHODOLOGY')")
-  Map<String, Integer> approve(@PathVariable("id") long id, Authentication auth) {
-    return Map.of("rescoreTasks", methodologies.approve(id, auth.getName()));
+  Map<String, Integer> approve(@PathVariable("id") long id, @Valid @RequestBody Approval body, Authentication auth) {
+    return Map.of("rescoreTasks", methodologies.approve(id, auth.getName(), body.sampleReviewRef()));
   }
 
   @PostMapping("/methodologies/{id}/reject")

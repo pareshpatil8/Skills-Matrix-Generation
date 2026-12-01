@@ -1,6 +1,7 @@
 package com.smg.taxonomy;
 
 import static com.smg.audit.AuditService.Category.CONFIG;
+import static com.smg.audit.AuditService.Outcome.DENIED;
 import static com.smg.audit.AuditService.Outcome.SUCCESS;
 
 import com.smg.audit.AuditService;
@@ -56,9 +57,15 @@ class CandidateService {
         : jdbc.sql(SELECT + " WHERE status = ? ORDER BY id DESC").param(status.name()).query(Candidate.class).list();
   }
 
-  @Transactional
+  /** The proposer cannot approve their own candidate (four-eyes). */
+  @Transactional(noRollbackFor = SelfDecision.class)
   void approve(long id, long draftVersionId, String actor) {
     Candidate c = get(id);
+    if (c.proposedBy().equals(actor)) {
+      String reason = "The proposer of a candidate cannot approve it";
+      audit.record(CONFIG, "CANDIDATE_APPROVED", DENIED, actor, "CANDIDATE", String.valueOf(id), reason);
+      throw new SelfDecision(reason);
+    }
     // The draft is checked and changed first; if the candidate turns out to be decided already, everything rolls back.
     taxonomy.addCompetency(draftVersionId, new Comp(c.technologyCode(), c.code(), c.name()), actor);
     decide(id, Status.APPROVED, draftVersionId, actor);

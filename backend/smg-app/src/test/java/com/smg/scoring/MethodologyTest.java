@@ -49,7 +49,13 @@ class MethodologyTest {
       "\"minSources\":2,\"targetSources\":3=>\"minSources\":0,\"targetSources\":3",
       "\"targetSources\":3=>\"targetSources\":0",
       "\"horizonDays\":1000=>\"horizonDays\":0",
-      "\"staleDays\":730=>\"staleDays\":0"})
+      "\"staleDays\":730=>\"staleDays\":0",
+      "\"minIndicators\":2=>\"minIndicators\":0",
+      "\"minDepth\":1.5=>\"minDepth\":-0.1",
+      "\"minAttribution\":0.7,\"minSources\"=>\"minAttribution\":1.1,\"minSources\"",
+      "\"minSources\":2,\"minVerifiedShare\"=>\"minSources\":0,\"minVerifiedShare\"",
+      "\"minVerifiedShare\":0.5,\"strongValue\"=>\"minVerifiedShare\":-0.1,\"strongValue\"",
+      "\"strongValue\":1.8=>\"strongValue\":0"})
   void invalidParamsAreRejected(String edit) {
     String[] e = edit.split("=>", -1);
     assertThat(BASE).contains(e[0]);
@@ -64,7 +70,10 @@ class MethodologyTest {
       "\"attributionCap\":50=>\"attributionCap\":0", "\"attributionCap\":50=>\"attributionCap\":100",
       "\"minSources\":2,\"targetSources\":3=>\"minSources\":1,\"targetSources\":1",
       "\"horizonDays\":1000=>\"horizonDays\":1", "\"staleDays\":730=>\"staleDays\":1",
-      "\"RECENCY\":1=>\"RECENCY\":0"})
+      "\"RECENCY\":1=>\"RECENCY\":0",
+      "\"minIndicators\":2=>\"minIndicators\":1", "\"minDepth\":1.5=>\"minDepth\":0",
+      "\"minSources\":2,\"minVerifiedShare\"=>\"minSources\":1,\"minVerifiedShare\"",
+      "\"strongValue\":1.8=>\"strongValue\":0.001"})
   void boundaryParamsAreAccepted(String edit) {
     String[] e = edit.split("=>", -1);
     assertThat(Params.parse(BASE.replace(e[0], e[1])).experimental()).isTrue();

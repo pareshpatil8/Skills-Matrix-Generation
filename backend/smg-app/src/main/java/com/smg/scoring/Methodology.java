@@ -37,6 +37,12 @@ record Methodology(long id, long taxonomyVersionId, String mappingRuleVersion, P
   /** Sufficiency thresholds (DRD §8.3); strongValue lets one substantial verified contribution qualify alone. */
   record Gate(int minIndicators, double minDepth, double minAttribution, int minSources, double minVerifiedShare,
       double strongValue) {
+    Gate {
+      if (minIndicators < 1 || minDepth < 0 || !in(minAttribution, 1) || minSources < 1 || !in(minVerifiedShare, 1)
+          || strongValue <= 0) {
+        throw new IllegalArgumentException("invalid sufficiency gate");
+      }
+    }
   }
 
   /**
@@ -54,10 +60,10 @@ record Methodology(long id, long taxonomyVersionId, String mappingRuleVersion, P
         throw new IllegalArgumentException("invalid ECI policy");
       }
     }
+  }
 
-    private static boolean in(double x, double max) {
-      return x >= 0 && x <= max;
-    }
+  private static boolean in(double x, double max) {
+    return x >= 0 && x <= max;
   }
 
   private static boolean invalid(Map<?, Double> weights) {

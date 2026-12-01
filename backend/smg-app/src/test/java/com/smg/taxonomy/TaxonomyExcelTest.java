@@ -22,6 +22,7 @@ import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /** PR-F005 / threat row 25: workbook parsing, row-level errors, formula-injection handling. No Spring, no database. */
@@ -310,10 +311,40 @@ class TaxonomyExcelTest {
             err("RoleTargets", 3, "competency_code", Kind.MISSING_FIELD));
   }
 
-  @Test
-  void theUtilityClassConstructorIsInaccessibleButExecutable() throws Exception {
-    var c = TaxonomyExcel.class.getDeclaredConstructor();
-    c.setAccessible(true);
-    assertThat(c.newInstance()).isNotNull();
+  /** A valid workbook plus one extra zip entry: {@code random} incompressible bytes, then {@code zeros} zero bytes. */
+  static byte[] padded(int random, int zeros) throws IOException {
+    ByteArrayOutputStream out = new ByteArrayOutputStream();
+    try (java.util.zip.ZipInputStream in = new java.util.zip.ZipInputStream(
+            new java.io.ByteArrayInputStream(book(TECH, COMP, IND, TARGET)));
+        java.util.zip.ZipOutputStream zip = new java.util.zip.ZipOutputStream(out)) {
+      for (java.util.zip.ZipEntry e; (e = in.getNextEntry()) != null; ) {
+        zip.putNextEntry(new java.util.zip.ZipEntry(e.getName()));
+        in.transferTo(zip);
+      }
+      zip.putNextEntry(new java.util.zip.ZipEntry("xl/pad.xml"));
+      byte[] noise = new byte[random];
+      new java.util.Random(1).nextBytes(noise);
+      zip.write(noise);
+      zip.write(new byte[zeros]);
+      zip.closeEntry();
+    }
+    return out.toByteArray();
+  }
+
+  /**
+   * R5 #4: POI's defaults (100x, 4 GB) would accept both files; ours (50x, 20 MB) refuse a ~70x entry and a 21 MB one.
+   * Defaults are restored first because the limits are JVM-global.
+   */
+  @ParameterizedTest
+  @CsvSource({"30000, 2000000", "22020096, 0"})
+  void zipBombsAreRefusedByTheExplicitLimits(int random, int zeros) throws IOException {
+    byte[] bomb = padded(random, zeros);
+    org.apache.poi.openxml4j.util.ZipSecureFile.setMinInflateRatio(0.01);
+    org.apache.poi.openxml4j.util.ZipSecureFile.setMaxEntrySize(0xFFFFFFFFL);
+    try (XSSFWorkbook accepted = new XSSFWorkbook(new java.io.ByteArrayInputStream(bomb))) {
+      assertThat(accepted.getNumberOfSheets()).isEqualTo(4);
+    }
+    assertThat(parse(bomb).errors()).containsExactly(err("", 0, "", Kind.UNREADABLE_FILE));
+    assertThat(parse(padded(30000, 1000000)).errors()).isEmpty(); // ~35x is a normal workbook
   }
 }
