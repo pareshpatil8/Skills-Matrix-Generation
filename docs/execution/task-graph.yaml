@@ -117,13 +117,13 @@ tasks:
     title: GitLab discovery, evidence, revisions, cursors, delta sync
     depends_on: [T02a, T03, T06]
     effort: 5
-    status: TESTING
+    status: DONE
     external: false
     owner: agent-a
     branch: task/T07
     base_commit: c9a72b635c341025bfba8c6513c142867c8cba4b
-    head_commit: null
-    lease_expires_at: '2026-12-01T01:18:00Z'
+    head_commit: e3d2560992ff5a35de13389cfb86eb61b274d983
+    lease_expires_at: null
     retry_count: 1
   - id: T08
     parent: P2
@@ -442,13 +442,13 @@ tasks:
     title: Independent review of phase P1
     depends_on: [T04, T05, T06]
     effort: 1
-    status: TESTING
+    status: DONE
     external: false
     owner: reviewer-r1
     branch: null
     base_commit: c9a72b635c341025bfba8c6513c142867c8cba4b
-    head_commit: null
-    lease_expires_at: '2026-12-01T01:18:00Z'
+    head_commit: e3d2560992ff5a35de13389cfb86eb61b274d983
+    lease_expires_at: null
     retry_count: 1
   - id: R2
     parent: P2
@@ -624,13 +624,13 @@ tasks:
     title: UI-11 Source administration screen (endpoints, credential aliases, connection test)
     depends_on: [T06, T35]
     effort: 2
-    status: TESTING
+    status: DONE
     external: false
     owner: agent-b
     branch: task/T36
     base_commit: bd42c7231521dc0ad4bc7d67632654382504fb9c
-    head_commit: null
-    lease_expires_at: '2026-12-01T00:57:38Z'
+    head_commit: e3d2560992ff5a35de13389cfb86eb61b274d983
+    lease_expires_at: null
     retry_count: 0
   - id: T37
     parent: P2
