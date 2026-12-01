@@ -2077,3 +2077,1190 @@ WARNING: Dynamic loading of agents will be disallowed by default in a future rel
 2026-12-01T00:28:51.578Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Schema "PUBLIC" is up to date. No migration necessary.
 2026-12-01T00:28:51.592Z  WARN [] 11213 --- [smg] [           main] com.smg.source.SecretCipher              : No SMG_SECRET_KEY: using an ephemeral key, stored credential secrets are unreadable after restart
 2026-12-01T00:28:51.786Z  INFO [] 11213 --- [smg] [           main] r$InitializeUserDetailsManagerConfigurer : Global AuthenticationManager configured with UserDetailsService bean with name userService
+2026-12-01T00:28:52.124Z  INFO [] 11213 --- [smg] [           main] o.s.b.t.m.w.SpringBootMockServletContext : Initializing Spring TestDispatcherServlet ''
+2026-12-01T00:28:52.124Z  INFO [] 11213 --- [smg] [           main] o.s.t.web.servlet.TestDispatcherServlet  : Initializing Servlet ''
+2026-12-01T00:28:52.131Z  INFO [] 11213 --- [smg] [           main] o.s.b.a.e.web.EndpointLinksResolver      : Exposing 2 endpoints beneath base path '/actuator'
+2026-12-01T00:28:52.134Z  INFO [] 11213 --- [smg] [           main] o.s.t.web.servlet.TestDispatcherServlet  : Completed initialization in 10 ms
+2026-12-01T00:28:52.168Z  INFO [] 11213 --- [smg] [           main] c.smg.orchestration.JobControllerTest    : Started JobControllerTest in 1.393 seconds (process running for 31.678)
+2026-12-01T00:28:52.170Z  WARN [] 11213 --- [smg] [           main] o.s.core.events.SpringDocAppInitializer  : SpringDoc /v3/api-docs endpoint is enabled by default. To disable it in production, set the property 'springdoc.api-docs.enabled=false'
+2026-12-01T00:28:52.170Z  WARN [] 11213 --- [smg] [           main] o.s.core.events.SpringDocAppInitializer  : SpringDoc /swagger-ui.html endpoint is enabled by default. To disable it in production, set the property 'springdoc.swagger-ui.enabled=false'
+[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.716 s -- in com.smg.orchestration.JobControllerTest
+[INFO] Running com.smg.orchestration.TaskStateTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.001 s -- in com.smg.orchestration.TaskStateTest
+[INFO] Running com.smg.source.SecretCipherTest
+2026-12-01T00:28:52.487Z  WARN [] 11213 --- [smg] [           main] com.smg.source.SecretCipher              : No SMG_SECRET_KEY: using an ephemeral key, stored credential secrets are unreadable after restart
+2026-12-01T00:28:52.488Z  WARN [] 11213 --- [smg] [           main] com.smg.source.SecretCipher              : No SMG_SECRET_KEY: using an ephemeral key, stored credential secrets are unreadable after restart
+2026-12-01T00:28:52.489Z  WARN [] 11213 --- [smg] [           main] com.smg.source.SecretCipher              : No SMG_SECRET_KEY: using an ephemeral key, stored credential secrets are unreadable after restart
+2026-12-01T00:28:52.489Z  WARN [] 11213 --- [smg] [           main] com.smg.source.SecretCipher              : No SMG_SECRET_KEY: using an ephemeral key, stored credential secrets are unreadable after restart
+2026-12-01T00:28:52.550Z  WARN [] 11213 --- [smg] [           main] com.smg.source.SecretCipher              : No SMG_SECRET_KEY: using an ephemeral key, stored credential secrets are unreadable after restart
+[INFO] Tests run: 10, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.073 s -- in com.smg.source.SecretCipherTest
+[INFO] Running com.smg.source.SourceApiTest
+
+  .   ____          _            __ _ _
+ /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+ \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+  '  |____| .__|_| |_|_| |_\__, | / / / /
+ =========|_|==============|___/=/_/_/_/
+
+ :: Spring Boot ::                (v4.2.0)
+
+2026-12-01T00:28:52.587Z  INFO [] 11213 --- [smg] [           main] com.smg.source.SourceApiTest             : Starting SourceApiTest using Java 21.0.13.1 with PID 11213 (started by root in /home/user/Skills-Matrix-Generation/backend/smg-app)
+2026-12-01T00:28:52.587Z  INFO [] 11213 --- [smg] [           main] com.smg.source.SourceApiTest             : The following 1 profile is active: "test"
+2026-12-01T00:28:53.024Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-78 - Starting...
+2026-12-01T00:28:53.026Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.pool.HikariPool        : HikariPool-78 - Added connection conn273: url=jdbc:h2:mem:smg-test user=SA
+2026-12-01T00:28:53.027Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-78 - Start completed.
+2026-12-01T00:28:53.027Z  INFO [] 11213 --- [smg] [           main] org.flywaydb.core.FlywayExecutor         : Database: jdbc:h2:mem:smg-test (H2 2.5)
+2026-12-01T00:28:53.028Z  WARN [] 11213 --- [smg] [           main] o.f.c.internal.database.base.Database    : Using H2 2.5.252 which is newer than the version Flyway has been verified with. The latest verified version of H2 is 2.3.232.
+2026-12-01T00:28:53.034Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbValidate     : Successfully validated 7 migrations (execution time 00:00.005s)
+2026-12-01T00:28:53.039Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Current version of schema "PUBLIC": 8
+2026-12-01T00:28:53.039Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Schema "PUBLIC" is up to date. No migration necessary.
+2026-12-01T00:28:53.060Z  WARN [] 11213 --- [smg] [           main] com.smg.source.SecretCipher              : No SMG_SECRET_KEY: using an ephemeral key, stored credential secrets are unreadable after restart
+2026-12-01T00:28:53.262Z  INFO [] 11213 --- [smg] [           main] r$InitializeUserDetailsManagerConfigurer : Global AuthenticationManager configured with UserDetailsService bean with name userService
+2026-12-01T00:28:53.476Z  INFO [] 11213 --- [smg] [           main] o.s.b.t.m.w.SpringBootMockServletContext : Initializing Spring TestDispatcherServlet ''
+2026-12-01T00:28:53.477Z  INFO [] 11213 --- [smg] [           main] o.s.t.web.servlet.TestDispatcherServlet  : Initializing Servlet ''
+2026-12-01T00:28:53.488Z  INFO [] 11213 --- [smg] [           main] o.s.b.a.e.web.EndpointLinksResolver      : Exposing 2 endpoints beneath base path '/actuator'
+2026-12-01T00:28:53.492Z  INFO [] 11213 --- [smg] [           main] o.s.t.web.servlet.TestDispatcherServlet  : Completed initialization in 15 ms
+2026-12-01T00:28:53.525Z  INFO [] 11213 --- [smg] [           main] com.smg.source.SourceApiTest             : Started SourceApiTest in 0.964 seconds (process running for 33.034)
+2026-12-01T00:28:53.527Z  WARN [] 11213 --- [smg] [           main] o.s.core.events.SpringDocAppInitializer  : SpringDoc /v3/api-docs endpoint is enabled by default. To disable it in production, set the property 'springdoc.api-docs.enabled=false'
+2026-12-01T00:28:53.527Z  WARN [] 11213 --- [smg] [           main] o.s.core.events.SpringDocAppInitializer  : SpringDoc /swagger-ui.html endpoint is enabled by default. To disable it in production, set the property 'springdoc.swagger-ui.enabled=false'
+2026-12-01T00:28:54.375Z  INFO [28f9a669-46d1-45ae-bad9-472e0146c96f] 11213 --- [smg] [           main] o.springdoc.api.AbstractOpenApiResource  : Init duration for springdoc-openapi is: 272 ms
+[INFO] Tests run: 15, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.024 s -- in com.smg.source.SourceApiTest
+[INFO] Running com.smg.source.SourceUrlPolicyTest
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.007 s -- in com.smg.source.SourceUrlPolicyTest
+[INFO] Running com.smg.source.SourceConnectionTesterTest
+[INFO] Tests run: 14, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.669 s -- in com.smg.source.SourceConnectionTesterTest
+[INFO] Running com.smg.app.SmgApplicationTest
+2026-12-01T00:28:58.283Z  INFO [] 11213 --- [smg] [           main] com.smg.app.SmgApplication               : Starting SmgApplication using Java 21.0.13.1 with PID 11213 (started by root in /home/user/Skills-Matrix-Generation/backend/smg-app)
+2026-12-01T00:28:58.284Z  INFO [] 11213 --- [smg] [           main] com.smg.app.SmgApplication               : The following 1 profile is active: "test"
+2026-12-01T00:28:58.765Z  INFO [] 11213 --- [smg] [           main] o.s.boot.tomcat.TomcatWebServer          : Tomcat initialized with port 0 (http)
+2026-12-01T00:28:58.791Z  INFO [] 11213 --- [smg] [           main] o.apache.catalina.core.StandardService   : Starting service [Tomcat]
+2026-12-01T00:28:58.791Z  INFO [] 11213 --- [smg] [           main] o.apache.catalina.core.StandardEngine    : Starting Servlet engine: [Apache Tomcat/11.0.27]
+2026-12-01T00:28:58.832Z  INFO [] 11213 --- [smg] [           main] b.w.c.s.WebApplicationContextInitializer : Root WebApplicationContext: initialization completed in 546 ms
+2026-12-01T00:28:58.937Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-79 - Starting...
+2026-12-01T00:28:58.946Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.pool.HikariPool        : HikariPool-79 - Added connection conn283: url=jdbc:h2:mem:main-test user=SA
+2026-12-01T00:28:58.946Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-79 - Start completed.
+2026-12-01T00:28:58.947Z  INFO [] 11213 --- [smg] [           main] org.flywaydb.core.FlywayExecutor         : Database: jdbc:h2:mem:main-test (H2 2.5)
+2026-12-01T00:28:58.949Z  WARN [] 11213 --- [smg] [           main] o.f.c.internal.database.base.Database    : Using H2 2.5.252 which is newer than the version Flyway has been verified with. The latest verified version of H2 is 2.3.232.
+2026-12-01T00:28:58.955Z  INFO [] 11213 --- [smg] [           main] o.f.c.i.s.JdbcTableSchemaHistory         : Schema history table "PUBLIC"."flyway_schema_history" does not exist yet
+2026-12-01T00:28:58.955Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbValidate     : Successfully validated 7 migrations (execution time 00:00.005s)
+2026-12-01T00:28:58.956Z  INFO [] 11213 --- [smg] [           main] o.f.c.i.s.JdbcTableSchemaHistory         : Creating Schema History table "PUBLIC"."flyway_schema_history" ...
+2026-12-01T00:28:58.961Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Current version of schema "PUBLIC": << Empty Schema >>
+2026-12-01T00:28:58.966Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "1 - foundation"
+2026-12-01T00:28:58.973Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "2 - task engine"
+2026-12-01T00:28:58.975Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "3 - T05 rbac seed"
+2026-12-01T00:28:58.977Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "5 - task sharing"
+2026-12-01T00:28:58.980Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "6 - ai adapter"
+2026-12-01T00:28:58.983Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "7 - lockout until"
+2026-12-01T00:28:58.985Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "8 - gitlab ingest"
+2026-12-01T00:28:58.989Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Successfully applied 7 migrations to schema "PUBLIC", now at version v8 (execution time 00:00.016s)
+2026-12-01T00:28:59.002Z  WARN [] 11213 --- [smg] [           main] com.smg.source.SecretCipher              : No SMG_SECRET_KEY: using an ephemeral key, stored credential secrets are unreadable after restart
+2026-12-01T00:28:59.121Z  INFO [] 11213 --- [smg] [           main] r$InitializeUserDetailsManagerConfigurer : Global AuthenticationManager configured with UserDetailsService bean with name userService
+2026-12-01T00:28:59.298Z  INFO [] 11213 --- [smg] [           main] o.s.b.a.e.web.EndpointLinksResolver      : Exposing 2 endpoints beneath base path '/actuator'
+2026-12-01T00:28:59.339Z  INFO [] 11213 --- [smg] [           main] o.s.boot.tomcat.TomcatWebServer          : Tomcat started on port 45697 (http) with context path '/'
+2026-12-01T00:28:59.347Z  INFO [] 11213 --- [smg] [           main] com.smg.app.SmgApplication               : Started SmgApplication in 1.083 seconds (process running for 38.856)
+2026-12-01T00:28:59.414Z  INFO [] 11213 --- [smg] [           main] com.smg.security.BootstrapAdmin          : Bootstrap administrator created
+2026-12-01T00:28:59.414Z  WARN [] 11213 --- [smg] [           main] o.s.core.events.SpringDocAppInitializer  : SpringDoc /v3/api-docs endpoint is enabled by default. To disable it in production, set the property 'springdoc.api-docs.enabled=false'
+2026-12-01T00:28:59.414Z  WARN [] 11213 --- [smg] [           main] o.s.core.events.SpringDocAppInitializer  : SpringDoc /swagger-ui.html endpoint is enabled by default. To disable it in production, set the property 'springdoc.swagger-ui.enabled=false'
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.153 s -- in com.smg.app.SmgApplicationTest
+[INFO] Running com.smg.app.AppTest
+2026-12-01T00:28:59.423Z  INFO [] 11213 --- [smg] [           main] t.c.s.AnnotationConfigContextLoaderUtils : Could not detect default configuration classes for test class [com.smg.app.AppTest]: AppTest does not declare any static, non-private, non-final, nested classes annotated with @Configuration.
+2026-12-01T00:28:59.430Z  INFO [] 11213 --- [smg] [           main] .b.t.c.SpringBootTestContextBootstrapper : Found @SpringBootConfiguration com.smg.app.SmgApplication for test class com.smg.app.AppTest
+2026-12-01T00:28:59.442Z ERROR [3bd3613d-b1b9-4f2e-88b1-cd2f81bc0827] 11213 --- [smg] [           main] com.smg.app.ApiExceptionHandler          : Unhandled exception
+
+java.lang.IllegalStateException: secret internals
+	at com.smg.app.TestProbeController.boom(TestProbeController.java:20) ~[test-classes/:na]
+	at java.base/jdk.internal.reflect.DirectMethodHandleAccessor.invoke(DirectMethodHandleAccessor.java:103) ~[na:na]
+	at java.base/java.lang.reflect.Method.invoke(Method.java:580) ~[na:na]
+	at org.springframework.web.method.support.InvocableHandlerMethod.doInvoke(InvocableHandlerMethod.java:252) ~[spring-web-7.1.0.jar:7.1.0]
+	at org.springframework.web.method.support.InvocableHandlerMethod.invokeForRequest(InvocableHandlerMethod.java:184) ~[spring-web-7.1.0.jar:7.1.0]
+	at org.springframework.web.servlet.mvc.method.annotation.ServletInvocableHandlerMethod.invokeAndHandle(ServletInvocableHandlerMethod.java:117) ~[spring-webmvc-7.1.0.jar:7.1.0]
+	at org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerAdapter.invokeHandlerMethod(RequestMappingHandlerAdapter.java:938) ~[spring-webmvc-7.1.0.jar:7.1.0]
+	at org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerAdapter.handleInternal(RequestMappingHandlerAdapter.java:857) ~[spring-webmvc-7.1.0.jar:7.1.0]
+	at org.springframework.web.servlet.mvc.method.AbstractHandlerMethodAdapter.handle(AbstractHandlerMethodAdapter.java:86) ~[spring-webmvc-7.1.0.jar:7.1.0]
+	at org.springframework.web.servlet.DispatcherServlet.doDispatch(DispatcherServlet.java:963) ~[spring-webmvc-7.1.0.jar:7.1.0]
+	at org.springframework.web.servlet.DispatcherServlet.doService(DispatcherServlet.java:866) ~[spring-webmvc-7.1.0.jar:7.1.0]
+	at org.springframework.web.servlet.FrameworkServlet.processRequest(FrameworkServlet.java:1001) ~[spring-webmvc-7.1.0.jar:7.1.0]
+	at org.springframework.web.servlet.FrameworkServlet.doGet(FrameworkServlet.java:890) ~[spring-webmvc-7.1.0.jar:7.1.0]
+	at jakarta.servlet.http.HttpServlet.service(HttpServlet.java:622) ~[tomcat-embed-core-11.0.27.jar:6.1]
+	at org.springframework.web.servlet.FrameworkServlet.service(FrameworkServlet.java:872) ~[spring-webmvc-7.1.0.jar:7.1.0]
+	at org.springframework.test.web.servlet.TestDispatcherServlet.service(TestDispatcherServlet.java:72) ~[spring-test-7.1.0.jar:7.1.0]
+	at jakarta.servlet.http.HttpServlet.service(HttpServlet.java:710) ~[tomcat-embed-core-11.0.27.jar:6.1]
+	at org.springframework.mock.web.MockFilterChain$ServletFilterProxy.doFilter(MockFilterChain.java:160) ~[spring-test-7.1.0.jar:7.1.0]
+	at org.springframework.mock.web.MockFilterChain.doFilter(MockFilterChain.java:127) ~[spring-test-7.1.0.jar:7.1.0]
+	at com.smg.app.RequestIdFilter.doFilterInternal(RequestIdFilter.java:31) ~[classes/:na]
+	at org.springframework.web.filter.OncePerRequestFilter.doFilter(OncePerRequestFilter.java:116) ~[spring-web-7.1.0.jar:7.1.0]
+	at org.springframework.test.web.servlet.setup.MockMvcFilterDecorator.doFilter(MockMvcFilterDecorator.java:160) ~[spring-test-7.1.0.jar:7.1.0]
+	at org.springframework.mock.web.MockFilterChain.doFilter(MockFilterChain.java:127) ~[spring-test-7.1.0.jar:7.1.0]
+	at org.springframework.web.filter.CompositeFilter$VirtualFilterChain.doFilter(CompositeFilter.java:131) ~[spring-web-7.1.0.jar:7.1.0]
+	at org.springframework.security.web.FilterChainProxy.lambda$doFilterInternal$2(FilterChainProxy.java:235) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.ObservationFilterChainDecorator$FilterObservation$SimpleFilterObservation.lambda$wrap$1(ObservationFilterChainDecorator.java:491) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.ObservationFilterChainDecorator$AroundFilterObservation$SimpleAroundFilterObservation.lambda$wrap$1(ObservationFilterChainDecorator.java:353) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.ObservationFilterChainDecorator.lambda$wrapSecured$0(ObservationFilterChainDecorator.java:84) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.ObservationFilterChainDecorator$VirtualFilterChain.doFilter(ObservationFilterChainDecorator.java:131) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.access.intercept.AuthorizationFilter.doFilter(AuthorizationFilter.java:101) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.wrapFilter(ObservationFilterChainDecorator.java:243) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.doFilter(ObservationFilterChainDecorator.java:230) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.ObservationFilterChainDecorator$VirtualFilterChain.doFilter(ObservationFilterChainDecorator.java:140) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.access.ExceptionTranslationFilter.doFilter(ExceptionTranslationFilter.java:126) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.access.ExceptionTranslationFilter.doFilter(ExceptionTranslationFilter.java:120) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.wrapFilter(ObservationFilterChainDecorator.java:243) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.doFilter(ObservationFilterChainDecorator.java:230) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.ObservationFilterChainDecorator$VirtualFilterChain.doFilter(ObservationFilterChainDecorator.java:140) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.authentication.AnonymousAuthenticationFilter.doFilter(AnonymousAuthenticationFilter.java:101) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.wrapFilter(ObservationFilterChainDecorator.java:243) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.doFilter(ObservationFilterChainDecorator.java:230) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.ObservationFilterChainDecorator$VirtualFilterChain.doFilter(ObservationFilterChainDecorator.java:140) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.servletapi.SecurityContextHolderAwareRequestFilter.doFilter(SecurityContextHolderAwareRequestFilter.java:181) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.wrapFilter(ObservationFilterChainDecorator.java:243) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.doFilter(ObservationFilterChainDecorator.java:230) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.ObservationFilterChainDecorator$VirtualFilterChain.doFilter(ObservationFilterChainDecorator.java:140) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at com.smg.security.SecurityConfig.lambda$static$0(SecurityConfig.java:55) ~[classes/:na]
+	at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.wrapFilter(ObservationFilterChainDecorator.java:243) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.doFilter(ObservationFilterChainDecorator.java:230) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.ObservationFilterChainDecorator$VirtualFilterChain.doFilter(ObservationFilterChainDecorator.java:140) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.csrf.CsrfFilter.doFilterInternal(CsrfFilter.java:118) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.web.filter.OncePerRequestFilter.doFilter(OncePerRequestFilter.java:116) ~[spring-web-7.1.0.jar:7.1.0]
+	at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.wrapFilter(ObservationFilterChainDecorator.java:243) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.doFilter(ObservationFilterChainDecorator.java:230) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.ObservationFilterChainDecorator$VirtualFilterChain.doFilter(ObservationFilterChainDecorator.java:140) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.header.HeaderWriterFilter.doHeadersAfter(HeaderWriterFilter.java:91) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.header.HeaderWriterFilter.doFilterInternal(HeaderWriterFilter.java:76) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.web.filter.OncePerRequestFilter.doFilter(OncePerRequestFilter.java:116) ~[spring-web-7.1.0.jar:7.1.0]
+	at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.wrapFilter(ObservationFilterChainDecorator.java:243) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.doFilter(ObservationFilterChainDecorator.java:230) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.ObservationFilterChainDecorator$VirtualFilterChain.doFilter(ObservationFilterChainDecorator.java:140) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.context.SecurityContextHolderFilter.doFilter(SecurityContextHolderFilter.java:82) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.context.SecurityContextHolderFilter.doFilter(SecurityContextHolderFilter.java:69) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.wrapFilter(ObservationFilterChainDecorator.java:243) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.doFilter(ObservationFilterChainDecorator.java:230) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.ObservationFilterChainDecorator$VirtualFilterChain.doFilter(ObservationFilterChainDecorator.java:140) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.context.request.async.WebAsyncManagerIntegrationFilter.doFilterInternal(WebAsyncManagerIntegrationFilter.java:62) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.web.filter.OncePerRequestFilter.doFilter(OncePerRequestFilter.java:116) ~[spring-web-7.1.0.jar:7.1.0]
+	at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.wrapFilter(ObservationFilterChainDecorator.java:243) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.doFilter(ObservationFilterChainDecorator.java:230) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.ObservationFilterChainDecorator$VirtualFilterChain.doFilter(ObservationFilterChainDecorator.java:140) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.session.DisableEncodeUrlFilter.doFilterInternal(DisableEncodeUrlFilter.java:42) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.web.filter.OncePerRequestFilter.doFilter(OncePerRequestFilter.java:116) ~[spring-web-7.1.0.jar:7.1.0]
+	at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.wrapFilter(ObservationFilterChainDecorator.java:243) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.ObservationFilterChainDecorator$AroundFilterObservation$SimpleAroundFilterObservation.lambda$wrap$0(ObservationFilterChainDecorator.java:336) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.doFilter(ObservationFilterChainDecorator.java:227) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.ObservationFilterChainDecorator$VirtualFilterChain.doFilter(ObservationFilterChainDecorator.java:140) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.FilterChainProxy.doFilterInternal(FilterChainProxy.java:237) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.FilterChainProxy.doFilter(FilterChainProxy.java:195) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.web.filter.CompositeFilter$VirtualFilterChain.doFilter(CompositeFilter.java:136) ~[spring-web-7.1.0.jar:7.1.0]
+	at org.springframework.web.filter.ServletRequestPathFilter.doFilter(ServletRequestPathFilter.java:52) ~[spring-web-7.1.0.jar:7.1.0]
+	at org.springframework.web.filter.CompositeFilter$VirtualFilterChain.doFilter(CompositeFilter.java:136) ~[spring-web-7.1.0.jar:7.1.0]
+	at org.springframework.web.filter.CompositeFilter.doFilter(CompositeFilter.java:74) ~[spring-web-7.1.0.jar:7.1.0]
+	at org.springframework.security.config.annotation.web.configuration.WebSecurityConfiguration$CompositeFilterChainProxy.doFilter(WebSecurityConfiguration.java:317) ~[spring-security-config-7.2.0.jar:7.2.0]
+	at org.springframework.web.filter.DelegatingFilterProxy.invokeDelegate(DelegatingFilterProxy.java:355) ~[spring-web-7.1.0.jar:7.1.0]
+	at org.springframework.web.filter.DelegatingFilterProxy.doFilter(DelegatingFilterProxy.java:272) ~[spring-web-7.1.0.jar:7.1.0]
+	at org.springframework.test.web.servlet.setup.MockMvcFilterDecorator.doFilter(MockMvcFilterDecorator.java:160) ~[spring-test-7.1.0.jar:7.1.0]
+	at org.springframework.mock.web.MockFilterChain.doFilter(MockFilterChain.java:127) ~[spring-test-7.1.0.jar:7.1.0]
+	at org.springframework.web.filter.RequestContextFilter.doFilterInternal(RequestContextFilter.java:100) ~[spring-web-7.1.0.jar:7.1.0]
+	at org.springframework.web.filter.OncePerRequestFilter.doFilter(OncePerRequestFilter.java:116) ~[spring-web-7.1.0.jar:7.1.0]
+	at org.springframework.test.web.servlet.setup.MockMvcFilterDecorator.doFilter(MockMvcFilterDecorator.java:160) ~[spring-test-7.1.0.jar:7.1.0]
+	at org.springframework.mock.web.MockFilterChain.doFilter(MockFilterChain.java:127) ~[spring-test-7.1.0.jar:7.1.0]
+	at org.springframework.web.filter.FormContentFilter.doFilterInternal(FormContentFilter.java:93) ~[spring-web-7.1.0.jar:7.1.0]
+	at org.springframework.web.filter.OncePerRequestFilter.doFilter(OncePerRequestFilter.java:116) ~[spring-web-7.1.0.jar:7.1.0]
+	at org.springframework.test.web.servlet.setup.MockMvcFilterDecorator.doFilter(MockMvcFilterDecorator.java:160) ~[spring-test-7.1.0.jar:7.1.0]
+	at org.springframework.mock.web.MockFilterChain.doFilter(MockFilterChain.java:127) ~[spring-test-7.1.0.jar:7.1.0]
+	at org.springframework.session.web.http.SessionRepositoryFilter.doFilterInternal(SessionRepositoryFilter.java:143) ~[spring-session-core-4.2.0.jar:4.2.0]
+	at org.springframework.session.web.http.OncePerRequestFilter.doFilter(OncePerRequestFilter.java:82) ~[spring-session-core-4.2.0.jar:4.2.0]
+	at org.springframework.web.filter.DelegatingFilterProxy.invokeDelegate(DelegatingFilterProxy.java:355) ~[spring-web-7.1.0.jar:7.1.0]
+	at org.springframework.web.filter.DelegatingFilterProxy.doFilter(DelegatingFilterProxy.java:272) ~[spring-web-7.1.0.jar:7.1.0]
+	at org.springframework.test.web.servlet.setup.MockMvcFilterDecorator.doFilter(MockMvcFilterDecorator.java:160) ~[spring-test-7.1.0.jar:7.1.0]
+	at org.springframework.mock.web.MockFilterChain.doFilter(MockFilterChain.java:127) ~[spring-test-7.1.0.jar:7.1.0]
+	at org.springframework.web.filter.ServerHttpObservationFilter.doFilterInternal(ServerHttpObservationFilter.java:113) ~[spring-web-7.1.0.jar:7.1.0]
+	at org.springframework.web.filter.OncePerRequestFilter.doFilter(OncePerRequestFilter.java:116) ~[spring-web-7.1.0.jar:7.1.0]
+	at org.springframework.test.web.servlet.setup.MockMvcFilterDecorator.doFilter(MockMvcFilterDecorator.java:160) ~[spring-test-7.1.0.jar:7.1.0]
+	at org.springframework.mock.web.MockFilterChain.doFilter(MockFilterChain.java:127) ~[spring-test-7.1.0.jar:7.1.0]
+	at org.springframework.web.filter.CharacterEncodingFilter.doFilterInternal(CharacterEncodingFilter.java:199) ~[spring-web-7.1.0.jar:7.1.0]
+	at org.springframework.web.filter.OncePerRequestFilter.doFilter(OncePerRequestFilter.java:116) ~[spring-web-7.1.0.jar:7.1.0]
+	at org.springframework.test.web.servlet.setup.MockMvcFilterDecorator.doFilter(MockMvcFilterDecorator.java:160) ~[spring-test-7.1.0.jar:7.1.0]
+	at org.springframework.mock.web.MockFilterChain.doFilter(MockFilterChain.java:127) ~[spring-test-7.1.0.jar:7.1.0]
+	at org.springframework.test.web.servlet.MockMvc.perform(MockMvc.java:199) ~[spring-test-7.1.0.jar:7.1.0]
+	at com.smg.app.AppTest.unexpectedErrorIsGeneric500(AppTest.java:68) ~[test-classes/:na]
+	at java.base/jdk.internal.reflect.DirectMethodHandleAccessor.invoke(DirectMethodHandleAccessor.java:103) ~[na:na]
+	at java.base/java.lang.reflect.Method.invoke(Method.java:580) ~[na:na]
+	at org.junit.platform.commons.util.ReflectionUtils.invokeMethod(ReflectionUtils.java:700) ~[junit-platform-commons-6.1.3.jar:6.1.3]
+	at org.junit.platform.commons.support.ReflectionSupport.invokeMethod(ReflectionSupport.java:528) ~[junit-platform-commons-6.1.3.jar:6.1.3]
+	at org.junit.jupiter.engine.support.MethodReflectionUtils.invoke(MethodReflectionUtils.java:53) ~[junit-jupiter-engine-6.1.3.jar:6.1.3]
+	at org.junit.jupiter.engine.execution.MethodInvocation.proceed(MethodInvocation.java:61) ~[junit-jupiter-engine-6.1.3.jar:6.1.3]
+	at org.junit.jupiter.engine.execution.InvocationInterceptorChain$ValidatingInvocation.proceed(InvocationInterceptorChain.java:124) ~[junit-jupiter-engine-6.1.3.jar:6.1.3]
+	at org.junit.jupiter.engine.extension.TimeoutExtension.intercept(TimeoutExtension.java:163) ~[junit-jupiter-engine-6.1.3.jar:6.1.3]
+	at org.junit.jupiter.engine.extension.TimeoutExtension.interceptTestableMethod(TimeoutExtension.java:148) ~[junit-jupiter-engine-6.1.3.jar:6.1.3]
+	at org.junit.jupiter.engine.extension.TimeoutExtension.interceptTestMethod(TimeoutExtension.java:86) ~[junit-jupiter-engine-6.1.3.jar:6.1.3]
+	at org.junit.jupiter.engine.execution.InterceptingExecutableInvoker$ReflectiveInterceptorCall.lambda$ofVoidMethod$0(InterceptingExecutableInvoker.java:124) ~[junit-jupiter-engine-6.1.3.jar:6.1.3]
+	at org.junit.jupiter.engine.execution.InterceptingExecutableInvoker.lambda$invoke$0(InterceptingExecutableInvoker.java:105) ~[junit-jupiter-engine-6.1.3.jar:6.1.3]
+	at org.junit.jupiter.engine.execution.InvocationInterceptorChain$InterceptedInvocation.proceed(InvocationInterceptorChain.java:99) ~[junit-jupiter-engine-6.1.3.jar:6.1.3]
+	at org.junit.jupiter.engine.execution.InvocationInterceptorChain.proceed(InvocationInterceptorChain.java:66) ~[junit-jupiter-engine-6.1.3.jar:6.1.3]
+	at org.junit.jupiter.engine.execution.InvocationInterceptorChain.chainAndInvoke(InvocationInterceptorChain.java:47) ~[junit-jupiter-engine-6.1.3.jar:6.1.3]
+	at org.junit.jupiter.engine.execution.InvocationInterceptorChain.invoke(InvocationInterceptorChain.java:39) ~[junit-jupiter-engine-6.1.3.jar:6.1.3]
+	at org.junit.jupiter.engine.execution.InterceptingExecutableInvoker.invoke(InterceptingExecutableInvoker.java:104) ~[junit-jupiter-engine-6.1.3.jar:6.1.3]
+	at org.junit.jupiter.engine.execution.InterceptingExecutableInvoker.invoke(InterceptingExecutableInvoker.java:98) ~[junit-jupiter-engine-6.1.3.jar:6.1.3]
+	at org.junit.jupiter.engine.execution.InterceptingExecutableInvoker.invokeVoid(InterceptingExecutableInvoker.java:71) ~[junit-jupiter-engine-6.1.3.jar:6.1.3]
+	at org.junit.jupiter.engine.descriptor.TestMethodTestDescriptor.lambda$invokeTestMethod$0(TestMethodTestDescriptor.java:219) ~[junit-jupiter-engine-6.1.3.jar:6.1.3]
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:74) ~[junit-platform-engine-6.1.3.jar:6.1.3]
+	at org.junit.jupiter.engine.descriptor.TestMethodTestDescriptor.invokeTestMethod(TestMethodTestDescriptor.java:215) ~[junit-jupiter-engine-6.1.3.jar:6.1.3]
+	at org.junit.jupiter.engine.descriptor.TestMethodTestDescriptor.execute(TestMethodTestDescriptor.java:157) ~[junit-jupiter-engine-6.1.3.jar:6.1.3]
+	at org.junit.jupiter.engine.descriptor.TestMethodTestDescriptor.execute(TestMethodTestDescriptor.java:70) ~[junit-jupiter-engine-6.1.3.jar:6.1.3]
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$2(NodeTestTask.java:176) ~[junit-platform-engine-6.1.3.jar:6.1.3]
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:74) ~[junit-platform-engine-6.1.3.jar:6.1.3]
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$1(NodeTestTask.java:166) ~[junit-platform-engine-6.1.3.jar:6.1.3]
+	at org.junit.platform.engine.support.hierarchical.Node.around(Node.java:139) ~[junit-platform-engine-6.1.3.jar:6.1.3]
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$0(NodeTestTask.java:164) ~[junit-platform-engine-6.1.3.jar:6.1.3]
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:74) ~[junit-platform-engine-6.1.3.jar:6.1.3]
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.executeRecursively(NodeTestTask.java:163) ~[junit-platform-engine-6.1.3.jar:6.1.3]
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.execute(NodeTestTask.java:116) ~[junit-platform-engine-6.1.3.jar:6.1.3]
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1596) ~[na:na]
+	at org.junit.platform.engine.support.hierarchical.SameThreadHierarchicalTestExecutorService.invokeAll(SameThreadHierarchicalTestExecutorService.java:42) ~[junit-platform-engine-6.1.3.jar:6.1.3]
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$2(NodeTestTask.java:180) ~[junit-platform-engine-6.1.3.jar:6.1.3]
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:74) ~[junit-platform-engine-6.1.3.jar:6.1.3]
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$1(NodeTestTask.java:166) ~[junit-platform-engine-6.1.3.jar:6.1.3]
+	at org.junit.platform.engine.support.hierarchical.Node.around(Node.java:139) ~[junit-platform-engine-6.1.3.jar:6.1.3]
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$0(NodeTestTask.java:164) ~[junit-platform-engine-6.1.3.jar:6.1.3]
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:74) ~[junit-platform-engine-6.1.3.jar:6.1.3]
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.executeRecursively(NodeTestTask.java:163) ~[junit-platform-engine-6.1.3.jar:6.1.3]
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.execute(NodeTestTask.java:116) ~[junit-platform-engine-6.1.3.jar:6.1.3]
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1596) ~[na:na]
+	at org.junit.platform.engine.support.hierarchical.SameThreadHierarchicalTestExecutorService.invokeAll(SameThreadHierarchicalTestExecutorService.java:42) ~[junit-platform-engine-6.1.3.jar:6.1.3]
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$2(NodeTestTask.java:180) ~[junit-platform-engine-6.1.3.jar:6.1.3]
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:74) ~[junit-platform-engine-6.1.3.jar:6.1.3]
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$1(NodeTestTask.java:166) ~[junit-platform-engine-6.1.3.jar:6.1.3]
+	at org.junit.platform.engine.support.hierarchical.Node.around(Node.java:139) ~[junit-platform-engine-6.1.3.jar:6.1.3]
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$0(NodeTestTask.java:164) ~[junit-platform-engine-6.1.3.jar:6.1.3]
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:74) ~[junit-platform-engine-6.1.3.jar:6.1.3]
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.executeRecursively(NodeTestTask.java:163) ~[junit-platform-engine-6.1.3.jar:6.1.3]
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.execute(NodeTestTask.java:116) ~[junit-platform-engine-6.1.3.jar:6.1.3]
+	at org.junit.platform.engine.support.hierarchical.SameThreadHierarchicalTestExecutorService.submit(SameThreadHierarchicalTestExecutorService.java:36) ~[junit-platform-engine-6.1.3.jar:6.1.3]
+	at org.junit.platform.engine.support.hierarchical.HierarchicalTestExecutor.execute(HierarchicalTestExecutor.java:52) ~[junit-platform-engine-6.1.3.jar:6.1.3]
+	at org.junit.platform.engine.support.hierarchical.HierarchicalTestEngine.execute(HierarchicalTestEngine.java:58) ~[junit-platform-engine-6.1.3.jar:6.1.3]
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.executeEngine(EngineExecutionOrchestrator.java:256) ~[junit-platform-launcher-6.1.3.jar:6.1.3]
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.failOrExecuteEngine(EngineExecutionOrchestrator.java:228) ~[junit-platform-launcher-6.1.3.jar:6.1.3]
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.execute(EngineExecutionOrchestrator.java:189) ~[junit-platform-launcher-6.1.3.jar:6.1.3]
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.execute(EngineExecutionOrchestrator.java:109) ~[junit-platform-launcher-6.1.3.jar:6.1.3]
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.lambda$execute$0(EngineExecutionOrchestrator.java:66) ~[junit-platform-launcher-6.1.3.jar:6.1.3]
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.withInterceptedStreams(EngineExecutionOrchestrator.java:168) ~[junit-platform-launcher-6.1.3.jar:6.1.3]
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.execute(EngineExecutionOrchestrator.java:65) ~[junit-platform-launcher-6.1.3.jar:6.1.3]
+	at org.junit.platform.launcher.core.DefaultLauncher.execute(DefaultLauncher.java:137) ~[junit-platform-launcher-6.1.3.jar:6.1.3]
+	at org.junit.platform.launcher.core.DefaultLauncher.execute(DefaultLauncher.java:126) ~[junit-platform-launcher-6.1.3.jar:6.1.3]
+	at org.junit.platform.launcher.core.DefaultLauncher.execute(DefaultLauncher.java:100) ~[junit-platform-launcher-6.1.3.jar:6.1.3]
+	at org.junit.platform.launcher.core.DelegatingLauncher.execute(DelegatingLauncher.java:57) ~[junit-platform-launcher-6.1.3.jar:6.1.3]
+	at org.junit.platform.launcher.core.InterceptingLauncher.lambda$execute$0(InterceptingLauncher.java:46) ~[junit-platform-launcher-6.1.3.jar:6.1.3]
+	at org.junit.platform.launcher.core.ClasspathAlignmentCheckingLauncherInterceptor.intercept(ClasspathAlignmentCheckingLauncherInterceptor.java:25) ~[junit-platform-launcher-6.1.3.jar:6.1.3]
+	at org.junit.platform.launcher.core.InterceptingLauncher.execute(InterceptingLauncher.java:45) ~[junit-platform-launcher-6.1.3.jar:6.1.3]
+	at org.junit.platform.launcher.core.DelegatingLauncher.execute(DelegatingLauncher.java:57) ~[junit-platform-launcher-6.1.3.jar:6.1.3]
+	at org.apache.maven.surefire.junitplatform.LazyLauncher.execute(LazyLauncher.java:56) ~[surefire-junit-platform-3.5.2.jar:3.5.2]
+	at org.apache.maven.surefire.junitplatform.JUnitPlatformProvider.execute(JUnitPlatformProvider.java:184) ~[surefire-junit-platform-3.5.2.jar:3.5.2]
+	at org.apache.maven.surefire.junitplatform.JUnitPlatformProvider.invokeAllTests(JUnitPlatformProvider.java:148) ~[surefire-junit-platform-3.5.2.jar:3.5.2]
+	at org.apache.maven.surefire.junitplatform.JUnitPlatformProvider.invoke(JUnitPlatformProvider.java:122) ~[surefire-junit-platform-3.5.2.jar:3.5.2]
+	at org.apache.maven.surefire.booter.ForkedBooter.runSuitesInProcess(ForkedBooter.java:385) ~[surefire-booter-3.5.2.jar:3.5.2]
+	at org.apache.maven.surefire.booter.ForkedBooter.execute(ForkedBooter.java:162) ~[surefire-booter-3.5.2.jar:3.5.2]
+	at org.apache.maven.surefire.booter.ForkedBooter.run(ForkedBooter.java:507) ~[surefire-booter-3.5.2.jar:3.5.2]
+	at org.apache.maven.surefire.booter.ForkedBooter.main(ForkedBooter.java:495) ~[surefire-booter-3.5.2.jar:3.5.2]
+
+2026-12-01T00:28:59.808Z  INFO [fdcb3486-27f5-4556-a80e-05f470792539] 11213 --- [smg] [           main] o.springdoc.api.AbstractOpenApiResource  : Init duration for springdoc-openapi is: 224 ms
+[INFO] Tests run: 9, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.441 s -- in com.smg.app.AppTest
+[INFO] Running com.smg.audit.AuditTest
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.240 s -- in com.smg.audit.AuditTest
+[INFO] Running com.smg.ingest.gitlab.GitLabCollectorTest
+2026-12-01T00:29:00.133Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-80 - Starting...
+2026-12-01T00:29:00.142Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.pool.HikariPool        : HikariPool-80 - Added connection conn293: url=jdbc:h2:mem:ia6b71df7-6d7e-4b49-ae30-46d72309c063 user=SA
+2026-12-01T00:29:00.142Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-80 - Start completed.
+2026-12-01T00:29:00.143Z  INFO [] 11213 --- [smg] [           main] org.flywaydb.core.FlywayExecutor         : Database: jdbc:h2:mem:ia6b71df7-6d7e-4b49-ae30-46d72309c063 (H2 2.5)
+2026-12-01T00:29:00.145Z  WARN [] 11213 --- [smg] [           main] o.f.c.internal.database.base.Database    : Using H2 2.5.252 which is newer than the version Flyway has been verified with. The latest verified version of H2 is 2.3.232.
+2026-12-01T00:29:00.147Z  INFO [] 11213 --- [smg] [           main] o.f.c.i.s.JdbcTableSchemaHistory         : Schema history table "PUBLIC"."flyway_schema_history" does not exist yet
+2026-12-01T00:29:00.148Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbValidate     : Successfully validated 7 migrations (execution time 00:00.001s)
+2026-12-01T00:29:00.148Z  INFO [] 11213 --- [smg] [           main] o.f.c.i.s.JdbcTableSchemaHistory         : Creating Schema History table "PUBLIC"."flyway_schema_history" ...
+2026-12-01T00:29:00.151Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Current version of schema "PUBLIC": << Empty Schema >>
+2026-12-01T00:29:00.153Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "1 - foundation"
+2026-12-01T00:29:00.161Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "2 - task engine"
+2026-12-01T00:29:00.163Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "3 - T05 rbac seed"
+2026-12-01T00:29:00.165Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "5 - task sharing"
+2026-12-01T00:29:00.171Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "6 - ai adapter"
+2026-12-01T00:29:00.173Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "7 - lockout until"
+2026-12-01T00:29:00.176Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "8 - gitlab ingest"
+2026-12-01T00:29:00.180Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Successfully applied 7 migrations to schema "PUBLIC", now at version v8 (execution time 00:00.017s)
+2026-12-01T00:29:00.223Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-80 - Shutdown initiated...
+2026-12-01T00:29:00.227Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-80 - Shutdown completed.
+2026-12-01T00:29:00.233Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-81 - Starting...
+2026-12-01T00:29:00.234Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.pool.HikariPool        : HikariPool-81 - Added connection conn295: url=jdbc:h2:mem:i2834c301-ed4a-49bd-9825-c16e8072386f user=SA
+2026-12-01T00:29:00.234Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-81 - Start completed.
+2026-12-01T00:29:00.235Z  INFO [] 11213 --- [smg] [           main] org.flywaydb.core.FlywayExecutor         : Database: jdbc:h2:mem:i2834c301-ed4a-49bd-9825-c16e8072386f (H2 2.5)
+2026-12-01T00:29:00.236Z  WARN [] 11213 --- [smg] [           main] o.f.c.internal.database.base.Database    : Using H2 2.5.252 which is newer than the version Flyway has been verified with. The latest verified version of H2 is 2.3.232.
+2026-12-01T00:29:00.241Z  INFO [] 11213 --- [smg] [           main] o.f.c.i.s.JdbcTableSchemaHistory         : Schema history table "PUBLIC"."flyway_schema_history" does not exist yet
+2026-12-01T00:29:00.241Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbValidate     : Successfully validated 7 migrations (execution time 00:00.002s)
+2026-12-01T00:29:00.241Z  INFO [] 11213 --- [smg] [           main] o.f.c.i.s.JdbcTableSchemaHistory         : Creating Schema History table "PUBLIC"."flyway_schema_history" ...
+2026-12-01T00:29:00.247Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Current version of schema "PUBLIC": << Empty Schema >>
+2026-12-01T00:29:00.248Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "1 - foundation"
+2026-12-01T00:29:00.251Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "2 - task engine"
+2026-12-01T00:29:00.256Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "3 - T05 rbac seed"
+2026-12-01T00:29:00.257Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "5 - task sharing"
+2026-12-01T00:29:00.268Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "6 - ai adapter"
+2026-12-01T00:29:00.269Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "7 - lockout until"
+2026-12-01T00:29:00.271Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "8 - gitlab ingest"
+2026-12-01T00:29:00.275Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Successfully applied 7 migrations to schema "PUBLIC", now at version v8 (execution time 00:00.018s)
+2026-12-01T00:29:00.316Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-81 - Shutdown initiated...
+2026-12-01T00:29:00.317Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-81 - Shutdown completed.
+2026-12-01T00:29:00.326Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-82 - Starting...
+2026-12-01T00:29:00.335Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.pool.HikariPool        : HikariPool-82 - Added connection conn297: url=jdbc:h2:mem:ifa230cd7-2fb0-4fd0-8052-2195cccd3901 user=SA
+2026-12-01T00:29:00.335Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-82 - Start completed.
+2026-12-01T00:29:00.336Z  INFO [] 11213 --- [smg] [           main] org.flywaydb.core.FlywayExecutor         : Database: jdbc:h2:mem:ifa230cd7-2fb0-4fd0-8052-2195cccd3901 (H2 2.5)
+2026-12-01T00:29:00.337Z  WARN [] 11213 --- [smg] [           main] o.f.c.internal.database.base.Database    : Using H2 2.5.252 which is newer than the version Flyway has been verified with. The latest verified version of H2 is 2.3.232.
+2026-12-01T00:29:00.346Z  INFO [] 11213 --- [smg] [           main] o.f.c.i.s.JdbcTableSchemaHistory         : Schema history table "PUBLIC"."flyway_schema_history" does not exist yet
+2026-12-01T00:29:00.346Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbValidate     : Successfully validated 7 migrations (execution time 00:00.009s)
+2026-12-01T00:29:00.347Z  INFO [] 11213 --- [smg] [           main] o.f.c.i.s.JdbcTableSchemaHistory         : Creating Schema History table "PUBLIC"."flyway_schema_history" ...
+2026-12-01T00:29:00.349Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Current version of schema "PUBLIC": << Empty Schema >>
+2026-12-01T00:29:00.351Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "1 - foundation"
+2026-12-01T00:29:00.353Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "2 - task engine"
+2026-12-01T00:29:00.359Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "3 - T05 rbac seed"
+2026-12-01T00:29:00.360Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "5 - task sharing"
+2026-12-01T00:29:00.362Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "6 - ai adapter"
+2026-12-01T00:29:00.367Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "7 - lockout until"
+2026-12-01T00:29:00.369Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "8 - gitlab ingest"
+2026-12-01T00:29:00.380Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Successfully applied 7 migrations to schema "PUBLIC", now at version v8 (execution time 00:00.016s)
+2026-12-01T00:29:00.979Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-82 - Shutdown initiated...
+2026-12-01T00:29:00.979Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-82 - Shutdown completed.
+2026-12-01T00:29:00.989Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-83 - Starting...
+2026-12-01T00:29:00.994Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.pool.HikariPool        : HikariPool-83 - Added connection conn305: url=jdbc:h2:mem:ia431f940-3375-42ba-9446-956f1c1b2b49 user=SA
+2026-12-01T00:29:00.994Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-83 - Start completed.
+2026-12-01T00:29:00.995Z  INFO [] 11213 --- [smg] [           main] org.flywaydb.core.FlywayExecutor         : Database: jdbc:h2:mem:ia431f940-3375-42ba-9446-956f1c1b2b49 (H2 2.5)
+2026-12-01T00:29:00.996Z  WARN [] 11213 --- [smg] [           main] o.f.c.internal.database.base.Database    : Using H2 2.5.252 which is newer than the version Flyway has been verified with. The latest verified version of H2 is 2.3.232.
+2026-12-01T00:29:00.997Z  INFO [] 11213 --- [smg] [           main] o.f.c.i.s.JdbcTableSchemaHistory         : Schema history table "PUBLIC"."flyway_schema_history" does not exist yet
+2026-12-01T00:29:00.997Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbValidate     : Successfully validated 7 migrations (execution time 00:00.000s)
+2026-12-01T00:29:00.998Z  INFO [] 11213 --- [smg] [           main] o.f.c.i.s.JdbcTableSchemaHistory         : Creating Schema History table "PUBLIC"."flyway_schema_history" ...
+2026-12-01T00:29:00.999Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Current version of schema "PUBLIC": << Empty Schema >>
+2026-12-01T00:29:01.001Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "1 - foundation"
+2026-12-01T00:29:01.003Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "2 - task engine"
+2026-12-01T00:29:01.005Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "3 - T05 rbac seed"
+2026-12-01T00:29:01.006Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "5 - task sharing"
+2026-12-01T00:29:01.008Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "6 - ai adapter"
+2026-12-01T00:29:01.009Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "7 - lockout until"
+2026-12-01T00:29:01.020Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "8 - gitlab ingest"
+2026-12-01T00:29:01.022Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Successfully applied 7 migrations to schema "PUBLIC", now at version v8 (execution time 00:00.013s)
+2026-12-01T00:29:01.647Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-83 - Shutdown initiated...
+2026-12-01T00:29:01.651Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-83 - Shutdown completed.
+2026-12-01T00:29:01.664Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-84 - Starting...
+2026-12-01T00:29:01.666Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.pool.HikariPool        : HikariPool-84 - Added connection conn313: url=jdbc:h2:mem:i3701bede-9505-43fc-8a70-503f739097ce user=SA
+2026-12-01T00:29:01.670Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-84 - Start completed.
+2026-12-01T00:29:01.672Z  INFO [] 11213 --- [smg] [           main] org.flywaydb.core.FlywayExecutor         : Database: jdbc:h2:mem:i3701bede-9505-43fc-8a70-503f739097ce (H2 2.5)
+2026-12-01T00:29:01.674Z  WARN [] 11213 --- [smg] [           main] o.f.c.internal.database.base.Database    : Using H2 2.5.252 which is newer than the version Flyway has been verified with. The latest verified version of H2 is 2.3.232.
+2026-12-01T00:29:01.681Z  INFO [] 11213 --- [smg] [           main] o.f.c.i.s.JdbcTableSchemaHistory         : Schema history table "PUBLIC"."flyway_schema_history" does not exist yet
+2026-12-01T00:29:01.681Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbValidate     : Successfully validated 7 migrations (execution time 00:00.006s)
+2026-12-01T00:29:01.681Z  INFO [] 11213 --- [smg] [           main] o.f.c.i.s.JdbcTableSchemaHistory         : Creating Schema History table "PUBLIC"."flyway_schema_history" ...
+2026-12-01T00:29:01.687Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Current version of schema "PUBLIC": << Empty Schema >>
+2026-12-01T00:29:01.688Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "1 - foundation"
+2026-12-01T00:29:01.691Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "2 - task engine"
+2026-12-01T00:29:01.692Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "3 - T05 rbac seed"
+2026-12-01T00:29:01.693Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "5 - task sharing"
+2026-12-01T00:29:01.695Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "6 - ai adapter"
+2026-12-01T00:29:01.696Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "7 - lockout until"
+2026-12-01T00:29:01.698Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "8 - gitlab ingest"
+2026-12-01T00:29:01.700Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Successfully applied 7 migrations to schema "PUBLIC", now at version v8 (execution time 00:00.004s)
+2026-12-01T00:29:01.706Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-84 - Shutdown initiated...
+2026-12-01T00:29:01.722Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-84 - Shutdown completed.
+2026-12-01T00:29:01.729Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-85 - Starting...
+2026-12-01T00:29:01.730Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.pool.HikariPool        : HikariPool-85 - Added connection conn315: url=jdbc:h2:mem:idfeb0422-929d-4b59-8d19-3cef00d12249 user=SA
+2026-12-01T00:29:01.730Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-85 - Start completed.
+2026-12-01T00:29:01.731Z  INFO [] 11213 --- [smg] [           main] org.flywaydb.core.FlywayExecutor         : Database: jdbc:h2:mem:idfeb0422-929d-4b59-8d19-3cef00d12249 (H2 2.5)
+2026-12-01T00:29:01.732Z  WARN [] 11213 --- [smg] [           main] o.f.c.internal.database.base.Database    : Using H2 2.5.252 which is newer than the version Flyway has been verified with. The latest verified version of H2 is 2.3.232.
+2026-12-01T00:29:01.733Z  INFO [] 11213 --- [smg] [           main] o.f.c.i.s.JdbcTableSchemaHistory         : Schema history table "PUBLIC"."flyway_schema_history" does not exist yet
+2026-12-01T00:29:01.733Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbValidate     : Successfully validated 7 migrations (execution time 00:00.000s)
+2026-12-01T00:29:01.733Z  INFO [] 11213 --- [smg] [           main] o.f.c.i.s.JdbcTableSchemaHistory         : Creating Schema History table "PUBLIC"."flyway_schema_history" ...
+2026-12-01T00:29:01.735Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Current version of schema "PUBLIC": << Empty Schema >>
+2026-12-01T00:29:01.736Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "1 - foundation"
+2026-12-01T00:29:01.738Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "2 - task engine"
+2026-12-01T00:29:01.740Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "3 - T05 rbac seed"
+2026-12-01T00:29:01.741Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "5 - task sharing"
+2026-12-01T00:29:01.743Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "6 - ai adapter"
+2026-12-01T00:29:01.744Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "7 - lockout until"
+2026-12-01T00:29:01.745Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "8 - gitlab ingest"
+2026-12-01T00:29:01.752Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Successfully applied 7 migrations to schema "PUBLIC", now at version v8 (execution time 00:00.008s)
+2026-12-01T00:29:02.386Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-85 - Shutdown initiated...
+2026-12-01T00:29:02.388Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-85 - Shutdown completed.
+2026-12-01T00:29:02.402Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-86 - Starting...
+2026-12-01T00:29:02.408Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.pool.HikariPool        : HikariPool-86 - Added connection conn323: url=jdbc:h2:mem:i88f19312-5e92-42cf-beea-11367ddf8541 user=SA
+2026-12-01T00:29:02.408Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-86 - Start completed.
+2026-12-01T00:29:02.409Z  INFO [] 11213 --- [smg] [           main] org.flywaydb.core.FlywayExecutor         : Database: jdbc:h2:mem:i88f19312-5e92-42cf-beea-11367ddf8541 (H2 2.5)
+2026-12-01T00:29:02.410Z  WARN [] 11213 --- [smg] [           main] o.f.c.internal.database.base.Database    : Using H2 2.5.252 which is newer than the version Flyway has been verified with. The latest verified version of H2 is 2.3.232.
+2026-12-01T00:29:02.411Z  INFO [] 11213 --- [smg] [           main] o.f.c.i.s.JdbcTableSchemaHistory         : Schema history table "PUBLIC"."flyway_schema_history" does not exist yet
+2026-12-01T00:29:02.411Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbValidate     : Successfully validated 7 migrations (execution time 00:00.000s)
+2026-12-01T00:29:02.413Z  INFO [] 11213 --- [smg] [           main] o.f.c.i.s.JdbcTableSchemaHistory         : Creating Schema History table "PUBLIC"."flyway_schema_history" ...
+2026-12-01T00:29:02.415Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Current version of schema "PUBLIC": << Empty Schema >>
+2026-12-01T00:29:02.416Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "1 - foundation"
+2026-12-01T00:29:02.426Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "2 - task engine"
+2026-12-01T00:29:02.430Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "3 - T05 rbac seed"
+2026-12-01T00:29:02.432Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "5 - task sharing"
+2026-12-01T00:29:02.434Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "6 - ai adapter"
+2026-12-01T00:29:02.439Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "7 - lockout until"
+2026-12-01T00:29:02.442Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "8 - gitlab ingest"
+2026-12-01T00:29:02.448Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Successfully applied 7 migrations to schema "PUBLIC", now at version v8 (execution time 00:00.014s)
+2026-12-01T00:29:02.855Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-86 - Shutdown initiated...
+2026-12-01T00:29:02.856Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-86 - Shutdown completed.
+2026-12-01T00:29:02.863Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-87 - Starting...
+2026-12-01T00:29:02.864Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.pool.HikariPool        : HikariPool-87 - Added connection conn331: url=jdbc:h2:mem:ib3be7674-5023-4f0b-aefa-3e64c8e8eb1d user=SA
+2026-12-01T00:29:02.864Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-87 - Start completed.
+2026-12-01T00:29:02.865Z  INFO [] 11213 --- [smg] [           main] org.flywaydb.core.FlywayExecutor         : Database: jdbc:h2:mem:ib3be7674-5023-4f0b-aefa-3e64c8e8eb1d (H2 2.5)
+2026-12-01T00:29:02.867Z  WARN [] 11213 --- [smg] [           main] o.f.c.internal.database.base.Database    : Using H2 2.5.252 which is newer than the version Flyway has been verified with. The latest verified version of H2 is 2.3.232.
+2026-12-01T00:29:02.868Z  INFO [] 11213 --- [smg] [           main] o.f.c.i.s.JdbcTableSchemaHistory         : Schema history table "PUBLIC"."flyway_schema_history" does not exist yet
+2026-12-01T00:29:02.869Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbValidate     : Successfully validated 7 migrations (execution time 00:00.001s)
+2026-12-01T00:29:02.869Z  INFO [] 11213 --- [smg] [           main] o.f.c.i.s.JdbcTableSchemaHistory         : Creating Schema History table "PUBLIC"."flyway_schema_history" ...
+2026-12-01T00:29:02.871Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Current version of schema "PUBLIC": << Empty Schema >>
+2026-12-01T00:29:02.872Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "1 - foundation"
+2026-12-01T00:29:02.875Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "2 - task engine"
+2026-12-01T00:29:02.877Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "3 - T05 rbac seed"
+2026-12-01T00:29:02.879Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "5 - task sharing"
+2026-12-01T00:29:02.881Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "6 - ai adapter"
+2026-12-01T00:29:02.882Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "7 - lockout until"
+2026-12-01T00:29:02.885Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "8 - gitlab ingest"
+2026-12-01T00:29:02.887Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Successfully applied 7 migrations to schema "PUBLIC", now at version v8 (execution time 00:00.006s)
+2026-12-01T00:29:03.275Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-87 - Shutdown initiated...
+2026-12-01T00:29:03.277Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-87 - Shutdown completed.
+2026-12-01T00:29:03.283Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-88 - Starting...
+2026-12-01T00:29:03.284Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.pool.HikariPool        : HikariPool-88 - Added connection conn339: url=jdbc:h2:mem:i91c0e949-fdc9-48a5-8c4c-bac9e87cbc49 user=SA
+2026-12-01T00:29:03.284Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-88 - Start completed.
+2026-12-01T00:29:03.285Z  INFO [] 11213 --- [smg] [           main] org.flywaydb.core.FlywayExecutor         : Database: jdbc:h2:mem:i91c0e949-fdc9-48a5-8c4c-bac9e87cbc49 (H2 2.5)
+2026-12-01T00:29:03.287Z  WARN [] 11213 --- [smg] [           main] o.f.c.internal.database.base.Database    : Using H2 2.5.252 which is newer than the version Flyway has been verified with. The latest verified version of H2 is 2.3.232.
+2026-12-01T00:29:03.289Z  INFO [] 11213 --- [smg] [           main] o.f.c.i.s.JdbcTableSchemaHistory         : Schema history table "PUBLIC"."flyway_schema_history" does not exist yet
+2026-12-01T00:29:03.289Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbValidate     : Successfully validated 7 migrations (execution time 00:00.001s)
+2026-12-01T00:29:03.289Z  INFO [] 11213 --- [smg] [           main] o.f.c.i.s.JdbcTableSchemaHistory         : Creating Schema History table "PUBLIC"."flyway_schema_history" ...
+2026-12-01T00:29:03.291Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Current version of schema "PUBLIC": << Empty Schema >>
+2026-12-01T00:29:03.292Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "1 - foundation"
+2026-12-01T00:29:03.296Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "2 - task engine"
+2026-12-01T00:29:03.298Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "3 - T05 rbac seed"
+2026-12-01T00:29:03.299Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "5 - task sharing"
+2026-12-01T00:29:03.302Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "6 - ai adapter"
+2026-12-01T00:29:03.304Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "7 - lockout until"
+2026-12-01T00:29:03.307Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "8 - gitlab ingest"
+2026-12-01T00:29:03.310Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Successfully applied 7 migrations to schema "PUBLIC", now at version v8 (execution time 00:00.008s)
+2026-12-01T00:29:04.439Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-88 - Shutdown initiated...
+2026-12-01T00:29:04.441Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-88 - Shutdown completed.
+2026-12-01T00:29:04.454Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-89 - Starting...
+2026-12-01T00:29:04.454Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.pool.HikariPool        : HikariPool-89 - Added connection conn347: url=jdbc:h2:mem:i64f17854-e4d0-41b3-bc09-12fd2befd53b user=SA
+2026-12-01T00:29:04.455Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-89 - Start completed.
+2026-12-01T00:29:04.455Z  INFO [] 11213 --- [smg] [           main] org.flywaydb.core.FlywayExecutor         : Database: jdbc:h2:mem:i64f17854-e4d0-41b3-bc09-12fd2befd53b (H2 2.5)
+2026-12-01T00:29:04.456Z  WARN [] 11213 --- [smg] [           main] o.f.c.internal.database.base.Database    : Using H2 2.5.252 which is newer than the version Flyway has been verified with. The latest verified version of H2 is 2.3.232.
+2026-12-01T00:29:04.458Z  INFO [] 11213 --- [smg] [           main] o.f.c.i.s.JdbcTableSchemaHistory         : Schema history table "PUBLIC"."flyway_schema_history" does not exist yet
+2026-12-01T00:29:04.458Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbValidate     : Successfully validated 7 migrations (execution time 00:00.000s)
+2026-12-01T00:29:04.458Z  INFO [] 11213 --- [smg] [           main] o.f.c.i.s.JdbcTableSchemaHistory         : Creating Schema History table "PUBLIC"."flyway_schema_history" ...
+2026-12-01T00:29:04.459Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Current version of schema "PUBLIC": << Empty Schema >>
+2026-12-01T00:29:04.460Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "1 - foundation"
+2026-12-01T00:29:04.463Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "2 - task engine"
+2026-12-01T00:29:04.464Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "3 - T05 rbac seed"
+2026-12-01T00:29:04.465Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "5 - task sharing"
+2026-12-01T00:29:04.468Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "6 - ai adapter"
+2026-12-01T00:29:04.469Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "7 - lockout until"
+2026-12-01T00:29:04.471Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "8 - gitlab ingest"
+2026-12-01T00:29:04.473Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Successfully applied 7 migrations to schema "PUBLIC", now at version v8 (execution time 00:00.004s)
+2026-12-01T00:29:06.030Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-89 - Shutdown initiated...
+2026-12-01T00:29:06.031Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-89 - Shutdown completed.
+2026-12-01T00:29:06.039Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-90 - Starting...
+2026-12-01T00:29:06.041Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.pool.HikariPool        : HikariPool-90 - Added connection conn355: url=jdbc:h2:mem:id1c0ec74-ef26-4bf6-8374-9b35c04fc7a6 user=SA
+2026-12-01T00:29:06.041Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-90 - Start completed.
+2026-12-01T00:29:06.041Z  INFO [] 11213 --- [smg] [           main] org.flywaydb.core.FlywayExecutor         : Database: jdbc:h2:mem:id1c0ec74-ef26-4bf6-8374-9b35c04fc7a6 (H2 2.5)
+2026-12-01T00:29:06.043Z  WARN [] 11213 --- [smg] [           main] o.f.c.internal.database.base.Database    : Using H2 2.5.252 which is newer than the version Flyway has been verified with. The latest verified version of H2 is 2.3.232.
+2026-12-01T00:29:06.045Z  INFO [] 11213 --- [smg] [           main] o.f.c.i.s.JdbcTableSchemaHistory         : Schema history table "PUBLIC"."flyway_schema_history" does not exist yet
+2026-12-01T00:29:06.045Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbValidate     : Successfully validated 7 migrations (execution time 00:00.001s)
+2026-12-01T00:29:06.046Z  INFO [] 11213 --- [smg] [           main] o.f.c.i.s.JdbcTableSchemaHistory         : Creating Schema History table "PUBLIC"."flyway_schema_history" ...
+2026-12-01T00:29:06.050Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Current version of schema "PUBLIC": << Empty Schema >>
+2026-12-01T00:29:06.060Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "1 - foundation"
+2026-12-01T00:29:06.065Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "2 - task engine"
+2026-12-01T00:29:06.067Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "3 - T05 rbac seed"
+2026-12-01T00:29:06.069Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "5 - task sharing"
+2026-12-01T00:29:06.072Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "6 - ai adapter"
+2026-12-01T00:29:06.073Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "7 - lockout until"
+2026-12-01T00:29:06.076Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "8 - gitlab ingest"
+2026-12-01T00:29:06.079Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Successfully applied 7 migrations to schema "PUBLIC", now at version v8 (execution time 00:00.010s)
+2026-12-01T00:29:06.461Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-90 - Shutdown initiated...
+2026-12-01T00:29:06.462Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-90 - Shutdown completed.
+[INFO] Tests run: 11, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 6.353 s -- in com.smg.ingest.gitlab.GitLabCollectorTest
+[INFO] Running com.smg.ingest.gitlab.GitLabClientTest
+[INFO] Tests run: 14, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.108 s -- in com.smg.ingest.gitlab.GitLabClientTest
+[INFO] Running com.smg.ingest.gitlab.GitLabDiscoveryTest
+2026-12-01T00:29:08.580Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-91 - Starting...
+2026-12-01T00:29:08.581Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.pool.HikariPool        : HikariPool-91 - Added connection conn363: url=jdbc:h2:mem:i30f74bb1-3637-4259-9883-587cd4f6154b user=SA
+2026-12-01T00:29:08.581Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-91 - Start completed.
+2026-12-01T00:29:08.582Z  INFO [] 11213 --- [smg] [           main] org.flywaydb.core.FlywayExecutor         : Database: jdbc:h2:mem:i30f74bb1-3637-4259-9883-587cd4f6154b (H2 2.5)
+2026-12-01T00:29:08.584Z  WARN [] 11213 --- [smg] [           main] o.f.c.internal.database.base.Database    : Using H2 2.5.252 which is newer than the version Flyway has been verified with. The latest verified version of H2 is 2.3.232.
+2026-12-01T00:29:08.586Z  INFO [] 11213 --- [smg] [           main] o.f.c.i.s.JdbcTableSchemaHistory         : Schema history table "PUBLIC"."flyway_schema_history" does not exist yet
+2026-12-01T00:29:08.586Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbValidate     : Successfully validated 7 migrations (execution time 00:00.001s)
+2026-12-01T00:29:08.586Z  INFO [] 11213 --- [smg] [           main] o.f.c.i.s.JdbcTableSchemaHistory         : Creating Schema History table "PUBLIC"."flyway_schema_history" ...
+2026-12-01T00:29:08.588Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Current version of schema "PUBLIC": << Empty Schema >>
+2026-12-01T00:29:08.589Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "1 - foundation"
+2026-12-01T00:29:08.592Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "2 - task engine"
+2026-12-01T00:29:08.593Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "3 - T05 rbac seed"
+2026-12-01T00:29:08.594Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "5 - task sharing"
+2026-12-01T00:29:08.596Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "6 - ai adapter"
+2026-12-01T00:29:08.597Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "7 - lockout until"
+2026-12-01T00:29:08.599Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "8 - gitlab ingest"
+2026-12-01T00:29:08.601Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Successfully applied 7 migrations to schema "PUBLIC", now at version v8 (execution time 00:00.003s)
+2026-12-01T00:29:08.605Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-91 - Shutdown initiated...
+2026-12-01T00:29:08.618Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-91 - Shutdown completed.
+2026-12-01T00:29:08.629Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-92 - Starting...
+2026-12-01T00:29:08.630Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.pool.HikariPool        : HikariPool-92 - Added connection conn365: url=jdbc:h2:mem:id3da9754-c2b7-4cc7-af98-532cb16ec2be user=SA
+2026-12-01T00:29:08.630Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-92 - Start completed.
+2026-12-01T00:29:08.630Z  INFO [] 11213 --- [smg] [           main] org.flywaydb.core.FlywayExecutor         : Database: jdbc:h2:mem:id3da9754-c2b7-4cc7-af98-532cb16ec2be (H2 2.5)
+2026-12-01T00:29:08.631Z  WARN [] 11213 --- [smg] [           main] o.f.c.internal.database.base.Database    : Using H2 2.5.252 which is newer than the version Flyway has been verified with. The latest verified version of H2 is 2.3.232.
+2026-12-01T00:29:08.632Z  INFO [] 11213 --- [smg] [           main] o.f.c.i.s.JdbcTableSchemaHistory         : Schema history table "PUBLIC"."flyway_schema_history" does not exist yet
+2026-12-01T00:29:08.632Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbValidate     : Successfully validated 7 migrations (execution time 00:00.001s)
+2026-12-01T00:29:08.633Z  INFO [] 11213 --- [smg] [           main] o.f.c.i.s.JdbcTableSchemaHistory         : Creating Schema History table "PUBLIC"."flyway_schema_history" ...
+2026-12-01T00:29:08.635Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Current version of schema "PUBLIC": << Empty Schema >>
+2026-12-01T00:29:08.636Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "1 - foundation"
+2026-12-01T00:29:08.640Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "2 - task engine"
+2026-12-01T00:29:08.642Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "3 - T05 rbac seed"
+2026-12-01T00:29:08.646Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "5 - task sharing"
+2026-12-01T00:29:08.649Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "6 - ai adapter"
+2026-12-01T00:29:08.650Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "7 - lockout until"
+2026-12-01T00:29:08.653Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "8 - gitlab ingest"
+2026-12-01T00:29:08.656Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Successfully applied 7 migrations to schema "PUBLIC", now at version v8 (execution time 00:00.009s)
+2026-12-01T00:29:08.677Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-92 - Shutdown initiated...
+2026-12-01T00:29:08.678Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-92 - Shutdown completed.
+2026-12-01T00:29:08.684Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-93 - Starting...
+2026-12-01T00:29:08.685Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.pool.HikariPool        : HikariPool-93 - Added connection conn367: url=jdbc:h2:mem:ic1c130b4-d97a-4f8c-9fd3-dc8751e3662e user=SA
+2026-12-01T00:29:08.686Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-93 - Start completed.
+2026-12-01T00:29:08.686Z  INFO [] 11213 --- [smg] [           main] org.flywaydb.core.FlywayExecutor         : Database: jdbc:h2:mem:ic1c130b4-d97a-4f8c-9fd3-dc8751e3662e (H2 2.5)
+2026-12-01T00:29:08.688Z  WARN [] 11213 --- [smg] [           main] o.f.c.internal.database.base.Database    : Using H2 2.5.252 which is newer than the version Flyway has been verified with. The latest verified version of H2 is 2.3.232.
+2026-12-01T00:29:08.690Z  INFO [] 11213 --- [smg] [           main] o.f.c.i.s.JdbcTableSchemaHistory         : Schema history table "PUBLIC"."flyway_schema_history" does not exist yet
+2026-12-01T00:29:08.690Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbValidate     : Successfully validated 7 migrations (execution time 00:00.001s)
+2026-12-01T00:29:08.690Z  INFO [] 11213 --- [smg] [           main] o.f.c.i.s.JdbcTableSchemaHistory         : Creating Schema History table "PUBLIC"."flyway_schema_history" ...
+2026-12-01T00:29:08.692Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Current version of schema "PUBLIC": << Empty Schema >>
+2026-12-01T00:29:08.694Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "1 - foundation"
+2026-12-01T00:29:08.699Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "2 - task engine"
+2026-12-01T00:29:08.700Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "3 - T05 rbac seed"
+2026-12-01T00:29:08.702Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "5 - task sharing"
+2026-12-01T00:29:08.705Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "6 - ai adapter"
+2026-12-01T00:29:08.706Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "7 - lockout until"
+2026-12-01T00:29:08.708Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "8 - gitlab ingest"
+2026-12-01T00:29:08.714Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Successfully applied 7 migrations to schema "PUBLIC", now at version v8 (execution time 00:00.010s)
+2026-12-01T00:29:08.716Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-93 - Shutdown initiated...
+2026-12-01T00:29:08.726Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-93 - Shutdown completed.
+2026-12-01T00:29:08.737Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-94 - Starting...
+2026-12-01T00:29:08.739Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.pool.HikariPool        : HikariPool-94 - Added connection conn369: url=jdbc:h2:mem:ie55888b4-a85c-481c-bf57-4d19fa94d8d2 user=SA
+2026-12-01T00:29:08.739Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-94 - Start completed.
+2026-12-01T00:29:08.740Z  INFO [] 11213 --- [smg] [           main] org.flywaydb.core.FlywayExecutor         : Database: jdbc:h2:mem:ie55888b4-a85c-481c-bf57-4d19fa94d8d2 (H2 2.5)
+2026-12-01T00:29:08.741Z  WARN [] 11213 --- [smg] [           main] o.f.c.internal.database.base.Database    : Using H2 2.5.252 which is newer than the version Flyway has been verified with. The latest verified version of H2 is 2.3.232.
+2026-12-01T00:29:08.742Z  INFO [] 11213 --- [smg] [           main] o.f.c.i.s.JdbcTableSchemaHistory         : Schema history table "PUBLIC"."flyway_schema_history" does not exist yet
+2026-12-01T00:29:08.742Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbValidate     : Successfully validated 7 migrations (execution time 00:00.000s)
+2026-12-01T00:29:08.743Z  INFO [] 11213 --- [smg] [           main] o.f.c.i.s.JdbcTableSchemaHistory         : Creating Schema History table "PUBLIC"."flyway_schema_history" ...
+2026-12-01T00:29:08.744Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Current version of schema "PUBLIC": << Empty Schema >>
+2026-12-01T00:29:08.745Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "1 - foundation"
+2026-12-01T00:29:08.747Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "2 - task engine"
+2026-12-01T00:29:08.749Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "3 - T05 rbac seed"
+2026-12-01T00:29:08.750Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "5 - task sharing"
+2026-12-01T00:29:08.751Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "6 - ai adapter"
+2026-12-01T00:29:08.752Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "7 - lockout until"
+2026-12-01T00:29:08.754Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "8 - gitlab ingest"
+2026-12-01T00:29:08.756Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Successfully applied 7 migrations to schema "PUBLIC", now at version v8 (execution time 00:00.004s)
+2026-12-01T00:29:08.762Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-94 - Shutdown initiated...
+2026-12-01T00:29:08.778Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-94 - Shutdown completed.
+2026-12-01T00:29:08.786Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-95 - Starting...
+2026-12-01T00:29:08.787Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.pool.HikariPool        : HikariPool-95 - Added connection conn371: url=jdbc:h2:mem:i6100e018-e403-4010-a52a-929ead40cf91 user=SA
+2026-12-01T00:29:08.787Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-95 - Start completed.
+2026-12-01T00:29:08.787Z  INFO [] 11213 --- [smg] [           main] org.flywaydb.core.FlywayExecutor         : Database: jdbc:h2:mem:i6100e018-e403-4010-a52a-929ead40cf91 (H2 2.5)
+2026-12-01T00:29:08.788Z  WARN [] 11213 --- [smg] [           main] o.f.c.internal.database.base.Database    : Using H2 2.5.252 which is newer than the version Flyway has been verified with. The latest verified version of H2 is 2.3.232.
+2026-12-01T00:29:08.789Z  INFO [] 11213 --- [smg] [           main] o.f.c.i.s.JdbcTableSchemaHistory         : Schema history table "PUBLIC"."flyway_schema_history" does not exist yet
+2026-12-01T00:29:08.789Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbValidate     : Successfully validated 7 migrations (execution time 00:00.000s)
+2026-12-01T00:29:08.789Z  INFO [] 11213 --- [smg] [           main] o.f.c.i.s.JdbcTableSchemaHistory         : Creating Schema History table "PUBLIC"."flyway_schema_history" ...
+2026-12-01T00:29:08.792Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Current version of schema "PUBLIC": << Empty Schema >>
+2026-12-01T00:29:08.794Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "1 - foundation"
+2026-12-01T00:29:08.796Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "2 - task engine"
+2026-12-01T00:29:08.797Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "3 - T05 rbac seed"
+2026-12-01T00:29:08.798Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "5 - task sharing"
+2026-12-01T00:29:08.800Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "6 - ai adapter"
+2026-12-01T00:29:08.801Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "7 - lockout until"
+2026-12-01T00:29:08.803Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "8 - gitlab ingest"
+2026-12-01T00:29:08.805Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Successfully applied 7 migrations to schema "PUBLIC", now at version v8 (execution time 00:00.003s)
+2026-12-01T00:29:08.856Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-95 - Shutdown initiated...
+2026-12-01T00:29:08.857Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-95 - Shutdown completed.
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.286 s -- in com.smg.ingest.gitlab.GitLabDiscoveryTest
+[INFO] Running com.smg.security.ClientThrottleTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.122 s -- in com.smg.security.ClientThrottleTest
+[INFO] Running com.smg.security.SecurityConfigTest
+2026-12-01T00:29:09.337Z  INFO [] 11213 --- [smg] [           main] o.a.maven.surefire.booter.ForkedBooter   : Starting ForkedBooter v3.5.2 using Java 21.0.13.1 with PID 11213 (started by root in /home/user/Skills-Matrix-Generation/backend/smg-app)
+2026-12-01T00:29:09.337Z  INFO [] 11213 --- [smg] [           main] o.a.maven.surefire.booter.ForkedBooter   : The following 1 profile is active: "test"
+2026-12-01T00:29:09.677Z  INFO [] 11213 --- [smg] [           main] o.s.boot.tomcat.TomcatWebServer          : Tomcat initialized with port 0 (http)
+2026-12-01T00:29:09.678Z  INFO [] 11213 --- [smg] [           main] o.apache.catalina.core.StandardService   : Starting service [Tomcat]
+2026-12-01T00:29:09.678Z  INFO [] 11213 --- [smg] [           main] o.apache.catalina.core.StandardEngine    : Starting Servlet engine: [Apache Tomcat/11.0.27]
+2026-12-01T00:29:09.685Z  INFO [] 11213 --- [smg] [           main] b.w.c.s.WebApplicationContextInitializer : Root WebApplicationContext: initialization completed in 346 ms
+2026-12-01T00:29:09.746Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-96 - Starting...
+2026-12-01T00:29:09.751Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.pool.HikariPool        : HikariPool-96 - Added connection conn373: url=jdbc:h2:mem:security-config-test user=SA
+2026-12-01T00:29:09.751Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-96 - Start completed.
+2026-12-01T00:29:09.751Z  INFO [] 11213 --- [smg] [           main] org.flywaydb.core.FlywayExecutor         : Database: jdbc:h2:mem:security-config-test (H2 2.5)
+2026-12-01T00:29:09.754Z  WARN [] 11213 --- [smg] [           main] o.f.c.internal.database.base.Database    : Using H2 2.5.252 which is newer than the version Flyway has been verified with. The latest verified version of H2 is 2.3.232.
+2026-12-01T00:29:09.767Z  INFO [] 11213 --- [smg] [           main] o.f.c.i.s.JdbcTableSchemaHistory         : Schema history table "PUBLIC"."flyway_schema_history" does not exist yet
+2026-12-01T00:29:09.768Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbValidate     : Successfully validated 7 migrations (execution time 00:00.001s)
+2026-12-01T00:29:09.768Z  INFO [] 11213 --- [smg] [           main] o.f.c.i.s.JdbcTableSchemaHistory         : Creating Schema History table "PUBLIC"."flyway_schema_history" ...
+2026-12-01T00:29:09.770Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Current version of schema "PUBLIC": << Empty Schema >>
+2026-12-01T00:29:09.772Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "1 - foundation"
+2026-12-01T00:29:09.775Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "2 - task engine"
+2026-12-01T00:29:09.776Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "3 - T05 rbac seed"
+2026-12-01T00:29:09.778Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "5 - task sharing"
+2026-12-01T00:29:09.780Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "6 - ai adapter"
+2026-12-01T00:29:09.781Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "7 - lockout until"
+2026-12-01T00:29:09.783Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "PUBLIC" to version "8 - gitlab ingest"
+2026-12-01T00:29:09.785Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Successfully applied 7 migrations to schema "PUBLIC", now at version v8 (execution time 00:00.004s)
+2026-12-01T00:29:09.793Z  WARN [] 11213 --- [smg] [           main] com.smg.source.SecretCipher              : No SMG_SECRET_KEY: using an ephemeral key, stored credential secrets are unreadable after restart
+2026-12-01T00:29:09.885Z  INFO [] 11213 --- [smg] [           main] r$InitializeUserDetailsManagerConfigurer : Global AuthenticationManager configured with UserDetailsService bean with name userService
+2026-12-01T00:29:10.061Z  INFO [] 11213 --- [smg] [           main] o.s.b.a.e.web.EndpointLinksResolver      : Exposing 2 endpoints beneath base path '/actuator'
+2026-12-01T00:29:10.087Z  INFO [] 11213 --- [smg] [           main] o.s.boot.tomcat.TomcatWebServer          : Tomcat started on port 45549 (http) with context path '/'
+2026-12-01T00:29:10.096Z  INFO [] 11213 --- [smg] [           main] o.a.maven.surefire.booter.ForkedBooter   : Started ForkedBooter in 0.773 seconds (process running for 49.605)
+2026-12-01T00:29:10.169Z  INFO [] 11213 --- [smg] [           main] com.smg.security.BootstrapAdmin          : Bootstrap administrator created
+2026-12-01T00:29:10.169Z  WARN [] 11213 --- [smg] [           main] o.s.core.events.SpringDocAppInitializer  : SpringDoc /v3/api-docs endpoint is enabled by default. To disable it in production, set the property 'springdoc.api-docs.enabled=false'
+2026-12-01T00:29:10.169Z  WARN [] 11213 --- [smg] [           main] o.s.core.events.SpringDocAppInitializer  : SpringDoc /swagger-ui.html endpoint is enabled by default. To disable it in production, set the property 'springdoc.swagger-ui.enabled=false'
+2026-12-01T00:29:10.175Z  INFO [] 11213 --- [smg] [           main] o.s.boot.tomcat.GracefulShutdown         : Commencing graceful shutdown. Waiting for active requests to complete
+2026-12-01T00:29:10.180Z  INFO [] 11213 --- [smg] [tomcat-shutdown] o.s.boot.tomcat.GracefulShutdown         : Graceful shutdown complete
+2026-12-01T00:29:10.189Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-96 - Shutdown initiated...
+2026-12-01T00:29:10.190Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-96 - Shutdown completed.
+2026-12-01T00:29:10.192Z  INFO [] 11213 --- [smg] [           main] o.apache.catalina.core.StandardService   : Stopping service [Tomcat]
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.217 s -- in com.smg.security.SecurityConfigTest
+[INFO] Running com.smg.security.LoginHardeningTest
+
+  .   ____          _            __ _ _
+ /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+ \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+  '  |____| .__|_| |_|_| |_\__, | / / / /
+ =========|_|==============|___/=/_/_/_/
+
+ :: Spring Boot ::                (v4.2.0)
+
+2026-12-01T00:29:10.263Z  INFO [] 11213 --- [smg] [           main] com.smg.security.LoginHardeningTest      : Starting LoginHardeningTest using Java 21.0.13.1 with PID 11213 (started by root in /home/user/Skills-Matrix-Generation/backend/smg-app)
+2026-12-01T00:29:10.263Z  INFO [] 11213 --- [smg] [           main] com.smg.security.LoginHardeningTest      : The following 1 profile is active: "test"
+2026-12-01T00:29:10.612Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-97 - Starting...
+2026-12-01T00:29:10.618Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.pool.HikariPool        : HikariPool-97 - Added connection conn383: url=jdbc:h2:mem:smg-test user=SA
+2026-12-01T00:29:10.618Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-97 - Start completed.
+2026-12-01T00:29:10.619Z  INFO [] 11213 --- [smg] [           main] org.flywaydb.core.FlywayExecutor         : Database: jdbc:h2:mem:smg-test (H2 2.5)
+2026-12-01T00:29:10.620Z  WARN [] 11213 --- [smg] [           main] o.f.c.internal.database.base.Database    : Using H2 2.5.252 which is newer than the version Flyway has been verified with. The latest verified version of H2 is 2.3.232.
+2026-12-01T00:29:10.623Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbValidate     : Successfully validated 7 migrations (execution time 00:00.003s)
+2026-12-01T00:29:10.633Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Current version of schema "PUBLIC": 8
+2026-12-01T00:29:10.633Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Schema "PUBLIC" is up to date. No migration necessary.
+2026-12-01T00:29:10.651Z  WARN [] 11213 --- [smg] [           main] com.smg.source.SecretCipher              : No SMG_SECRET_KEY: using an ephemeral key, stored credential secrets are unreadable after restart
+2026-12-01T00:29:10.857Z  INFO [] 11213 --- [smg] [           main] r$InitializeUserDetailsManagerConfigurer : Global AuthenticationManager configured with UserDetailsService bean with name userService
+2026-12-01T00:29:11.043Z  INFO [] 11213 --- [smg] [           main] o.s.b.t.m.w.SpringBootMockServletContext : Initializing Spring TestDispatcherServlet ''
+2026-12-01T00:29:11.043Z  INFO [] 11213 --- [smg] [           main] o.s.t.web.servlet.TestDispatcherServlet  : Initializing Servlet ''
+2026-12-01T00:29:11.046Z  INFO [] 11213 --- [smg] [           main] o.s.b.a.e.web.EndpointLinksResolver      : Exposing 2 endpoints beneath base path '/actuator'
+2026-12-01T00:29:11.048Z  INFO [] 11213 --- [smg] [           main] o.s.t.web.servlet.TestDispatcherServlet  : Completed initialization in 5 ms
+2026-12-01T00:29:11.080Z  INFO [] 11213 --- [smg] [           main] com.smg.security.LoginHardeningTest      : Started LoginHardeningTest in 0.847 seconds (process running for 50.59)
+2026-12-01T00:29:11.082Z  WARN [] 11213 --- [smg] [           main] o.s.core.events.SpringDocAppInitializer  : SpringDoc /v3/api-docs endpoint is enabled by default. To disable it in production, set the property 'springdoc.api-docs.enabled=false'
+2026-12-01T00:29:11.082Z  WARN [] 11213 --- [smg] [           main] o.s.core.events.SpringDocAppInitializer  : SpringDoc /swagger-ui.html endpoint is enabled by default. To disable it in production, set the property 'springdoc.swagger-ui.enabled=false'
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.353 s -- in com.smg.security.LoginHardeningTest
+[INFO] Running com.smg.security.BootstrapAdminTest
+2026-12-01T00:29:11.663Z  INFO [] 11213 --- [smg] [           main] com.smg.security.BootstrapAdmin          : Bootstrap administrator created
+2026-12-01T00:29:11.670Z  WARN [] 11213 --- [smg] [           main] com.smg.security.BootstrapAdmin          : No users exist and no bootstrap administrator is configured; nobody can log in
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.115 s -- in com.smg.security.BootstrapAdminTest
+[INFO] Running com.smg.security.SecurityTest
+2026-12-01T00:29:12.383Z DEBUG [] 11213 --- [smg] [           main] o.s.jdbc.support.JdbcTransactionManager  : Creating new transaction with name [com.smg.security.UserService.create]: PROPAGATION_REQUIRED,ISOLATION_DEFAULT
+2026-12-01T00:29:12.383Z DEBUG [] 11213 --- [smg] [           main] o.s.jdbc.support.JdbcTransactionManager  : Acquired Connection [HikariProxyConnection@196137164 wrapping conn264: url=jdbc:h2:mem:smg-test user=SA] for JDBC transaction
+2026-12-01T00:29:12.383Z DEBUG [] 11213 --- [smg] [           main] o.s.jdbc.support.JdbcTransactionManager  : Switching JDBC Connection [HikariProxyConnection@196137164 wrapping conn264: url=jdbc:h2:mem:smg-test user=SA] to manual commit
+2026-12-01T00:29:12.438Z DEBUG [] 11213 --- [smg] [           main] o.s.jdbc.core.JdbcTemplate               : Executing prepared SQL update
+2026-12-01T00:29:12.438Z DEBUG [] 11213 --- [smg] [           main] o.s.jdbc.core.JdbcTemplate               : Executing prepared SQL statement [INSERT INTO app_user (username, display_name, password_hash) VALUES (?, ?, ?)]
+2026-12-01T00:29:12.438Z DEBUG [] 11213 --- [smg] [           main] o.s.jdbc.core.JdbcTemplate               : Executing prepared SQL query
+2026-12-01T00:29:12.438Z DEBUG [] 11213 --- [smg] [           main] o.s.jdbc.core.JdbcTemplate               : Executing prepared SQL statement [SELECT id FROM app_user WHERE username = ?]
+2026-12-01T00:29:12.438Z DEBUG [] 11213 --- [smg] [           main] o.s.jdbc.core.JdbcTemplate               : Executing prepared SQL update
+2026-12-01T00:29:12.438Z DEBUG [] 11213 --- [smg] [           main] o.s.jdbc.core.JdbcTemplate               : Executing prepared SQL statement [INSERT INTO audit_event (category, action, outcome, actor_user_id, actor_name, target_type, target_id, reason, correlation_id, client_address) VALUES (?, ?, ?, (SELECT id FROM app_user WHERE username = ?), ?, ?, ?, ?, ?, ?)]
+2026-12-01T00:29:12.438Z DEBUG [] 11213 --- [smg] [           main] o.s.jdbc.support.JdbcTransactionManager  : Initiating transaction commit
+2026-12-01T00:29:12.439Z DEBUG [] 11213 --- [smg] [           main] o.s.jdbc.support.JdbcTransactionManager  : Committing JDBC transaction on Connection [HikariProxyConnection@196137164 wrapping conn264: url=jdbc:h2:mem:smg-test user=SA]
+2026-12-01T00:29:12.439Z DEBUG [] 11213 --- [smg] [           main] o.s.jdbc.support.JdbcTransactionManager  : Releasing JDBC Connection [HikariProxyConnection@196137164 wrapping conn264: url=jdbc:h2:mem:smg-test user=SA] after transaction
+2026-12-01T00:29:12.439Z DEBUG [] 11213 --- [smg] [           main] o.s.security.web.FilterChainProxy        : Securing POST /api/v1/auth/login
+2026-12-01T00:29:12.440Z DEBUG [] 11213 --- [smg] [           main] o.s.security.web.FilterChainProxy        : Secured POST /api/v1/auth/login
+2026-12-01T00:29:12.440Z DEBUG [bfbb6378-465e-4132-b2c4-f2db96a03922] 11213 --- [smg] [           main] o.s.t.web.servlet.TestDispatcherServlet  : POST "/api/v1/auth/login", parameters={}
+2026-12-01T00:29:12.440Z DEBUG [bfbb6378-465e-4132-b2c4-f2db96a03922] 11213 --- [smg] [           main] o.s.s.w.h.S.SESSION_LOGGER               : No session found by id: Caching result for getSession(false) for this HttpServletRequest.
+2026-12-01T00:29:12.440Z DEBUG [bfbb6378-465e-4132-b2c4-f2db96a03922] 11213 --- [smg] [           main] s.w.s.m.m.a.RequestMappingHandlerMapping : Mapped to com.smg.security.AuthController#login(LoginRequest, HttpServletRequest, HttpServletResponse)
+2026-12-01T00:29:12.440Z DEBUG [bfbb6378-465e-4132-b2c4-f2db96a03922] 11213 --- [smg] [           main] m.m.a.RequestResponseBodyMethodProcessor : Read "application/json;charset=UTF-8" to [LoginRequest[username=user6-13764, password=[PROTECTED]]]
+2026-12-01T00:29:12.441Z DEBUG [bfbb6378-465e-4132-b2c4-f2db96a03922] 11213 --- [smg] [           main] o.s.jdbc.core.JdbcTemplate               : Executing prepared SQL update
+2026-12-01T00:29:12.441Z DEBUG [bfbb6378-465e-4132-b2c4-f2db96a03922] 11213 --- [smg] [           main] o.s.jdbc.core.JdbcTemplate               : Executing prepared SQL statement [UPDATE app_user SET status = 'ACTIVE', failed_login_count = 0, locked_until = NULL, updated_at = CURRENT_TIMESTAMP, row_version = row_version + 1 WHERE username = ? AND status = 'LOCKED' AND locked_until <= ?]
+2026-12-01T00:29:12.441Z DEBUG [bfbb6378-465e-4132-b2c4-f2db96a03922] 11213 --- [smg] [           main] o.s.jdbc.datasource.DataSourceUtils      : Fetching JDBC Connection from DataSource
+2026-12-01T00:29:12.441Z DEBUG [bfbb6378-465e-4132-b2c4-f2db96a03922] 11213 --- [smg] [           main] o.s.jdbc.core.JdbcTemplate               : Executing prepared SQL query
+2026-12-01T00:29:12.441Z DEBUG [bfbb6378-465e-4132-b2c4-f2db96a03922] 11213 --- [smg] [           main] o.s.jdbc.core.JdbcTemplate               : Executing prepared SQL statement [SELECT id, password_hash, status FROM app_user WHERE username = ?]
+2026-12-01T00:29:12.441Z DEBUG [bfbb6378-465e-4132-b2c4-f2db96a03922] 11213 --- [smg] [           main] o.s.jdbc.datasource.DataSourceUtils      : Fetching JDBC Connection from DataSource
+2026-12-01T00:29:12.441Z DEBUG [bfbb6378-465e-4132-b2c4-f2db96a03922] 11213 --- [smg] [           main] o.s.jdbc.core.JdbcTemplate               : Executing prepared SQL query
+2026-12-01T00:29:12.441Z DEBUG [bfbb6378-465e-4132-b2c4-f2db96a03922] 11213 --- [smg] [           main] o.s.jdbc.core.JdbcTemplate               : Executing prepared SQL statement [SELECT DISTINCT p.code FROM app_user_role ur JOIN app_role_permission rp ON rp.role_id = ur.role_id JOIN app_permission p ON p.id = rp.permission_id WHERE ur.user_id = ?]
+2026-12-01T00:29:12.441Z DEBUG [bfbb6378-465e-4132-b2c4-f2db96a03922] 11213 --- [smg] [           main] o.s.jdbc.datasource.DataSourceUtils      : Fetching JDBC Connection from DataSource
+2026-12-01T00:29:12.496Z DEBUG [bfbb6378-465e-4132-b2c4-f2db96a03922] 11213 --- [smg] [           main] o.s.s.a.dao.DaoAuthenticationProvider    : Failed to authenticate since password does not match stored value
+2026-12-01T00:29:12.497Z DEBUG [bfbb6378-465e-4132-b2c4-f2db96a03922] 11213 --- [smg] [           main] o.s.s.authentication.ProviderManager     : Authentication failed with provider DaoAuthenticationProvider since Bad credentials
+2026-12-01T00:29:12.497Z DEBUG [bfbb6378-465e-4132-b2c4-f2db96a03922] 11213 --- [smg] [           main] o.s.jdbc.core.JdbcTemplate               : Executing prepared SQL update
+2026-12-01T00:29:12.497Z DEBUG [bfbb6378-465e-4132-b2c4-f2db96a03922] 11213 --- [smg] [           main] o.s.jdbc.core.JdbcTemplate               : Executing prepared SQL statement [INSERT INTO audit_event (category, action, outcome, actor_user_id, actor_name, target_type, target_id, reason, correlation_id, client_address) VALUES (?, ?, ?, (SELECT id FROM app_user WHERE username = ?), ?, ?, ?, ?, ?, ?)]
+2026-12-01T00:29:12.497Z DEBUG [bfbb6378-465e-4132-b2c4-f2db96a03922] 11213 --- [smg] [           main] o.s.jdbc.datasource.DataSourceUtils      : Fetching JDBC Connection from DataSource
+2026-12-01T00:29:12.497Z DEBUG [bfbb6378-465e-4132-b2c4-f2db96a03922] 11213 --- [smg] [           main] o.s.jdbc.support.JdbcTransactionManager  : Creating new transaction with name [com.smg.security.UserService.loginFailed]: PROPAGATION_REQUIRED,ISOLATION_DEFAULT
+2026-12-01T00:29:12.497Z DEBUG [bfbb6378-465e-4132-b2c4-f2db96a03922] 11213 --- [smg] [           main] o.s.jdbc.support.JdbcTransactionManager  : Acquired Connection [HikariProxyConnection@554917118 wrapping conn264: url=jdbc:h2:mem:smg-test user=SA] for JDBC transaction
+2026-12-01T00:29:12.497Z DEBUG [bfbb6378-465e-4132-b2c4-f2db96a03922] 11213 --- [smg] [           main] o.s.jdbc.support.JdbcTransactionManager  : Switching JDBC Connection [HikariProxyConnection@554917118 wrapping conn264: url=jdbc:h2:mem:smg-test user=SA] to manual commit
+2026-12-01T00:29:12.497Z DEBUG [bfbb6378-465e-4132-b2c4-f2db96a03922] 11213 --- [smg] [           main] o.s.jdbc.core.JdbcTemplate               : Executing prepared SQL query
+2026-12-01T00:29:12.497Z DEBUG [bfbb6378-465e-4132-b2c4-f2db96a03922] 11213 --- [smg] [           main] o.s.jdbc.core.JdbcTemplate               : Executing prepared SQL statement [SELECT failed_login_count FROM app_user WHERE username = ? AND status = 'ACTIVE' FOR UPDATE]
+2026-12-01T00:29:12.497Z DEBUG [bfbb6378-465e-4132-b2c4-f2db96a03922] 11213 --- [smg] [           main] o.s.jdbc.core.JdbcTemplate               : Executing prepared SQL update
+2026-12-01T00:29:12.497Z DEBUG [bfbb6378-465e-4132-b2c4-f2db96a03922] 11213 --- [smg] [           main] o.s.jdbc.core.JdbcTemplate               : Executing prepared SQL statement [UPDATE app_user SET failed_login_count = ?, status = ?, locked_until = ?, updated_at = CURRENT_TIMESTAMP, row_version = row_version + 1 WHERE username = ?]
+2026-12-01T00:29:12.497Z DEBUG [bfbb6378-465e-4132-b2c4-f2db96a03922] 11213 --- [smg] [           main] o.s.jdbc.support.JdbcTransactionManager  : Initiating transaction commit
+2026-12-01T00:29:12.497Z DEBUG [bfbb6378-465e-4132-b2c4-f2db96a03922] 11213 --- [smg] [           main] o.s.jdbc.support.JdbcTransactionManager  : Committing JDBC transaction on Connection [HikariProxyConnection@554917118 wrapping conn264: url=jdbc:h2:mem:smg-test user=SA]
+2026-12-01T00:29:12.497Z DEBUG [bfbb6378-465e-4132-b2c4-f2db96a03922] 11213 --- [smg] [           main] o.s.jdbc.support.JdbcTransactionManager  : Releasing JDBC Connection [HikariProxyConnection@554917118 wrapping conn264: url=jdbc:h2:mem:smg-test user=SA] after transaction
+2026-12-01T00:29:12.498Z DEBUG [bfbb6378-465e-4132-b2c4-f2db96a03922] 11213 --- [smg] [           main] o.s.w.s.m.m.a.HttpEntityMethodProcessor  : Using 'application/problem+json', given [*/*] and supported [application/problem+json]
+2026-12-01T00:29:12.499Z DEBUG [bfbb6378-465e-4132-b2c4-f2db96a03922] 11213 --- [smg] [           main] o.s.w.s.m.m.a.HttpEntityMethodProcessor  : Writing [ProblemDetail[type='null', title='Unauthorized', status=401, detail='Authentication failed', instanc (truncated)...]
+2026-12-01T00:29:12.499Z DEBUG [bfbb6378-465e-4132-b2c4-f2db96a03922] 11213 --- [smg] [           main] o.s.t.web.servlet.TestDispatcherServlet  : Completed 401 UNAUTHORIZED
+2026-12-01T00:29:12.499Z DEBUG [bfbb6378-465e-4132-b2c4-f2db96a03922] 11213 --- [smg] [           main] o.s.s.w.h.S.SESSION_LOGGER               : No session found by id: Caching result for getSession(false) for this HttpServletRequest.
+2026-12-01T00:29:12.499Z DEBUG [bfbb6378-465e-4132-b2c4-f2db96a03922] 11213 --- [smg] [           main] o.s.s.w.h.S.SESSION_LOGGER               : No session found by id: Caching result for getSession(false) for this HttpServletRequest.
+2026-12-01T00:29:12.499Z DEBUG [bfbb6378-465e-4132-b2c4-f2db96a03922] 11213 --- [smg] [           main] o.s.s.w.h.S.SESSION_LOGGER               : No session found by id: Caching result for getSession(false) for this HttpServletRequest.
+2026-12-01T00:29:12.499Z DEBUG [bfbb6378-465e-4132-b2c4-f2db96a03922] 11213 --- [smg] [           main] o.s.s.w.a.AnonymousAuthenticationFilter  : Set SecurityContextHolder to anonymous SecurityContext
+2026-12-01T00:29:12.500Z DEBUG [] 11213 --- [smg] [           main] o.s.security.web.FilterChainProxy        : Securing POST /api/v1/auth/login
+2026-12-01T00:29:12.500Z DEBUG [] 11213 --- [smg] [           main] o.s.security.web.FilterChainProxy        : Secured POST /api/v1/auth/login
+2026-12-01T00:29:12.500Z DEBUG [4b126011-5dba-4929-a2ca-c68093009524] 11213 --- [smg] [           main] o.s.t.web.servlet.TestDispatcherServlet  : POST "/api/v1/auth/login", parameters={}
+2026-12-01T00:29:12.500Z DEBUG [4b126011-5dba-4929-a2ca-c68093009524] 11213 --- [smg] [           main] o.s.s.w.h.S.SESSION_LOGGER               : No session found by id: Caching result for getSession(false) for this HttpServletRequest.
+2026-12-01T00:29:12.500Z DEBUG [4b126011-5dba-4929-a2ca-c68093009524] 11213 --- [smg] [           main] s.w.s.m.m.a.RequestMappingHandlerMapping : Mapped to com.smg.security.AuthController#login(LoginRequest, HttpServletRequest, HttpServletResponse)
+2026-12-01T00:29:12.500Z DEBUG [4b126011-5dba-4929-a2ca-c68093009524] 11213 --- [smg] [           main] m.m.a.RequestResponseBodyMethodProcessor : Read "application/json;charset=UTF-8" to [LoginRequest[username=user6-13764, password=[PROTECTED]]]
+2026-12-01T00:29:12.501Z DEBUG [4b126011-5dba-4929-a2ca-c68093009524] 11213 --- [smg] [           main] o.s.jdbc.core.JdbcTemplate               : Executing prepared SQL update
+2026-12-01T00:29:12.501Z DEBUG [4b126011-5dba-4929-a2ca-c68093009524] 11213 --- [smg] [           main] o.s.jdbc.core.JdbcTemplate               : Executing prepared SQL statement [UPDATE app_user SET status = 'ACTIVE', failed_login_count = 0, locked_until = NULL, updated_at = CURRENT_TIMESTAMP, row_version = row_version + 1 WHERE username = ? AND status = 'LOCKED' AND locked_until <= ?]
+2026-12-01T00:29:12.501Z DEBUG [4b126011-5dba-4929-a2ca-c68093009524] 11213 --- [smg] [           main] o.s.jdbc.datasource.DataSourceUtils      : Fetching JDBC Connection from DataSource
+2026-12-01T00:29:12.501Z DEBUG [4b126011-5dba-4929-a2ca-c68093009524] 11213 --- [smg] [           main] o.s.jdbc.core.JdbcTemplate               : Executing prepared SQL query
+2026-12-01T00:29:12.501Z DEBUG [4b126011-5dba-4929-a2ca-c68093009524] 11213 --- [smg] [           main] o.s.jdbc.core.JdbcTemplate               : Executing prepared SQL statement [SELECT id, password_hash, status FROM app_user WHERE username = ?]
+2026-12-01T00:29:12.501Z DEBUG [4b126011-5dba-4929-a2ca-c68093009524] 11213 --- [smg] [           main] o.s.jdbc.datasource.DataSourceUtils      : Fetching JDBC Connection from DataSource
+2026-12-01T00:29:12.501Z DEBUG [4b126011-5dba-4929-a2ca-c68093009524] 11213 --- [smg] [           main] o.s.jdbc.core.JdbcTemplate               : Executing prepared SQL query
+2026-12-01T00:29:12.501Z DEBUG [4b126011-5dba-4929-a2ca-c68093009524] 11213 --- [smg] [           main] o.s.jdbc.core.JdbcTemplate               : Executing prepared SQL statement [SELECT DISTINCT p.code FROM app_user_role ur JOIN app_role_permission rp ON rp.role_id = ur.role_id JOIN app_permission p ON p.id = rp.permission_id WHERE ur.user_id = ?]
+2026-12-01T00:29:12.501Z DEBUG [4b126011-5dba-4929-a2ca-c68093009524] 11213 --- [smg] [           main] o.s.jdbc.datasource.DataSourceUtils      : Fetching JDBC Connection from DataSource
+2026-12-01T00:29:12.556Z DEBUG [4b126011-5dba-4929-a2ca-c68093009524] 11213 --- [smg] [           main] o.s.s.a.dao.DaoAuthenticationProvider    : Authenticated user
+2026-12-01T00:29:12.556Z DEBUG [4b126011-5dba-4929-a2ca-c68093009524] 11213 --- [smg] [           main] o.s.jdbc.core.JdbcTemplate               : Executing prepared SQL update
+2026-12-01T00:29:12.556Z DEBUG [4b126011-5dba-4929-a2ca-c68093009524] 11213 --- [smg] [           main] o.s.jdbc.core.JdbcTemplate               : Executing prepared SQL statement [UPDATE app_user SET failed_login_count = 0 WHERE username = ? AND status = 'ACTIVE']
+2026-12-01T00:29:12.556Z DEBUG [4b126011-5dba-4929-a2ca-c68093009524] 11213 --- [smg] [           main] o.s.jdbc.datasource.DataSourceUtils      : Fetching JDBC Connection from DataSource
+2026-12-01T00:29:12.556Z DEBUG [4b126011-5dba-4929-a2ca-c68093009524] 11213 --- [smg] [           main] o.s.s.w.h.S.SESSION_LOGGER               : No session found by id: Caching result for getSession(false) for this HttpServletRequest.
+2026-12-01T00:29:12.556Z DEBUG [4b126011-5dba-4929-a2ca-c68093009524] 11213 --- [smg] [           main] o.s.s.w.csrf.CsrfAuthenticationStrategy  : Replaced CSRF Token
+2026-12-01T00:29:12.556Z DEBUG [4b126011-5dba-4929-a2ca-c68093009524] 11213 --- [smg] [           main] o.s.s.w.h.S.SESSION_LOGGER               : No session found by id: Caching result for getSession(false) for this HttpServletRequest.
+2026-12-01T00:29:12.556Z DEBUG [4b126011-5dba-4929-a2ca-c68093009524] 11213 --- [smg] [           main] o.s.s.w.h.S.SESSION_LOGGER               : A new session was created. To help you troubleshoot where the session was created we provided a StackTrace (this is not an error). You can prevent this from appearing by disabling DEBUG logging for org.springframework.session.web.http.SessionRepositoryFilter.SESSION_LOGGER
+
+java.lang.RuntimeException: For debugging purposes only (not an error)
+	at org.springframework.session.web.http.SessionRepositoryFilter$SessionRepositoryRequestWrapper.getSession(SessionRepositoryFilter.java:313) ~[spring-session-core-4.2.0.jar:4.2.0]
+	at org.springframework.session.web.http.SessionRepositoryFilter$SessionRepositoryRequestWrapper.getSession(SessionRepositoryFilter.java:192) ~[spring-session-core-4.2.0.jar:4.2.0]
+	at jakarta.servlet.http.HttpServletRequestWrapper.getSession(HttpServletRequestWrapper.java:221) ~[tomcat-embed-core-11.0.27.jar:6.1]
+	at jakarta.servlet.http.HttpServletRequestWrapper.getSession(HttpServletRequestWrapper.java:221) ~[tomcat-embed-core-11.0.27.jar:6.1]
+	at jakarta.servlet.http.HttpServletRequestWrapper.getSession(HttpServletRequestWrapper.java:221) ~[tomcat-embed-core-11.0.27.jar:6.1]
+	at org.springframework.security.web.context.HttpSessionSecurityContextRepository.saveContextInHttpSession(HttpSessionSecurityContextRepository.java:172) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.context.HttpSessionSecurityContextRepository.saveContext(HttpSessionSecurityContextRepository.java:155) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at com.smg.security.AuthController.login(AuthController.java:96) ~[classes/:na]
+	at java.base/jdk.internal.reflect.DirectMethodHandleAccessor.invoke(DirectMethodHandleAccessor.java:103) ~[na:na]
+	at java.base/java.lang.reflect.Method.invoke(Method.java:580) ~[na:na]
+	at org.springframework.web.method.support.InvocableHandlerMethod.doInvoke(InvocableHandlerMethod.java:252) ~[spring-web-7.1.0.jar:7.1.0]
+	at org.springframework.web.method.support.InvocableHandlerMethod.invokeForRequest(InvocableHandlerMethod.java:184) ~[spring-web-7.1.0.jar:7.1.0]
+	at org.springframework.web.servlet.mvc.method.annotation.ServletInvocableHandlerMethod.invokeAndHandle(ServletInvocableHandlerMethod.java:117) ~[spring-webmvc-7.1.0.jar:7.1.0]
+	at org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerAdapter.invokeHandlerMethod(RequestMappingHandlerAdapter.java:938) ~[spring-webmvc-7.1.0.jar:7.1.0]
+	at org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerAdapter.handleInternal(RequestMappingHandlerAdapter.java:857) ~[spring-webmvc-7.1.0.jar:7.1.0]
+	at org.springframework.web.servlet.mvc.method.AbstractHandlerMethodAdapter.handle(AbstractHandlerMethodAdapter.java:86) ~[spring-webmvc-7.1.0.jar:7.1.0]
+	at org.springframework.web.servlet.DispatcherServlet.doDispatch(DispatcherServlet.java:963) ~[spring-webmvc-7.1.0.jar:7.1.0]
+	at org.springframework.web.servlet.DispatcherServlet.doService(DispatcherServlet.java:866) ~[spring-webmvc-7.1.0.jar:7.1.0]
+	at org.springframework.web.servlet.FrameworkServlet.processRequest(FrameworkServlet.java:1001) ~[spring-webmvc-7.1.0.jar:7.1.0]
+	at org.springframework.web.servlet.FrameworkServlet.doPost(FrameworkServlet.java:913) ~[spring-webmvc-7.1.0.jar:7.1.0]
+	at jakarta.servlet.http.HttpServlet.service(HttpServlet.java:649) ~[tomcat-embed-core-11.0.27.jar:6.1]
+	at org.springframework.web.servlet.FrameworkServlet.service(FrameworkServlet.java:872) ~[spring-webmvc-7.1.0.jar:7.1.0]
+	at org.springframework.test.web.servlet.TestDispatcherServlet.service(TestDispatcherServlet.java:72) ~[spring-test-7.1.0.jar:7.1.0]
+	at jakarta.servlet.http.HttpServlet.service(HttpServlet.java:710) ~[tomcat-embed-core-11.0.27.jar:6.1]
+	at org.springframework.mock.web.MockFilterChain$ServletFilterProxy.doFilter(MockFilterChain.java:160) ~[spring-test-7.1.0.jar:7.1.0]
+	at org.springframework.mock.web.MockFilterChain.doFilter(MockFilterChain.java:127) ~[spring-test-7.1.0.jar:7.1.0]
+	at com.smg.app.RequestIdFilter.doFilterInternal(RequestIdFilter.java:31) ~[classes/:na]
+	at org.springframework.web.filter.OncePerRequestFilter.doFilter(OncePerRequestFilter.java:116) ~[spring-web-7.1.0.jar:7.1.0]
+	at org.springframework.test.web.servlet.setup.MockMvcFilterDecorator.doFilter(MockMvcFilterDecorator.java:160) ~[spring-test-7.1.0.jar:7.1.0]
+	at org.springframework.mock.web.MockFilterChain.doFilter(MockFilterChain.java:127) ~[spring-test-7.1.0.jar:7.1.0]
+	at org.springframework.web.filter.CompositeFilter$VirtualFilterChain.doFilter(CompositeFilter.java:131) ~[spring-web-7.1.0.jar:7.1.0]
+	at org.springframework.security.web.FilterChainProxy.lambda$doFilterInternal$2(FilterChainProxy.java:235) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.ObservationFilterChainDecorator$FilterObservation$SimpleFilterObservation.lambda$wrap$1(ObservationFilterChainDecorator.java:491) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.ObservationFilterChainDecorator$AroundFilterObservation$SimpleAroundFilterObservation.lambda$wrap$1(ObservationFilterChainDecorator.java:353) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.ObservationFilterChainDecorator.lambda$wrapSecured$0(ObservationFilterChainDecorator.java:84) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.ObservationFilterChainDecorator$VirtualFilterChain.doFilter(ObservationFilterChainDecorator.java:131) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.access.intercept.AuthorizationFilter.doFilter(AuthorizationFilter.java:101) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.wrapFilter(ObservationFilterChainDecorator.java:243) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.doFilter(ObservationFilterChainDecorator.java:230) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.ObservationFilterChainDecorator$VirtualFilterChain.doFilter(ObservationFilterChainDecorator.java:140) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.access.ExceptionTranslationFilter.doFilter(ExceptionTranslationFilter.java:126) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.access.ExceptionTranslationFilter.doFilter(ExceptionTranslationFilter.java:120) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.wrapFilter(ObservationFilterChainDecorator.java:243) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.doFilter(ObservationFilterChainDecorator.java:230) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.ObservationFilterChainDecorator$VirtualFilterChain.doFilter(ObservationFilterChainDecorator.java:140) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.authentication.AnonymousAuthenticationFilter.doFilter(AnonymousAuthenticationFilter.java:101) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.wrapFilter(ObservationFilterChainDecorator.java:243) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.doFilter(ObservationFilterChainDecorator.java:230) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.ObservationFilterChainDecorator$VirtualFilterChain.doFilter(ObservationFilterChainDecorator.java:140) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.servletapi.SecurityContextHolderAwareRequestFilter.doFilter(SecurityContextHolderAwareRequestFilter.java:181) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.wrapFilter(ObservationFilterChainDecorator.java:243) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.doFilter(ObservationFilterChainDecorator.java:230) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.ObservationFilterChainDecorator$VirtualFilterChain.doFilter(ObservationFilterChainDecorator.java:140) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at com.smg.security.SecurityConfig.lambda$static$0(SecurityConfig.java:55) ~[classes/:na]
+	at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.wrapFilter(ObservationFilterChainDecorator.java:243) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.doFilter(ObservationFilterChainDecorator.java:230) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.ObservationFilterChainDecorator$VirtualFilterChain.doFilter(ObservationFilterChainDecorator.java:140) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.csrf.CsrfFilter.doFilterInternal(CsrfFilter.java:135) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.web.filter.OncePerRequestFilter.doFilter(OncePerRequestFilter.java:116) ~[spring-web-7.1.0.jar:7.1.0]
+	at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.wrapFilter(ObservationFilterChainDecorator.java:243) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.doFilter(ObservationFilterChainDecorator.java:230) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.ObservationFilterChainDecorator$VirtualFilterChain.doFilter(ObservationFilterChainDecorator.java:140) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.header.HeaderWriterFilter.doHeadersAfter(HeaderWriterFilter.java:91) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.header.HeaderWriterFilter.doFilterInternal(HeaderWriterFilter.java:76) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.web.filter.OncePerRequestFilter.doFilter(OncePerRequestFilter.java:116) ~[spring-web-7.1.0.jar:7.1.0]
+	at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.wrapFilter(ObservationFilterChainDecorator.java:243) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.doFilter(ObservationFilterChainDecorator.java:230) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.ObservationFilterChainDecorator$VirtualFilterChain.doFilter(ObservationFilterChainDecorator.java:140) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.context.SecurityContextHolderFilter.doFilter(SecurityContextHolderFilter.java:82) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.context.SecurityContextHolderFilter.doFilter(SecurityContextHolderFilter.java:69) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.wrapFilter(ObservationFilterChainDecorator.java:243) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.doFilter(ObservationFilterChainDecorator.java:230) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.ObservationFilterChainDecorator$VirtualFilterChain.doFilter(ObservationFilterChainDecorator.java:140) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.context.request.async.WebAsyncManagerIntegrationFilter.doFilterInternal(WebAsyncManagerIntegrationFilter.java:62) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.web.filter.OncePerRequestFilter.doFilter(OncePerRequestFilter.java:116) ~[spring-web-7.1.0.jar:7.1.0]
+	at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.wrapFilter(ObservationFilterChainDecorator.java:243) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.doFilter(ObservationFilterChainDecorator.java:230) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.ObservationFilterChainDecorator$VirtualFilterChain.doFilter(ObservationFilterChainDecorator.java:140) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.session.DisableEncodeUrlFilter.doFilterInternal(DisableEncodeUrlFilter.java:42) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.web.filter.OncePerRequestFilter.doFilter(OncePerRequestFilter.java:116) ~[spring-web-7.1.0.jar:7.1.0]
+	at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.wrapFilter(ObservationFilterChainDecorator.java:243) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.ObservationFilterChainDecorator$AroundFilterObservation$SimpleAroundFilterObservation.lambda$wrap$0(ObservationFilterChainDecorator.java:336) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.doFilter(ObservationFilterChainDecorator.java:227) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.ObservationFilterChainDecorator$VirtualFilterChain.doFilter(ObservationFilterChainDecorator.java:140) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.FilterChainProxy.doFilterInternal(FilterChainProxy.java:237) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.security.web.FilterChainProxy.doFilter(FilterChainProxy.java:195) ~[spring-security-web-7.2.0.jar:7.2.0]
+	at org.springframework.web.filter.CompositeFilter$VirtualFilterChain.doFilter(CompositeFilter.java:136) ~[spring-web-7.1.0.jar:7.1.0]
+	at org.springframework.web.filter.ServletRequestPathFilter.doFilter(ServletRequestPathFilter.java:52) ~[spring-web-7.1.0.jar:7.1.0]
+	at org.springframework.web.filter.CompositeFilter$VirtualFilterChain.doFilter(CompositeFilter.java:136) ~[spring-web-7.1.0.jar:7.1.0]
+	at org.springframework.web.filter.CompositeFilter.doFilter(CompositeFilter.java:74) ~[spring-web-7.1.0.jar:7.1.0]
+	at org.springframework.security.config.annotation.web.configuration.WebSecurityConfiguration$CompositeFilterChainProxy.doFilter(WebSecurityConfiguration.java:317) ~[spring-security-config-7.2.0.jar:7.2.0]
+	at org.springframework.web.filter.DelegatingFilterProxy.invokeDelegate(DelegatingFilterProxy.java:355) ~[spring-web-7.1.0.jar:7.1.0]
+	at org.springframework.web.filter.DelegatingFilterProxy.doFilter(DelegatingFilterProxy.java:272) ~[spring-web-7.1.0.jar:7.1.0]
+	at org.springframework.test.web.servlet.setup.MockMvcFilterDecorator.doFilter(MockMvcFilterDecorator.java:160) ~[spring-test-7.1.0.jar:7.1.0]
+	at org.springframework.mock.web.MockFilterChain.doFilter(MockFilterChain.java:127) ~[spring-test-7.1.0.jar:7.1.0]
+	at org.springframework.web.filter.RequestContextFilter.doFilterInternal(RequestContextFilter.java:100) ~[spring-web-7.1.0.jar:7.1.0]
+	at org.springframework.web.filter.OncePerRequestFilter.doFilter(OncePerRequestFilter.java:116) ~[spring-web-7.1.0.jar:7.1.0]
+	at org.springframework.test.web.servlet.setup.MockMvcFilterDecorator.doFilter(MockMvcFilterDecorator.java:160) ~[spring-test-7.1.0.jar:7.1.0]
+	at org.springframework.mock.web.MockFilterChain.doFilter(MockFilterChain.java:127) ~[spring-test-7.1.0.jar:7.1.0]
+	at org.springframework.web.filter.FormContentFilter.doFilterInternal(FormContentFilter.java:93) ~[spring-web-7.1.0.jar:7.1.0]
+	at org.springframework.web.filter.OncePerRequestFilter.doFilter(OncePerRequestFilter.java:116) ~[spring-web-7.1.0.jar:7.1.0]
+	at org.springframework.test.web.servlet.setup.MockMvcFilterDecorator.doFilter(MockMvcFilterDecorator.java:160) ~[spring-test-7.1.0.jar:7.1.0]
+	at org.springframework.mock.web.MockFilterChain.doFilter(MockFilterChain.java:127) ~[spring-test-7.1.0.jar:7.1.0]
+	at org.springframework.session.web.http.SessionRepositoryFilter.doFilterInternal(SessionRepositoryFilter.java:143) ~[spring-session-core-4.2.0.jar:4.2.0]
+	at org.springframework.session.web.http.OncePerRequestFilter.doFilter(OncePerRequestFilter.java:82) ~[spring-session-core-4.2.0.jar:4.2.0]
+	at org.springframework.web.filter.DelegatingFilterProxy.invokeDelegate(DelegatingFilterProxy.java:355) ~[spring-web-7.1.0.jar:7.1.0]
+	at org.springframework.web.filter.DelegatingFilterProxy.doFilter(DelegatingFilterProxy.java:272) ~[spring-web-7.1.0.jar:7.1.0]
+	at org.springframework.test.web.servlet.setup.MockMvcFilterDecorator.doFilter(MockMvcFilterDecorator.java:160) ~[spring-test-7.1.0.jar:7.1.0]
+	at org.springframework.mock.web.MockFilterChain.doFilter(MockFilterChain.java:127) ~[spring-test-7.1.0.jar:7.1.0]
+	at org.springframework.web.filter.ServerHttpObservationFilter.doFilterInternal(ServerHttpObservationFilter.java:113) ~[spring-web-7.1.0.jar:7.1.0]
+	at org.springframework.web.filter.OncePerRequestFilter.doFilter(OncePerRequestFilter.java:116) ~[spring-web-7.1.0.jar:7.1.0]
+	at org.springframework.test.web.servlet.setup.MockMvcFilterDecorator.doFilter(MockMvcFilterDecorator.java:160) ~[spring-test-7.1.0.jar:7.1.0]
+	at org.springframework.mock.web.MockFilterChain.doFilter(MockFilterChain.java:127) ~[spring-test-7.1.0.jar:7.1.0]
+	at org.springframework.web.filter.CharacterEncodingFilter.doFilterInternal(CharacterEncodingFilter.java:199) ~[spring-web-7.1.0.jar:7.1.0]
+	at org.springframework.web.filter.OncePerRequestFilter.doFilter(OncePerRequestFilter.java:116) ~[spring-web-7.1.0.jar:7.1.0]
+	at org.springframework.test.web.servlet.setup.MockMvcFilterDecorator.doFilter(MockMvcFilterDecorator.java:160) ~[spring-test-7.1.0.jar:7.1.0]
+	at org.springframework.mock.web.MockFilterChain.doFilter(MockFilterChain.java:127) ~[spring-test-7.1.0.jar:7.1.0]
+	at org.springframework.test.web.servlet.MockMvc.perform(MockMvc.java:199) ~[spring-test-7.1.0.jar:7.1.0]
+	at com.smg.security.SecurityTest.login(SecurityTest.java:107) ~[test-classes/:na]
+	at com.smg.security.SecurityTest.passwordsNeverReachTheLogs(SecurityTest.java:600) ~[test-classes/:na]
+	at java.base/jdk.internal.reflect.DirectMethodHandleAccessor.invoke(DirectMethodHandleAccessor.java:103) ~[na:na]
+	at java.base/java.lang.reflect.Method.invoke(Method.java:580) ~[na:na]
+	at org.junit.platform.commons.util.ReflectionUtils.invokeMethod(ReflectionUtils.java:700) ~[junit-platform-commons-6.1.3.jar:6.1.3]
+	at org.junit.platform.commons.support.ReflectionSupport.invokeMethod(ReflectionSupport.java:528) ~[junit-platform-commons-6.1.3.jar:6.1.3]
+	at org.junit.jupiter.engine.support.MethodReflectionUtils.invoke(MethodReflectionUtils.java:53) ~[junit-jupiter-engine-6.1.3.jar:6.1.3]
+	at org.junit.jupiter.engine.execution.MethodInvocation.proceed(MethodInvocation.java:61) ~[junit-jupiter-engine-6.1.3.jar:6.1.3]
+	at org.junit.jupiter.engine.execution.InvocationInterceptorChain$ValidatingInvocation.proceed(InvocationInterceptorChain.java:124) ~[junit-jupiter-engine-6.1.3.jar:6.1.3]
+	at org.junit.jupiter.engine.extension.TimeoutExtension.intercept(TimeoutExtension.java:163) ~[junit-jupiter-engine-6.1.3.jar:6.1.3]
+	at org.junit.jupiter.engine.extension.TimeoutExtension.interceptTestableMethod(TimeoutExtension.java:148) ~[junit-jupiter-engine-6.1.3.jar:6.1.3]
+	at org.junit.jupiter.engine.extension.TimeoutExtension.interceptTestMethod(TimeoutExtension.java:86) ~[junit-jupiter-engine-6.1.3.jar:6.1.3]
+	at org.junit.jupiter.engine.execution.InterceptingExecutableInvoker$ReflectiveInterceptorCall.lambda$ofVoidMethod$0(InterceptingExecutableInvoker.java:124) ~[junit-jupiter-engine-6.1.3.jar:6.1.3]
+	at org.junit.jupiter.engine.execution.InterceptingExecutableInvoker.lambda$invoke$0(InterceptingExecutableInvoker.java:105) ~[junit-jupiter-engine-6.1.3.jar:6.1.3]
+	at org.junit.jupiter.engine.execution.InvocationInterceptorChain$InterceptedInvocation.proceed(InvocationInterceptorChain.java:99) ~[junit-jupiter-engine-6.1.3.jar:6.1.3]
+	at org.junit.jupiter.engine.execution.InvocationInterceptorChain.proceed(InvocationInterceptorChain.java:66) ~[junit-jupiter-engine-6.1.3.jar:6.1.3]
+	at org.junit.jupiter.engine.execution.InvocationInterceptorChain.chainAndInvoke(InvocationInterceptorChain.java:47) ~[junit-jupiter-engine-6.1.3.jar:6.1.3]
+	at org.junit.jupiter.engine.execution.InvocationInterceptorChain.invoke(InvocationInterceptorChain.java:39) ~[junit-jupiter-engine-6.1.3.jar:6.1.3]
+	at org.junit.jupiter.engine.execution.InterceptingExecutableInvoker.invoke(InterceptingExecutableInvoker.java:104) ~[junit-jupiter-engine-6.1.3.jar:6.1.3]
+	at org.junit.jupiter.engine.execution.InterceptingExecutableInvoker.invoke(InterceptingExecutableInvoker.java:98) ~[junit-jupiter-engine-6.1.3.jar:6.1.3]
+	at org.junit.jupiter.engine.execution.InterceptingExecutableInvoker.invokeVoid(InterceptingExecutableInvoker.java:71) ~[junit-jupiter-engine-6.1.3.jar:6.1.3]
+	at org.junit.jupiter.engine.descriptor.TestMethodTestDescriptor.lambda$invokeTestMethod$0(TestMethodTestDescriptor.java:219) ~[junit-jupiter-engine-6.1.3.jar:6.1.3]
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:74) ~[junit-platform-engine-6.1.3.jar:6.1.3]
+	at org.junit.jupiter.engine.descriptor.TestMethodTestDescriptor.invokeTestMethod(TestMethodTestDescriptor.java:215) ~[junit-jupiter-engine-6.1.3.jar:6.1.3]
+	at org.junit.jupiter.engine.descriptor.TestMethodTestDescriptor.execute(TestMethodTestDescriptor.java:157) ~[junit-jupiter-engine-6.1.3.jar:6.1.3]
+	at org.junit.jupiter.engine.descriptor.TestMethodTestDescriptor.execute(TestMethodTestDescriptor.java:70) ~[junit-jupiter-engine-6.1.3.jar:6.1.3]
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$2(NodeTestTask.java:176) ~[junit-platform-engine-6.1.3.jar:6.1.3]
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:74) ~[junit-platform-engine-6.1.3.jar:6.1.3]
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$1(NodeTestTask.java:166) ~[junit-platform-engine-6.1.3.jar:6.1.3]
+	at org.junit.platform.engine.support.hierarchical.Node.around(Node.java:139) ~[junit-platform-engine-6.1.3.jar:6.1.3]
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$0(NodeTestTask.java:164) ~[junit-platform-engine-6.1.3.jar:6.1.3]
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:74) ~[junit-platform-engine-6.1.3.jar:6.1.3]
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.executeRecursively(NodeTestTask.java:163) ~[junit-platform-engine-6.1.3.jar:6.1.3]
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.execute(NodeTestTask.java:116) ~[junit-platform-engine-6.1.3.jar:6.1.3]
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1596) ~[na:na]
+	at org.junit.platform.engine.support.hierarchical.SameThreadHierarchicalTestExecutorService.invokeAll(SameThreadHierarchicalTestExecutorService.java:42) ~[junit-platform-engine-6.1.3.jar:6.1.3]
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$2(NodeTestTask.java:180) ~[junit-platform-engine-6.1.3.jar:6.1.3]
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:74) ~[junit-platform-engine-6.1.3.jar:6.1.3]
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$1(NodeTestTask.java:166) ~[junit-platform-engine-6.1.3.jar:6.1.3]
+	at org.junit.platform.engine.support.hierarchical.Node.around(Node.java:139) ~[junit-platform-engine-6.1.3.jar:6.1.3]
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$0(NodeTestTask.java:164) ~[junit-platform-engine-6.1.3.jar:6.1.3]
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:74) ~[junit-platform-engine-6.1.3.jar:6.1.3]
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.executeRecursively(NodeTestTask.java:163) ~[junit-platform-engine-6.1.3.jar:6.1.3]
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.execute(NodeTestTask.java:116) ~[junit-platform-engine-6.1.3.jar:6.1.3]
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1596) ~[na:na]
+	at org.junit.platform.engine.support.hierarchical.SameThreadHierarchicalTestExecutorService.invokeAll(SameThreadHierarchicalTestExecutorService.java:42) ~[junit-platform-engine-6.1.3.jar:6.1.3]
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$2(NodeTestTask.java:180) ~[junit-platform-engine-6.1.3.jar:6.1.3]
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:74) ~[junit-platform-engine-6.1.3.jar:6.1.3]
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$1(NodeTestTask.java:166) ~[junit-platform-engine-6.1.3.jar:6.1.3]
+	at org.junit.platform.engine.support.hierarchical.Node.around(Node.java:139) ~[junit-platform-engine-6.1.3.jar:6.1.3]
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$0(NodeTestTask.java:164) ~[junit-platform-engine-6.1.3.jar:6.1.3]
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:74) ~[junit-platform-engine-6.1.3.jar:6.1.3]
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.executeRecursively(NodeTestTask.java:163) ~[junit-platform-engine-6.1.3.jar:6.1.3]
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.execute(NodeTestTask.java:116) ~[junit-platform-engine-6.1.3.jar:6.1.3]
+	at org.junit.platform.engine.support.hierarchical.SameThreadHierarchicalTestExecutorService.submit(SameThreadHierarchicalTestExecutorService.java:36) ~[junit-platform-engine-6.1.3.jar:6.1.3]
+	at org.junit.platform.engine.support.hierarchical.HierarchicalTestExecutor.execute(HierarchicalTestExecutor.java:52) ~[junit-platform-engine-6.1.3.jar:6.1.3]
+	at org.junit.platform.engine.support.hierarchical.HierarchicalTestEngine.execute(HierarchicalTestEngine.java:58) ~[junit-platform-engine-6.1.3.jar:6.1.3]
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.executeEngine(EngineExecutionOrchestrator.java:256) ~[junit-platform-launcher-6.1.3.jar:6.1.3]
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.failOrExecuteEngine(EngineExecutionOrchestrator.java:228) ~[junit-platform-launcher-6.1.3.jar:6.1.3]
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.execute(EngineExecutionOrchestrator.java:189) ~[junit-platform-launcher-6.1.3.jar:6.1.3]
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.execute(EngineExecutionOrchestrator.java:109) ~[junit-platform-launcher-6.1.3.jar:6.1.3]
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.lambda$execute$0(EngineExecutionOrchestrator.java:66) ~[junit-platform-launcher-6.1.3.jar:6.1.3]
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.withInterceptedStreams(EngineExecutionOrchestrator.java:168) ~[junit-platform-launcher-6.1.3.jar:6.1.3]
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.execute(EngineExecutionOrchestrator.java:65) ~[junit-platform-launcher-6.1.3.jar:6.1.3]
+	at org.junit.platform.launcher.core.DefaultLauncher.execute(DefaultLauncher.java:137) ~[junit-platform-launcher-6.1.3.jar:6.1.3]
+	at org.junit.platform.launcher.core.DefaultLauncher.execute(DefaultLauncher.java:126) ~[junit-platform-launcher-6.1.3.jar:6.1.3]
+	at org.junit.platform.launcher.core.DefaultLauncher.execute(DefaultLauncher.java:100) ~[junit-platform-launcher-6.1.3.jar:6.1.3]
+	at org.junit.platform.launcher.core.DelegatingLauncher.execute(DelegatingLauncher.java:57) ~[junit-platform-launcher-6.1.3.jar:6.1.3]
+	at org.junit.platform.launcher.core.InterceptingLauncher.lambda$execute$0(InterceptingLauncher.java:46) ~[junit-platform-launcher-6.1.3.jar:6.1.3]
+	at org.junit.platform.launcher.core.ClasspathAlignmentCheckingLauncherInterceptor.intercept(ClasspathAlignmentCheckingLauncherInterceptor.java:25) ~[junit-platform-launcher-6.1.3.jar:6.1.3]
+	at org.junit.platform.launcher.core.InterceptingLauncher.execute(InterceptingLauncher.java:45) ~[junit-platform-launcher-6.1.3.jar:6.1.3]
+	at org.junit.platform.launcher.core.DelegatingLauncher.execute(DelegatingLauncher.java:57) ~[junit-platform-launcher-6.1.3.jar:6.1.3]
+	at org.apache.maven.surefire.junitplatform.LazyLauncher.execute(LazyLauncher.java:56) ~[surefire-junit-platform-3.5.2.jar:3.5.2]
+	at org.apache.maven.surefire.junitplatform.JUnitPlatformProvider.execute(JUnitPlatformProvider.java:184) ~[surefire-junit-platform-3.5.2.jar:3.5.2]
+	at org.apache.maven.surefire.junitplatform.JUnitPlatformProvider.invokeAllTests(JUnitPlatformProvider.java:148) ~[surefire-junit-platform-3.5.2.jar:3.5.2]
+	at org.apache.maven.surefire.junitplatform.JUnitPlatformProvider.invoke(JUnitPlatformProvider.java:122) ~[surefire-junit-platform-3.5.2.jar:3.5.2]
+	at org.apache.maven.surefire.booter.ForkedBooter.runSuitesInProcess(ForkedBooter.java:385) ~[surefire-booter-3.5.2.jar:3.5.2]
+	at org.apache.maven.surefire.booter.ForkedBooter.execute(ForkedBooter.java:162) ~[surefire-booter-3.5.2.jar:3.5.2]
+	at org.apache.maven.surefire.booter.ForkedBooter.run(ForkedBooter.java:507) ~[surefire-booter-3.5.2.jar:3.5.2]
+	at org.apache.maven.surefire.booter.ForkedBooter.main(ForkedBooter.java:495) ~[surefire-booter-3.5.2.jar:3.5.2]
+
+2026-12-01T00:29:12.558Z DEBUG [4b126011-5dba-4929-a2ca-c68093009524] 11213 --- [smg] [           main] w.c.HttpSessionSecurityContextRepository : Stored SecurityContextImpl [Authentication=UsernamePasswordAuthenticationToken [Principal=org.springframework.security.core.userdetails.User [Username=user6-13764, Password=[PROTECTED], Enabled=true, AccountNonExpired=true, CredentialsNonExpired=true, AccountNonLocked=true, Granted Authorities=[]], Credentials=[PROTECTED], Authenticated=true, Details=null, Granted Authorities=[FactorGrantedAuthority [authority=FACTOR_PASSWORD, issuedAt=2026-12-01T00:29:12.556472092Z]]]] to HttpSession [org.springframework.session.web.http.SessionRepositoryFilter$SessionRepositoryRequestWrapper$HttpSessionWrapper@579803c8]
+2026-12-01T00:29:12.558Z DEBUG [4b126011-5dba-4929-a2ca-c68093009524] 11213 --- [smg] [           main] o.s.jdbc.core.JdbcTemplate               : Executing prepared SQL update
+2026-12-01T00:29:12.558Z DEBUG [4b126011-5dba-4929-a2ca-c68093009524] 11213 --- [smg] [           main] o.s.jdbc.core.JdbcTemplate               : Executing prepared SQL statement [INSERT INTO audit_event (category, action, outcome, actor_user_id, actor_name, target_type, target_id, reason, correlation_id, client_address) VALUES (?, ?, ?, (SELECT id FROM app_user WHERE username = ?), ?, ?, ?, ?, ?, ?)]
+2026-12-01T00:29:12.558Z DEBUG [4b126011-5dba-4929-a2ca-c68093009524] 11213 --- [smg] [           main] o.s.jdbc.datasource.DataSourceUtils      : Fetching JDBC Connection from DataSource
+2026-12-01T00:29:12.558Z DEBUG [4b126011-5dba-4929-a2ca-c68093009524] 11213 --- [smg] [           main] o.s.jdbc.core.JdbcTemplate               : Executing prepared SQL query
+2026-12-01T00:29:12.558Z DEBUG [4b126011-5dba-4929-a2ca-c68093009524] 11213 --- [smg] [           main] o.s.jdbc.core.JdbcTemplate               : Executing prepared SQL statement [SELECT display_name FROM app_user WHERE username = ?]
+2026-12-01T00:29:12.558Z DEBUG [4b126011-5dba-4929-a2ca-c68093009524] 11213 --- [smg] [           main] o.s.jdbc.datasource.DataSourceUtils      : Fetching JDBC Connection from DataSource
+2026-12-01T00:29:12.558Z DEBUG [4b126011-5dba-4929-a2ca-c68093009524] 11213 --- [smg] [           main] o.s.w.s.m.m.a.HttpEntityMethodProcessor  : Using 'application/json', given [*/*] and supported [application/json, application/*+json, application/yaml]
+2026-12-01T00:29:12.559Z DEBUG [4b126011-5dba-4929-a2ca-c68093009524] 11213 --- [smg] [           main] o.s.w.s.m.m.a.HttpEntityMethodProcessor  : Writing [Me[username=user6-13764, displayName=Name user6-13764, permissions=[]]]
+2026-12-01T00:29:12.559Z DEBUG [4b126011-5dba-4929-a2ca-c68093009524] 11213 --- [smg] [           main] o.s.jdbc.support.JdbcTransactionManager  : Creating new transaction with name [null]: PROPAGATION_REQUIRES_NEW,ISOLATION_DEFAULT
+2026-12-01T00:29:12.559Z DEBUG [4b126011-5dba-4929-a2ca-c68093009524] 11213 --- [smg] [           main] o.s.jdbc.support.JdbcTransactionManager  : Acquired Connection [HikariProxyConnection@1138868367 wrapping conn264: url=jdbc:h2:mem:smg-test user=SA] for JDBC transaction
+2026-12-01T00:29:12.559Z DEBUG [4b126011-5dba-4929-a2ca-c68093009524] 11213 --- [smg] [           main] o.s.jdbc.support.JdbcTransactionManager  : Switching JDBC Connection [HikariProxyConnection@1138868367 wrapping conn264: url=jdbc:h2:mem:smg-test user=SA] to manual commit
+2026-12-01T00:29:12.559Z DEBUG [4b126011-5dba-4929-a2ca-c68093009524] 11213 --- [smg] [           main] o.s.jdbc.core.JdbcTemplate               : Executing prepared SQL update
+2026-12-01T00:29:12.559Z DEBUG [4b126011-5dba-4929-a2ca-c68093009524] 11213 --- [smg] [           main] o.s.jdbc.core.JdbcTemplate               : Executing prepared SQL statement [INSERT INTO SPRING_SESSION (PRIMARY_ID, SESSION_ID, CREATION_TIME, LAST_ACCESS_TIME, MAX_INACTIVE_INTERVAL, EXPIRY_TIME, PRINCIPAL_NAME)
+VALUES (?, ?, ?, ?, ?, ?, ?)
+]
+2026-12-01T00:29:12.559Z DEBUG [4b126011-5dba-4929-a2ca-c68093009524] 11213 --- [smg] [           main] o.s.jdbc.core.JdbcTemplate               : Executing prepared SQL update
+2026-12-01T00:29:12.559Z DEBUG [4b126011-5dba-4929-a2ca-c68093009524] 11213 --- [smg] [           main] o.s.jdbc.core.JdbcTemplate               : Executing prepared SQL statement [INSERT INTO SPRING_SESSION_ATTRIBUTES (SESSION_PRIMARY_ID, ATTRIBUTE_NAME, ATTRIBUTE_BYTES)
+VALUES (?, ?, ?)
+]
+2026-12-01T00:29:12.560Z DEBUG [4b126011-5dba-4929-a2ca-c68093009524] 11213 --- [smg] [           main] o.s.jdbc.support.lob.DefaultLobHandler   : Set bytes for BLOB with length 1289
+2026-12-01T00:29:12.560Z DEBUG [4b126011-5dba-4929-a2ca-c68093009524] 11213 --- [smg] [           main] o.s.jdbc.support.JdbcTransactionManager  : Initiating transaction commit
+2026-12-01T00:29:12.560Z DEBUG [4b126011-5dba-4929-a2ca-c68093009524] 11213 --- [smg] [           main] o.s.jdbc.support.JdbcTransactionManager  : Committing JDBC transaction on Connection [HikariProxyConnection@1138868367 wrapping conn264: url=jdbc:h2:mem:smg-test user=SA]
+2026-12-01T00:29:12.560Z DEBUG [4b126011-5dba-4929-a2ca-c68093009524] 11213 --- [smg] [           main] o.s.jdbc.support.JdbcTransactionManager  : Releasing JDBC Connection [HikariProxyConnection@1138868367 wrapping conn264: url=jdbc:h2:mem:smg-test user=SA] after transaction
+2026-12-01T00:29:12.560Z DEBUG [4b126011-5dba-4929-a2ca-c68093009524] 11213 --- [smg] [           main] o.s.t.web.servlet.TestDispatcherServlet  : Completed 200 OK
+2026-12-01T00:29:12.560Z DEBUG [4b126011-5dba-4929-a2ca-c68093009524] 11213 --- [smg] [           main] w.c.HttpSessionSecurityContextRepository : Retrieved SecurityContextImpl [Authentication=UsernamePasswordAuthenticationToken [Principal=org.springframework.security.core.userdetails.User [Username=user6-13764, Password=[PROTECTED], Enabled=true, AccountNonExpired=true, CredentialsNonExpired=true, AccountNonLocked=true, Granted Authorities=[]], Credentials=[PROTECTED], Authenticated=true, Details=null, Granted Authorities=[FactorGrantedAuthority [authority=FACTOR_PASSWORD, issuedAt=2026-12-01T00:29:12.556472092Z]]]]
+2026-12-01T00:29:12.561Z DEBUG [] 11213 --- [smg] [           main] o.s.test.util.ReflectionTestUtils        : Invoking method 'getFilters' on target object [FilterChainProxy[Filter Chains: []]] or target class [null] with arguments {org.springframework.mock.web.MockHttpServletRequest@39ef58f}
+2026-12-01T00:29:12.561Z DEBUG [] 11213 --- [smg] [           main] o.s.test.util.ReflectionTestUtils        : Invoking method 'getFilters' on target object [FilterChainProxy[Filter Chains: []]] or target class [null] with arguments {org.springframework.mock.web.MockHttpServletRequest@39ef58f}
+2026-12-01T00:29:12.561Z DEBUG [] 11213 --- [smg] [           main] o.s.test.util.ReflectionTestUtils        : Getting field 'securityContextRepository' from target object [org.springframework.security.web.context.SecurityContextHolderFilter@48949b48] or target class [class org.springframework.security.web.context.SecurityContextHolderFilter]
+2026-12-01T00:29:12.561Z DEBUG [] 11213 --- [smg] [           main] w.c.HttpSessionSecurityContextRepository : Created HttpSession as SecurityContext is non-default
+2026-12-01T00:29:12.561Z DEBUG [] 11213 --- [smg] [           main] w.c.HttpSessionSecurityContextRepository : Stored SecurityContextImpl [Authentication=UsernamePasswordAuthenticationToken [Principal=org.springframework.security.core.userdetails.User [Username=admin, Password=[PROTECTED], Enabled=true, AccountNonExpired=true, CredentialsNonExpired=true, AccountNonLocked=true, Granted Authorities=[com.smg.security.SecurityTest$$Lambda/0x00007fccbce02770@406803b9]], Credentials=[PROTECTED], Authenticated=true, Details=null, Granted Authorities=[com.smg.security.SecurityTest$$Lambda/0x00007fccbce02770@406803b9]]] to HttpSession [org.springframework.mock.web.MockHttpSession@5d94916f]
+2026-12-01T00:29:12.561Z DEBUG [] 11213 --- [smg] [           main] o.s.security.web.FilterChainProxy        : Securing POST /api/v1/users
+2026-12-01T00:29:12.561Z DEBUG [] 11213 --- [smg] [           main] o.s.s.w.h.S.SESSION_LOGGER               : No session found by id: Caching result for getSession(false) for this HttpServletRequest.
+2026-12-01T00:29:12.561Z DEBUG [] 11213 --- [smg] [           main] o.s.security.web.FilterChainProxy        : Secured POST /api/v1/users
+2026-12-01T00:29:12.561Z DEBUG [1b972829-1ae4-4526-abdd-d7032c5ee56d] 11213 --- [smg] [           main] o.s.t.web.servlet.TestDispatcherServlet  : POST "/api/v1/users", parameters={}
+2026-12-01T00:29:12.561Z DEBUG [1b972829-1ae4-4526-abdd-d7032c5ee56d] 11213 --- [smg] [           main] o.s.s.w.h.S.SESSION_LOGGER               : No session found by id: Caching result for getSession(false) for this HttpServletRequest.
+2026-12-01T00:29:12.561Z DEBUG [1b972829-1ae4-4526-abdd-d7032c5ee56d] 11213 --- [smg] [           main] s.w.s.m.m.a.RequestMappingHandlerMapping : Mapped to com.smg.security.UserAdminController#create(CreateUser, Authentication)
+2026-12-01T00:29:12.562Z DEBUG [1b972829-1ae4-4526-abdd-d7032c5ee56d] 11213 --- [smg] [           main] m.m.a.RequestResponseBodyMethodProcessor : Read "application/json;charset=UTF-8" to [CreateUser[username=logged-16750306073708, roles=[], password=[PROTECTED]]]
+2026-12-01T00:29:12.562Z DEBUG [1b972829-1ae4-4526-abdd-d7032c5ee56d] 11213 --- [smg] [           main] horizationManagerBeforeMethodInterceptor : Authorizing method invocation ReflectiveMethodInvocation: org.springframework.http.ResponseEntity com.smg.security.UserAdminController.create(com.smg.security.UserAdminController$CreateUser,org.springframework.security.core.Authentication); target is of class [com.smg.security.UserAdminController]
+2026-12-01T00:29:12.562Z DEBUG [1b972829-1ae4-4526-abdd-d7032c5ee56d] 11213 --- [smg] [           main] horizationManagerBeforeMethodInterceptor : Authorized method invocation ReflectiveMethodInvocation: org.springframework.http.ResponseEntity com.smg.security.UserAdminController.create(com.smg.security.UserAdminController$CreateUser,org.springframework.security.core.Authentication); target is of class [com.smg.security.UserAdminController]
+2026-12-01T00:29:12.562Z DEBUG [1b972829-1ae4-4526-abdd-d7032c5ee56d] 11213 --- [smg] [           main] o.s.jdbc.support.JdbcTransactionManager  : Creating new transaction with name [com.smg.security.UserService.create]: PROPAGATION_REQUIRED,ISOLATION_DEFAULT
+2026-12-01T00:29:12.562Z DEBUG [1b972829-1ae4-4526-abdd-d7032c5ee56d] 11213 --- [smg] [           main] o.s.jdbc.support.JdbcTransactionManager  : Acquired Connection [HikariProxyConnection@818304153 wrapping conn264: url=jdbc:h2:mem:smg-test user=SA] for JDBC transaction
+2026-12-01T00:29:12.562Z DEBUG [1b972829-1ae4-4526-abdd-d7032c5ee56d] 11213 --- [smg] [           main] o.s.jdbc.support.JdbcTransactionManager  : Switching JDBC Connection [HikariProxyConnection@818304153 wrapping conn264: url=jdbc:h2:mem:smg-test user=SA] to manual commit
+2026-12-01T00:29:12.617Z DEBUG [1b972829-1ae4-4526-abdd-d7032c5ee56d] 11213 --- [smg] [           main] o.s.jdbc.core.JdbcTemplate               : Executing prepared SQL update
+2026-12-01T00:29:12.617Z DEBUG [1b972829-1ae4-4526-abdd-d7032c5ee56d] 11213 --- [smg] [           main] o.s.jdbc.core.JdbcTemplate               : Executing prepared SQL statement [INSERT INTO app_user (username, display_name, password_hash) VALUES (?, ?, ?)]
+2026-12-01T00:29:12.617Z DEBUG [1b972829-1ae4-4526-abdd-d7032c5ee56d] 11213 --- [smg] [           main] o.s.jdbc.core.JdbcTemplate               : Executing prepared SQL query
+2026-12-01T00:29:12.617Z DEBUG [1b972829-1ae4-4526-abdd-d7032c5ee56d] 11213 --- [smg] [           main] o.s.jdbc.core.JdbcTemplate               : Executing prepared SQL statement [SELECT id FROM app_user WHERE username = ?]
+2026-12-01T00:29:12.617Z DEBUG [1b972829-1ae4-4526-abdd-d7032c5ee56d] 11213 --- [smg] [           main] o.s.jdbc.core.JdbcTemplate               : Executing prepared SQL update
+2026-12-01T00:29:12.617Z DEBUG [1b972829-1ae4-4526-abdd-d7032c5ee56d] 11213 --- [smg] [           main] o.s.jdbc.core.JdbcTemplate               : Executing prepared SQL statement [INSERT INTO audit_event (category, action, outcome, actor_user_id, actor_name, target_type, target_id, reason, correlation_id, client_address) VALUES (?, ?, ?, (SELECT id FROM app_user WHERE username = ?), ?, ?, ?, ?, ?, ?)]
+2026-12-01T00:29:12.618Z DEBUG [1b972829-1ae4-4526-abdd-d7032c5ee56d] 11213 --- [smg] [           main] o.s.jdbc.support.JdbcTransactionManager  : Initiating transaction commit
+2026-12-01T00:29:12.618Z DEBUG [1b972829-1ae4-4526-abdd-d7032c5ee56d] 11213 --- [smg] [           main] o.s.jdbc.support.JdbcTransactionManager  : Committing JDBC transaction on Connection [HikariProxyConnection@818304153 wrapping conn264: url=jdbc:h2:mem:smg-test user=SA]
+2026-12-01T00:29:12.618Z DEBUG [1b972829-1ae4-4526-abdd-d7032c5ee56d] 11213 --- [smg] [           main] o.s.jdbc.support.JdbcTransactionManager  : Releasing JDBC Connection [HikariProxyConnection@818304153 wrapping conn264: url=jdbc:h2:mem:smg-test user=SA] after transaction
+2026-12-01T00:29:12.619Z DEBUG [1b972829-1ae4-4526-abdd-d7032c5ee56d] 11213 --- [smg] [           main] o.s.w.s.m.m.a.HttpEntityMethodProcessor  : Using 'application/json', given [*/*] and supported [application/json, application/*+json, application/yaml]
+2026-12-01T00:29:12.619Z DEBUG [1b972829-1ae4-4526-abdd-d7032c5ee56d] 11213 --- [smg] [           main] o.s.w.s.m.m.a.HttpEntityMethodProcessor  : Nothing to write: null body
+2026-12-01T00:29:12.619Z DEBUG [1b972829-1ae4-4526-abdd-d7032c5ee56d] 11213 --- [smg] [           main] o.s.t.web.servlet.TestDispatcherServlet  : Completed 201 CREATED
+2026-12-01T00:29:12.619Z DEBUG [1b972829-1ae4-4526-abdd-d7032c5ee56d] 11213 --- [smg] [           main] o.s.s.w.h.S.SESSION_LOGGER               : No session found by id: Caching result for getSession(false) for this HttpServletRequest.
+2026-12-01T00:29:12.620Z DEBUG [] 11213 --- [smg] [           main] o.s.test.util.ReflectionTestUtils        : Invoking method 'getFilters' on target object [FilterChainProxy[Filter Chains: []]] or target class [null] with arguments {org.springframework.mock.web.MockHttpServletRequest@7affd737}
+2026-12-01T00:29:12.620Z DEBUG [] 11213 --- [smg] [           main] o.s.test.util.ReflectionTestUtils        : Invoking method 'getFilters' on target object [FilterChainProxy[Filter Chains: []]] or target class [null] with arguments {org.springframework.mock.web.MockHttpServletRequest@7affd737}
+2026-12-01T00:29:12.620Z DEBUG [] 11213 --- [smg] [           main] o.s.test.util.ReflectionTestUtils        : Getting field 'securityContextRepository' from target object [org.springframework.security.web.context.SecurityContextHolderFilter@48949b48] or target class [class org.springframework.security.web.context.SecurityContextHolderFilter]
+2026-12-01T00:29:12.620Z DEBUG [] 11213 --- [smg] [           main] w.c.HttpSessionSecurityContextRepository : Created HttpSession as SecurityContext is non-default
+2026-12-01T00:29:12.620Z DEBUG [] 11213 --- [smg] [           main] w.c.HttpSessionSecurityContextRepository : Stored SecurityContextImpl [Authentication=UsernamePasswordAuthenticationToken [Principal=org.springframework.security.core.userdetails.User [Username=admin, Password=[PROTECTED], Enabled=true, AccountNonExpired=true, CredentialsNonExpired=true, AccountNonLocked=true, Granted Authorities=[com.smg.security.SecurityTest$$Lambda/0x00007fccbce02770@406803b9]], Credentials=[PROTECTED], Authenticated=true, Details=null, Granted Authorities=[com.smg.security.SecurityTest$$Lambda/0x00007fccbce02770@406803b9]]] to HttpSession [org.springframework.mock.web.MockHttpSession@e39776a]
+2026-12-01T00:29:12.620Z DEBUG [] 11213 --- [smg] [           main] o.s.security.web.FilterChainProxy        : Securing POST /api/v1/users
+2026-12-01T00:29:12.620Z DEBUG [] 11213 --- [smg] [           main] o.s.s.w.h.S.SESSION_LOGGER               : No session found by id: Caching result for getSession(false) for this HttpServletRequest.
+2026-12-01T00:29:12.620Z DEBUG [] 11213 --- [smg] [           main] o.s.security.web.FilterChainProxy        : Secured POST /api/v1/users
+2026-12-01T00:29:12.620Z DEBUG [c5cb020c-017e-4a74-ad9b-d5d9e2b0b523] 11213 --- [smg] [           main] o.s.t.web.servlet.TestDispatcherServlet  : POST "/api/v1/users", parameters={}
+2026-12-01T00:29:12.620Z DEBUG [c5cb020c-017e-4a74-ad9b-d5d9e2b0b523] 11213 --- [smg] [           main] o.s.s.w.h.S.SESSION_LOGGER               : No session found by id: Caching result for getSession(false) for this HttpServletRequest.
+2026-12-01T00:29:12.620Z DEBUG [c5cb020c-017e-4a74-ad9b-d5d9e2b0b523] 11213 --- [smg] [           main] s.w.s.m.m.a.RequestMappingHandlerMapping : Mapped to com.smg.security.UserAdminController#create(CreateUser, Authentication)
+2026-12-01T00:29:12.621Z DEBUG [c5cb020c-017e-4a74-ad9b-d5d9e2b0b523] 11213 --- [smg] [           main] m.m.a.RequestResponseBodyMethodProcessor : Read "application/json;charset=UTF-8" to [CreateUser[username=weak-16750365005775, roles=[], password=[PROTECTED]]]
+2026-12-01T00:29:12.621Z DEBUG [c5cb020c-017e-4a74-ad9b-d5d9e2b0b523] 11213 --- [smg] [           main] horizationManagerBeforeMethodInterceptor : Authorizing method invocation ReflectiveMethodInvocation: org.springframework.http.ResponseEntity com.smg.security.UserAdminController.create(com.smg.security.UserAdminController$CreateUser,org.springframework.security.core.Authentication); target is of class [com.smg.security.UserAdminController]
+2026-12-01T00:29:12.621Z DEBUG [c5cb020c-017e-4a74-ad9b-d5d9e2b0b523] 11213 --- [smg] [           main] horizationManagerBeforeMethodInterceptor : Authorized method invocation ReflectiveMethodInvocation: org.springframework.http.ResponseEntity com.smg.security.UserAdminController.create(com.smg.security.UserAdminController$CreateUser,org.springframework.security.core.Authentication); target is of class [com.smg.security.UserAdminController]
+2026-12-01T00:29:12.621Z DEBUG [c5cb020c-017e-4a74-ad9b-d5d9e2b0b523] 11213 --- [smg] [           main] o.s.jdbc.support.JdbcTransactionManager  : Creating new transaction with name [com.smg.security.UserService.create]: PROPAGATION_REQUIRED,ISOLATION_DEFAULT
+2026-12-01T00:29:12.621Z DEBUG [c5cb020c-017e-4a74-ad9b-d5d9e2b0b523] 11213 --- [smg] [           main] o.s.jdbc.support.JdbcTransactionManager  : Acquired Connection [HikariProxyConnection@2002747435 wrapping conn264: url=jdbc:h2:mem:smg-test user=SA] for JDBC transaction
+2026-12-01T00:29:12.621Z DEBUG [c5cb020c-017e-4a74-ad9b-d5d9e2b0b523] 11213 --- [smg] [           main] o.s.jdbc.support.JdbcTransactionManager  : Switching JDBC Connection [HikariProxyConnection@2002747435 wrapping conn264: url=jdbc:h2:mem:smg-test user=SA] to manual commit
+2026-12-01T00:29:12.621Z DEBUG [c5cb020c-017e-4a74-ad9b-d5d9e2b0b523] 11213 --- [smg] [           main] o.s.jdbc.support.JdbcTransactionManager  : Initiating transaction rollback
+2026-12-01T00:29:12.621Z DEBUG [c5cb020c-017e-4a74-ad9b-d5d9e2b0b523] 11213 --- [smg] [           main] o.s.jdbc.support.JdbcTransactionManager  : Rolling back JDBC transaction on Connection [HikariProxyConnection@2002747435 wrapping conn264: url=jdbc:h2:mem:smg-test user=SA]
+2026-12-01T00:29:12.621Z DEBUG [c5cb020c-017e-4a74-ad9b-d5d9e2b0b523] 11213 --- [smg] [           main] o.s.jdbc.support.JdbcTransactionManager  : Releasing JDBC Connection [HikariProxyConnection@2002747435 wrapping conn264: url=jdbc:h2:mem:smg-test user=SA] after transaction
+2026-12-01T00:29:12.622Z DEBUG [c5cb020c-017e-4a74-ad9b-d5d9e2b0b523] 11213 --- [smg] [           main] .m.m.a.ExceptionHandlerExceptionResolver : Using @ExceptionHandler com.smg.app.ApiExceptionHandler#handleException(Exception, WebRequest)
+2026-12-01T00:29:12.622Z DEBUG [c5cb020c-017e-4a74-ad9b-d5d9e2b0b523] 11213 --- [smg] [           main] o.s.w.s.m.m.a.HttpEntityMethodProcessor  : Using 'application/problem+json', given [*/*] and supported [application/problem+json]
+2026-12-01T00:29:12.622Z DEBUG [c5cb020c-017e-4a74-ad9b-d5d9e2b0b523] 11213 --- [smg] [           main] o.s.w.s.m.m.a.HttpEntityMethodProcessor  : Writing [ProblemDetail[type='null', title='Bad Request', status=400, detail='Password must be 12-72 bytes, us (truncated)...]
+2026-12-01T00:29:12.622Z DEBUG [c5cb020c-017e-4a74-ad9b-d5d9e2b0b523] 11213 --- [smg] [           main] .m.m.a.ExceptionHandlerExceptionResolver : Resolved [org.springframework.web.server.ResponseStatusException: 400 BAD_REQUEST "Password must be 12-72 bytes, use 3 of: lower case, upper case, digit, symbol, and must not contain the username"]
+2026-12-01T00:29:12.622Z DEBUG [c5cb020c-017e-4a74-ad9b-d5d9e2b0b523] 11213 --- [smg] [           main] o.s.t.web.servlet.TestDispatcherServlet  : Completed 400 BAD_REQUEST
+2026-12-01T00:29:12.622Z DEBUG [c5cb020c-017e-4a74-ad9b-d5d9e2b0b523] 11213 --- [smg] [           main] o.s.s.w.h.S.SESSION_LOGGER               : No session found by id: Caching result for getSession(false) for this HttpServletRequest.
+2026-12-01T00:29:12.679Z DEBUG [] 11213 --- [smg] [           main] o.s.jdbc.core.JdbcTemplate               : Executing prepared SQL update
+2026-12-01T00:29:12.679Z DEBUG [] 11213 --- [smg] [           main] o.s.jdbc.core.JdbcTemplate               : Executing prepared SQL statement [INSERT INTO app_user (username, display_name, password_hash) VALUES (?, ?, ?)]
+2026-12-01T00:29:12.679Z DEBUG [] 11213 --- [smg] [           main] o.s.jdbc.datasource.DataSourceUtils      : Fetching JDBC Connection from DataSource
+2026-12-01T00:29:12.679Z DEBUG [] 11213 --- [smg] [           main] o.s.jdbc.core.JdbcTemplate               : Executing prepared SQL query
+2026-12-01T00:29:12.679Z DEBUG [] 11213 --- [smg] [           main] o.s.jdbc.core.JdbcTemplate               : Executing prepared SQL statement [SELECT id FROM app_user WHERE username = ?]
+2026-12-01T00:29:12.679Z DEBUG [] 11213 --- [smg] [           main] o.s.jdbc.datasource.DataSourceUtils      : Fetching JDBC Connection from DataSource
+2026-12-01T00:29:12.679Z DEBUG [] 11213 --- [smg] [           main] o.s.jdbc.core.JdbcTemplate               : Executing prepared SQL update
+2026-12-01T00:29:12.679Z DEBUG [] 11213 --- [smg] [           main] o.s.jdbc.core.JdbcTemplate               : Executing prepared SQL statement [INSERT INTO audit_event (category, action, outcome, actor_user_id, actor_name, target_type, target_id, reason, correlation_id, client_address) VALUES (?, ?, ?, (SELECT id FROM app_user WHERE username = ?), ?, ?, ?, ?, ?, ?)]
+2026-12-01T00:29:12.679Z DEBUG [] 11213 --- [smg] [           main] o.s.jdbc.datasource.DataSourceUtils      : Fetching JDBC Connection from DataSource
+2026-12-01T00:29:12.680Z DEBUG [] 11213 --- [smg] [           main] o.s.jdbc.core.JdbcTemplate               : Executing prepared SQL query
+2026-12-01T00:29:12.680Z DEBUG [] 11213 --- [smg] [           main] o.s.jdbc.core.JdbcTemplate               : Executing prepared SQL statement [SELECT username FROM app_user WHERE id = ?]
+2026-12-01T00:29:12.680Z DEBUG [] 11213 --- [smg] [           main] o.s.jdbc.datasource.DataSourceUtils      : Fetching JDBC Connection from DataSource
+2026-12-01T00:29:12.680Z DEBUG [] 11213 --- [smg] [           main] o.s.jdbc.core.JdbcTemplate               : Executing prepared SQL update
+2026-12-01T00:29:12.680Z DEBUG [] 11213 --- [smg] [           main] o.s.jdbc.core.JdbcTemplate               : Executing prepared SQL statement [INSERT INTO app_user_role (user_id, role_id, granted_by) SELECT ?, r.id, (SELECT id FROM app_user WHERE username = ?) FROM app_role r WHERE r.code = ?]
+2026-12-01T00:29:12.680Z DEBUG [] 11213 --- [smg] [           main] o.s.jdbc.datasource.DataSourceUtils      : Fetching JDBC Connection from DataSource
+2026-12-01T00:29:12.680Z DEBUG [] 11213 --- [smg] [           main] o.s.jdbc.support.JdbcTransactionManager  : Creating new transaction with name [null]: PROPAGATION_REQUIRES_NEW,ISOLATION_DEFAULT
+2026-12-01T00:29:12.680Z DEBUG [] 11213 --- [smg] [           main] o.s.jdbc.support.JdbcTransactionManager  : Acquired Connection [HikariProxyConnection@1141318921 wrapping conn264: url=jdbc:h2:mem:smg-test user=SA] for JDBC transaction
+2026-12-01T00:29:12.680Z DEBUG [] 11213 --- [smg] [           main] o.s.jdbc.support.JdbcTransactionManager  : Switching JDBC Connection [HikariProxyConnection@1141318921 wrapping conn264: url=jdbc:h2:mem:smg-test user=SA] to manual commit
+2026-12-01T00:29:12.680Z DEBUG [] 11213 --- [smg] [           main] o.s.jdbc.core.JdbcTemplate               : Executing prepared SQL query
+2026-12-01T00:29:12.680Z DEBUG [] 11213 --- [smg] [           main] o.s.jdbc.core.JdbcTemplate               : Executing prepared SQL statement [SELECT S.PRIMARY_ID, S.SESSION_ID, S.CREATION_TIME, S.LAST_ACCESS_TIME, S.MAX_INACTIVE_INTERVAL, SA.ATTRIBUTE_NAME, SA.ATTRIBUTE_BYTES
+FROM SPRING_SESSION S
+LEFT JOIN SPRING_SESSION_ATTRIBUTES SA ON S.PRIMARY_ID = SA.SESSION_PRIMARY_ID
+WHERE S.PRINCIPAL_NAME = ?
+]
+2026-12-01T00:29:12.680Z DEBUG [] 11213 --- [smg] [           main] o.s.jdbc.support.JdbcTransactionManager  : Initiating transaction commit
+2026-12-01T00:29:12.680Z DEBUG [] 11213 --- [smg] [           main] o.s.jdbc.support.JdbcTransactionManager  : Committing JDBC transaction on Connection [HikariProxyConnection@1141318921 wrapping conn264: url=jdbc:h2:mem:smg-test user=SA]
+2026-12-01T00:29:12.680Z DEBUG [] 11213 --- [smg] [           main] o.s.jdbc.support.JdbcTransactionManager  : Releasing JDBC Connection [HikariProxyConnection@1141318921 wrapping conn264: url=jdbc:h2:mem:smg-test user=SA] after transaction
+2026-12-01T00:29:12.680Z DEBUG [] 11213 --- [smg] [           main] o.s.jdbc.core.JdbcTemplate               : Executing prepared SQL update
+2026-12-01T00:29:12.680Z DEBUG [] 11213 --- [smg] [           main] o.s.jdbc.core.JdbcTemplate               : Executing prepared SQL statement [INSERT INTO audit_event (category, action, outcome, actor_user_id, actor_name, target_type, target_id, reason, correlation_id, client_address) VALUES (?, ?, ?, (SELECT id FROM app_user WHERE username = ?), ?, ?, ?, ?, ?, ?)]
+2026-12-01T00:29:12.680Z DEBUG [] 11213 --- [smg] [           main] o.s.jdbc.datasource.DataSourceUtils      : Fetching JDBC Connection from DataSource
+2026-12-01T00:29:12.681Z DEBUG [] 11213 --- [smg] [           main] o.s.jdbc.core.JdbcTemplate               : Executing prepared SQL update
+2026-12-01T00:29:12.681Z DEBUG [] 11213 --- [smg] [           main] o.s.jdbc.core.JdbcTemplate               : Executing prepared SQL statement [INSERT INTO audit_event (category, action, outcome, actor_user_id, actor_name, target_type, target_id, reason, correlation_id, client_address) VALUES (?, ?, ?, (SELECT id FROM app_user WHERE username = ?), ?, ?, ?, ?, ?, ?)]
+2026-12-01T00:29:12.681Z DEBUG [] 11213 --- [smg] [           main] o.s.jdbc.datasource.DataSourceUtils      : Fetching JDBC Connection from DataSource
+2026-12-01T00:29:12.681Z  INFO [] 11213 --- [smg] [           main] com.smg.security.BootstrapAdmin          : Bootstrap administrator created
+[INFO] Tests run: 22, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.296 s -- in com.smg.security.SecurityTest
+[INFO] Running com.smg.security.LockoutExpiryTest
+
+  .   ____          _            __ _ _
+ /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+ \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+  '  |____| .__|_| |_|_| |_\__, | / / / /
+ =========|_|==============|___/=/_/_/_/
+
+ :: Spring Boot ::                (v4.2.0)
+
+2026-12-01T00:29:14.990Z  INFO [] 11213 --- [smg] [           main] com.smg.security.LockoutExpiryTest       : Starting LockoutExpiryTest using Java 21.0.13.1 with PID 11213 (started by root in /home/user/Skills-Matrix-Generation/backend/smg-app)
+2026-12-01T00:29:14.990Z  INFO [] 11213 --- [smg] [           main] com.smg.security.LockoutExpiryTest       : The following 1 profile is active: "test"
+2026-12-01T00:29:15.221Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-98 - Starting...
+2026-12-01T00:29:15.222Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.pool.HikariPool        : HikariPool-98 - Added connection conn393: url=jdbc:h2:mem:smg-test user=SA
+2026-12-01T00:29:15.222Z  INFO [] 11213 --- [smg] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-98 - Start completed.
+2026-12-01T00:29:15.222Z  INFO [] 11213 --- [smg] [           main] org.flywaydb.core.FlywayExecutor         : Database: jdbc:h2:mem:smg-test (H2 2.5)
+2026-12-01T00:29:15.224Z  WARN [] 11213 --- [smg] [           main] o.f.c.internal.database.base.Database    : Using H2 2.5.252 which is newer than the version Flyway has been verified with. The latest verified version of H2 is 2.3.232.
+2026-12-01T00:29:15.225Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbValidate     : Successfully validated 7 migrations (execution time 00:00.001s)
+2026-12-01T00:29:15.227Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Current version of schema "PUBLIC": 8
+2026-12-01T00:29:15.227Z  INFO [] 11213 --- [smg] [           main] o.f.core.internal.command.DbMigrate      : Schema "PUBLIC" is up to date. No migration necessary.
+2026-12-01T00:29:15.268Z  WARN [] 11213 --- [smg] [           main] com.smg.source.SecretCipher              : No SMG_SECRET_KEY: using an ephemeral key, stored credential secrets are unreadable after restart
+2026-12-01T00:29:15.392Z  INFO [] 11213 --- [smg] [           main] r$InitializeUserDetailsManagerConfigurer : Global AuthenticationManager configured with UserDetailsService bean with name userService
+2026-12-01T00:29:15.533Z  INFO [] 11213 --- [smg] [           main] o.s.b.t.m.w.SpringBootMockServletContext : Initializing Spring TestDispatcherServlet ''
+2026-12-01T00:29:15.533Z  INFO [] 11213 --- [smg] [           main] o.s.t.web.servlet.TestDispatcherServlet  : Initializing Servlet ''
+2026-12-01T00:29:15.536Z  INFO [] 11213 --- [smg] [           main] o.s.b.a.e.web.EndpointLinksResolver      : Exposing 2 endpoints beneath base path '/actuator'
+2026-12-01T00:29:15.539Z  INFO [] 11213 --- [smg] [           main] o.s.t.web.servlet.TestDispatcherServlet  : Completed initialization in 6 ms
+2026-12-01T00:29:15.564Z  INFO [] 11213 --- [smg] [           main] com.smg.security.LockoutExpiryTest       : Started LockoutExpiryTest in 0.587 seconds (process running for 55.074)
+2026-12-01T00:29:15.566Z  WARN [] 11213 --- [smg] [           main] o.s.core.events.SpringDocAppInitializer  : SpringDoc /v3/api-docs endpoint is enabled by default. To disable it in production, set the property 'springdoc.api-docs.enabled=false'
+2026-12-01T00:29:15.566Z  WARN [] 11213 --- [smg] [           main] o.s.core.events.SpringDocAppInitializer  : SpringDoc /swagger-ui.html endpoint is enabled by default. To disable it in production, set the property 'springdoc.swagger-ui.enabled=false'
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.966 s -- in com.smg.security.LockoutExpiryTest
+[INFO] 
+[INFO] Results:
+[INFO] 
+[INFO] Tests run: 270, Failures: 0, Errors: 0, Skipped: 0
+[INFO] 
+[INFO] 
+[INFO] --- jar:3.4.1:jar (default-jar) @ smg-app ---
+[INFO] Building jar: /home/user/Skills-Matrix-Generation/backend/smg-app/target/smg-app-0.1.0-SNAPSHOT.jar
+[INFO] 
+[INFO] --- spring-boot:4.2.0:repackage (default) @ smg-app ---
+[INFO] Replacing main artifact /home/user/Skills-Matrix-Generation/backend/smg-app/target/smg-app-0.1.0-SNAPSHOT.jar with repackaged archive, adding nested dependencies in BOOT-INF/.
+[INFO] The original artifact has been renamed to /home/user/Skills-Matrix-Generation/backend/smg-app/target/smg-app-0.1.0-SNAPSHOT.jar.original
+[INFO] 
+[INFO] --- jacoco:0.8.16:report (report) @ smg-app ---
+[INFO] Loading execution data file /home/user/Skills-Matrix-Generation/backend/smg-app/target/jacoco.exec
+[INFO] Analyzed bundle 'smg-app' with 98 classes
+[INFO] 
+[INFO] --- jacoco:0.8.16:check (coverage-gate) @ smg-app ---
+[INFO] Loading execution data file /home/user/Skills-Matrix-Generation/backend/smg-app/target/jacoco.exec
+[INFO] Analyzed bundle 'smg-app' with 98 classes
+[INFO] All coverage checks have been met.
+[INFO] 
+[INFO] --- pitest:1.30.2:mutationCoverage (mutation-gate) @ smg-app ---
+[INFO] Root dir is : /home/user/Skills-Matrix-Generation
+[INFO] Found plugin : Default csv report plugin
+[INFO] Found plugin : Default xml report plugin
+[INFO] Found plugin : Log progress during mutation analysis
+[INFO] Found plugin : Default html report plugin
+[INFO] Found plugin : Static initializer code detector plugin
+[INFO] Found plugin : Excluded annotations plugin
+[INFO] Found plugin : Try with resources filter
+[INFO] Found plugin : Inlined finally block filter plugin
+[INFO] Found plugin : Implicit null check filter
+[INFO] Found plugin : Method reference null check filter
+[INFO] Found plugin : For each loop filter
+[INFO] Found plugin : Enum junk filter
+[INFO] Found plugin : Record junk mutation filter
+[INFO] Found plugin : String switch filter
+[INFO] Found plugin : Assertions filter
+[INFO] Found plugin : Enum switch filter
+[INFO] Found plugin : Logging calls filter
+[INFO] Found plugin : Infinite for loop filter
+[INFO] Found plugin : Long running iterator loop filter
+[INFO] Found plugin : For loop counter filter
+[INFO] Found plugin : Kotlin junk mutations filter
+[INFO] Found plugin : Groovy junk mutations filter
+[INFO] Found plugin : Max mutations per class limit
+[INFO] Found plugin : Equals shortcut equivalent mutant filter
+[INFO] Found plugin : Trivial return vals equivalence filter
+[INFO] Found plugin : Filters mutants with line number <= 1
+[INFO] Found plugin : Division by one equivalent mutant filter
+[INFO] Found plugin : Lombok junk mutations filter
+[INFO] Found plugin : Filter mutations to defensive wrappers such as unmodifiableCollection on return or field write
+[INFO] Found plugin : JSpecify nullness filter
+[INFO] Found plugin : Final field null assignment equivalent mutant filter
+[INFO] Found plugin : Mutant export plugin
+[INFO] Found plugin : Auto add java.awt.headless=true to keep keyboard focus on Mac OS
+[INFO] Found plugin : Auto set number of threads based on machine
+[INFO] Found plugin : Automatically add -ea to launch args to enable assertions
+[INFO] Found plugin : Default build verifier
+[INFO] Found plugin : Detect missing JUnit5 plugin
+[INFO] Found plugin : Detect missing TestNG plugin
+[INFO] Found plugin : Detect missing kotlin plugin
+[INFO] Found plugin : Detect missing spring plugin
+[INFO] Found plugin : Default coverage exporter
+[INFO] Found plugin : Basic test statistics
+[INFO] Found shared classpath plugin : Default mutation engine
+[INFO] Found shared classpath plugin : JUnit 5 test framework support
+[INFO] Found shared classpath plugin : JUnit plugin
+[INFO] Found shared classpath plugin : Support for mocking frameworks using javassist
+[INFO] Found shared classpath plugin : Disable JaCoCo
+[INFO] Found shared classpath plugin : Normalise record attributes
+[INFO] Found shared classpath plugin : Reset environment for javassist
+[INFO] Available mutators : EXPERIMENTAL_ARGUMENT_PROPAGATION,FALSE_RETURNS,TRUE_RETURNS,CONDITIONALS_BOUNDARY,CONSTRUCTOR_CALLS,EMPTY_RETURNS,INCREMENTS,INLINE_CONSTS,INVERT_NEGS,MATH,NEGATE_CONDITIONALS,NON_VOID_METHOD_CALLS,NULL_RETURNS,PRIMITIVE_RETURNS,REMOVE_CONDITIONALS_EQUAL_IF,REMOVE_CONDITIONALS_EQUAL_ELSE,REMOVE_CONDITIONALS_ORDER_IF,REMOVE_CONDITIONALS_ORDER_ELSE,VOID_METHOD_CALLS,EXPERIMENTAL_BIG_DECIMAL,EXPERIMENTAL_BIG_INTEGER,EXPERIMENTAL_MEMBER_VARIABLE,EXPERIMENTAL_NAKED_RECEIVER,REMOVE_INCREMENTS,EXPERIMENTAL_SWITCH
+[INFO] Adding org.pitest:pitest-junit5-plugin to SUT classpath
+[INFO] Adding org.pitest:pitest to SUT classpath
+[INFO] Auto adding org.junit.platform:junit-platform-launcher:jar:6.1.3 < central (https://repo.maven.apache.org/maven2, default, releases) to classpath.
+[INFO] Mutating from /home/user/Skills-Matrix-Generation/backend/smg-app/target/classes
+[INFO] Defaulting target classes to match packages in build directory
+[INFO] Defaulting target tests to match packages in test build directory
+[INFO] Replacing properties in argLine -javaagent:/root/.m2/repository/org/jacoco/org.jacoco.agent/0.8.16/org.jacoco.agent-0.8.16-runtime.jar=destfile=/home/user/Skills-Matrix-Generation/backend/smg-app/target/jacoco.exec
+12:29:17?AM PIT >> INFO : Verbose logging is disabled. If you encounter a problem, please enable it before reporting an issue.
+12:29:17?AM PIT >> INFO : Created 90 mutation test units in pre scan
+12:29:17?AM PIT >> INFO : MINION : Picked up JAVA_TOOL_OPTIONS: -Djavax.net.ssl.trustStore=/etc/ssl/certs/java/cacerts -Djavax.net.ssl.trustStoreType=JKS -Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=40621 -Dhttp.nonProxyHosts=localhost|127.0.0.1|::1|127.*|0.*|::|169.254.*|api.anthropic.com|api-staging.anthropic.com|api-pr-preview.anthropic.com|mcp-proxy.anthropic.com|mcp-proxy-staging.anthropic.com|registry.npmjs.org|jsr.io|npm.jsr.io|pypi.org|files.pythonhosted.org|index.crates.io|proxy.golang.org|host.docker.internal|10.*|172.16.*|172.17.*|172.18.*|172.19.*|172.20.*|172.21.*|172.22.*|172.23.*|172.24.*|172.25.*|172.26.*|172.27.*|172.28.*|172.29.*|172.30.*|172.31.*|192.168.*|100.64.0.0/10|*.svc.cluster.local|*.svc.cluster.local -Djdk.http.auth.tunneling.disabledSchemes= -Djdk.http.auth.proxying.disabledSchemes=
+12:29:17?AM PIT >> INFO : MINION : Picked up _JAVA_OPTIONS: -XX:+UnlockDiagnosticVMOptions -XX:DisableIntrinsic=_base64_encodeBlock,_base64_decodeBlock
+12:29:18?AM PIT >> INFO : Sending 144 test classes to minion
+12:29:18?AM PIT >> INFO : Sent tests to minion
+12:29:18?AM PIT >> INFO : MINION : Mockito is currently self-attaching to enable the inline-mock-maker. This will no longer work in future releases of the JDK. Please add Mockito as an agent to your build as described in Mockito's documentation: https://javadoc.io/doc/org.mockito/mockito-core/latest/org.mockito/org/mockito/Mockito.html#0.3
+12:29:18?AM PIT >> INFO : MINION : WARNING: A Java agent has been loaded dynamically (/root/.m2/repository/net/bytebuddy/byte-buddy-agent/1.18.17/byte-buddy-agent-1.18.17.jar)
+12:29:18?AM PIT >> INFO : MINION : WARNING: If a serviceability tool is in use, please run with -XX:+EnableDynamicAgentLoading to hide this warning
+12:29:18?AM PIT >> INFO : MINION : WARNING: If a serviceability tool is not in use, please run with -Djdk.instrument.traceUsage for more information
+12:29:18?AM PIT >> INFO : MINION : WARNING: Dynamic loading of agents will be disallowed by default in a future release
+12:29:18?AM PIT >> INFO : MINION : OpenJDK 64-Bit Server VM warning: Sharing is only supported for boot loader classes because bootstrap classpath has been appended
