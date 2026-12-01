@@ -28,6 +28,7 @@
     <gate.coverage>1.00</gate.coverage>
     <gate.mutation>100</gate.mutation>
     <pit.skip>false</pit.skip>
+    <pit.threads>2</pit.threads>
   </properties>
 
   <dependencyManagement>
@@ -91,6 +92,7 @@
           </dependency>
         </dependencies>
         <configuration>
+          <threads>${pit.threads}</threads>
           <mutationThreshold>${gate.mutation}</mutationThreshold>
           <coverageThreshold>${gate.mutation}</coverageThreshold>
           <testStrengthThreshold>${gate.mutation}</testStrengthThreshold>

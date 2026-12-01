@@ -13,3 +13,4 @@
 - 2026-11-30 | T07 | TESTING | merged (worktree gate PASS). NEW: T37 CR-04 git fetch (blocks T19), T38 scope settings API+UI (blocks T11). Task-type dispatcher folded into T14 scope.
 - 2026-12-01 | RECOVERY | container restart: worktrees T08/T14/T20 intact (patches also pushed); interrupted T07/R1/T36 gate re-run; agents re-briefed to continue.
 - 2026-12-01 | T07,R1,T36 | DONE | gate PASS e3d2560 (656+184 mutants). Phase P1 review closed.
+- 2026-12-01 | RECOVERY 2 | second container restart. Worktree WIP committed locally (T08, T20; T14 had committed). PIT threads=2; agents iterate with package-scoped PIT; ≤2 concurrent full builds.

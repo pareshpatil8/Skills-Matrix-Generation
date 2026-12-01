@@ -2041,10 +2041,10 @@ index 0000000..46ba55c
 +}
 diff --git a/backend/smg-app/src/test/java/com/smg/taxonomy/TaxonomyApiTest.java b/backend/smg-app/src/test/java/com/smg/taxonomy/TaxonomyApiTest.java
 new file mode 100644
-index 0000000..b3ca6b2
+index 0000000..ceba9c3
 --- /dev/null
 +++ b/backend/smg-app/src/test/java/com/smg/taxonomy/TaxonomyApiTest.java
-@@ -0,0 +1,578 @@
+@@ -0,0 +1,591 @@
 +package com.smg.taxonomy;
 +
 +import static org.assertj.core.api.Assertions.assertThat;
@@ -2229,6 +2229,19 @@ index 0000000..b3ca6b2
 +      "{\"technologyCode\":\"JAVA\",\"code\":\"NEW\",\"name\":\"n\"}", "{\"name\":\"n\"}", "",
 +      "{\"competencyCode\":\"SPRING\",\"code\":\"NEW\",\"name\":\"n\"}", "{\"name\":\"n\"}", "",
 +      "{\"roleCode\":\"SENIOR\",\"competencyCode\":\"SPRING\",\"targetLevel\":1}", "");
++
++  @Test
++  void activeVersionRejectsDeletingChildlessNodes() throws Exception {
++    Model m = new Model(List.of(new Tech("JAVA", "Java"), new Tech("LONE", "Lone")),
++        List.of(new Comp("JAVA", "BARE", "Bare"), new Comp("JAVA", "SPRING", "Spring")), SAMPLE.indicators(),
++        SAMPLE.roleTargets());
++    long v = draft(m);
++    taxonomy.activate(v, "admin");
++    String b = API + "/versions/" + v;
++    as(delete(b + "/competencies/BARE"), MANAGE).andExpect(status().isConflict());
++    as(delete(b + "/technologies/LONE"), MANAGE).andExpect(status().isConflict());
++    assertThat(model(v)).isEqualTo(m);
++  }
 +
 +  @Test
 +  void activeAndRetiredVersionsRejectEveryEdit() throws Exception {
