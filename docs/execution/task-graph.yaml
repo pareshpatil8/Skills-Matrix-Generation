@@ -468,26 +468,26 @@ tasks:
     title: Independent review of phase P3
     depends_on: [T12, T13, T14, T15]
     effort: 1
-    status: READY
+    status: RUNNING
     external: false
-    owner: null
+    owner: reviewer
     branch: null
-    base_commit: null
+    base_commit: 7fedd4d93c53820fb9faeedc544807d6ebf00eef
     head_commit: null
-    lease_expires_at: null
+    lease_expires_at: '2026-12-01T11:26:38Z'
     retry_count: 0
   - id: R4
     parent: P4
     title: Independent review of phase P4
     depends_on: [T16, T17, T18, T19]
     effort: 1
-    status: READY
+    status: RUNNING
     external: false
-    owner: null
+    owner: reviewer
     branch: null
-    base_commit: null
+    base_commit: 7fedd4d93c53820fb9faeedc544807d6ebf00eef
     head_commit: null
-    lease_expires_at: null
+    lease_expires_at: '2026-12-01T11:26:38Z'
     retry_count: 0
   - id: R5
     parent: P5
