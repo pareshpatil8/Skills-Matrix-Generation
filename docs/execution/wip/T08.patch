@@ -373,10 +373,10 @@ index 0000000..0a78be4
 +}
 diff --git a/backend/smg-app/src/main/java/com/smg/ingest/sonar/SonarCollector.java b/backend/smg-app/src/main/java/com/smg/ingest/sonar/SonarCollector.java
 new file mode 100644
-index 0000000..27b997e
+index 0000000..7fccb29
 --- /dev/null
 +++ b/backend/smg-app/src/main/java/com/smg/ingest/sonar/SonarCollector.java
-@@ -0,0 +1,267 @@
+@@ -0,0 +1,272 @@
 +package com.smg.ingest.sonar;
 +
 +import static com.smg.audit.AuditService.Category.CONFIG;
@@ -408,6 +408,8 @@ index 0000000..27b997e
 +import java.util.Set;
 +import java.util.function.Supplier;
 +import java.util.stream.Collectors;
++import java.util.stream.IntStream;
++import org.springframework.beans.factory.annotation.Value;
 +import org.springframework.http.HttpStatus;
 +import org.springframework.stereotype.Service;
 +import org.springframework.web.server.ResponseStatusException;
@@ -424,7 +426,6 @@ index 0000000..27b997e
 +@Service
 +class SonarCollector {
 +  static final int PAGE = 500;
-+  static final int CAP = 10_000; // Elasticsearch result window of issues/search (ASM, verify in T02b)
 +
 +  private static final JsonMapper JSON = JsonMapper.builder().build();
 +  private static final DateTimeFormatter SONAR_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ssZ");
@@ -438,8 +439,12 @@ index 0000000..27b997e
 +  private final SourceAccess access;
 +  private final SonarStore store;
 +  private final AuditService audit;
++  private final int cap;
 +
-+  SonarCollector(SonarClient client, SourceAccess access, SonarStore store, AuditService audit) {
++  /** {@code cap}: result window of issues/search, 10,000 on SonarQube (ASM, verify in T02b); lowered only by tests. */
++  SonarCollector(SonarClient client, SourceAccess access, SonarStore store, AuditService audit,
++      @Value("${smg.sonar.result-cap:10000}") int cap) {
++    this.cap = cap;
 +    this.client = client;
 +    this.access = access;
 +    this.store = store;
@@ -541,7 +546,7 @@ index 0000000..27b997e
 +    Scan scan = new Scan(a, key, watermark == null ? null : OffsetDateTime.parse(watermark));
 +    scan.window(EPOCH, OffsetDateTime.now(ZoneOffset.UTC).plusDays(1).truncatedTo(ChronoUnit.SECONDS));
 +    // a truncated window is always a one-second leaf, so truncation implies more than one window
-+    String note = scan.windows == 1 ? null : "Sonar 10,000-result cap: " + scan.windows + " creation-date windows"
++    String note = scan.windows == 1 ? null : "Sonar result cap of " + cap + ": " + scan.windows + " creation-date windows"
 +        + (scan.truncated ? ", at least one truncated; cursor not advanced" : "");
 +    String cursor = scan.truncated || scan.newest == null ? null : scan.newest.toString();
 +    return new Evidence("ISSUES", scan.truncated ? "PARTIAL" : "AVAILABLE", note, List.copyOf(scan.items.values()), cursor);
@@ -570,17 +575,17 @@ index 0000000..27b997e
 +        throw new SonarException(Category.BAD_RESPONSE);
 +      }
 +      long count = total.asLong();
-+      if (count > CAP && hi.isAfter(lo)) { // seconds are the finest grain Sonar filters by
++      if (count > cap && hi.isAfter(lo)) { // seconds are the finest grain Sonar filters by
 +        OffsetDateTime mid = lo.plusSeconds(Duration.between(lo, hi).getSeconds() / 2);
 +        window(lo, mid);
 +        window(mid.plusSeconds(1), hi);
 +        return;
 +      }
 +      windows++;
-+      truncated |= count > CAP;
-+      for (int p = 1; take(p == 1 ? first : page(lo, hi, p)) && (long) p * PAGE < Math.min(count, CAP); p++) {
-+        // pages until the cap or until issues older than the watermark appear
-+      }
++      truncated |= count > cap;
++      int pages = (int) ((Math.min(count, cap) + PAGE - 1) / PAGE);
++      // allMatch stops at the first page that reaches issues older than the watermark
++      IntStream.rangeClosed(1, pages).allMatch(p -> take(p == 1 ? first : page(lo, hi, p)));
 +    }
 +
 +    JsonNode page(OffsetDateTime lo, OffsetDateTime hi, int p) {
@@ -1039,10 +1044,10 @@ index 0000000..11deeed
 +}
 diff --git a/backend/smg-app/src/test/java/com/smg/ingest/sonar/SonarClientTest.java b/backend/smg-app/src/test/java/com/smg/ingest/sonar/SonarClientTest.java
 new file mode 100644
-index 0000000..5f3ac48
+index 0000000..343e61a
 --- /dev/null
 +++ b/backend/smg-app/src/test/java/com/smg/ingest/sonar/SonarClientTest.java
-@@ -0,0 +1,96 @@
+@@ -0,0 +1,103 @@
 +package com.smg.ingest.sonar;
 +
 +import static org.assertj.core.api.Assertions.assertThat;
@@ -1138,13 +1143,20 @@ index 0000000..5f3ac48
 +    assertThatThrownBy(() -> SonarStore.digest("NOPE", "x")).isInstanceOf(IllegalStateException.class);
 +    assertThat(SonarStore.sha256("abc")).isEqualTo("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
 +  }
++
++  @Test
++  void resultCapDefaultsToSonarsTenThousand() {
++    var ctor = SonarCollector.class.getDeclaredConstructors()[0];
++    var value = ctor.getParameters()[4].getAnnotation(org.springframework.beans.factory.annotation.Value.class);
++    assertThat(value.value()).isEqualTo("${smg.sonar.result-cap:10000}");
++  }
 +}
 diff --git a/backend/smg-app/src/test/java/com/smg/ingest/sonar/SonarIngestTest.java b/backend/smg-app/src/test/java/com/smg/ingest/sonar/SonarIngestTest.java
 new file mode 100644
-index 0000000..7fd7323
+index 0000000..6917d9e
 --- /dev/null
 +++ b/backend/smg-app/src/test/java/com/smg/ingest/sonar/SonarIngestTest.java
-@@ -0,0 +1,486 @@
+@@ -0,0 +1,530 @@
 +package com.smg.ingest.sonar;
 +
 +import static org.assertj.core.api.Assertions.assertThat;
@@ -1180,7 +1192,7 @@ index 0000000..7fd7323
 +import tools.jackson.databind.json.JsonMapper;
 +
 +/** T08: capability negotiation, collection, delta, 10k partitioning, coverage and the link API, against a JDK HttpServer stub. */
-+@SpringBootTest(classes = com.smg.app.SmgApplication.class, properties = "smg.sources.allow-plaintext-http=true")
++@SpringBootTest(classes = com.smg.app.SmgApplication.class, properties = {"smg.sources.allow-plaintext-http=true", "smg.sonar.result-cap=2000"})
 +@AutoConfigureMockMvc
 +@ActiveProfiles("test")
 +class SonarIngestTest {
@@ -1285,11 +1297,16 @@ index 0000000..7fd7323
 +  void communityEditionHasNoPullRequestsAndThatIsNotAnError() throws Exception {
 +    SonarStub s = stub("webservices-list.community.json");
 +    long ep = sonar(s);
++    long negotiated = audits("SONAR_NEGOTIATED", "SUCCESS");
++    long collected = audits("SONAR_COLLECTED", "SUCCESS");
 +    JsonNode snapshot = JSON.readTree(send(post(path(ep, "/negotiate")), "MANAGE_SOURCES", null, 200));
 +    assertThat(snapshot.path("edition").asString()).isEqualTo("COMMUNITY");
 +    assertThat(snapshot.path("version").asString()).isEqualTo("6.3.0.1234");
 +
++    jdbc.sql("DELETE FROM sonar_capability WHERE endpoint_id = ?").param(ep).update();
 +    JsonNode coverage = collect(ep, "proj:a");
++    assertThat(jdbc.sql("SELECT COUNT(*) FROM sonar_capability WHERE endpoint_id = ?").param(ep).query(Long.class).single())
++        .isEqualTo(4); // collect refreshes the snapshot itself
 +    assertThat(evidence(coverage, "PULL_REQUESTS").path("status").asString()).isEqualTo("UNAVAILABLE");
 +    assertThat(evidence(coverage, "PULL_REQUESTS").path("note").asString()).contains("api/project_pull_requests", "COMMUNITY");
 +    assertThat(evidence(coverage, "PULL_REQUESTS").path("objectCount").asInt()).isZero();
@@ -1298,7 +1315,8 @@ index 0000000..7fd7323
 +    }
 +    assertThat(s.count("/api/project_pull_requests/list")).isZero(); // never probed, never invented
 +    assertThat(objects(ep, "SONAR_PR")).isZero();
-+    assertThat(audits("SONAR_NEGOTIATED", "SUCCESS")).isPositive();
++    assertThat(audits("SONAR_NEGOTIATED", "SUCCESS")).isEqualTo(negotiated + 1);
++    assertThat(audits("SONAR_COLLECTED", "SUCCESS")).isEqualTo(collected + 1);
 +  }
 +
 +  @Test
@@ -1385,17 +1403,47 @@ index 0000000..7fd7323
 +  }
 +
 +  @Test
++  void deltaStopsOnTheFirstPageEvenWhenMorePagesExist() throws Exception {
++    SonarStub s = stub("webservices-list.community.json");
++    List<Issue> all = issues(1200, T0, "d-");
++    s.dataset = all;
++    long ep = sonar(s);
++    collect(ep, "proj:a");
++    long before = s.count("/api/issues/search");
++    List<Issue> next = new ArrayList<>(all.subList(0, 1190));
++    for (Issue i : all.subList(1190, 1200)) {
++      next.add(new Issue(i.key(), i.created(), i.updated().plusDays(1))); // ten fresh updates, 1190 older ones
++    }
++    s.dataset = next;
++    collect(ep, "proj:a");
++    assertThat(s.count("/api/issues/search") - before).isEqualTo(1);
++    assertThat(versions(ep, "SONAR_ISSUE")).isEqualTo(1210);
++  }
++
++  @Test
++  void aWindowOfExactlyTheCapIsNeitherSplitNorTruncated() throws Exception {
++    SonarStub s = stub("webservices-list.community.json");
++    s.dataset = issues(2000, T0, "c-");
++    long ep = sonar(s);
++    JsonNode issues = evidence(collect(ep, "proj:a"), "ISSUES");
++    assertThat(issues.path("status").asString()).isEqualTo("AVAILABLE");
++    assertThat(issues.path("note").isNull()).isTrue();
++    assertThat(objects(ep, "SONAR_ISSUE")).isEqualTo(2000);
++    assertThat(s.count("/api/issues/search")).isEqualTo(4);
++  }
++
++  @Test
 +  void partitionsByCreationDateBeyondTheCapAndSaysSo() throws Exception {
 +    SonarStub s = stub("webservices-list.community.json");
-+    List<Issue> all = issues(6000, OffsetDateTime.of(2010, 6, 1, 0, 0, 0, 0, ZoneOffset.UTC), "a-");
-+    all.addAll(issues(6000, OffsetDateTime.of(2020, 6, 1, 0, 0, 0, 0, ZoneOffset.UTC), "b-"));
++    List<Issue> all = issues(1100, OffsetDateTime.of(2010, 6, 1, 0, 0, 0, 0, ZoneOffset.UTC), "a-");
++    all.addAll(issues(1100, OffsetDateTime.of(2020, 6, 1, 0, 0, 0, 0, ZoneOffset.UTC), "b-"));
 +    s.dataset = all;
 +    long ep = sonar(s);
 +    JsonNode issues = evidence(collect(ep, "proj:a"), "ISSUES");
-+    assertThat(objects(ep, "SONAR_ISSUE")).isEqualTo(12000);
++    assertThat(objects(ep, "SONAR_ISSUE")).isEqualTo(2200);
 +    assertThat(issues.path("status").asString()).isEqualTo("AVAILABLE");
-+    assertThat(issues.path("note").asString()).contains("cap", "2 creation-date windows").doesNotContain("truncated");
-+    assertThat(issues.path("objectCount").asInt()).isEqualTo(12000);
++    assertThat(issues.path("note").asString()).contains("cap of 2000", "2 creation-date windows").doesNotContain("truncated");
++    assertThat(issues.path("objectCount").asInt()).isEqualTo(2200);
 +    assertThat(cursor(ep, "proj:a")).isNotNull();
 +  }
 +
@@ -1403,7 +1451,7 @@ index 0000000..7fd7323
 +  void aSingleSecondBeyondTheCapIsPartialAndDoesNotAdvanceTheCursor() throws Exception {
 +    SonarStub s = stub("webservices-list.community.json");
 +    List<Issue> same = new ArrayList<>();
-+    for (int i = 0; i < 10_001; i++) {
++    for (int i = 0; i < 2001; i++) {
 +      same.add(new Issue("x-" + i, T0, T0.plusSeconds(i)));
 +    }
 +    s.dataset = same;
@@ -1411,7 +1459,7 @@ index 0000000..7fd7323
 +    JsonNode issues = evidence(collect(ep, "proj:a"), "ISSUES");
 +    assertThat(issues.path("status").asString()).isEqualTo("PARTIAL");
 +    assertThat(issues.path("note").asString()).contains("cap", "truncated", "cursor not advanced");
-+    assertThat(issues.path("objectCount").asInt()).isEqualTo(10_000);
++    assertThat(issues.path("objectCount").asInt()).isEqualTo(2000);
 +    assertThat(cursor(ep, "proj:a")).isNull();
 +  }
 +
@@ -1517,6 +1565,14 @@ index 0000000..7fd7323
 +        Arguments.of("/api/webservices/list", 200, "not json"),
 +        Arguments.of("/api/server/version", 200, "  \n"),
 +        Arguments.of("/api/server/version", 200, "9".repeat(65)));
++  }
++
++  @Test
++  void aVersionOfExactlySixtyFourCharactersIsAccepted() throws Exception {
++    SonarStub s = stub("webservices-list.community.json");
++    s.body.put("/api/server/version", "9".repeat(64));
++    long ep = sonar(s);
++    send(post(path(ep, "/negotiate")), "MANAGE_SOURCES", null, 200);
 +  }
 +
 +  @ParameterizedTest
