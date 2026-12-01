@@ -312,13 +312,13 @@ tasks:
     title: Sufficiency and proficiency scoring (EXPERIMENTAL params)
     depends_on: [T19, T20]
     effort: 5
-    status: RUNNING
+    status: TESTING
     external: false
     owner: agent-c
     branch: task/T21
     base_commit: 4a9a4135b9a23029a358adfb8d60339d73985b21
     head_commit: null
-    lease_expires_at: '2026-12-01T11:23:47Z'
+    lease_expires_at: '2026-12-01T12:10:20Z'
     retry_count: 0
   - id: T22
     parent: P5
