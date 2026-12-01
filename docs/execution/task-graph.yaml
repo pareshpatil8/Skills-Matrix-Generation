@@ -338,13 +338,13 @@ tasks:
     title: Profiles, frozen scope, baseline, scheduled and targeted delta
     depends_on: [T13, T15, T20, T21, T22]
     effort: 5
-    status: READY
+    status: RUNNING
     external: false
-    owner: null
-    branch: null
-    base_commit: null
+    owner: agent-c
+    branch: task/T23
+    base_commit: fc8f0be8bb0a2584622f82a68a83ed250d8068e1
     head_commit: null
-    lease_expires_at: null
+    lease_expires_at: '2026-12-01T15:15:57Z'
     retry_count: 0
   - id: T24
     parent: P6
@@ -676,11 +676,11 @@ tasks:
     title: 'TRIAGE_RECHECK task handler: re-check fallback-triaged items with primary Qwen on recovery'
     depends_on: [T18]
     effort: 1
-    status: RUNNING
+    status: TESTING
     external: false
     owner: agent-a
     branch: task/T40
     base_commit: 8f9563e8b2c7ad092f40df24ca92ab949f9bb71a
     head_commit: null
-    lease_expires_at: '2026-12-01T13:43:12Z'
+    lease_expires_at: '2026-12-01T15:15:57Z'
     retry_count: 0
