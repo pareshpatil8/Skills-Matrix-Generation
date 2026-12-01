@@ -19,3 +19,12 @@
 - 2026-12-01 | T38 | DONE | gate PASS 10272f7 (1090 mutants). Note for R2: scope lists capped at 190 chars to fit audit.
 - 2026-12-01 | T10 | TESTING | merged. NEW: T39 pipeline user (blocks T11). Collection->attribution wiring folded into T11.
 - 2026-12-01 | T18 | DONE | gate PASS c240139 (1371). T16 merged (TESTING). Extraction wiring folded into T11. MigrationTest expected tables now in expected-tables.txt (one per line) — tell migration tasks to add a line there.
+- 2026-12-01 | T16 | DONE | gate PASS 9ac7f8b (1492).
+- 2026-12-01 | T37 | DONE | gate PASS 4216c08 (1554). Partial git fetch, token in env only.
+- 2026-12-01 | T15 | DONE | gate PASS f694a80 (1611). Outbox + SSE + REST fallback.
+- 2026-12-01 | T19 | DONE | gate PASS fb5f444 (1696). Validator pipeline, typed validators, quarantine.
+- 2026-12-01 | T09 | DONE | gate PASS 7fedd4d (1774). Webhooks; T09-ENV material ready for user env.
+- 2026-12-01 | T21 | DONE | gate PASS 0cbff78 (1871). Scoring with EXPERIMENTAL params.
+- 2026-12-01 | R3/R4 | PASS_WITH_FIXES (Sev2 1+3) → fixes merged; DONE with T22 at gate PASS 8027928 (2073). Three gate reruns: Code.scan equivalent mutants, PIT line coverage of private ctors (helpers now interfaces), timing-dependent TaskWorkers test (made deterministic).
+- 2026-12-01 | T22 | DONE | ECI, explanations, methodology submit/approve/reject, atomic re-score.
+- 2026-12-01 | T40 | TESTING | recheck handler; triage only during primary outage (no extra Qwen calls). T23 claimed (agent-c, critical path).
