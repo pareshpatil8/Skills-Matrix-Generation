@@ -702,11 +702,11 @@ tasks:
     title: 'Bound stored MR-revision payload size (R2 #9 part 1)'
     depends_on: [T07]
     effort: 2
-    status: BLOCKED
+    status: RUNNING
     external: false
-    owner: null
+    owner: agent-b
     branch: null
-    base_commit: null
+    base_commit: 44db085
     head_commit: null
-    lease_expires_at: null
+    lease_expires_at: '2026-12-02T00:15:56Z'
     retry_count: 0
