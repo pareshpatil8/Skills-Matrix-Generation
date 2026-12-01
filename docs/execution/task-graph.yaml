@@ -325,20 +325,20 @@ tasks:
     title: ECI, explanations, methodology activation
     depends_on: [T21]
     effort: 5
-    status: TESTING
+    status: DONE
     external: false
     owner: agent-c
     branch: task/T22
     base_commit: f8697d6
-    head_commit: null
-    lease_expires_at: '2026-12-01T13:42:41Z'
+    head_commit: 80279282d4a65fc9ba54ba92524a79247138ac29
+    lease_expires_at: null
     retry_count: 0
   - id: T23
     parent: P6
     title: Profiles, frozen scope, baseline, scheduled and targeted delta
     depends_on: [T13, T15, T20, T21, T22]
     effort: 5
-    status: BLOCKED
+    status: READY
     external: false
     owner: null
     branch: null
@@ -468,33 +468,33 @@ tasks:
     title: Independent review of phase P3
     depends_on: [T12, T13, T14, T15]
     effort: 1
-    status: RUNNING
+    status: DONE
     external: false
     owner: reviewer
     branch: null
     base_commit: 7fedd4d93c53820fb9faeedc544807d6ebf00eef
-    head_commit: null
-    lease_expires_at: '2026-12-01T12:58:25Z'
+    head_commit: 80279282d4a65fc9ba54ba92524a79247138ac29
+    lease_expires_at: null
     retry_count: 0
   - id: R4
     parent: P4
     title: Independent review of phase P4
     depends_on: [T16, T17, T18, T19]
     effort: 1
-    status: RUNNING
+    status: DONE
     external: false
     owner: reviewer
     branch: null
     base_commit: 7fedd4d93c53820fb9faeedc544807d6ebf00eef
-    head_commit: null
-    lease_expires_at: '2026-12-01T12:58:25Z'
+    head_commit: 80279282d4a65fc9ba54ba92524a79247138ac29
+    lease_expires_at: null
     retry_count: 0
   - id: R5
     parent: P5
     title: Independent review of phase P5
     depends_on: [T20, T21, T22]
     effort: 1
-    status: BLOCKED
+    status: READY
     external: false
     owner: null
     branch: null
