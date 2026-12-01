@@ -286,13 +286,13 @@ tasks:
     title: Attribution, typed observations, claim validators, quarantine
     depends_on: [T10, T16, T17, T18, T37]
     effort: 5
-    status: TESTING
+    status: DONE
     external: false
     owner: agent-c
     branch: task/T19
     base_commit: 7e23c09dab22392de703ef4133d85e7e4e016a16
-    head_commit: null
-    lease_expires_at: '2026-12-01T10:32:57Z'
+    head_commit: fb5f44494c6797f7188ff311d623e7af4f1e6b75
+    lease_expires_at: null
     retry_count: 0
   - id: T20
     parent: P5
@@ -312,7 +312,7 @@ tasks:
     title: Sufficiency and proficiency scoring (EXPERIMENTAL params)
     depends_on: [T19, T20]
     effort: 5
-    status: BLOCKED
+    status: READY
     external: false
     owner: null
     branch: null
@@ -481,7 +481,7 @@ tasks:
     title: Independent review of phase P4
     depends_on: [T16, T17, T18, T19]
     effort: 1
-    status: BLOCKED
+    status: READY
     external: false
     owner: null
     branch: null
