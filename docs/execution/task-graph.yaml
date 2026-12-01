@@ -637,7 +637,7 @@ tasks:
     title: CR-04 temporary shallow/partial git fetch for truncated MR diffs, cleaned cache
     depends_on: [T07]
     effort: 3
-    status: BLOCKED
+    status: READY
     external: false
     owner: null
     branch: null
@@ -650,7 +650,7 @@ tasks:
     title: Endpoint scope settings (project inclusion/exclusion) API + UI
     depends_on: [T07, T36]
     effort: 1
-    status: BLOCKED
+    status: READY
     external: false
     owner: null
     branch: null
