@@ -143,20 +143,20 @@ tasks:
     title: Webhook inbox, all events, simulator, provisioning
     depends_on: [T06, T07, T08, D-01]
     effort: 5
-    status: TESTING
+    status: DONE
     external: false
     owner: agent-a
     branch: task/T09
     base_commit: 832b418c0a161a54aed329cce69f0cb68911d7d8
-    head_commit: null
-    lease_expires_at: '2026-12-01T11:26:06Z'
+    head_commit: 7fedd4d93c53820fb9faeedc544807d6ebf00eef
+    lease_expires_at: null
     retry_count: 0
   - id: T09-ENV
     parent: P2
     title: Webhook verification in user environment (runbook + verify script)
     depends_on: [T09]
     effort: 0
-    status: BLOCKED
+    status: EXTERNAL_WAIT
     external: true
     owner: null
     branch: null
