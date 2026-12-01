@@ -435,11 +435,30 @@ class TaskWorkersTest {
 
   @Test
   void interruptedStopStillShutsTheWorkersDown() throws Exception {
-    workers(new Fake("A")).start();
+    // A busy worker keeps the pool alive, so awaitTermination really waits and sees the caller's interrupt.
+    CountDownLatch started = new CountDownLatch(1);
+    Fake a = new Fake("A");
+    a.action = l -> {
+      engine.start(l);
+      started.countDown();
+      try {
+        new CountDownLatch(1).await();
+      } catch (InterruptedException e) {
+        throw new IllegalStateException("interrupted", e);
+      }
+    };
+    long id = task("a", "A");
+    workers = new TaskWorkers(engine, List.of(a), throttle, props(1, Duration.ofSeconds(30)), "test-node");
+    workers.start();
+    assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
+    long t0 = System.nanoTime();
     Thread.currentThread().interrupt();
     workers.stop();
     assertThat(Thread.interrupted()).as("interrupt status is preserved").isTrue();
     assertThat(workers.isRunning()).isFalse();
+    assertThat(Duration.ofNanos(System.nanoTime() - t0)).as("no wait for the 30 s timeout")
+        .isLessThan(Duration.ofSeconds(10));
+    await(() -> db.state(id).equals("RETRY_WAIT"));
   }
 
   @Test
