@@ -1,3 +1,96 @@
+diff --git a/api/openapi.json b/api/openapi.json
+index 624022c..663c766 100644
+--- a/api/openapi.json
++++ b/api/openapi.json
+@@ -399,6 +399,36 @@
+         }
+       }
+     },
++    "/api/v1/sources/{id}/scope" : {
++      "put" : {
++        "tags" : [ "source-controller" ],
++        "operationId" : "updateScope",
++        "parameters" : [ {
++          "name" : "id",
++          "in" : "path",
++          "required" : true,
++          "schema" : {
++            "type" : "integer",
++            "format" : "int64"
++          }
++        } ],
++        "requestBody" : {
++          "content" : {
++            "application/json" : {
++              "schema" : {
++                "$ref" : "#/components/schemas/Scope"
++              }
++            }
++          },
++          "required" : true
++        },
++        "responses" : {
++          "200" : {
++            "description" : "OK"
++          }
++        }
++      }
++    },
+     "/api/v1/jobs/runs/{runId}/priority" : {
+       "put" : {
+         "tags" : [ "job-controller" ],
+@@ -1462,6 +1492,32 @@
+         },
+         "required" : [ "baseUrl", "enabled", "name" ]
+       },
++      "Scope" : {
++        "type" : "object",
++        "properties" : {
++          "include" : {
++            "type" : "array",
++            "items" : {
++              "type" : "string",
++              "maxLength" : 200,
++              "minLength" : 0
++            },
++            "maxItems" : 100,
++            "minItems" : 0
++          },
++          "exclude" : {
++            "type" : "array",
++            "items" : {
++              "type" : "string",
++              "maxLength" : 200,
++              "minLength" : 0
++            },
++            "maxItems" : 100,
++            "minItems" : 0
++          }
++        },
++        "required" : [ "exclude", "include" ]
++      },
+       "Priority" : {
+         "type" : "object",
+         "properties" : {
+@@ -1876,6 +1932,18 @@
+           },
+           "plaintextHttp" : {
+             "type" : "boolean"
++          },
++          "projectInclude" : {
++            "type" : "array",
++            "items" : {
++              "type" : "string"
++            }
++          },
++          "projectExclude" : {
++            "type" : "array",
++            "items" : {
++              "type" : "string"
++            }
+           }
+         }
+       },
 diff --git a/backend/smg-app/src/main/java/com/smg/source/SourceController.java b/backend/smg-app/src/main/java/com/smg/source/SourceController.java
 index 61c9d2e..fef098e 100644
 --- a/backend/smg-app/src/main/java/com/smg/source/SourceController.java
