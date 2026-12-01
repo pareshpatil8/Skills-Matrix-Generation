@@ -2041,10 +2041,10 @@ index 0000000..46ba55c
 +}
 diff --git a/backend/smg-app/src/test/java/com/smg/taxonomy/TaxonomyApiTest.java b/backend/smg-app/src/test/java/com/smg/taxonomy/TaxonomyApiTest.java
 new file mode 100644
-index 0000000..ceba9c3
+index 0000000..abcb03e
 --- /dev/null
 +++ b/backend/smg-app/src/test/java/com/smg/taxonomy/TaxonomyApiTest.java
-@@ -0,0 +1,591 @@
+@@ -0,0 +1,594 @@
 +package com.smg.taxonomy;
 +
 +import static org.assertj.core.api.Assertions.assertThat;
@@ -2481,6 +2481,8 @@ index 0000000..ceba9c3
 +        TaxonomyExcelTest.COMP, TaxonomyExcelTest.IND, TaxonomyExcelTest.rows(new Object[] {"R", "SPRING", 11}));
 +    long versions = count("taxonomy_version");
 +    long technologies = count("technology");
++    String rejected = "SELECT COUNT(*) FROM audit_event WHERE action = 'TAXONOMY_IMPORT_REJECTED' AND target_id = 'Bad'";
++    long rejectedBefore = jdbc.sql(rejected).query(Long.class).single();
 +    upload("Bad", bad, MANAGE).andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.errorCount").value(3))
 +        .andExpect(jsonPath("$.errors.length()").value(3))
 +        .andExpect(jsonPath("$.errors[0].sheet").value("Technologies")).andExpect(jsonPath("$.errors[0].row").value(3))
@@ -2489,9 +2491,10 @@ index 0000000..ceba9c3
 +        .andExpect(jsonPath("$.errors[2].kind").value("INVALID_LEVEL"));
 +    assertThat(count("taxonomy_version")).isEqualTo(versions);
 +    assertThat(count("technology")).isEqualTo(technologies);
++    assertThat(jdbc.sql(rejected).query(Long.class).single()).isEqualTo(rejectedBefore + 1);
 +    assertThat(jdbc.sql("SELECT reason FROM audit_event WHERE action = 'TAXONOMY_IMPORT_REJECTED' AND target_id = 'Bad' "
-+        + "AND category = 'CONFIG' AND outcome = 'FAILURE' AND actor_name = 'admin'").query(String.class).single())
-+        .isEqualTo("3 row errors");
++        + "AND category = 'CONFIG' AND outcome = 'FAILURE' AND actor_name = 'admin' ORDER BY id DESC FETCH FIRST 1 ROWS ONLY")
++        .query(String.class).single()).isEqualTo("3 row errors");
 +    upload("Garbage", "not a workbook".getBytes(), MANAGE).andExpect(status().isUnprocessableEntity())
 +        .andExpect(jsonPath("$.errors[0].kind").value("UNREADABLE_FILE"));
 +    assertThat(count("taxonomy_version")).isEqualTo(versions);
@@ -2859,10 +2862,10 @@ index 0000000..c938fb5
 +}
 diff --git a/backend/smg-app/src/test/java/com/smg/taxonomy/TaxonomyExcelTest.java b/backend/smg-app/src/test/java/com/smg/taxonomy/TaxonomyExcelTest.java
 new file mode 100644
-index 0000000..a4a8b31
+index 0000000..d092b50
 --- /dev/null
 +++ b/backend/smg-app/src/test/java/com/smg/taxonomy/TaxonomyExcelTest.java
-@@ -0,0 +1,312 @@
+@@ -0,0 +1,319 @@
 +package com.smg.taxonomy;
 +
 +import static org.assertj.core.api.Assertions.assertThat;
@@ -3173,6 +3176,13 @@ index 0000000..a4a8b31
 +            err("Indicators", 3, "code", Kind.MISSING_FIELD),
 +            err("RoleTargets", 2, "role_code", Kind.MISSING_FIELD),
 +            err("RoleTargets", 3, "competency_code", Kind.MISSING_FIELD));
++  }
++
++  @Test
++  void theUtilityClassConstructorIsInaccessibleButExecutable() throws Exception {
++    var c = TaxonomyExcel.class.getDeclaredConstructor();
++    c.setAccessible(true);
++    assertThat(c.newInstance()).isNotNull();
 +  }
 +}
 diff --git a/backend/smg-db/src/main/resources/db/migration/V11__taxonomy.sql b/backend/smg-db/src/main/resources/db/migration/V11__taxonomy.sql
