@@ -1398,10 +1398,10 @@ index b9d4c85..2666eec 100644
      try (Connection c = connect(); Statement s = c.createStatement()) {
 diff --git a/docs/execution/reports/T16.md b/docs/execution/reports/T16.md
 new file mode 100644
-index 0000000..7d88c27
+index 0000000..8ff7c8f
 --- /dev/null
 +++ b/docs/execution/reports/T16.md
-@@ -0,0 +1,19 @@
+@@ -0,0 +1,21 @@
 +Task: T16 Deterministic source extraction and filtering (backend)
 +Parent: P4
 +Status: IMPLEMENTED, committed locally on task/T16 (not pushed)
@@ -1421,3 +1421,5 @@ index 0000000..7d88c27
 +
 +New task requests
 +1. Wire ExtractionTask.submit after AttributionTask in run orchestration. Parent P4; deps T13/T16; effort S.
++
++Full verify: `mvn -q -B verify` EXIT 0 (private copy of bda9dc9; smg-app PIT 1384/1384, JaCoCo 100/100).
