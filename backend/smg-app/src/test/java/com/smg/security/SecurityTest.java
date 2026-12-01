@@ -253,10 +253,11 @@ class SecurityTest {
     assertThat(login(name, PW).getResponse().getStatus()).isEqualTo(401);
     assertThat(auditCount("LOGIN", name, "LockedException")).isEqualTo(1);
 
+    long statusAuditsBefore = auditCount("USER_STATUS_CHANGED", "admin", "ACTIVE");
     mvc.perform(put("/api/v1/users/" + id(name) + "/status").with(admin()).with(xsrf())
         .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"ACTIVE\"}")).andExpect(status().isNoContent());
     assertThat(account(name)).isEqualTo(new Account("ACTIVE", 0));
-    assertThat(auditCount("USER_STATUS_CHANGED", "admin", "ACTIVE")).isPositive();
+    assertThat(auditCount("USER_STATUS_CHANGED", "admin", "ACTIVE")).isEqualTo(statusAuditsBefore + 1);
     session(name);
   }
 
