@@ -273,13 +273,13 @@ tasks:
     title: CPU fallback with configurable authority
     depends_on: [T02a, T14, T17, D-02]
     effort: 4
-    status: READY
+    status: RUNNING
     external: false
-    owner: null
-    branch: null
-    base_commit: null
+    owner: agent-a2
+    branch: task/T18
+    base_commit: 8a663d7da74447b81abaf817295f3c01669e1927
     head_commit: null
-    lease_expires_at: null
+    lease_expires_at: '2026-12-01T04:59:09Z'
     retry_count: 0
   - id: T19
     parent: P4
