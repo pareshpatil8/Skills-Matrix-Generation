@@ -234,14 +234,14 @@ tasks:
     title: Transactional outbox, SSE, REST polling, replay
     depends_on: [T12, T13, T14]
     effort: 4
-    status: RUNNING
+    status: TESTING
     external: false
     owner: agent-a
     branch: task/T15
     base_commit: a40e60791cde6f8bd76524b9f49232f4924769c2
     head_commit: null
-    lease_expires_at: '2026-12-01T07:42:14Z'
-    retry_count: 0
+    lease_expires_at: '2026-12-01T09:57:53Z'
+    retry_count: 1
   - id: T16
     parent: P4
     title: Deterministic source extraction and filtering
@@ -292,7 +292,7 @@ tasks:
     branch: task/T19
     base_commit: 7e23c09dab22392de703ef4133d85e7e4e016a16
     head_commit: null
-    lease_expires_at: '2026-12-01T09:34:28Z'
+    lease_expires_at: '2026-12-01T09:57:46Z'
     retry_count: 0
   - id: T20
     parent: P5
