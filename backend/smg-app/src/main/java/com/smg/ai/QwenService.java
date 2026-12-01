@@ -3,14 +3,9 @@ package com.smg.ai;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
 import java.util.List;
-import java.util.UUID;
 import java.util.function.DoubleSupplier;
 import javax.sql.DataSource;
-import org.slf4j.MDC;
-import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.PlatformTransactionManager;
 
@@ -31,7 +26,7 @@ public class QwenService {
   private final QwenClient client;
   private final SlotLeases slots;
   private final CircuitBreaker breaker;
-  private final JdbcClient jdbc;
+  private final AttemptLog log;
   private final Clock clock;
   private final Sleeper sleeper;
   private final DoubleSupplier jitter;
@@ -47,7 +42,7 @@ public class QwenService {
     this.client = new QwenClient(props, apiKey);
     this.slots = new SlotLeases(ds, txManager, clock, props.slotLease(), props.slotWait(), sleeper);
     this.breaker = new CircuitBreaker(props.breakerFailureThreshold(), props.breakerOpenDuration(), clock);
-    this.jdbc = JdbcClient.create(ds);
+    this.log = new AttemptLog(JdbcClient.create(ds), clock);
     this.clock = clock;
     this.sleeper = sleeper;
     this.jitter = jitter;
@@ -55,7 +50,7 @@ public class QwenService {
 
   /** Runs one completion for {@code taskId}; non-retryable failures and the last retryable one are rethrown. */
   public ChatResult chat(long taskId, long modelConfigId, List<Message> messages) {
-    String requestId = requestId();
+    String requestId = AttemptLog.requestId();
     for (int attempt = 1; ; attempt++) {
       breaker.check();
       SlotLeases.Slot slot = slots.acquire();
@@ -83,7 +78,7 @@ public class QwenService {
     breaker.check();
     SlotLeases.Slot slot = slots.acquire();
     try (slot) {
-      List<String> ids = client.models(requestId());
+      List<String> ids = client.models(AttemptLog.requestId());
       breaker.success();
       return ids;
     } catch (QwenException e) {
@@ -96,16 +91,7 @@ public class QwenService {
 
   /** Id of the model_config_version row for the configured model and the caller's prompt/schema versions. */
   public long modelConfigId(String promptVersion, String schemaVersion) {
-    try {
-      jdbc.sql("INSERT INTO model_config_version (model_identifier, endpoint_ref, prompt_version, schema_version, "
-              + "transport) VALUES (?, ?, ?, ?, ?)")
-          .params(props.model(), props.baseUrl(), promptVersion, schemaVersion, props.plaintext() ? "HTTP" : "HTTPS")
-          .update();
-    } catch (DuplicateKeyException e) {
-      // already registered (possibly by a concurrent caller)
-    }
-    return jdbc.sql("SELECT id FROM model_config_version WHERE model_identifier = ? AND prompt_version = ? "
-            + "AND schema_version = ?").params(props.model(), promptVersion, schemaVersion).query(Long.class).single();
+    return log.modelConfigId(props.model(), props.baseUrl(), props.plaintext(), promptVersion, schemaVersion);
   }
 
   public Health health() {
@@ -121,19 +107,12 @@ public class QwenService {
 
   private void record(long taskId, long modelConfigId, String status, Integer promptTokens, Integer completionTokens,
       Instant start, String failure, String requestId) {
-    long latency = Duration.between(start, clock.instant()).toMillis();
-    lastLatencyMs = latency;
-    jdbc.sql("INSERT INTO task_attempt (task_id, model_config_id, attempt_mode, status, prompt_tokens, "
-            + "completion_tokens, latency_ms, failure_reason, request_id, started_at) "
-            + "VALUES (?, ?, 'PRIMARY', ?, ?, ?, ?, ?, ?, ?)")
-        .params(taskId, modelConfigId, status, promptTokens, completionTokens, latency, failure, requestId,
-            OffsetDateTime.ofInstant(start, ZoneOffset.UTC))
-        .update();
+    lastLatencyMs = log.record("PRIMARY", taskId, modelConfigId, status, promptTokens, completionTokens, start, failure,
+        requestId).latencyMs();
   }
 
-  /** The caller's correlation id (already validated by RequestIdFilter) or a fresh one for background work. */
-  private static String requestId() {
-    String id = MDC.get("requestId");
-    return id != null ? id : UUID.randomUUID().toString();
+  /** Whether the breaker would let a call through (closed, or open period over). Used to decide fallback recovery. */
+  public boolean available() {
+    return !breaker.isOpen();
   }
 }

@@ -1,0 +1,102 @@
+[
+ {
+  "id": "t01",
+  "text": "Updates package-lock.json: 212 lines of resolved versions and integrity hashes, no source files.",
+  "expected": "SKIP"
+ },
+ {
+  "id": "t02",
+  "text": "Regenerated OpenAPI client under src/generated/api (marked 'DO NOT EDIT'), 4,100 lines added.",
+  "expected": "SKIP"
+ },
+ {
+  "id": "t03",
+  "text": "Reformats 38 Java files with google-java-format; no token changes, whitespace and import order only.",
+  "expected": "SKIP"
+ },
+ {
+  "id": "t04",
+  "text": "Merge branch 'main' into feature/billing-export; no conflict resolutions, no own changes.",
+  "expected": "SKIP"
+ },
+ {
+  "id": "t05",
+  "text": "Revert 'Add retry to InvoiceClient'; restores the previous file contents exactly.",
+  "expected": "SKIP"
+ },
+ {
+  "id": "t06",
+  "text": "Vendored copy of a third-party minified JavaScript library added under static/vendor/.",
+  "expected": "SKIP"
+ },
+ {
+  "id": "t07",
+  "text": "Adds generated Flyway checksum report build/reports/flyway.html, no source change.",
+  "expected": "SKIP"
+ },
+ {
+  "id": "t08",
+  "text": "Fixes typo 'recieve' in a README paragraph and one Javadoc sentence.",
+  "expected": "LOW_VALUE"
+ },
+ {
+  "id": "t09",
+  "text": "Renames local variable 'tmp' to 'result' in a single private method; no behaviour change.",
+  "expected": "LOW_VALUE"
+ },
+ {
+  "id": "t10",
+  "text": "Bumps spring-boot-starter-parent from 3.3.1 to 3.3.2 in pom.xml; no other change.",
+  "expected": "LOW_VALUE"
+ },
+ {
+  "id": "t11",
+  "text": "Adds a license header comment to 12 source files.",
+  "expected": "LOW_VALUE"
+ },
+ {
+  "id": "t12",
+  "text": "Removes an unused import and a commented-out debug println.",
+  "expected": "LOW_VALUE"
+ },
+ {
+  "id": "t13",
+  "text": "Adds optimistic locking (@Version) to Order entity and handles OptimisticLockException with a bounded retry in OrderService, plus concurrency tests.",
+  "expected": "ANALYSE_WITH_PRIMARY"
+ },
+ {
+  "id": "t14",
+  "text": "Replaces string-concatenated SQL in ReportRepository with named parameters and adds an injection test.",
+  "expected": "ANALYSE_WITH_PRIMARY"
+ },
+ {
+  "id": "t15",
+  "text": "Implements Kafka consumer with idempotent processing keyed on event id, dead-letter topic and backoff configuration.",
+  "expected": "ANALYSE_WITH_PRIMARY"
+ },
+ {
+  "id": "t16",
+  "text": "Introduces an Angular signal-based store for the filter state, with OnPush components and unit tests for the reducers.",
+  "expected": "ANALYSE_WITH_PRIMARY"
+ },
+ {
+  "id": "t17",
+  "text": "Adds a composite index and rewrites a correlated subquery to a join in an Oracle migration, with an explain-plan note in the PR.",
+  "expected": "ANALYSE_WITH_PRIMARY"
+ },
+ {
+  "id": "t18",
+  "text": "Adds Spring Security method-level authorization on the export endpoint and tests for the 403 and 401 paths.",
+  "expected": "ANALYSE_WITH_PRIMARY"
+ },
+ {
+  "id": "t19",
+  "text": "Extracts payment retry policy into a strategy interface with three implementations and parameterised tests.",
+  "expected": "ANALYSE_WITH_PRIMARY"
+ },
+ {
+  "id": "t20",
+  "text": "Fixes a race in the cache refresher by replacing double-checked locking with a computeIfAbsent, adds a stress test.",
+  "expected": "ANALYSE_WITH_PRIMARY"
+ }
+]

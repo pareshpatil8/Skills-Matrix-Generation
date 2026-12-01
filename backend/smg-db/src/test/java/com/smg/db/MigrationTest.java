@@ -79,8 +79,10 @@ class MigrationTest {
     }
     tables.remove("FLYWAY_SCHEMA_HISTORY");
     assertEquals(List.of("ANALYSIS_TASK", "API_SLOT_LEASE", "APP_PERMISSION", "APP_ROLE", "APP_ROLE_PERMISSION", "APP_USER", "APP_USER_ROLE",
-        "ATTRIBUTION_STATE", "AUDIT_EVENT", "COLLECTION_BATCH", "COLLECTION_COVERAGE", "COMPETENCY", "COMPETENCY_INDICATOR",
-        "CONTRIBUTION_LINK", "CREDENTIAL_ALIAS", "DEVELOPER", "DEVELOPER_ALIAS", "EXECUTION_DOMAIN", "GITLAB_PROJECT", "MODEL_CONFIG_VERSION", "ROLE_TARGET", "RUN_CONTROL",
+        "ATTRIBUTION_STATE", "AUDIT_EVENT", "COLLECTION_BATCH", "COLLECTION_COVERAGE", "COMPETENCY",
+        "COMPETENCY_INDICATOR", "CONTRIBUTION_LINK", "CREDENTIAL_ALIAS", "DEVELOPER", "DEVELOPER_ALIAS",
+        "EXECUTION_DOMAIN", "FALLBACK_QUALIFICATION", "FALLBACK_RECHECK", "GITLAB_PROJECT", "MODEL_CONFIG_VERSION",
+        "ROLE_TARGET", "RUN_CONTROL",
         "SCHEDULER_LOCK", "SKILL_CANDIDATE", "SONAR_CAPABILITY", "SONAR_COVERAGE", "SONAR_CURSOR",
         "SONAR_PROJECT_LINK", "SOURCE_ENDPOINT", "SOURCE_OBJECT", "SOURCE_OBJECT_VERSION", "SOURCE_SYNC_CURSOR",
         "SPRING_SESSION", "SPRING_SESSION_ATTRIBUTES", "TASK_ATTEMPT", "TASK_DEPENDENCY", "TASK_SUBSCRIBER",
@@ -191,6 +193,11 @@ class MigrationTest {
           + "VALUES ('m', 'https://q', 'p', 's', 'FTP')",
       "INSERT INTO task_attempt (task_id, model_config_id, attempt_mode, status, latency_ms, started_at) "
           + "VALUES (900001, 424242, 'PRIMARY', 'SUCCEEDED', 1, CURRENT_TIMESTAMP)",
+      // CPU fallback (V13): sample > 0, agreement 0..1, recheck verdict set, recheck columns together, FKs
+      "INSERT INTO fallback_qualification (model_identifier, sample_size, agreement, qualified_by) VALUES ('m', 0, 0.5, 'u')",
+      "INSERT INTO fallback_qualification (model_identifier, sample_size, agreement, qualified_by) VALUES ('m', 1, 1.5, 'u')",
+      "INSERT INTO fallback_recheck (task_id, verdict, fallback_attempt_id) VALUES (900001, 'SKIP', 424242)",
+      "INSERT INTO fallback_recheck (task_id, verdict, fallback_attempt_id, recheck_task_id) VALUES (900001, 'SKIP', 1, 900001)",
       // taxonomy (V11): status set, unique name, ACTIVE <=> slot 1, approval recorded, level 0..10, candidate status
       "INSERT INTO taxonomy_version (name, status) VALUES ('x', 'LIVE')",
       "INSERT INTO taxonomy_version (name, status) VALUES ('Pilot taxonomy (EXPERIMENTAL)', 'DRAFT')",

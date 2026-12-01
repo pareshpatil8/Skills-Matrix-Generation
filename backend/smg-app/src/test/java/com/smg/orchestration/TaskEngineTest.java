@@ -349,4 +349,46 @@ class TaskEngineTest {
     assertThat(db.jdbc.sql("SELECT COUNT(*) FROM analysis_task WHERE state = 'LEASED'").query(Integer.class).single())
         .isEqualTo(1);
   }
+
+  @Test
+  void deferWaitsWithReasonKeepsCheckpointAndDoesNotSpendBudget() {
+    long id = task("t", 0);
+    Lease a1 = claim("w");
+    engine.start(a1);
+    engine.checkpoint(a1, "{\"n\":1}");
+    engine.defer(a1, "r".repeat(TaskEngine.MAX_REASON_CHARS + 1), Duration.ofMinutes(5));
+    assertThat(db.state(id)).isEqualTo("RETRY_WAIT");
+    assertThat(leaseUntil(id)).isEqualTo(now().plusMinutes(5));
+    assertThat(db.jdbc.sql("SELECT deferred_reason FROM analysis_task WHERE id = ?").param(id).query(String.class)
+        .single()).hasSize(TaskEngine.MAX_REASON_CHARS);
+    assertThat(db.jdbc.sql("SELECT max_attempts FROM analysis_task WHERE id = ?").param(id).query(Integer.class)
+        .single()).isEqualTo(a1.attempt() + 3);
+    assertThatThrownBy(() -> engine.heartbeat(a1)).isInstanceOf(LeaseLostException.class);
+    db.clock.advance(Duration.ofMinutes(5).minus(MICRO));
+    assertThat(engine.claimNext("w", LEASE)).isEmpty();
+    db.clock.advance(MICRO);
+    Lease a2 = claim("w");
+    assertThat(a2.attempt()).isEqualTo(2);
+    assertThat(a2.checkpointJson()).isEqualTo("{\"n\":1}");
+    assertThat(db.jdbc.sql("SELECT deferred_reason FROM analysis_task WHERE id = ?").param(id).query(String.class)
+        .optional()).isEmpty();
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {" ", ""})
+  void deferRejectsBlankReason(String reason) {
+    task("t", 0);
+    Lease lease = claim("w");
+    assertThatThrownBy(() -> engine.defer(lease, reason, Duration.ofSeconds(1)))
+        .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Test
+  void deferRejectsNonPositiveDelayAndStaleLease() {
+    task("t", 0);
+    Lease lease = claim("w");
+    assertThatThrownBy(() -> engine.defer(lease, "r", Duration.ZERO)).isInstanceOf(IllegalArgumentException.class);
+    db.clock.advance(LEASE);
+    assertThatThrownBy(() -> engine.defer(lease, "r", Duration.ofSeconds(1))).isInstanceOf(LeaseLostException.class);
+  }
 }

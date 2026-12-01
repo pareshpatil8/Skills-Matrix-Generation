@@ -46,6 +46,11 @@ final class CircuitBreaker {
     }
   }
 
+  /** True while calls would still fail fast (OPEN and the open period has not passed). */
+  synchronized boolean isOpen() {
+    return state == State.OPEN && clock.instant().isBefore(openedAt.plus(openFor));
+  }
+
   synchronized State state() {
     return state;
   }

@@ -36,6 +36,7 @@ import tools.jackson.databind.json.JsonMapper;
 public class TaskEngine {
   static final int MAX_JSON_CHARS = 32_768;
   static final int MAX_ERROR_CHARS = 2_000;
+  static final int MAX_REASON_CHARS = 256;
 
   // No FETCH FIRST with SKIP LOCKED (ORA-02014): the cursor is capped at one row instead; Oracle locks as it fetches.
   private static final String CLAIM_SQL = "SELECT id FROM analysis_task WHERE state IN ('READY', 'RETRY_WAIT') "
@@ -118,7 +119,7 @@ public class TaskEngine {
         return Optional.empty();
       }
       jdbc.sql("UPDATE analysis_task SET state = 'LEASED', lease_owner = ?, lease_until = ?, "
-              + "attempt_count = attempt_count + 1, updated_at = ? WHERE id = ?")
+              + "attempt_count = attempt_count + 1, deferred_reason = NULL, updated_at = ? WHERE id = ?")
           .params(workerId, now.plus(leaseDuration), now, id).update();
       return Optional.of(jdbc.sql("SELECT compatibility_fingerprint, task_type, attempt_count, checkpoint_json "
               + "FROM analysis_task WHERE id = ?").param(id)
@@ -181,6 +182,24 @@ public class TaskEngine {
           .params(retry ? RETRY_WAIT.name() : FAILED_TERMINAL.name(),
               retry ? now.plus(props.backoffAfter(held.attempt())) : null, bounded, now, lease.taskId())
           .update();
+    });
+  }
+
+  /**
+   * The task cannot run now for a reason that is not its fault (for example the primary model is down and the work
+   * may not go to the fallback): RETRY_WAIT until {@code retryAfter} has passed, with {@code reason} stored in
+   * deferred_reason. The checkpoint is kept and the attempt does not count against the retry budget.
+   */
+  public void defer(Lease lease, String reason, Duration retryAfter) {
+    if (reason.isBlank() || !retryAfter.isPositive()) {
+      throw new IllegalArgumentException("defer needs a reason and a positive delay");
+    }
+    String bounded = reason.substring(0, Math.min(reason.length(), MAX_REASON_CHARS));
+    inTxVoid(now -> {
+      lockHeld(lease, now);
+      jdbc.sql("UPDATE analysis_task SET state = 'RETRY_WAIT', lease_owner = NULL, lease_until = ?, "
+              + "max_attempts = max_attempts + 1, deferred_reason = ?, updated_at = ? WHERE id = ?")
+          .params(now.plus(retryAfter), bounded, now, lease.taskId()).update();
     });
   }
 

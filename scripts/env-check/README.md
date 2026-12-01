@@ -12,3 +12,16 @@ Read-only probes of the real GitLab, SonarQube, Qwen and Oracle. They contain no
 
 Send back the `env-results/` folder after reading it once: bodies contain real project and user names; no tokens are stored. Compare against `contracts/` and `docs/execution/capability-matrix.md`.
 - Tokens must not contain `"` or `\` (curl config quoting); rotate such a token or pass it via a file.
+
+## CPU fallback benchmark (T18, DEP-04; run on the Windows 16 GB machine)
+
+Measures the local fallback model on 20 labelled triage cases (`contracts/fallback/triage-cases.json`): latency p50/p95, agreement with the labels and, optionally, peak memory. It needs only Java 21, the built `smg-app.jar` and a running OpenAI-compatible local server (llama.cpp `llama-server`, Ollama or similar). No database, no GitLab, no Qwen.
+
+1. Start the fallback server on localhost with the candidate model, for example `llama-server -m model.gguf --port 8081`. Plain `http://` is accepted for localhost only.
+2. From the repository root (so the default cases path resolves):
+   `java -cp backend\smg-app\target\smg-app.jar -Dloader.main=com.smg.ai.FallbackBenchmark org.springframework.boot.loader.launch.PropertiesLauncher --base-url=http://localhost:8081 --model=<model id as the server reports it> [--cases=FILE] [--out=env-results] [--server-pid=PID]`
+3. Output: a summary line and `env-results/fallback-benchmark-<model>-<UTC time>.json` (per-case verdict, agreement, latency, errors; no case text). An API key, if the server needs one, goes in env `SMG_FALLBACK_API_KEY`.
+4. `peakRssKb` is filled only on Linux with `--server-pid` (reads `VmHWM`). On Windows read the server's peak working set in Task Manager or `Get-Process <name> | Select PeakWorkingSet64` during the run and note it next to the report.
+5. Send back the JSON. The 20 cases are synthetic; add real anonymised cases before treating agreement as a qualification result.
+
+Authority stays `TRIAGE_ONLY` (`smg.ai.fallback.authority`). `SEMANTIC_QUALIFIED` makes startup fail unless an admin has stored a qualification for that model id: `INSERT INTO fallback_qualification (model_identifier, sample_size, agreement, qualified_by) VALUES ('<model id>', 20, 0.95, '<who>');`. The benchmark never writes this record.
