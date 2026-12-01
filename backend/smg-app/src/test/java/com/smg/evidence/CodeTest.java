@@ -16,6 +16,11 @@ class CodeTest {
   }
 
   @Test
+  void theCloserIsSearchedAfterTheOpenerSoSlashStarSlashIsUnclosed() {
+    assertThat(Code.uncommented("A.java", "/*/ commitSync();")).isEqualTo(" ");
+  }
+
+  @Test
   void stringsAreEmptiedWithTheirEscapesAndEndAtTheLineEndWhenUnclosed() {
     assertThat(Code.withoutStrings("f(\"a\\\"b\", 'c', `d\ne`) // \"x\"")).isEqualTo("f(\"\", '', ``) ");
     assertThat(Code.withoutStrings("g(\"open\nh();")).isEqualTo("g(\"\"\nh();");

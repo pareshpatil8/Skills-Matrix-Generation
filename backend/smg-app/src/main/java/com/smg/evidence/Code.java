@@ -30,10 +30,10 @@ final class Code {
       char c = text.charAt(i);
       if (text.startsWith("//", i)) {
         int eol = text.indexOf('\n', i);
-        i = eol < 0 ? text.length() : eol; // the newline stays
+        i = eol == -1 ? text.length() : eol; // the newline stays
       } else if (text.startsWith("/*", i)) {
         int end = text.indexOf("*/", i + 2);
-        i = end < 0 ? text.length() : end + 2;
+        i = end == -1 ? text.length() : end + 2;
         out.append(' ');
       } else if (c == '"' || c == '\'' || c == '`') {
         int end = stringEnd(text, i);
