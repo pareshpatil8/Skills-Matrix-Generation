@@ -650,11 +650,11 @@ tasks:
     title: Endpoint scope settings (project inclusion/exclusion) API + UI
     depends_on: [T07, T36]
     effort: 1
-    status: TESTING
+    status: DONE
     external: false
     owner: agent-b
     branch: task/T38
     base_commit: 7ed49a88ea23e60468b65bbc8838a0b4280ec20b
-    head_commit: null
-    lease_expires_at: '2026-12-01T04:33:09Z'
+    head_commit: 10272f735581b1fdd652cfdbde93962f26ec6812
+    lease_expires_at: null
     retry_count: 0
