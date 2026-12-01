@@ -13,6 +13,8 @@ const SRC = (o = {}) => ({
   credentialAlias: 'gl-token',
   enabled: true,
   plaintextHttp: false,
+  projectInclude: [],
+  projectExclude: [],
   ...o,
 });
 const CRED = (o = {}) => ({
@@ -100,7 +102,7 @@ it('lists sources with an HTTP badge and a not-tested marker', async () => {
   expect(rows[1].querySelector('.warn')!.textContent).toBe('HTTP: not encrypted');
   expect(rows[1].textContent).toContain('No');
   expect(rows[1].textContent).toContain('none');
-  expect(t.el.querySelectorAll('thead')[0].querySelectorAll('th')).toHaveLength(7);
+  expect(t.el.querySelectorAll('thead')[0].querySelectorAll('th')).toHaveLength(8);
   expect(t.el.querySelector('[role=alert]')).toBeNull();
   expect(t.el.querySelector('[role=status]')).toBeNull();
   expect(t.q<HTMLButtonElement>('button[type=submit]').disabled).toBe(false);
@@ -134,21 +136,21 @@ it('shows empty tables', async () => {
   const t = await setup(['MANAGE_SOURCES'], [], []);
   const tds = [...t.el.querySelectorAll('td')];
   expect(tds.map((x) => x.textContent)).toEqual(['No source endpoints.', 'No credential aliases.']);
-  expect(tds[0].getAttribute('colspan')).toBe('7');
+  expect(tds[0].getAttribute('colspan')).toBe('8');
 });
 
 it('is read-only for viewers: no forms, actions or credential request', async () => {
   const t = await setup(['VIEW_ASSESSMENTS']);
   expect(t.el.querySelector('form')).toBeNull();
   expect(t.el.querySelector('button')).toBeNull();
-  expect(t.el.querySelectorAll('thead th')).toHaveLength(6);
+  expect(t.el.querySelectorAll('thead th')).toHaveLength(7);
   expect(t.el.textContent).toContain('GL');
   t.ctl.verify();
 });
 
 it('empty read-only table spans six columns', async () => {
   const t = await setup(['VIEW_ASSESSMENTS'], []);
-  expect(t.q('td').getAttribute('colspan')).toBe('6');
+  expect(t.q('td').getAttribute('colspan')).toBe('7');
 });
 
 it('reports a load failure', async () => {
@@ -470,4 +472,107 @@ it('is routed at UI-11 for managers and viewers', async () => {
   expect(r.component).toBe(SourcesPage);
   expect(r.canActivate).toHaveLength(1);
   expect(routes.filter((x) => x.component === SourcesPage)).toHaveLength(1);
+});
+
+it('shows the scope summary and hides the scope editor from viewers', async () => {
+  const t = await setup(
+    ['VIEW_ASSESSMENTS'],
+    [
+      SRC({ projectInclude: ['a', 'b/c'], projectExclude: ['a/x'] }),
+      SRC({ id: 2, name: 'SQ', kind: 'SONARQUBE' }),
+      SRC({ id: 3, name: 'All' }),
+    ],
+  );
+  const cells = [...t.el.querySelectorAll('tbody tr')].map((r) =>
+    r.textContent!.replace(/\s+/g, ' '),
+  );
+  expect(cells[0]).toContain('Include: a, b/c. Exclude: a/x.');
+  expect(cells[1]).toContain('Not applicable');
+  expect(cells[2]).toContain('Include: all visible projects. Exclude: none.');
+  expect(t.el.querySelector('form')).toBeNull();
+  expect(t.el.textContent).not.toContain('Edit scope');
+});
+
+it('offers the scope editor for GitLab sources only, with the matching rules explained', async () => {
+  const t = await setup(
+    ['MANAGE_SOURCES'],
+    [SRC({ projectInclude: ['a'] }), SRC({ id: 2, name: 'SQ', kind: 'SONARQUBE' })],
+  );
+  expect(
+    [...t.el.querySelectorAll('button')].filter((b) => b.textContent!.trim() === 'Edit scope'),
+  ).toHaveLength(1);
+  expect(t.el.querySelector('#scope-help')).toBeNull();
+  await t.click('Edit project scope for GL');
+  expect(t.q('#scope-form-title').textContent).toContain('GL');
+  expect(t.q('#scope-help').textContent).toContain('Exclusion wins over inclusion');
+  expect(t.q('label[for=scope-include]').textContent).toBe('Include list');
+  expect(t.q<HTMLTextAreaElement>('#scope-include').getAttribute('aria-describedby')).toBe(
+    'scope-help',
+  );
+  expect(t.q<HTMLTextAreaElement>('#scope-include').value).toBe('a');
+  expect(t.q<HTMLTextAreaElement>('#scope-exclude').value).toBe('');
+  await t.click('Cancel');
+  expect(t.el.querySelector('#scope-help')).toBeNull();
+});
+
+it('rejects invalid scope paths and too long lists without calling the server', async () => {
+  const t = await setup();
+  await t.click('Edit project scope for GL');
+  t.type('scope-include', 'good\nbad path');
+  t.type('scope-exclude', 'a'.repeat(95) + ',' + 'b'.repeat(95));
+  await t.submit(1);
+  t.ctl.expectNone('/api/v1/sources/1/scope');
+  const links = [...t.el.querySelectorAll('[role=alert] a')].map((a) => a.textContent);
+  expect(links).toEqual([
+    'Include list is missing or not valid.',
+    'Exclude list is missing or not valid.',
+  ]);
+  expect(t.q('#scope-include').getAttribute('aria-invalid')).toBe('true');
+  t.type('scope-include', 'good');
+  t.type('scope-exclude', 'a'.repeat(95) + ',' + 'b'.repeat(94));
+  await t.settle();
+  expect(t.el.querySelector('[role=alert]')).toBeNull();
+});
+
+it('saves a normalised scope and reloads', async () => {
+  const t = await setup();
+  await t.click('Edit project scope for GL');
+  t.type('scope-include', ' Team// ,\n\nb/cd-e.f_g\n');
+  t.type('scope-exclude', '');
+  await t.submit(1);
+  const r = t.ctl.expectOne('/api/v1/sources/1/scope');
+  expect(r.request.method).toBe('PUT');
+  expect(r.request.body).toEqual({ include: ['team', 'b/cd-e.f_g'], exclude: [] });
+  r.flush(null, { status: 204, statusText: 'x' });
+  await flushReload(t);
+  expect(t.q('[role=status]').textContent).toBe('Scope saved.');
+  expect(t.el.querySelector('#scope-help')).toBeNull();
+});
+
+it('shows a failure and keeps the scope form when the server rejects it', async () => {
+  const t = await setup();
+  await t.click('Edit project scope for GL');
+  await t.submit(1);
+  t.ctl.expectOne('/api/v1/sources/1/scope').flush(null, FAIL);
+  await t.settle();
+  expect(t.q('[role=alert]').textContent).toContain('The server rejected the request');
+  expect(t.el.querySelector('#scope-help')).not.toBeNull();
+});
+
+it('fills the scope form one rule per line, flags errors as scope and resets on cancel', async () => {
+  const t = await setup(
+    ['MANAGE_SOURCES'],
+    [SRC({ projectInclude: ['a', 'b'], projectExclude: ['c', 'd'] })],
+  );
+  await t.click('Edit');
+  await t.click('Edit project scope for GL');
+  expect(t.q('#source-form-title').textContent?.trim()).toBe('New source endpoint');
+  expect(t.q<HTMLTextAreaElement>('#scope-include').value).toBe('a\nb');
+  expect(t.q<HTMLTextAreaElement>('#scope-exclude').value).toBe('c\nd');
+  const g = t.f.componentInstance['scopeForm'];
+  expect(g.controls.include.errors).toBeNull();
+  t.type('scope-include', 'no way');
+  expect(g.controls.include.errors).toEqual({ scope: true });
+  await t.click('Cancel');
+  expect(g.getRawValue()).toEqual({ include: '', exclude: '' });
 });

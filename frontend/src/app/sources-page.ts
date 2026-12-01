@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { Component, computed, inject, signal } from '@angular/core';
-import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { FormBuilder, ReactiveFormsModule, ValidatorFn, Validators } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
 import { SessionService } from './session';
 
@@ -13,6 +13,8 @@ export interface Source {
   credentialAlias: string | null;
   enabled: boolean;
   plaintextHttp: boolean;
+  projectInclude: string[];
+  projectExclude: string[];
 }
 export interface Credential {
   id: number;
@@ -35,6 +37,20 @@ const LABELS: Record<string, string> = {
   secret: 'Secret',
   alias: 'Alias',
   credSecret: 'Secret',
+  include: 'Include list',
+  exclude: 'Exclude list',
+};
+
+// Mirrors the backend: GitLab group/project paths, trimmed, lower-case, no trailing "/", at most 190 characters joined.
+const RULE = /^[a-z0-9_][a-z0-9_.-]*(\/[a-z0-9_][a-z0-9_.-]*)*$/;
+const rules = (v: string) =>
+  v
+    .split(/[\n,]/)
+    .map((r) => r.trim().toLowerCase().replace(/\/+$/, ''))
+    .filter((r) => r !== '');
+const scopeRules: ValidatorFn = (c) => {
+  const r = rules(c.value);
+  return r.every((x) => RULE.test(x)) && r.join(',').length <= 190 ? null : { scope: true };
 };
 
 // UI-11. Secrets are write-only: password inputs, never prefilled, cleared after every submit, never rendered.
@@ -65,6 +81,7 @@ const LABELS: Record<string, string> = {
           <th scope="col">URL</th>
           <th scope="col">Enabled</th>
           <th scope="col">Alias</th>
+          <th scope="col">Project scope</th>
           <th scope="col">Last test (this session)</th>
           @if (canEdit()) {
             <th scope="col">Actions</th>
@@ -85,6 +102,14 @@ const LABELS: Record<string, string> = {
             <td>{{ s.enabled ? 'Yes' : 'No' }}</td>
             <td>{{ s.credentialAlias ?? 'none' }}</td>
             <td>
+              @if (s.kind === 'GITLAB') {
+                Include: {{ s.projectInclude.join(', ') || 'all visible projects' }}. Exclude:
+                {{ s.projectExclude.join(', ') || 'none' }}.
+              } @else {
+                Not applicable
+              }
+            </td>
+            <td>
               @if (results()[s.id]; as r) {
                 @if (r.ok) {
                   OK: version {{ r.version }}, edition {{ r.edition ?? 'n/a' }}, capabilities:
@@ -101,6 +126,15 @@ const LABELS: Record<string, string> = {
                 <button type="button" (click)="edit(s)" [attr.aria-label]="'Edit ' + s.name">
                   Edit
                 </button>
+                @if (s.kind === 'GITLAB') {
+                  <button
+                    type="button"
+                    (click)="editScope(s)"
+                    [attr.aria-label]="'Edit project scope for ' + s.name"
+                  >
+                    Edit scope
+                  </button>
+                }
                 <button
                   type="button"
                   (click)="test(s)"
@@ -113,7 +147,7 @@ const LABELS: Record<string, string> = {
           </tr>
         } @empty {
           <tr>
-            <td [attr.colspan]="canEdit() ? 7 : 6">No source endpoints.</td>
+            <td [attr.colspan]="canEdit() ? 8 : 7">No source endpoints.</td>
           </tr>
         }
       </tbody>
@@ -194,6 +228,58 @@ const LABELS: Record<string, string> = {
         @if (editing()) {
           <button type="button" (click)="reset()">Cancel</button>
         }
+      </form>
+    }
+
+    @if (scopeFor(); as sc) {
+      <form
+        [formGroup]="scopeForm"
+        (ngSubmit)="saveScope()"
+        novalidate
+        aria-labelledby="scope-form-title"
+      >
+        <h2 id="scope-form-title">Project scope for {{ sc.name }}</h2>
+        <p id="scope-help">
+          One GitLab group or project path per line (commas also work), for example
+          <code>team</code> or <code>team/sub/project</code>. A path covers its subgroups and
+          projects. Matching ignores case and a trailing slash; wildcards are not supported. An
+          empty include list means every project the token can see. Exclusion wins over inclusion.
+          At most 190 characters per list. Changes apply from the next discovery run.
+        </p>
+        @if (errors(scopeForm).length) {
+          <div role="alert">
+            <p>Fix the following:</p>
+            <ul>
+              @for (e of errors(scopeForm); track e.name) {
+                <li>
+                  <a [href]="'#scope-' + e.name">{{ e.text }}</a>
+                </li>
+              }
+            </ul>
+          </div>
+        }
+        <p>
+          <label for="scope-include">Include list</label>
+          <textarea
+            id="scope-include"
+            formControlName="include"
+            rows="4"
+            aria-describedby="scope-help"
+            [attr.aria-invalid]="bad(scopeForm, 'include')"
+          ></textarea>
+        </p>
+        <p>
+          <label for="scope-exclude">Exclude list</label>
+          <textarea
+            id="scope-exclude"
+            formControlName="exclude"
+            rows="4"
+            aria-describedby="scope-help"
+            [attr.aria-invalid]="bad(scopeForm, 'exclude')"
+          ></textarea>
+        </p>
+        <button type="submit" [disabled]="busy()">Save scope</button>
+        <button type="button" (click)="reset()">Cancel</button>
       </form>
     }
 
@@ -304,6 +390,7 @@ export class SourcesPage {
   protected readonly results = signal<Record<number, TestResult>>({});
   protected readonly editing = signal<Source | null>(null);
   protected readonly rotating = signal<Credential | null>(null);
+  protected readonly scopeFor = signal<Source | null>(null);
   protected readonly loadFailed = signal(false);
   protected readonly failure = signal('');
   protected readonly message = signal('');
@@ -326,6 +413,10 @@ export class SourcesPage {
       [Validators.required, Validators.maxLength(100), Validators.pattern(/^[A-Za-z0-9._-]*$/)],
     ],
     credSecret: ['', [Validators.required, Validators.maxLength(2048)]],
+  });
+  protected readonly scopeForm = this.fb.group({
+    include: ['', scopeRules],
+    exclude: ['', scopeRules],
   });
   private readonly url = signal(this.form.controls.baseUrl.value);
   private readonly aliasId = signal(this.form.controls.credentialAliasId.value);
@@ -386,6 +477,15 @@ export class SourcesPage {
     this.form.controls.kind.disable();
   }
 
+  protected editScope(s: Source) {
+    this.reset();
+    this.scopeFor.set(s);
+    this.scopeForm.reset({
+      include: s.projectInclude.join('\n'),
+      exclude: s.projectExclude.join('\n'),
+    });
+  }
+
   protected rotate(c: Credential) {
     this.reset();
     this.rotating.set(c);
@@ -396,6 +496,8 @@ export class SourcesPage {
   protected reset() {
     this.editing.set(null);
     this.rotating.set(null);
+    this.scopeFor.set(null);
+    this.scopeForm.reset();
     this.form.reset();
     this.form.controls.kind.enable();
     this.credForm.reset();
@@ -435,6 +537,23 @@ export class SourcesPage {
             : this.http.post('/api/v1/sources', { kind, ...body }),
         ),
       'Source saved.',
+    );
+  }
+
+  protected async saveScope() {
+    this.scopeForm.markAllAsTouched();
+    if (this.scopeForm.invalid) return;
+    const s = this.scopeFor()!;
+    const { include, exclude } = this.scopeForm.getRawValue();
+    await this.run(
+      () =>
+        firstValueFrom(
+          this.http.put(`/api/v1/sources/${s.id}/scope`, {
+            include: rules(include),
+            exclude: rules(exclude),
+          }),
+        ),
+      'Scope saved.',
     );
   }
 

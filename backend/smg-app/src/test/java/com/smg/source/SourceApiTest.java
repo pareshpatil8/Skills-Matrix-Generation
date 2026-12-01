@@ -303,6 +303,61 @@ class SourceApiTest {
     mvc.perform(as(get("/api/v1/sources/1"), "EXPORT_REPORTS")).andExpect(status().isForbidden());
   }
 
+  // ---- project scope (T38, PR-F003) ---------------------------------------------------------------------------
+
+  @Test
+  void scopeIsNormalisedStoredReadAndAuditedOldToNew() throws Exception {
+    String name = n("scope");
+    long id = newSource(name, "GITLAB", "https://" + name + ".example.com", null);
+    manage(get("/api/v1/sources/" + id)).andExpect(jsonPath("$.projectInclude").isEmpty())
+        .andExpect(jsonPath("$.projectExclude").isEmpty());
+    manage(put("/api/v1/sources/" + id + "/scope"),
+        "{\"include\":[\" Team-A/ \",\"team-a\",\"\",\"b/c.d_e//\"],\"exclude\":[\"x\"]}").andExpect(status().isNoContent());
+    manage(get("/api/v1/sources/" + id)).andExpect(jsonPath("$.projectInclude[0]").value("team-a"))
+        .andExpect(jsonPath("$.projectInclude[1]").value("b/c.d_e")).andExpect(jsonPath("$.projectInclude.length()").value(2))
+        .andExpect(jsonPath("$.projectExclude[0]").value("x"));
+    assertThat(jdbc.sql("SELECT project_include FROM source_endpoint WHERE id = ?").param(id).query(String.class).single())
+        .isEqualTo("team-a,b/c.d_e");
+    manage(put("/api/v1/sources/" + id + "/scope"), "{\"include\":[\"team-a\"],\"exclude\":[\"x\"]}")
+        .andExpect(status().isNoContent());
+    assertThat(reasons("SOURCE_SCOPE_UPDATED", name)).containsExactly("projectInclude  -> team-a,b/c.d_e",
+        "projectExclude  -> x", "projectInclude team-a,b/c.d_e -> team-a");
+    // legacy hand-written setting (comma or newline separated, blanks) reads back as a clean list
+    jdbc.sql("UPDATE source_endpoint SET project_include = ' a , \n b,,' WHERE id = ?").param(id).update();
+    manage(get("/api/v1/sources/" + id)).andExpect(jsonPath("$.projectInclude.length()").value(2))
+        .andExpect(jsonPath("$.projectInclude[0]").value("a")).andExpect(jsonPath("$.projectInclude[1]").value("b"));
+    manage(put("/api/v1/sources/" + id + "/scope"), "{\"include\":[],\"exclude\":[\"x\"]}").andExpect(status().isNoContent());
+    assertThat(reasons("SOURCE_SCOPE_UPDATED", name)).last().isEqualTo("projectInclude a,b -> ");
+  }
+
+  @Test
+  void scopeValidationAndMissingOrNonGitLabSources() throws Exception {
+    long id = newSource(n("scopev"), "GITLAB", "https://scopev" + SEQ.get() + ".example.com", null);
+    String url = "/api/v1/sources/" + id + "/scope";
+    for (String bad : new String[] {"a b", "a//b", "/a", "a*", "g/**", "../x", ".a", "-a", "a/.b", "a\\b"}) {
+      manage(put(url), "{\"include\":[\"" + bad.replace("\\", "\\\\") + "\"],\"exclude\":[]}").andExpect(status().isBadRequest());
+      manage(put(url), "{\"include\":[],\"exclude\":[\"" + bad.replace("\\", "\\\\") + "\"]}").andExpect(status().isBadRequest());
+    }
+    String long95 = "a".repeat(95);
+    manage(put(url), "{\"include\":[\"" + long95 + "\",\"" + "b".repeat(95) + "\"],\"exclude\":[]}").andExpect(status().isBadRequest());
+    manage(put(url), "{\"include\":[\"" + long95 + "\",\"" + "b".repeat(94) + "\"],\"exclude\":[]}").andExpect(status().isNoContent());
+    manage(put(url), "{\"include\":[\"" + "a".repeat(201) + "\"],\"exclude\":[]}").andExpect(status().isBadRequest());
+    manage(put(url), "{\"include\":[null],\"exclude\":[]}").andExpect(status().isBadRequest());
+    manage(put(url), "{\"include\":[]}").andExpect(status().isBadRequest());
+    manage(put(url), "{\"exclude\":[]}").andExpect(status().isBadRequest());
+    manage(put(url), "{\"include\":[" + "\"a\",".repeat(100) + "\"a\"],\"exclude\":[]}").andExpect(status().isBadRequest());
+    manage(put("/api/v1/sources/999999/scope"), "{\"include\":[],\"exclude\":[]}").andExpect(status().isNotFound());
+    long sonar = newSource(n("scopes"), "SONARQUBE", "https://scopes.example.com", null);
+    manage(put("/api/v1/sources/" + sonar + "/scope"), "{\"include\":[],\"exclude\":[]}").andExpect(status().isBadRequest());
+    manage(put("/api/v1/sources/" + sonar + "/scope"), "{\"include\":[\"a\"],\"exclude\":[]}").andExpect(status().isBadRequest());
+  }
+
+  @Test
+  void scopeWritesNeedManageSources() throws Exception {
+    mvc.perform(as(put("/api/v1/sources/1/scope"), "VIEW_ASSESSMENTS").content("{\"include\":[],\"exclude\":[]}"))
+        .andExpect(status().isForbidden());
+  }
+
   // ---- connection test -----------------------------------------------------------------------------------------
 
   @Test
@@ -353,6 +408,6 @@ class SourceApiTest {
   void openApiDescribesTheNewEndpoints() throws Exception {
     String spec = mvc.perform(as(get("/v3/api-docs"), "MANAGE_SOURCES")).andReturn().getResponse().getContentAsString();
     assertThat(spec).contains("/api/v1/credentials", "/api/v1/credentials/{id}/secret", "/api/v1/sources",
-        "/api/v1/sources/{id}/test");
+        "/api/v1/sources/{id}/test", "/api/v1/sources/{id}/scope");
   }
 }

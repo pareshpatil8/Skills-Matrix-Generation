@@ -43,6 +43,10 @@ class SourceController {
     }
   }
 
+  /** Empty include = every visible project; a path covers its subgroups and projects; exclusion wins. */
+  record Scope(@NotNull @Size(max = 100) List<@NotNull @Size(max = 200) String> include,
+      @NotNull @Size(max = 100) List<@NotNull @Size(max = 200) String> exclude) {}
+
   private final SourceService sources;
 
   SourceController(SourceService sources) {
@@ -74,6 +78,13 @@ class SourceController {
   ResponseEntity<Void> update(@PathVariable("id") long id, @Valid @RequestBody Update body, Authentication auth) {
     sources.update(id, body.name(), body.baseUrl(), body.credentialAliasId(), body.secret(), body.enabled(),
         auth.getName());
+    return ResponseEntity.noContent().build();
+  }
+
+  @PutMapping("/{id}/scope")
+  @PreAuthorize("hasAuthority('MANAGE_SOURCES')")
+  ResponseEntity<Void> updateScope(@PathVariable("id") long id, @Valid @RequestBody Scope body, Authentication auth) {
+    sources.updateScope(id, body.include(), body.exclude(), auth.getName());
     return ResponseEntity.noContent().build();
   }
 

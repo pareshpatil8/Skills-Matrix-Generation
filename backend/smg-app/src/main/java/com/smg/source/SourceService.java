@@ -6,7 +6,10 @@ import static com.smg.audit.AuditService.Outcome.SUCCESS;
 
 import com.smg.audit.AuditService;
 import java.util.List;
+import java.util.Arrays;
+import java.util.Locale;
 import java.util.Objects;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
@@ -26,13 +29,18 @@ class SourceService {
 
   /** {@code plaintextHttp} is the UI warning flag. */
   record View(long id, Kind kind, String name, String baseUrl, Long credentialAliasId, String credentialAlias,
-      boolean enabled, boolean plaintextHttp) {}
+      boolean enabled, boolean plaintextHttp, List<String> projectInclude, List<String> projectExclude) {}
 
   private record Row(long id, Kind kind, String name, String baseUrl, Long credentialAliasId, String credentialAlias,
-      boolean enabled) {}
+      boolean enabled, String projectInclude, String projectExclude) {}
+
+  /** Group or project path: lower-case segments separated by "/" (what GitLab discovery matches as path prefixes). */
+  private static final Pattern RULE = Pattern.compile("[a-z0-9_][a-z0-9_.-]*(/[a-z0-9_][a-z0-9_.-]*)*");
+  /** Joined length cap so that "field old -> new" always fits the 400-character audit reason. */
+  private static final int MAX_SCOPE = 190;
 
   private static final String SELECT = "SELECT e.id, e.kind, e.name, e.base_url, e.credential_alias_id, "
-      + "c.alias AS credential_alias, e.enabled FROM source_endpoint e "
+      + "c.alias AS credential_alias, e.enabled, e.project_include, e.project_exclude FROM source_endpoint e "
       + "LEFT JOIN credential_alias c ON c.id = e.credential_alias_id";
 
   private final JdbcClient jdbc;
@@ -98,6 +106,43 @@ class SourceService {
     changes.forEach(c -> audit.record(CONFIG, "SOURCE_UPDATED", SUCCESS, actor, "SOURCE", name, c));
   }
 
+  /**
+   * Replaces the GitLab project scope (PR-F003). Rules are normalised like discovery reads them (trimmed, lower-case,
+   * no trailing "/", blanks and duplicates dropped); an empty include list means every visible project.
+   */
+  @Transactional
+  void updateScope(long id, List<String> include, List<String> exclude, String actor) {
+    Row old = row(id);
+    if (old.kind() != Kind.GITLAB) {
+      throw bad("Project scope applies to GitLab sources only");
+    }
+    String in = rules(include);
+    String out = rules(exclude);
+    jdbc.sql("UPDATE source_endpoint SET project_include = ?, project_exclude = ?, updated_at = CURRENT_TIMESTAMP, "
+        + "row_version = row_version + 1 WHERE id = ?").params(in, out, id).update();
+    Stream.of(change("projectInclude", String.join(",", split(old.projectInclude())), in),
+        change("projectExclude", String.join(",", split(old.projectExclude())), out)).filter(Objects::nonNull)
+        .forEach(c -> audit.record(CONFIG, "SOURCE_SCOPE_UPDATED", SUCCESS, actor, "SOURCE", old.name(), c));
+  }
+
+  private static String rules(List<String> raw) {
+    List<String> rules = raw.stream().map(r -> r.trim().toLowerCase(Locale.ROOT).replaceAll("/+$", ""))
+        .filter(r -> !r.isEmpty()).distinct().toList();
+    if (!rules.stream().allMatch(r -> RULE.matcher(r).matches())) {
+      throw bad("Scope rules must be group or project paths such as group/subgroup");
+    }
+    String joined = String.join(",", rules);
+    if (joined.length() > MAX_SCOPE) {
+      throw bad("Scope rules are too long (at most " + MAX_SCOPE + " characters in total)");
+    }
+    return joined;
+  }
+
+  private static List<String> split(String setting) {
+    return setting == null ? List.of() : Arrays.stream(setting.split("[,\\n]")).map(String::trim)
+        .filter(r -> !r.isEmpty()).toList();
+  }
+
   private static String change(String field, Object from, Object to) {
     return Objects.equals(from, to) ? null : field + " " + from + " -> " + to;
   }
@@ -149,6 +194,6 @@ class SourceService {
 
   private static View view(Row r) {
     return new View(r.id(), r.kind(), r.name(), r.baseUrl(), r.credentialAliasId(), r.credentialAlias(), r.enabled(),
-        r.baseUrl().startsWith("http:"));
+        r.baseUrl().startsWith("http:"), split(r.projectInclude()), split(r.projectExclude()));
   }
 }

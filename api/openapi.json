@@ -399,6 +399,36 @@
         }
       }
     },
+    "/api/v1/sources/{id}/scope" : {
+      "put" : {
+        "tags" : [ "source-controller" ],
+        "operationId" : "updateScope",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/Scope"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK"
+          }
+        }
+      }
+    },
     "/api/v1/jobs/runs/{runId}/priority" : {
       "put" : {
         "tags" : [ "job-controller" ],
@@ -1651,6 +1681,32 @@
         },
         "required" : [ "baseUrl", "enabled", "name" ]
       },
+      "Scope" : {
+        "type" : "object",
+        "properties" : {
+          "include" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "maxLength" : 200,
+              "minLength" : 0
+            },
+            "maxItems" : 100,
+            "minItems" : 0
+          },
+          "exclude" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "maxLength" : 200,
+              "minLength" : 0
+            },
+            "maxItems" : 100,
+            "minItems" : 0
+          }
+        },
+        "required" : [ "exclude", "include" ]
+      },
       "Priority" : {
         "type" : "object",
         "properties" : {
@@ -2134,6 +2190,18 @@
           },
           "plaintextHttp" : {
             "type" : "boolean"
+          },
+          "projectInclude" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "projectExclude" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
           }
         }
       },
