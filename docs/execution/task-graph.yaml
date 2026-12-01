@@ -637,13 +637,13 @@ tasks:
     title: CR-04 temporary shallow/partial git fetch for truncated MR diffs, cleaned cache
     depends_on: [T07]
     effort: 3
-    status: READY
+    status: RUNNING
     external: false
-    owner: null
-    branch: null
-    base_commit: null
+    owner: agent-c
+    branch: task/T37
+    base_commit: 8040b1c7f192055a64db36f53018110fe38163d9
     head_commit: null
-    lease_expires_at: null
+    lease_expires_at: '2026-12-01T07:00:59Z'
     retry_count: 0
   - id: T38
     parent: P2
