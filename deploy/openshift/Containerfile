@@ -1,0 +1,10 @@
+# Build the jar first: mvn -Pwith-frontend -DskipTests package  (the SPA is inside the jar).
+#   podman build -f deploy/openshift/Containerfile -t smg:<tag> backend/smg-app/target
+# UBI 9 OpenJDK 21 runtime (JRE only, non-root uid 185). Root filesystem can be read-only: the app writes only to /tmp.
+FROM registry.access.redhat.com/ubi9/openjdk-21-runtime:latest
+COPY --chown=185:0 smg-app-*.jar /deployments/smg-app.jar
+USER 185
+ENV SPRING_PROFILES_ACTIVE=prod \
+    JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=70 -XX:+ExitOnOutOfMemoryError -Djava.io.tmpdir=/tmp"
+EXPOSE 8080
+ENTRYPOINT ["java", "-jar", "/deployments/smg-app.jar"]

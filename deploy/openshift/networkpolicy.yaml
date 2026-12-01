@@ -1,0 +1,25 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: smg
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/name: smg}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:   # the OpenShift router only
+        - namespaceSelector:
+            matchLabels: {network.openshift.io/policy-group: ingress}
+      ports:
+        - {protocol: TCP, port: 8080}
+  egress:
+    - to:     # DNS
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: openshift-dns}
+      ports:
+        - {protocol: UDP, port: 5353}
+        - {protocol: TCP, port: 5353}
+    # TODO(deployer): destinations are open on these ports; narrow with ipBlock CIDRs of Oracle, GitLab, SonarQube, Qwen.
+    - ports:
+        - {protocol: TCP, port: 443}
+        - {protocol: TCP, port: 1521}

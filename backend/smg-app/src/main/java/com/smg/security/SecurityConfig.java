@@ -1,5 +1,6 @@
 package com.smg.security;
 
+import com.smg.app.SpaController;
 import io.swagger.v3.oas.annotations.OpenAPIDefinition;
 import io.swagger.v3.oas.annotations.enums.SecuritySchemeIn;
 import io.swagger.v3.oas.annotations.enums.SecuritySchemeType;
@@ -111,6 +112,8 @@ class SecurityConfig {
             .requestMatchers(HttpMethod.POST, LOGIN).permitAll()
             .requestMatchers(HttpMethod.POST, WEBHOOK).permitAll()
             .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
+            .requestMatchers(HttpMethod.GET, SpaController.ROUTES).permitAll() // SPA shell and routes
+            .requestMatchers(HttpMethod.GET, "/*.*", "/media/**").permitAll() // hashed SPA assets
             .anyRequest().authenticated())
         .csrf(c -> c.spa().csrfTokenRepository(csrf).ignoringRequestMatchers(WEBHOOK))
         .addFilterAfter(LOAD_CSRF_TOKEN, CsrfFilter.class)

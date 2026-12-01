@@ -1,0 +1,49 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: smg
+spec:
+  replicas: 2   # sessions are in Oracle (no stickiness); tasks are claimed via DB leases
+  selector:
+    matchLabels: {app.kubernetes.io/name: smg}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: smg}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: smg
+          image: smg:latest   # replaced by kustomize images
+          ports:
+            - {name: http, containerPort: 8080}
+          envFrom:
+            - configMapRef: {name: smg-config}
+            - secretRef: {name: smg-secrets}
+          env:
+            - {name: SERVER_PORT, value: "8080"}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          # Placeholders until capacity tests (PRD): heap is 70 percent of the limit.
+          resources:
+            requests: {cpu: 500m, memory: 1Gi}
+            limits: {cpu: "2", memory: 2Gi}
+          startupProbe:
+            httpGet: {path: /actuator/health/liveness, port: http}
+            periodSeconds: 5
+            failureThreshold: 36   # up to 3 minutes: Flyway migrates on start
+          livenessProbe:
+            httpGet: {path: /actuator/health/liveness, port: http}
+            periodSeconds: 10
+          readinessProbe:
+            httpGet: {path: /actuator/health/readiness, port: http}
+            periodSeconds: 10
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: tmp
+          emptyDir: {sizeLimit: 512Mi}

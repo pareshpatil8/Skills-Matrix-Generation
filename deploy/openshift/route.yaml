@@ -1,0 +1,12 @@
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: smg
+  annotations:
+    haproxy.router.openshift.io/set-forwarded-headers: replace   # client cannot forge X-Forwarded-* (DEC-011)
+spec:
+  to: {kind: Service, name: smg}
+  port: {targetPort: http}
+  tls:
+    termination: edge
+    insecureEdgeTerminationPolicy: Redirect

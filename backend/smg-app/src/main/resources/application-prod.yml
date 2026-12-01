@@ -16,3 +16,20 @@ smg.bootstrap.admin.required: true
 # Egress allowlist for source endpoints (comma-separated hosts); empty refuses to start (R1 Sev2).
 smg.sources.allowed-hosts: ${SMG_SOURCES_ALLOWED_HOSTS}
 logging.structured.format.console: ecs
+# Primary Qwen (D-06): https by default; the flag stays false. Set only under the documented risk exception.
+smg.ai.qwen:
+  base-url: ${SMG_QWEN_BASE_URL}
+  model: ${SMG_QWEN_MODEL}
+  allow-plaintext-http: false
+# Behind a reverse proxy / OpenShift router: honour X-Forwarded-* so the client IP (throttle, audit) and https scheme
+# (webhook TLS check) are the caller's (DEC-011). The proxy must overwrite these headers.
+server.forward-headers-strategy: framework
+# Health only, with liveness/readiness groups for probes; details never exposed. Secure/HttpOnly/SameSite session
+# cookie is fixed in SecurityConfig (needs https at the browser: terminate TLS at the proxy or use server.ssl.*).
+management:
+  endpoints.web.exposure.include: health
+  endpoint.health:
+    probes.enabled: true
+    show-details: never
+    show-components: never
+# SMG_SECRET_KEY (base64, 32 bytes) or SMG_SECRET_KEY_FILE is required: SecretCipher fails startup without it here.

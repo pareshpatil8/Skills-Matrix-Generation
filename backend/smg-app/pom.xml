@@ -52,4 +52,54 @@
       </plugin>
     </plugins>
   </build>
+  <!-- One deployable jar (PR-F045): -Pwith-frontend builds the Angular app and packs it as static assets.
+       Off by default so the backend gate stays fast. Needs Node 22 + npm on PATH. -->
+  <profiles>
+    <profile>
+      <id>with-frontend</id>
+      <properties>
+        <npm.executable>npm</npm.executable>
+        <frontend.dir>${project.basedir}/../../frontend</frontend.dir>
+      </properties>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.codehaus.mojo</groupId>
+            <artifactId>exec-maven-plugin</artifactId>
+            <version>3.5.0</version>
+            <executions>
+              <execution>
+                <id>npm-ci</id><phase>generate-resources</phase><goals><goal>exec</goal></goals>
+                <configuration><executable>${npm.executable}</executable><workingDirectory>${frontend.dir}</workingDirectory>
+                  <arguments><argument>ci</argument></arguments></configuration>
+              </execution>
+              <execution>
+                <id>npm-build</id><phase>generate-resources</phase><goals><goal>exec</goal></goals>
+                <configuration><executable>${npm.executable}</executable><workingDirectory>${frontend.dir}</workingDirectory>
+                  <arguments><argument>run</argument><argument>build</argument></arguments></configuration>
+              </execution>
+            </executions>
+          </plugin>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-resources-plugin</artifactId>
+            <executions>
+              <execution>
+                <id>copy-spa</id><phase>process-resources</phase><goals><goal>copy-resources</goal></goals>
+                <configuration>
+                  <outputDirectory>${project.build.outputDirectory}/static</outputDirectory>
+                  <resources><resource><directory>${frontend.dir}/dist/frontend/browser</directory></resource></resources>
+                </configuration>
+              </execution>
+            </executions>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+    <profile>
+      <id>windows-npm</id>
+      <activation><os><family>windows</family></os></activation>
+      <properties><npm.executable>npm.cmd</npm.executable></properties>
+    </profile>
+  </profiles>
 </project>

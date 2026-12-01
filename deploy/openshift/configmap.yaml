@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: smg-config
+data:
+  SPRING_PROFILES_ACTIVE: prod
+  SMG_EXECUTION_DOMAIN_ID: smg-ocp-01
+  SMG_DB_URL: jdbc:oracle:thin:@//oracle.example.internal:1521/SMGPDB
+  SMG_DB_SCHEMA: SMG_OWNER
+  SMG_SOURCES_ALLOWED_HOSTS: gitlab.example.internal,sonar.example.internal
+  SMG_QWEN_BASE_URL: https://qwen.example.internal/v1
+  SMG_QWEN_MODEL: qwen

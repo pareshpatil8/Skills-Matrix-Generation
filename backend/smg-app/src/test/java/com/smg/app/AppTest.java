@@ -49,7 +49,7 @@ class AppTest {
 
   @Test
   void notFoundIsProblemDetail() throws Exception {
-    mvc.perform(get("/nope"))
+    mvc.perform(get("/api/nope"))
         .andExpect(status().isNotFound())
         .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
         .andExpect(jsonPath("$.status").value(404));

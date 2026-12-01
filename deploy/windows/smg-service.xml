@@ -1,0 +1,22 @@
+<!-- WinSW v2 service definition. No secrets here: run.ps1 loads C:\SMG\config\smg.env into the process. -->
+<service>
+  <id>SMG</id>
+  <name>Skill Matrix Generator</name>
+  <description>SMG Spring Boot application (management-only competency assessment).</description>
+  <executable>powershell.exe</executable>
+  <arguments>-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%BASE%\run.ps1"</arguments>
+  <workingdirectory>%BASE%\..</workingdirectory>
+  <startmode>Automatic</startmode>
+  <delayedAutoStart>true</delayedAutoStart>
+  <onfailure action="restart" delay="30 sec"/>
+  <onfailure action="restart" delay="2 min"/>
+  <onfailure action="none"/>
+  <resetfailure>1 hour</resetfailure>
+  <stopparentprocessfirst>false</stopparentprocessfirst>
+  <stoptimeout>45 sec</stoptimeout>
+  <logpath>%BASE%\..\logs</logpath>
+  <log mode="roll-by-size">
+    <sizeThreshold>10240</sizeThreshold>
+    <keepFiles>10</keepFiles>
+  </log>
+</service>
