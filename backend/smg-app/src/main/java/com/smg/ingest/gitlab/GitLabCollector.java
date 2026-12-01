@@ -282,9 +282,12 @@ public class GitLabCollector implements TaskHandler {
       case COMMIT -> new Item(family, gitlabId + ":" + text(n, "id"), n.toString(), event, updated, null, null);
       case PIPELINE -> {
         ObjectNode payload = JSON.createObjectNode();
-        payload.set("pipeline", n);
-        payload.set("jobs", sub(() -> JSON.createArrayNode().addAll(
-            client.all(project + "/pipelines/" + id(n, "id") + "/jobs")), "PIPELINE_JOBS", coverage));
+        String pipeline = project + "/pipelines/" + id(n, "id");
+        // the list item has no triggering user; the single payload does (PIPELINE_TRIGGER attribution)
+        JsonNode single = sub(() -> client.get(pipeline), "PIPELINE_DETAIL", coverage);
+        payload.set("pipeline", single.isNull() ? n : single);
+        payload.set("jobs", sub(() -> JSON.createArrayNode().addAll(client.all(pipeline + "/jobs")), "PIPELINE_JOBS",
+            coverage));
         yield new Item(family, String.valueOf(id(n, "id")), payload.toString(), event, updated, null, null);
       }
     };

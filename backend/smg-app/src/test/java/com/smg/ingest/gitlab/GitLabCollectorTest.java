@@ -72,6 +72,8 @@ class GitLabCollectorTest {
         .ok(MR1 + "/approvals", fixture("mr-approvals-ce.json"))
         .ok(COMMITS, fixture("commits-list.json"))
         .ok(PIPELINES, fixture("pipelines-list.json"))
+        .ok(PIPELINES + "/47", fixture("pipeline-single.json"))
+        .ok(PIPELINES + "/48", fixture("pipeline-single.json"))
         .ok(PIPELINES + "/47/jobs", fixture("pipeline-jobs.json"))
         .ok(PIPELINES + "/48/jobs", fixture("pipeline-jobs.json"));
   }
@@ -141,14 +143,14 @@ class GitLabCollectorTest {
         + "WHERE o.object_type <> 'MERGE_REQUEST' AND v.diff_complete IS NULL")).isEqualTo(4);
     assertThat(db.jdbc.sql("SELECT payload_json FROM source_object_version v JOIN source_object o "
         + "ON o.id = v.source_object_id WHERE o.external_id = '47'").query(String.class).single())
-        .contains("\"pipeline\"", "\"jobs\":[");
+        .contains("\"pipeline\"", "\"jobs\":[", "\"user\":{\"id\":1,");
     assertThat(watermark("MERGE_REQUEST")).isEqualTo(Instant.parse("2026-05-02T00:00:00Z"));
     assertThat(watermark("COMMIT")).isEqualTo(Instant.parse("2021-09-20T11:50:22.001Z"));
     assertThat(watermark("PIPELINE")).isEqualTo(Instant.parse("2016-08-12T10:09:56.223Z"));
     assertThat(cursorTime("overlap_boundary", "MERGE_REQUEST")).isNull();
     assertThat(stub.calls(MR)).containsExactly("/api/v4/projects/4" + GitLabCollector.Family.MERGE_REQUEST.list);
     for (String item : List.of("MERGE_REQUEST", "MR_COMMITS", "MR_CHANGES", "MR_DISCUSSIONS", "MR_APPROVALS", "COMMIT",
-        "PIPELINE", "PIPELINE_JOBS")) {
+        "PIPELINE", "PIPELINE_DETAIL", "PIPELINE_JOBS")) {
       assertThat(coverage(item)).as(item).isEqualTo("COLLECTED");
     }
     assertThat(db.count("SELECT COUNT(*) FROM collection_batch")).isEqualTo(3);
@@ -158,6 +160,7 @@ class GitLabCollectorTest {
     assertThat(state(t2)).isEqualTo("SUCCEEDED");
     assertThat(versions("MERGE_REQUEST")).isEqualTo(1);
     assertThat(versions("COMMIT")).isEqualTo(2);
+    assertThat(versions("PIPELINE")).isEqualTo(2); // unchanged single payload: no new version
     assertThat(stub.calls(MR).get(1)).endsWith("&updated_after=2026-05-01T23:50:00Z");
     assertThat(stub.calls(COMMITS).get(1)).endsWith("&since=2021-09-20T11:40:22.001Z");
     assertThat(stub.calls(PIPELINES).get(1)).endsWith("&updated_after=2016-08-12T09:59:56.223Z");
@@ -226,7 +229,8 @@ class GitLabCollectorTest {
     standard().on(MR1 + "/approvals", new Reply(403, Map.of(), ""))
         .on(MR1 + "/changes", new Reply(404, Map.of(), ""))
         .on(COMMITS, new Reply(404, Map.of(), ""))
-        .on(PIPELINES + "/47/jobs", new Reply(403, Map.of(), ""));
+        .on(PIPELINES + "/47/jobs", new Reply(403, Map.of(), ""))
+        .on(PIPELINES + "/48", new Reply(404, Map.of(), ""));
     long t1 = run(Window.ALL, AS_OF);
     assertThat(state(t1)).isEqualTo("SUCCEEDED");
     assertThat(mrVersion("v.diff_complete || ':' || v.diff_incomplete_reason")).isEqualTo("0:changes unavailable");
@@ -237,6 +241,11 @@ class GitLabCollectorTest {
     assertThat(coverage("COMMIT")).isEqualTo("UNAVAILABLE");
     assertThat(coverage("PIPELINE_JOBS")).isEqualTo("FORBIDDEN");
     assertThat(coverage("PIPELINE")).isEqualTo("COLLECTED");
+    assertThat(coverage("PIPELINE_DETAIL")).isEqualTo("UNAVAILABLE");
+    assertThat(versions("PIPELINE")).isEqualTo(2); // the list item is kept when the single read is denied
+    assertThat(db.jdbc.sql("SELECT payload_json FROM source_object_version v JOIN source_object o "
+        + "ON o.id = v.source_object_id WHERE o.external_id = '48'").query(String.class).single())
+        .contains("\"updated_at\":\"2016-08-12T10:09:56.223Z\"},\"jobs\"");
     assertThat(watermark("COMMIT")).isNull();
     assertThat(versions("COMMIT")).isZero();
 
