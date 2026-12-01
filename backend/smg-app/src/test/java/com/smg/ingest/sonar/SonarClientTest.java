@@ -94,10 +94,80 @@ class SonarClientTest {
     assertThat(SonarStore.sha256("abc")).isEqualTo("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
   }
 
+  /** Answers 429 {@code limited} times (with {@code retryAfter} when not null), then 200 "ok". */
+  static HttpServer limited(int limited, String retryAfter) throws Exception {
+    HttpServer s = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+    java.util.concurrent.atomic.AtomicInteger calls = new java.util.concurrent.atomic.AtomicInteger();
+    s.createContext("/", ex -> {
+      if (calls.incrementAndGet() <= limited) {
+        if (retryAfter != null) {
+          ex.getResponseHeaders().add("Retry-After", retryAfter);
+        }
+        ex.sendResponseHeaders(429, -1);
+      } else {
+        ex.sendResponseHeaders(200, 2);
+        ex.getResponseBody().write("ok".getBytes());
+      }
+      ex.close();
+    });
+    s.start();
+    return s;
+  }
+
   @Test
-  void resultCapDefaultsToSonarsTenThousand() {
-    var ctor = SonarCollector.class.getDeclaredConstructors()[0];
-    var value = ctor.getParameters()[4].getAnnotation(org.springframework.beans.factory.annotation.Value.class);
-    assertThat(value.value()).isEqualTo("${smg.sonar.result-cap:10000}");
+  void rateLimitIsRetriedWithCappedRetryAfterOrBackoff() throws Exception {
+    java.util.List<Duration> waits = new java.util.ArrayList<>();
+    SonarClient patient = new SonarClient(Duration.ofSeconds(5), waits::add);
+    HttpServer s = limited(4, null);
+    try {
+      assertThat(patient.get(new Access(1, "http://127.0.0.1:" + s.getAddress().getPort(), "t"), "/x", "")).isEqualTo("ok");
+      assertThat(waits).containsExactly(Duration.ofSeconds(2), Duration.ofSeconds(4), Duration.ofSeconds(8),
+          Duration.ofSeconds(16));
+    } finally {
+      s.stop(0);
+    }
+    waits.clear();
+    s = limited(3, "999");
+    HttpServer t = limited(1, "7");
+    HttpServer u = limited(1, "soon");
+    try {
+      assertThat(patient.get(new Access(1, "http://127.0.0.1:" + s.getAddress().getPort(), "t"), "/x", "")).isEqualTo("ok");
+      assertThat(patient.get(new Access(1, "http://127.0.0.1:" + t.getAddress().getPort(), "t"), "/x", "")).isEqualTo("ok");
+      assertThat(patient.get(new Access(1, "http://127.0.0.1:" + u.getAddress().getPort(), "t"), "/x", "")).isEqualTo("ok");
+      assertThat(waits).containsExactly(Duration.ofSeconds(120), Duration.ofSeconds(120), Duration.ofSeconds(120),
+          Duration.ofSeconds(7), Duration.ofSeconds(2));
+    } finally {
+      s.stop(0);
+      t.stop(0);
+      u.stop(0);
+    }
+  }
+
+  @Test
+  void persistentRateLimitGivesUpAfterFiveAttempts() throws Exception {
+    java.util.List<Duration> waits = new java.util.ArrayList<>();
+    HttpServer s = limited(5, "1");
+    try {
+      Access a = new Access(1, "http://127.0.0.1:" + s.getAddress().getPort(), "t");
+      assertThat(category(() -> new SonarClient(Duration.ofSeconds(5), waits::add).get(a, "/x", "")))
+          .isEqualTo(Category.RATE_LIMITED);
+      assertThat(waits).hasSize(4);
+    } finally {
+      s.stop(0);
+    }
+  }
+
+  @Test
+  void anInterruptedWaitIsUnreachableAndKeepsTheFlag() throws Exception {
+    HttpServer s = limited(1, "1");
+    try {
+      Access a = new Access(1, "http://127.0.0.1:" + s.getAddress().getPort(), "t");
+      assertThat(category(() -> new SonarClient(Duration.ofSeconds(5), d -> {
+        throw new InterruptedException();
+      }).get(a, "/x", ""))).isEqualTo(Category.UNREACHABLE);
+      assertThat(Thread.interrupted()).isTrue();
+    } finally {
+      s.stop(0);
+    }
   }
 }

@@ -8,6 +8,7 @@ import com.smg.ingest.sonar.SonarModel.Snapshot;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.HexFormat;
 import java.util.List;
@@ -21,10 +22,26 @@ import org.springframework.web.server.ResponseStatusException;
 /** Persistence for T08. A collection run's versions, coverage and cursor commit together (data-model rule 3). */
 @Service
 class SonarStore {
-  private final JdbcClient jdbc;
+  /** Coverage note prefix of evidence lost because the project was deleted or access revoked. */
+  static final String SOURCE_GONE = "source deleted or access revoked: ";
 
-  SonarStore(JdbcClient jdbc) {
+  private final JdbcClient jdbc;
+  private final Clock clock;
+
+  SonarStore(JdbcClient jdbc, Clock clock) {
     this.jdbc = jdbc;
+    this.clock = clock;
+  }
+
+  /** True once any evidence of this project was collected (available or partial). */
+  boolean collectedBefore(long endpointId, String projectKey) {
+    return jdbc.sql("SELECT COUNT(*) FROM sonar_coverage WHERE endpoint_id = ? AND project_key = ? "
+        + "AND status IN ('AVAILABLE', 'PARTIAL')").params(endpointId, projectKey).query(Long.class).single() > 0;
+  }
+
+  /** The linked project is gone or no longer readable: its evidence shows {@code sourceAvailable=false}. */
+  void markMissing(long linkId) {
+    jdbc.sql("UPDATE sonar_project_link SET status = 'MISSING' WHERE id = ?").param(linkId).update();
   }
 
   @Transactional
@@ -64,7 +81,7 @@ class SonarStore {
   void persist(long endpointId, String projectKey, List<Evidence> results) {
     long linkId = linkId(endpointId, projectKey);
     long cursorId = cursorId(endpointId, projectKey);
-    OffsetDateTime started = OffsetDateTime.now();
+    OffsetDateTime started = OffsetDateTime.now(clock);
     int count = results.stream().mapToInt(e -> e.items().size()).sum();
     jdbc.sql("INSERT INTO collection_batch (sonar_cursor_id, object_count, started_at, finished_at) VALUES (?, ?, ?, ?)")
         .params(cursorId, count, started, started).update();
@@ -78,6 +95,8 @@ class SonarStore {
             .params(e.cursor(), cursorId).update();
       }
     }
+    boolean gone = results.stream().anyMatch(e -> e.note() != null && e.note().startsWith(SOURCE_GONE));
+    jdbc.sql("UPDATE sonar_project_link SET status = ? WHERE id = ?").params(gone ? "MISSING" : "ACTIVE", linkId).update();
   }
 
   private long cursorId(long endpointId, String projectKey) {

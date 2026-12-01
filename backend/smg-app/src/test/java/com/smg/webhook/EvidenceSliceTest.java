@@ -79,6 +79,7 @@ class EvidenceSliceTest {
     private String reply(String path) throws IOException {
       String when = Instant.now().minus(5, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS).toString();
       return switch (path) {
+        case "/gl/api/v4/projects" -> "[{\"id\":" + GITLAB_PROJECT + ",\"path_with_namespace\":\"slice/app\"}]";
         case "/gl/api/v4/projects/15/merge_requests" -> "[{\"id\":5001,\"iid\":7,\"state\":\"opened\",\"created_at\":\""
             + when + "\",\"updated_at\":\"" + when + "\",\"author\":{\"id\":" + AUTHOR
             + ",\"username\":\"ann\",\"name\":\"Ann Dev\"}}]";
@@ -139,6 +140,7 @@ class EvidenceSliceTest {
   @Autowired JdbcClient jdbc;
   @Autowired WebhookSecrets secrets;
   @Autowired WebhookDrain drain;
+  @Autowired com.smg.orchestration.DeltaScheduler scheduler;
 
   static MockHttpServletRequestBuilder as(MockHttpServletRequestBuilder b, String permission) {
     return b.with(user("admin").authorities((GrantedAuthority) () -> permission)).cookie(new Cookie("XSRF-TOKEN", "t"))
@@ -176,10 +178,12 @@ class EvidenceSliceTest {
     long gitlab = source("GITLAB", stubs.url() + "/gl");
     long sonar = source("SONARQUBE", stubs.url() + "/sq");
     secrets.set(gitlab, WebhookFixtures.SECRET, "admin");
-    jdbc.sql("INSERT INTO gitlab_project (endpoint_id, gitlab_project_id, path_with_namespace, status) "
-        + "VALUES (?, ?, 'slice/app', 'ACTIVE')").params(gitlab, GITLAB_PROJECT).update();
-    jdbc.sql("INSERT INTO sonar_project_link (endpoint_id, gitlab_project_ref, sonar_project_key, created_by) "
-        + "VALUES (?, 'slice/app', 'slice:app', (SELECT id FROM app_user WHERE username = 'slice-op'))").params(sonar).update();
+    assertThat(scheduler.discover()).isOne(); // the daily discovery tick reads the stubbed projects list
+    assertThat(jdbc.sql("SELECT status FROM gitlab_project WHERE endpoint_id = ? AND gitlab_project_id = ?")
+        .params(gitlab, GITLAB_PROJECT).query(String.class).single()).isEqualTo("ACTIVE");
+    mvc.perform(as(post("/api/v1/sources/" + sonar + "/sonar/links"), "MANAGE_SOURCES")
+        .content("{\"gitlabProjectRef\":\"slice/app\",\"sonarProjectKey\":\"slice:app\"}"))
+        .andExpect(status().isCreated());
     // the pilot taxonomy and methodology (V11, V18) are DRAFT: activate them for this database
     jdbc.sql("UPDATE taxonomy_version SET status = 'ACTIVE', active_slot = 1, activated_at = CURRENT_TIMESTAMP, "
         + "approved_by = (SELECT id FROM app_user WHERE username = 'slice-op') WHERE status = 'DRAFT'").update();

@@ -59,8 +59,8 @@ final class IdentityDb implements AutoCloseable {
 
   long sonarLink(String gitlabRef, String key) {
     KeyHolder k = new GeneratedKeyHolder();
-    jdbc.sql("INSERT INTO sonar_project_link (endpoint_id, gitlab_project_ref, sonar_project_key, created_by) "
-        + "VALUES (?, ?, ?, 1)").params(sonar, gitlabRef, key).update(k, "id");
+    jdbc.sql("INSERT INTO sonar_project_link (endpoint_id, gitlab_project_ref, project_id, sonar_project_key, created_by) "
+        + "VALUES (?, ?, ?, ?, 1)").params(sonar, gitlabRef, project(gitlab, gitlabRef), key).update(k, "id");
     return k.getKey().longValue();
   }
 

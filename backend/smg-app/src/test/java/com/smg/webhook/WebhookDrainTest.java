@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.longThat;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.never;
@@ -15,6 +16,7 @@ import static org.mockito.Mockito.when;
 
 import com.smg.assessment.RunService;
 import com.smg.assessment.Selectors;
+import com.smg.ingest.gitlab.GitLabDiscovery;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -39,6 +41,7 @@ class WebhookDrainTest {
   @Autowired WebhookDrain drain;
   @Autowired Clock clock;
   @MockitoBean RunService runs;
+  @MockitoBean GitLabDiscovery discovery;
 
   static Selectors only(long project) {
     return new Selectors(null, Set.of(project), null, null, null, null, null, null, false);
@@ -46,7 +49,7 @@ class WebhookDrainTest {
 
   @BeforeEach
   void clean() {
-    reset(runs);
+    reset(runs, discovery);
     jdbc.sql("DELETE FROM source_event").update(); // other classes share the database; this test owns the whole inbox
   }
 
@@ -66,7 +69,7 @@ class WebhookDrainTest {
     OffsetDateTime now = OffsetDateTime.now(clock);
     String key = UUID.randomUUID().toString();
     jdbc.sql("INSERT INTO source_event (endpoint_id, idempotency_key, event_type, external_project_id, received_at, "
-            + "headers_json, payload_json, process_status, status_at) VALUES (?, ?, 'PUSH', ?, ?, '{}', '{}', ?, ?)")
+            + "headers_json, process_status, status_at) VALUES (?, ?, 'PUSH', ?, ?, '{}', ?, ?)")
         .params(endpoint, key, gitlabProject, now, status, statusAt == null ? now : statusAt).update();
     return jdbc.sql("SELECT id FROM source_event WHERE idempotency_key = ?").param(key).query(Long.class).single();
   }
@@ -162,12 +165,30 @@ class WebhookDrainTest {
     project(ep, inactive, "MISSING");
     long none = event(ep, null);
     long unknown = event(ep, GITLAB_IDS.incrementAndGet());
+    long unknown2 = event(ep, GITLAB_IDS.incrementAndGet());
     long gone = event(ep, inactive);
-    assertThat(drain.drain()).isEqualTo(3);
+    assertThat(drain.drain()).isEqualTo(4);
     assertThat(row(none)).isEqualTo(new Row("IGNORED", "no project in payload"));
     assertThat(row(unknown)).isEqualTo(new Row("IGNORED", "project not tracked"));
+    assertThat(row(unknown2)).isEqualTo(new Row("IGNORED", "project not tracked"));
     assertThat(row(gone)).isEqualTo(new Row("IGNORED", "project not tracked"));
     verify(runs, never()).start(any(), any(), any(), any());
+    verify(discovery, times(1)).refresh(ep); // once per endpoint and drain, and never for a known (MISSING) project
+  }
+
+  @Test
+  void anUnknownProjectIsDiscoveredAndThenSynced() {
+    long ep = endpoint();
+    long gl = GITLAB_IDS.incrementAndGet();
+    long[] created = new long[1];
+    doAnswer(i -> {
+      created[0] = project(ep, gl, "ACTIVE");
+      return 1;
+    }).when(discovery).refresh(ep);
+    long a = event(ep, gl);
+    assertThat(drain.drain()).isEqualTo(1);
+    assertThat(row(a).status()).isEqualTo("PROCESSED");
+    verify(runs).start(RunService.RunType.TARGETED_DELTA, null, only(created[0]), "webhook");
   }
 
   @Test
@@ -201,7 +222,7 @@ class WebhookDrainTest {
     project(ep, gl, "ACTIVE");
     long lost = event(ep, gl);
     long won = event(ep, gl);
-    WebhookDrain racing = spy(new WebhookDrain(jdbc, runs, clock));
+    WebhookDrain racing = spy(new WebhookDrain(jdbc, runs, discovery, clock));
     doReturn(false).when(racing).claim(eq(lost), any(), any());
     assertThat(racing.drain()).isEqualTo(1);
     assertThat(row(lost).status()).isEqualTo("RECEIVED");

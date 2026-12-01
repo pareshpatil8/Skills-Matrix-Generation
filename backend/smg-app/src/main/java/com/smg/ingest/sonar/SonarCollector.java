@@ -15,6 +15,7 @@ import com.smg.source.SourceAccess;
 import com.smg.source.SourceAccess.Access;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -61,11 +62,20 @@ class SonarCollector {
   private final SonarStore store;
   private final AuditService audit;
   private final int cap;
+  private final Duration overlap;
+  private final Clock clock;
 
-  /** {@code cap}: result window of issues/search, 10,000 on SonarQube (ASM, verify in T02b); lowered only by tests. */
+  /**
+   * {@code cap}: result window of issues/search, 10,000 on SonarQube (ASM, verify in T02b); lowered only by tests.
+   * {@code overlap}: issues are re-read this far below the stored mark, as Compute Engine lag or a backdated analysis
+   * can write updates older than it (re-reads are idempotent by fingerprint).
+   */
   SonarCollector(SonarClient client, SourceAccess access, SonarStore store, AuditService audit,
-      @Value("${smg.sonar.result-cap:10000}") int cap) {
+      @Value("${smg.sonar.result-cap:10000}") int cap, @Value("${smg.sonar.issue-overlap:PT1H}") Duration overlap,
+      Clock clock) {
     this.cap = cap;
+    this.overlap = overlap;
+    this.clock = clock;
     this.client = client;
     this.access = access;
     this.store = store;
@@ -84,25 +94,33 @@ class SonarCollector {
     }
   }
 
+  /**
+   * A 404 on the linked project, or a 401/403 once the project was collected before, means the project was deleted
+   * or access revoked (DRD §12): FAILED coverage and a MISSING link, never an UNAVAILABLE capability.
+   */
   List<Coverage> collect(long endpointId, String projectKey, String actor) {
+    Access a = access.sonar(endpointId);
+    long link = store.linkId(endpointId, projectKey);
+    boolean worked = store.collectedBefore(endpointId, projectKey);
     try {
-      Access a = access.sonar(endpointId);
-      store.linkId(endpointId, projectKey);
       Snapshot snapshot = negotiate(a);
       store.saveSnapshot(endpointId, snapshot);
       Map<String, Capability> caps = snapshot.capabilities().stream()
           .collect(Collectors.toMap(Capability::capability, c -> c));
       String project = "project=" + enc(projectKey);
       store.persist(endpointId, projectKey, List.of(
-          run("MEASURES", caps, () -> measures(a, projectKey)),
-          run("ISSUES", caps, () -> issues(a, projectKey, store.cursor(endpointId, projectKey).orElse(null))),
-          run("BRANCHES", caps, () -> listing(a, "/api/project_branches/list", project, "branches", "BRANCHES", "SONAR_BRANCH",
-              "name", projectKey)),
-          run("PULL_REQUESTS", caps, () -> listing(a, "/api/project_pull_requests/list", project, "pullRequests",
+          run("MEASURES", caps, worked, () -> measures(a, projectKey)),
+          run("ISSUES", caps, worked, () -> issues(a, projectKey, store.cursor(endpointId, projectKey).orElse(null))),
+          run("BRANCHES", caps, worked, () -> listing(a, "/api/project_branches/list", project, "branches", "BRANCHES",
+              "SONAR_BRANCH", "name", projectKey)),
+          run("PULL_REQUESTS", caps, worked, () -> listing(a, "/api/project_pull_requests/list", project, "pullRequests",
               "PULL_REQUESTS", "SONAR_PR", "key", projectKey))));
       audit.record(CONFIG, "SONAR_COLLECTED", SUCCESS, actor, "SONAR_PROJECT", projectKey, null);
       return store.coverage(endpointId, projectKey);
     } catch (SonarException e) { // only negotiation failures get here: per-evidence failures become coverage rows
+      if (worked && e.category() == Category.AUTH) { // a token that worked was revoked
+        store.markMissing(link);
+      }
       throw failed("SONAR_COLLECTED", endpointId, actor, e);
     }
   }
@@ -129,7 +147,7 @@ class SonarCollector {
     return new Snapshot(version, edition, caps);
   }
 
-  private static Evidence run(String name, Map<String, Capability> caps, Supplier<Evidence> body) {
+  private static Evidence run(String name, Map<String, Capability> caps, boolean worked, Supplier<Evidence> body) {
     Capability c = caps.get(name);
     if (!c.status().equals("AVAILABLE")) {
       return new Evidence(name, "UNAVAILABLE", c.reason(), List.of(), null);
@@ -137,6 +155,9 @@ class SonarCollector {
     try {
       return body.get();
     } catch (SonarException e) {
+      if (e.category() == Category.NOT_FOUND || worked && e.unavailable()) {
+        return new Evidence(name, "FAILED", SonarStore.SOURCE_GONE + e.category().name(), List.of(), null);
+      }
       return new Evidence(name, e.unavailable() ? "UNAVAILABLE" : "FAILED", e.category().name(), List.of(), null);
     }
   }
@@ -148,7 +169,7 @@ class SonarCollector {
       throw new SonarException(Category.BAD_RESPONSE);
     }
     return new Evidence("MEASURES", "AVAILABLE", null,
-        List.of(new Item("SONAR_MEASURES", "measures:" + key, measures.toString(), OffsetDateTime.now())), null);
+        List.of(new Item("SONAR_MEASURES", "measures:" + key, measures.toString(), OffsetDateTime.now(clock))), null);
   }
 
   private Evidence listing(Access a, String path, String query, String field, String evidence,
@@ -166,7 +187,7 @@ class SonarCollector {
 
   private Evidence issues(Access a, String key, String watermark) {
     Scan scan = new Scan(a, key, watermark == null ? null : OffsetDateTime.parse(watermark));
-    scan.window(EPOCH, OffsetDateTime.now(ZoneOffset.UTC).plusDays(1).truncatedTo(ChronoUnit.SECONDS));
+    scan.window(EPOCH, OffsetDateTime.now(clock.withZone(ZoneOffset.UTC)).plusDays(1).truncatedTo(ChronoUnit.SECONDS));
     // a truncated window is always a one-second leaf, so truncation implies more than one window
     String note = scan.windows == 1 ? null : "Sonar result cap of " + cap + ": " + scan.windows + " creation-date windows"
         + (scan.truncated ? ", at least one truncated; cursor not advanced" : "");
@@ -184,10 +205,12 @@ class SonarCollector {
     boolean truncated;
     OffsetDateTime newest;
 
-    Scan(Access access, String key, OffsetDateTime mark) {
+    /** The scan starts {@code overlap} below the stored mark; the new mark never moves below the old one. */
+    Scan(Access access, String key, OffsetDateTime stored) {
       this.access = access;
       this.key = key;
-      this.mark = mark;
+      this.mark = stored == null ? null : stored.minus(overlap);
+      this.newest = stored;
     }
 
     void window(OffsetDateTime lo, OffsetDateTime hi) {

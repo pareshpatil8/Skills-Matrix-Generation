@@ -2,10 +2,12 @@ package com.smg.webhook;
 
 import com.smg.assessment.RunService;
 import com.smg.assessment.Selectors;
+import com.smg.ingest.gitlab.GitLabDiscovery;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -30,13 +32,17 @@ class WebhookDrain {
 
   private record Target(long endpointId, Long projectId) {}
 
+  private record Tracked(long id, String status) {}
+
   private final JdbcClient jdbc;
   private final RunService runs;
+  private final GitLabDiscovery discovery;
   private final Clock clock;
 
-  WebhookDrain(JdbcClient jdbc, RunService runs, Clock clock) {
+  WebhookDrain(JdbcClient jdbc, RunService runs, GitLabDiscovery discovery, Clock clock) {
     this.jdbc = jdbc;
     this.runs = runs;
+    this.discovery = discovery;
     this.clock = clock;
   }
 
@@ -51,7 +57,8 @@ class WebhookDrain {
         .filter(e -> claim(e.id(), now, staleBefore))
         .forEach(e -> claimed.computeIfAbsent(new Target(e.endpointId(), e.projectId()), k -> new java.util.ArrayList<>())
             .add(e.id()));
-    claimed.forEach(this::process);
+    Set<Long> discovered = new HashSet<>();
+    claimed.forEach((t, ids) -> process(t, ids, discovered));
     return claimed.values().stream().mapToInt(List::size).sum();
   }
 
@@ -61,13 +68,18 @@ class WebhookDrain {
         .params(now, id, staleBefore).update() == 1;
   }
 
-  private void process(Target t, List<Long> ids) {
+  /** An unknown project (new, or newly visible) triggers one discovery of its endpoint per drain. */
+  private void process(Target t, List<Long> ids, Set<Long> discovered) {
     if (t.projectId() == null) {
       finish(ids, "IGNORED", "no project in payload");
       return;
     }
-    List<Long> project = jdbc.sql("SELECT id FROM gitlab_project WHERE endpoint_id = ? AND gitlab_project_id = ? "
-        + "AND status = 'ACTIVE'").params(t.endpointId(), t.projectId()).query(Long.class).list();
+    List<Tracked> tracked = tracked(t);
+    if (tracked.isEmpty() && discovered.add(t.endpointId())) {
+      discovery.refresh(t.endpointId());
+      tracked = tracked(t);
+    }
+    List<Long> project = tracked.stream().filter(p -> p.status().equals("ACTIVE")).map(Tracked::id).toList();
     if (project.isEmpty()) {
       finish(ids, "IGNORED", "project not tracked");
       return;
@@ -80,6 +92,11 @@ class WebhookDrain {
       String why = e.getClass().getSimpleName() + ": " + e.getMessage();
       finish(ids, "FAILED", why.substring(0, Math.min(200, why.length())));
     }
+  }
+
+  private List<Tracked> tracked(Target t) {
+    return jdbc.sql("SELECT id, status FROM gitlab_project WHERE endpoint_id = ? AND gitlab_project_id = ?")
+        .params(t.endpointId(), t.projectId()).query(Tracked.class).list();
   }
 
   private void finish(List<Long> ids, String status, String reason) {

@@ -11,6 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.smg.assessment.TestRuns;
 import com.smg.audit.AuditService;
 import com.smg.ingest.gitlab.GitLabCollector;
+import com.smg.ingest.gitlab.GitLabDiscovery;
 import jakarta.servlet.http.Cookie;
 import java.time.Duration;
 import java.util.List;
@@ -40,6 +41,7 @@ class RefreshTest {
   @Autowired JdbcClient jdbc;
   @Autowired DataSource ds;
   @Autowired GitLabCollector collector;
+  final GitLabDiscovery discovery = org.mockito.Mockito.mock(GitLabDiscovery.class);
   @Autowired AuditService audit;
 
   final TestDb.MutableClock clock = new TestDb.MutableClock(java.time.Instant.parse("2026-03-01T10:00:10Z"));
@@ -49,7 +51,7 @@ class RefreshTest {
   }
 
   RefreshService service() {
-    return new RefreshService(ds, collector, audit, clock);
+    return new RefreshService(ds, collector, discovery, audit, clock);
   }
 
   long endpoint() {
@@ -83,6 +85,7 @@ class RefreshTest {
     RefreshService service = service();
 
     List<Long> tasks = service.refresh(run, ep, Set.of(), "ops");
+    org.mockito.Mockito.verify(discovery).refresh(ep);
 
     assertThat(tasks).hasSize(2);
     assertThat(jdbc.sql("SELECT task_type FROM analysis_task WHERE id IN (?, ?)").params(tasks.get(0), tasks.get(1))

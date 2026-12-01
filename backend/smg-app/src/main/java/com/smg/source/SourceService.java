@@ -5,6 +5,7 @@ import static com.smg.audit.AuditService.Outcome.FAILURE;
 import static com.smg.audit.AuditService.Outcome.SUCCESS;
 
 import com.smg.audit.AuditService;
+import com.smg.ingest.gitlab.GitLabCollector;
 import java.util.List;
 import java.util.Arrays;
 import java.util.Locale;
@@ -36,8 +37,8 @@ class SourceService {
 
   /** Group or project path: lower-case segments separated by "/" (what GitLab discovery matches as path prefixes). */
   private static final Pattern RULE = Pattern.compile("[a-z0-9_][a-z0-9_.-]*(/[a-z0-9_][a-z0-9_.-]*)*");
-  /** Joined length cap so that "field old -> new" always fits the 400-character audit reason. */
-  private static final int MAX_SCOPE = 190;
+  /** The project_include/project_exclude column size (V8). */
+  private static final int MAX_SCOPE = 4000;
 
   private static final String SELECT = "SELECT e.id, e.kind, e.name, e.base_url, e.credential_alias_id, "
       + "c.alias AS credential_alias, e.enabled, e.project_include, e.project_exclude FROM source_endpoint e "
@@ -120,8 +121,8 @@ class SourceService {
     String out = rules(exclude);
     jdbc.sql("UPDATE source_endpoint SET project_include = ?, project_exclude = ?, updated_at = CURRENT_TIMESTAMP, "
         + "row_version = row_version + 1 WHERE id = ?").params(in, out, id).update();
-    Stream.of(change("projectInclude", String.join(",", split(old.projectInclude())), in),
-        change("projectExclude", String.join(",", split(old.projectExclude())), out)).filter(Objects::nonNull)
+    Stream.of(scopeChange("projectInclude", split(old.projectInclude()), in),
+        scopeChange("projectExclude", split(old.projectExclude()), out)).filter(Objects::nonNull)
         .forEach(c -> audit.record(CONFIG, "SOURCE_SCOPE_UPDATED", SUCCESS, actor, "SOURCE", old.name(), c));
   }
 
@@ -141,6 +142,16 @@ class SourceService {
   private static List<String> split(String setting) {
     return setting == null ? List.of() : Arrays.stream(setting.split("[,\\n]")).map(String::trim)
         .filter(r -> !r.isEmpty()).toList();
+  }
+
+  /** Rule count and SHA-256 of the list on each side: any length fits the 400-character audit reason. */
+  private static String scopeChange(String field, List<String> from, String to) {
+    List<String> next = split(to);
+    return from.equals(next) ? null : field + " " + summary(from) + " -> " + summary(next);
+  }
+
+  private static String summary(List<String> rules) {
+    return rules.size() + " rules sha256:" + GitLabCollector.digest("SHA-256", String.join(",", rules));
   }
 
   private static String change(String field, Object from, Object to) {

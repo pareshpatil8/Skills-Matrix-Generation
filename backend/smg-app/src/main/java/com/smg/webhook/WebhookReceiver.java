@@ -1,9 +1,5 @@
 package com.smg.webhook;
 
-import static com.smg.audit.AuditService.Category.SECURITY;
-import static com.smg.audit.AuditService.Outcome.DENIED;
-
-import com.smg.audit.AuditService;
 import com.smg.ingest.gitlab.GitLabCollector;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
@@ -15,6 +11,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
@@ -53,18 +50,16 @@ class WebhookReceiver {
   private final JdbcClient jdbc;
   private final WebhookSecrets secrets;
   private final WebhookLimiter limiter;
-  private final AuditService audit;
   private final Clock clock;
   private final boolean allowPlaintext;
   private final int maxBody;
 
-  WebhookReceiver(JdbcClient jdbc, WebhookSecrets secrets, WebhookLimiter limiter, AuditService audit, Clock clock,
+  WebhookReceiver(JdbcClient jdbc, WebhookSecrets secrets, WebhookLimiter limiter, Clock clock,
       @Value("${smg.sources.allow-plaintext-http:false}") boolean allowPlaintext,
       @Value("${smg.webhook.max-body-bytes:1048576}") int maxBody) {
     this.jdbc = jdbc;
     this.secrets = secrets;
     this.limiter = limiter;
-    this.audit = audit;
     this.clock = clock;
     this.allowPlaintext = allowPlaintext;
     this.maxBody = maxBody;
@@ -74,10 +69,10 @@ class WebhookReceiver {
     if (!req.isSecure() && !allowPlaintext) { // GitLab sends the secret in clear text: https only
       throw new ResponseStatusException(HttpStatus.FORBIDDEN, "HTTPS is required");
     }
-    if (!limiter.allow(endpointId)) {
+    if (!limiter.allow(req.getRemoteAddr(), endpointId)) {
       throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Too many requests");
     }
-    authenticate(endpointId, req.getHeader("X-Gitlab-Token"));
+    authenticate(endpointId, req);
     String header = req.getHeader("X-Gitlab-Event");
     String event = header == null ? null : FAMILIES.get(header);
     if (event == null) {
@@ -88,7 +83,7 @@ class WebhookReceiver {
       throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "Body too large");
     }
     String body = new String(raw, StandardCharsets.UTF_8);
-    Long project = projectId(body);
+    JsonNode root = parse(body);
     String key = key(req, body);
     Map<String, String> kept = new LinkedHashMap<>();
     KEPT_HEADERS.forEach(h -> {
@@ -98,27 +93,29 @@ class WebhookReceiver {
     });
     OffsetDateTime now = OffsetDateTime.now(clock).truncatedTo(ChronoUnit.MICROS);
     try {
-      jdbc.sql("INSERT INTO source_event (endpoint_id, idempotency_key, event_type, external_project_id, received_at, "
-              + "headers_json, payload_json, status_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
-          .params(endpointId, key, event, project, now, JSON.writeValueAsString(kept), body, now).update();
+      jdbc.sql("INSERT INTO source_event (endpoint_id, idempotency_key, event_type, external_project_id, object_ref, "
+              + "received_at, headers_json, status_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+          .params(endpointId, key, event, projectId(root), objectRef(root), now, JSON.writeValueAsString(kept), now)
+          .update();
     } catch (DuplicateKeyException e) {
       return Outcome.DUPLICATE;
     }
     return Outcome.ACCEPTED;
   }
 
-  private void authenticate(long endpointId, String token) {
+  private void authenticate(long endpointId, HttpServletRequest req) {
+    String token = req.getHeader("X-Gitlab-Token");
     boolean ok = token != null && secrets.secretOf(endpointId)
         .map(s -> MessageDigest.isEqual(token.getBytes(StandardCharsets.UTF_8), s.getBytes(StandardCharsets.UTF_8)))
         .orElse(false);
     if (!ok) { // unknown endpoint, no secret and wrong token look the same; the token is never logged or audited
-      audit.record(SECURITY, "WEBHOOK_REJECTED", DENIED, null, "ENDPOINT", String.valueOf(endpointId), "invalid token");
+      limiter.rejected(req.getRemoteAddr(), endpointId);
       throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid webhook credentials");
     }
   }
 
-  /** Body must be a JSON object; the GitLab project id sits in project.id or project_id (system hooks, job hooks). */
-  private static Long projectId(String body) {
+  /** Body must be a JSON object. Only routing fields are kept from it, never the body itself (DRD §5.3). */
+  private static JsonNode parse(String body) {
     JsonNode root;
     try {
       root = JSON.readTree(body);
@@ -128,6 +125,20 @@ class WebhookReceiver {
     if (!root.isObject()) {
       throw badBody();
     }
+    return root;
+  }
+
+  /** MR or issue iid, pipeline or note id, job build id, else the pushed commit; null when none fits 128 chars. */
+  static String objectRef(JsonNode root) {
+    JsonNode attrs = root.path("object_attributes");
+    return Stream.of(attrs.path("iid"), attrs.path("id"), root.path("build_id"),
+            root.path("checkout_sha"))
+        .filter(v -> v.isIntegralNumber() || v.isString()).map(JsonNode::asString)
+        .filter(v -> !v.isEmpty() && v.length() <= 128).findFirst().orElse(null);
+  }
+
+  /** The GitLab project id sits in project.id or project_id (system hooks, job hooks). */
+  private static Long projectId(JsonNode root) {
     JsonNode id = root.path("project").path("id");
     if (!id.isIntegralNumber()) {
       id = root.path("project_id");

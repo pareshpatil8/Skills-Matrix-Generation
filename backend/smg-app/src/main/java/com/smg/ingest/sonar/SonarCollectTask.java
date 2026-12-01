@@ -43,8 +43,7 @@ public class SonarCollectTask implements TaskHandler {
    * Runs with the same as-of instant share one task, like GitLab collection.
    */
   public Set<Long> submit(long runId, long projectId, Instant asOf) {
-    return jdbc.sql("SELECT l.id FROM sonar_project_link l JOIN gitlab_project g "
-        + "ON g.path_with_namespace = l.gitlab_project_ref WHERE g.id = ?").param(projectId).query(Long.class).list()
+    return jdbc.sql("SELECT id FROM sonar_project_link WHERE project_id = ?").param(projectId).query(Long.class).list()
         .stream().map(link -> jobs.submitOrAttach(runId, new TaskSpec(TASK_TYPE, "sonar:" + link + ":"
             + asOf.getEpochSecond(), 0, Set.of())).taskId()).collect(Collectors.toSet());
   }

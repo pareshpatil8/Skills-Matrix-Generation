@@ -2,6 +2,7 @@ package com.smg.orchestration;
 
 import com.smg.audit.AuditService;
 import com.smg.ingest.gitlab.GitLabCollector;
+import com.smg.ingest.gitlab.GitLabDiscovery;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -14,7 +15,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 
 /**
- * Targeted or full delta refresh (PR-F012, F013): one collection task per ACTIVE project, submitted through
+ * Targeted or full delta refresh (PR-F012, F013): discovery, then one collection task per ACTIVE project, submitted through
  * {@code submitOrAttach}. Collection resumes from the stored cursors, so a refresh never re-reads what is already
  * stored. Requests in the same minute share tasks; later ones get new tasks.
  */
@@ -22,17 +23,21 @@ import org.springframework.stereotype.Service;
 public class RefreshService {
   private final JdbcClient jdbc;
   private final GitLabCollector collector;
+  private final GitLabDiscovery discovery;
   private final AuditService audit;
   private final Clock clock;
 
   @Autowired
-  public RefreshService(DataSource dataSource, GitLabCollector collector, AuditService audit) {
-    this(dataSource, collector, audit, Clock.systemUTC());
+  public RefreshService(DataSource dataSource, GitLabCollector collector, GitLabDiscovery discovery,
+      AuditService audit) {
+    this(dataSource, collector, discovery, audit, Clock.systemUTC());
   }
 
-  RefreshService(DataSource dataSource, GitLabCollector collector, AuditService audit, Clock clock) {
+  RefreshService(DataSource dataSource, GitLabCollector collector, GitLabDiscovery discovery, AuditService audit,
+      Clock clock) {
     this.jdbc = JdbcClient.create(dataSource);
     this.collector = collector;
+    this.discovery = discovery;
     this.audit = audit;
     this.clock = clock;
   }
@@ -48,6 +53,7 @@ public class RefreshService {
       if (jdbc.sql("SELECT COUNT(*) FROM run_control WHERE run_id = ?").param(runId).query(Long.class).single() == 0) {
         throw new RunNotFoundException(runId);
       }
+      discovery.refresh(endpointId); // newly visible projects join, vanished ones become MISSING
       List<Long> tasks = projects(endpointId, projectIds).stream()
           .map(project -> collector.submit(runId, project, GitLabCollector.Window.ALL, asOf)).toList();
       audit.record(AuditService.Category.JOB_CONTROL, "REFRESH", AuditService.Outcome.SUCCESS, actor, "RUN",

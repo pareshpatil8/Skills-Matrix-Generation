@@ -1,6 +1,7 @@
 package com.smg.orchestration;
 
 import com.smg.assessment.RunService;
+import com.smg.ingest.gitlab.GitLabDiscovery;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.OffsetDateTime;
@@ -28,24 +29,26 @@ public class DeltaScheduler {
   private final JdbcClient jdbc;
   private final TransactionTemplate tx;
   private final RunService runs;
+  private final GitLabDiscovery discovery;
   private final String holder;
   private final Duration lease;
   private final Clock clock;
 
   @Autowired
   DeltaScheduler(DataSource dataSource, PlatformTransactionManager txManager, RunService runs,
-      @Value("${smg.scheduler.lock-lease:PT15M}") Duration lease) {
-    this(dataSource, txManager, runs, OrchestrationConfig.NODE_ID, lease, Clock.systemUTC());
+      GitLabDiscovery discovery, @Value("${smg.scheduler.lock-lease:PT15M}") Duration lease) {
+    this(dataSource, txManager, runs, discovery, OrchestrationConfig.NODE_ID, lease, Clock.systemUTC());
   }
 
-  DeltaScheduler(DataSource dataSource, PlatformTransactionManager txManager, RunService runs, String holder,
-      Duration lease, Clock clock) {
+  DeltaScheduler(DataSource dataSource, PlatformTransactionManager txManager, RunService runs,
+      GitLabDiscovery discovery, String holder, Duration lease, Clock clock) {
     if (!lease.isPositive()) {
       throw new IllegalArgumentException("smg.scheduler.lock-lease must be positive");
     }
     this.jdbc = JdbcClient.create(dataSource);
     this.tx = new TransactionTemplate(txManager);
     this.runs = runs;
+    this.discovery = discovery;
     this.holder = holder;
     this.lease = lease;
     this.clock = clock;
@@ -58,6 +61,15 @@ public class DeltaScheduler {
       return 0;
     }
     return runs.startScheduled();
+  }
+
+  /**
+   * Daily project discovery (DRD §6.1 step 1), so scope changes and vanished projects (MISSING) show even when no
+   * delta cron is set. Returns how many endpoints were discovered; 0 when another pod holds the lock.
+   */
+  @Scheduled(cron = "${smg.gitlab.discovery-cron:0 17 3 * * *}")
+  public int discover() {
+    return acquire() ? discovery.refresh(null) : 0;
   }
 
   /** Takes or renews the lease: allowed if free, expired or already ours. */

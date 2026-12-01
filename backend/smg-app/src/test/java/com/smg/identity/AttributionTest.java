@@ -36,7 +36,8 @@ class AttributionTest {
     p.set("discussions", array(JSON.createObjectNode().set("notes", array(note(user(10, "ann", "Ann"), false),
         note(user(20, "rex", "Rex"), false), note(user(20, "rex", "Rex"), false), note(user(30, "sys", "Sys"), true)))));
     p.set("approvals", JSON.createObjectNode().set("approved_by", array(JSON.createObjectNode()
-        .set("user", user(40, "pat", "Pat")))));
+        .set("user", user(40, "pat", "Pat")), JSON.createObjectNode().set("user", user(10, "ann", "Ann")),
+        JSON.createObjectNode().set("user", JSON.nullNode())))); // the author's self-approval earns nothing
     long v = attribute("MERGE_REQUEST", p);
     assertThat(db.links(v)).containsExactly("AUTHOR|GITLAB_USER|ann|1.00|-", "MERGER|GITLAB_USER|mo|1.00|-",
         "REVIEWER|GITLAB_USER|rex|1.00|-", "APPROVER|GITLAB_USER|pat|1.00|-");

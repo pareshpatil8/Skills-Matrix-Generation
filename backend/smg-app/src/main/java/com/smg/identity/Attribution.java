@@ -72,7 +72,7 @@ class Attribution {
   }
 
   /**
-   * MR author, merger, reviewers (non-system notes by anyone but the author) and approvers. A squash merge hides the
+   * MR author, merger, reviewers (non-system notes by anyone but the author) and approvers other than the author. A squash merge hides the
    * implementers, so the MR's original commits are credited as such; without them the author link is weaker.
    */
   private void mergeRequest(long endpoint, JsonNode p, Map<String, Link> links) {
@@ -99,8 +99,9 @@ class Attribution {
         user(links, reviewer == null || reviewer.equals(author) ? null : reviewer, Role.REVIEWER, "1.00", null);
       }
     }
-    for (JsonNode approval : p.path("approvals").path("approved_by")) {
-      user(links, resolver.developer(endpoint, approval.path("user")), Role.APPROVER, "1.00", null);
+    for (JsonNode approval : p.path("approvals").path("approved_by")) { // self-approval earns no APPROVER credit
+      Long approver = resolver.developer(endpoint, approval.path("user"));
+      user(links, approver == null || approver.equals(author) ? null : approver, Role.APPROVER, "1.00", null);
     }
   }
 

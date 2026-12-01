@@ -182,8 +182,9 @@ public class GitLabCollector implements TaskHandler {
     List<Item> items = new ArrayList<>();
     OffsetDateTime max = cp.max();
     for (JsonNode n : listing.items()) {
-      Item item = fetch(endpoint.client(), gitlabId, family, n, coverage);
-      items.add(item);
+      List<Item> fetched = fetch(endpoint.client(), gitlabId, family, n, coverage);
+      items.addAll(fetched);
+      Item item = fetched.get(0);
       max = max == null || item.updated().isAfter(max) ? item.updated() : max;
     }
     // The watermark only moves once the whole listing is stored; a denied page never moves it.
@@ -212,7 +213,8 @@ public class GitLabCollector implements TaskHandler {
       String fingerprint = digest("SHA-256", item.payload());
       List<String> revisions = jdbc.sql("SELECT content_fingerprint FROM source_object_version "
           + "WHERE source_object_id = ? ORDER BY revision DESC").param(objectId).query(String.class).list();
-      if (revisions.isEmpty() || !revisions.get(0).equals(fingerprint)) {
+      // A commit is immutable (keyed by SHA): stored once, whether the branch listing or a merged MR saw it first.
+      if (revisions.isEmpty() || item.family() != Family.COMMIT && !revisions.get(0).equals(fingerprint)) {
         KeyHolder version = new GeneratedKeyHolder();
         jdbc.sql("INSERT INTO source_object_version (source_object_id, revision, content_fingerprint, event_time, "
                 + "updated_time, batch_id, payload_json, diff_complete, diff_incomplete_reason) "
@@ -258,7 +260,8 @@ public class GitLabCollector implements TaskHandler {
     return key.getKey().longValue();
   }
 
-  private Item fetch(GitLabClient client, long gitlabId, Family family, JsonNode n, Map<String, Coverage> coverage) {
+  /** The listed object first; a merged non-squash MR adds its commits (PR-F012, R2 #2). */
+  private List<Item> fetch(GitLabClient client, long gitlabId, Family family, JsonNode n, Map<String, Coverage> coverage) {
     OffsetDateTime event = time(n, "created_at");
     OffsetDateTime updated = time(n, family.watermark);
     String project = "/projects/" + gitlabId;
@@ -267,7 +270,8 @@ public class GitLabCollector implements TaskHandler {
         String mr = project + "/merge_requests/" + id(n, "iid");
         ObjectNode payload = JSON.createObjectNode();
         payload.set("merge_request", n);
-        payload.set("commits", sub(() -> JSON.createArrayNode().addAll(client.all(mr + "/commits")), "MR_COMMITS", coverage));
+        JsonNode commits = sub(() -> JSON.createArrayNode().addAll(client.all(mr + "/commits")), "MR_COMMITS", coverage);
+        payload.set("commits", commits);
         JsonNode changes = sub(() -> client.get(mr + "/changes"), "MR_CHANGES", coverage);
         payload.set("changes", changes);
         payload.set("discussions", sub(() -> JSON.createArrayNode().addAll(client.all(mr + "/discussions")),
@@ -277,9 +281,20 @@ public class GitLabCollector implements TaskHandler {
         if (reason != null) {
           coverage.merge("MR_CHANGES", Coverage.TRUNCATED, WORST); // keeps FORBIDDEN/UNAVAILABLE when worse
         }
-        yield new Item(family, String.valueOf(id(n, "id")), payload.toString(), event, updated, reason == null ? 1 : 0, reason);
+        List<Item> items = new ArrayList<>();
+        items.add(new Item(family, String.valueOf(id(n, "id")), payload.toString(), event, updated, reason == null ? 1 : 0,
+            reason));
+        // A non-squash merge brings commits onto the default branch dated before the COMMIT watermark, which the
+        // since-filtered listing never returns: store them here too.
+        if ("merged".equals(n.path("state").asString()) && !n.path("squash").asBoolean()) {
+          for (JsonNode c : commits) {
+            OffsetDateTime created = time(c, "created_at");
+            items.add(new Item(Family.COMMIT, gitlabId + ":" + text(c, "id"), c.toString(), created, created, null, null));
+          }
+        }
+        yield items;
       }
-      case COMMIT -> new Item(family, gitlabId + ":" + text(n, "id"), n.toString(), event, updated, null, null);
+      case COMMIT -> List.of(new Item(family, gitlabId + ":" + text(n, "id"), n.toString(), event, updated, null, null));
       case PIPELINE -> {
         ObjectNode payload = JSON.createObjectNode();
         String pipeline = project + "/pipelines/" + id(n, "id");
@@ -288,7 +303,7 @@ public class GitLabCollector implements TaskHandler {
         payload.set("pipeline", single.isNull() ? n : single);
         payload.set("jobs", sub(() -> JSON.createArrayNode().addAll(client.all(pipeline + "/jobs")), "PIPELINE_JOBS",
             coverage));
-        yield new Item(family, String.valueOf(id(n, "id")), payload.toString(), event, updated, null, null);
+        yield List.of(new Item(family, String.valueOf(id(n, "id")), payload.toString(), event, updated, null, null));
       }
     };
   }

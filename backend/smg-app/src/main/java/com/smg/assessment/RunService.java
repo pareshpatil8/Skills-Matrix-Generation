@@ -6,6 +6,7 @@ import com.smg.audit.AuditService;
 import com.smg.extract.ExtractionTask;
 import com.smg.identity.AttributionTask;
 import com.smg.ingest.gitlab.GitLabCollector;
+import com.smg.ingest.gitlab.GitLabDiscovery;
 import com.smg.ingest.sonar.SonarCollectTask;
 import com.smg.scoring.ScoringTask;
 import java.nio.charset.StandardCharsets;
@@ -55,6 +56,7 @@ public class RunService {
   private final TransactionTemplate tx;
   private final AuditService audit;
   private final GitLabCollector collector;
+  private final GitLabDiscovery discovery;
   private final SonarCollectTask sonar;
   private final AttributionTask attribution;
   private final ExtractionTask extraction;
@@ -62,11 +64,12 @@ public class RunService {
   private final Clock clock;
 
   RunService(JdbcClient jdbc, PlatformTransactionManager txManager, AuditService audit, GitLabCollector collector,
-      SonarCollectTask sonar, AttributionTask attribution, ExtractionTask extraction, ScoringTask scoring, Clock clock) {
+      GitLabDiscovery discovery, SonarCollectTask sonar, AttributionTask attribution, ExtractionTask extraction, ScoringTask scoring, Clock clock) {
     this.jdbc = jdbc;
     this.tx = new TransactionTemplate(txManager);
     this.audit = audit;
     this.collector = collector;
+    this.discovery = discovery;
     this.sonar = sonar;
     this.attribution = attribution;
     this.extraction = extraction;
@@ -74,8 +77,19 @@ public class RunService {
     this.clock = clock;
   }
 
-  /** Starts a run from a profile's current version or ad hoc selectors (exactly one); returns its id. Audited. */
+  /**
+   * Starts a run from a profile's current version or ad hoc selectors (exactly one); returns its id. Audited. Project
+   * discovery runs first (outside the scope transaction), except for a TARGETED_DELTA: it names known projects, and the
+   * webhook drain discovers unknown ones itself.
+   */
   public long start(RunType type, Long profileId, Selectors adHoc, String actor) {
+    if (type != RunType.TARGETED_DELTA) {
+      discovery.refresh(null);
+    }
+    return begin(type, profileId, adHoc, actor);
+  }
+
+  private long begin(RunType type, Long profileId, Selectors adHoc, String actor) {
     Opened run;
     try {
       run = tx.execute(s -> open(type, profileId, adHoc));
@@ -89,13 +103,14 @@ public class RunService {
     return run.id();
   }
 
-  /** One SCHEDULED_DELTA run per scheduled profile (PR-F012); returns how many started. */
+  /** Discovers projects once, then one SCHEDULED_DELTA run per scheduled profile (PR-F012); returns how many started. */
   public int startScheduled() {
+    discovery.refresh(null);
     int started = 0;
     for (Map.Entry<Long, Selectors> p : currentVersions().entrySet()) {
       if (p.getValue().scheduled()) {
         try {
-          start(RunType.SCHEDULED_DELTA, p.getKey(), null, "scheduler");
+          begin(RunType.SCHEDULED_DELTA, p.getKey(), null, "scheduler");
           started++;
         } catch (ResponseStatusException e) {
           // audited by start; the other profiles still run

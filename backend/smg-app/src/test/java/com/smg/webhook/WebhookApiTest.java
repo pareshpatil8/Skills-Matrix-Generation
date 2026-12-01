@@ -34,6 +34,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import tools.jackson.databind.json.JsonMapper;
 
 /** T09: the unauthenticated webhook endpoint and secret provisioning over HTTP (threat row 9). */
 @SpringBootTest(classes = com.smg.app.SmgApplication.class, properties = "smg.sources.allow-plaintext-http=true")
@@ -78,8 +79,21 @@ class WebhookApiTest {
     long ep = armed();
     send(delivery(ep, family, SECRET)).andExpect(status().isAccepted()).andExpect(jsonPath("$.status").value("accepted"));
     assertThat(count("endpoint_id = ? AND process_status = 'RECEIVED' AND external_project_id IS NOT NULL", ep)).isEqualTo(1);
-    assertThat(jdbc.sql("SELECT payload_json FROM source_event WHERE endpoint_id = ?").param(ep).query(String.class).single())
-        .isEqualTo(WebhookFixtures.payload(family));
+    assertThat(count("endpoint_id = ? AND object_ref IS NOT NULL", ep)).isEqualTo(1); // the body itself is not kept
+  }
+
+  @Test
+  void onlyTheObjectReferenceOfTheBodyIsKept() throws Exception {
+    long ep = armed();
+    for (String family : List.of("push", "merge-request", "note-merge-request", "job")) {
+      send(delivery(ep, family, SECRET)).andExpect(status().isAccepted());
+    }
+    assertThat(jdbc.sql("SELECT object_ref FROM source_event WHERE endpoint_id = ? ORDER BY id").param(ep)
+        .query(String.class).list()).containsExactly("da1560886d4f094c3e6c9ef40349f7d38b5d27d7", "16", "1244", "1977");
+    JsonMapper json = JsonMapper.builder().build();
+    assertThat(WebhookReceiver.objectRef(json.readTree("{\"object_attributes\":{\"iid\":\"\",\"id\":true},"
+        + "\"checkout_sha\":\"" + "a".repeat(129) + "\"}"))).isNull();
+    assertThat(WebhookReceiver.objectRef(json.readTree("{\"checkout_sha\":\"" + "a".repeat(128) + "\"}"))).hasSize(128);
   }
 
   @Test
@@ -110,7 +124,7 @@ class WebhookApiTest {
       root.setLevel(before);
     }
     assertThat(log.list.stream().map(ILoggingEvent::getFormattedMessage).toList()).noneMatch(m -> m.contains("whsec-"));
-    assertThat(jdbc.sql("SELECT headers_json || payload_json FROM source_event WHERE endpoint_id = ?").param(ep)
+    assertThat(jdbc.sql("SELECT headers_json || COALESCE(object_ref, '') FROM source_event WHERE endpoint_id = ?").param(ep)
         .query(String.class).single()).doesNotContain("whsec-").doesNotContain("Token");
     assertThat(jdbc.sql("SELECT COUNT(*) FROM audit_event WHERE reason LIKE '%whsec-%' OR target_id LIKE '%whsec-%'")
         .query(Long.class).single()).isZero();
@@ -140,7 +154,7 @@ class WebhookApiTest {
     assertThat(count("endpoint_id = ?", ep)).isZero();
     assertThat(jdbc.sql("SELECT COUNT(*) FROM audit_event WHERE action = 'WEBHOOK_REJECTED' AND outcome = 'DENIED' "
         + "AND category = 'SECURITY' AND target_id = ? AND reason = 'invalid token'").param(String.valueOf(ep))
-        .query(Long.class).single()).isEqualTo(3);
+        .query(Long.class).single()).isEqualTo(1); // one row per client, endpoint and minute
   }
 
   @Test
@@ -215,6 +229,16 @@ class WebhookApiTest {
     send(post(ep, h, SECRET, "{\"project_id\":1}")).andExpect(status().isAccepted());
     send(post(ep, h, SECRET, "{\"project_id\":1}")).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("duplicate"));
     assertThat(count("endpoint_id = ?", ep)).isEqualTo(1);
+  }
+
+  @Test
+  void theSameKeyOnAnotherEndpointIsANewEvent() throws Exception {
+    long a = armed();
+    long b = armed();
+    String body = "{\"project_id\":1,\"n\":\"" + UUID.randomUUID() + "\"}"; // body-hash key
+    send(post(a, headers("Push Hook", null), SECRET, body)).andExpect(status().isAccepted());
+    send(post(b, headers("Push Hook", null), SECRET, body)).andExpect(status().isAccepted());
+    assertThat(count("idempotency_key = ?", com.smg.ingest.gitlab.GitLabCollector.digest("SHA-256", body))).isEqualTo(2);
   }
 
   @Test

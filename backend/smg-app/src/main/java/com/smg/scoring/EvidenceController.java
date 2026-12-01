@@ -2,6 +2,7 @@ package com.smg.scoring;
 
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -19,8 +20,8 @@ import tools.jackson.databind.JsonNode;
 
 /**
  * Evidence behind one competency result (DRD §10; PR-F010, F011): the accepted observations that fed the score with
- * validation, exact references, attribution and contribution. Never source text. A reference whose GitLab project was
- * last seen MISSING (deleted or access revoked, DRD §12) still shows, flagged {@code sourceAvailable=false}.
+ * validation, exact references, attribution and contribution. Never source text. A reference whose GitLab project or
+ * Sonar link was last seen MISSING (deleted or access revoked, DRD §12) still shows, flagged {@code sourceAvailable=false}.
  */
 @RestController
 @RequestMapping("/api/v1")
@@ -61,6 +62,12 @@ class EvidenceController {
   private record Part(long observationId, String indicator, double amount) {
   }
 
+  /** Named IN lists of at most {@link #CHUNK} binds, OR-ed (Oracle allows 1000 per list, ORA-01795). */
+  record In(String sql, Map<String, List<Long>> params) {
+  }
+
+  static final int CHUNK = 500;
+
   private final JdbcClient jdbc;
 
   EvidenceController(JdbcClient jdbc) {
@@ -79,12 +86,12 @@ class EvidenceController {
     if (contributions.isEmpty()) {
       return new Evidence(scoreId, page, size, 0, rationale, List.of());
     }
-    String fed = " FROM competency_contribution c JOIN observation_competency_map m ON m.id = c.map_id "
-        + "WHERE c.id IN (:contributions)";
-    long total = jdbc.sql("SELECT COUNT(DISTINCT m.observation_id)" + fed).param("contributions", contributions)
-        .query(Long.class).single();
-    List<Long> ids = jdbc.sql("SELECT DISTINCT m.observation_id" + fed + " ORDER BY m.observation_id OFFSET :skip ROWS "
-        + "FETCH NEXT :size ROWS ONLY").param("contributions", contributions).param("skip", (long) page * size)
+    In fed = in("c.id", contributions);
+    String from = " FROM competency_contribution c JOIN observation_competency_map m ON m.id = c.map_id WHERE " + fed.sql();
+    long total = jdbc.sql("SELECT COUNT(DISTINCT m.observation_id)" + from).params(fed.params()).query(Long.class)
+        .single();
+    List<Long> ids = jdbc.sql("SELECT DISTINCT m.observation_id" + from + " ORDER BY m.observation_id OFFSET :skip ROWS "
+        + "FETCH NEXT :size ROWS ONLY").params(fed.params()).param("skip", (long) page * size)
         .param("size", size).query(Long.class).list();
     if (ids.isEmpty()) {
       return new Evidence(scoreId, page, size, total, rationale, List.of());
@@ -94,10 +101,11 @@ class EvidenceController {
         + "(SELECT MAX(l.id) FROM claim_validation l WHERE l.observation_id = o.id) WHERE o.id IN (:ids)")
         .param("ids", ids).query(Observation.class).list(), Observation::id);
     Map<Long, List<Ref>> refs = jdbc.sql("SELECT r.observation_id, r.source_system AS system, r.project_ref, "
-        + "r.object_external_id, r.revision, r.path, r.line_from, r.line_to, g.status AS project_status "
+        + "r.object_external_id, r.revision, r.path, r.line_from, r.line_to, "
+        + "COALESCE(g.status, s.status) AS project_status "
         + "FROM evidence_reference r JOIN technical_observation o ON o.id = r.observation_id "
-        + "JOIN source_object_version sv ON sv.id = o.object_version_id "
-        + "JOIN source_object so ON so.id = sv.source_object_id JOIN gitlab_project g ON g.id = so.project_id "
+        + "JOIN source_object_version sv ON sv.id = o.object_version_id JOIN source_object so ON so.id = sv.source_object_id "
+        + "LEFT JOIN gitlab_project g ON g.id = so.project_id LEFT JOIN sonar_project_link s ON s.id = so.sonar_project_link_id "
         + "WHERE r.observation_id IN (:ids) ORDER BY r.path, r.line_from, r.id").param("ids", ids).query(Ref.class)
         .list().stream().collect(Collectors.groupingBy(Ref::observationId));
     Map<Long, Link> links = by(jdbc.sql("SELECT a.observation_id, a.developer_id, l.role, a.confidence "
@@ -107,8 +115,8 @@ class EvidenceController {
     Map<Long, List<Part>> parts = jdbc.sql("SELECT m.observation_id, k.code || '/' || i.code AS indicator, "
         + "c.contribution_value AS amount FROM competency_contribution c "
         + "JOIN observation_competency_map m ON m.id = c.map_id JOIN competency_indicator i ON i.id = m.indicator_id "
-        + "JOIN competency k ON k.id = c.competency_id WHERE c.id IN (:contributions) AND m.observation_id IN (:ids) "
-        + "ORDER BY c.id").param("contributions", contributions).param("ids", ids).query(Part.class).list().stream()
+        + "JOIN competency k ON k.id = c.competency_id WHERE " + fed.sql() + " AND m.observation_id IN (:ids) "
+        + "ORDER BY c.id").params(fed.params()).param("ids", ids).query(Part.class).list().stream()
         .collect(Collectors.groupingBy(Part::observationId));
     List<Item> items = ids.stream().map(id -> {
       Observation o = observations.get(id);
@@ -121,6 +129,15 @@ class EvidenceController {
           parts.get(id).stream().map(p -> new Contribution(p.indicator(), p.amount())).toList());
     }).toList();
     return new Evidence(scoreId, page, size, total, rationale, items);
+  }
+
+  static In in(String column, List<Long> values) {
+    Map<String, List<Long>> params = new LinkedHashMap<>();
+    for (int i = 0; i < values.size(); i += CHUNK) {
+      params.put("in" + i, values.subList(i, Math.min(i + CHUNK, values.size())));
+    }
+    return new In("(" + params.keySet().stream().map(k -> column + " IN (:" + k + ")").collect(Collectors.joining(" OR "))
+        + ")", params);
   }
 
   private static <K, V> Map<K, V> by(List<V> rows, Function<V, K> key) {

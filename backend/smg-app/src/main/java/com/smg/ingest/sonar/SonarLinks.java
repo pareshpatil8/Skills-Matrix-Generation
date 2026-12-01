@@ -48,16 +48,25 @@ class SonarLinks {
     if (!REF.matcher(gitlabProjectRef).matches()) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid GitLab project reference");
     }
+    // The path is resolved once to the project row (GitLab's numeric id), so a later rename keeps the link.
+    List<Long> projects = jdbc.sql("SELECT id FROM gitlab_project WHERE path_with_namespace = ?").param(gitlabProjectRef)
+        .query(Long.class).list();
+    if (projects.isEmpty()) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown GitLab project");
+    }
+    if (projects.size() > 1) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "GitLab project path is ambiguous across sources");
+    }
     try {
-      jdbc.sql("INSERT INTO sonar_project_link (endpoint_id, gitlab_project_ref, sonar_project_key, created_by) "
-          + "VALUES (?, ?, ?, (SELECT id FROM app_user WHERE username = ?))")
-          .params(endpointId, gitlabProjectRef, sonarProjectKey, actor).update();
+      jdbc.sql("INSERT INTO sonar_project_link (endpoint_id, gitlab_project_ref, project_id, sonar_project_key, "
+          + "created_by) VALUES (?, ?, ?, ?, (SELECT id FROM app_user WHERE username = ?))")
+          .params(endpointId, gitlabProjectRef, projects.get(0), sonarProjectKey, actor).update();
     } catch (DuplicateKeyException e) {
       throw new ResponseStatusException(HttpStatus.CONFLICT, "Either side of this link is already linked");
     }
     audit.record(CONFIG, "SONAR_LINK_CREATED", SUCCESS, actor, "SONAR_LINK", gitlabProjectRef, sonarProjectKey);
-    return jdbc.sql("SELECT id FROM sonar_project_link WHERE gitlab_project_ref = ?").param(gitlabProjectRef)
-        .query(Long.class).single();
+    return jdbc.sql("SELECT id FROM sonar_project_link WHERE endpoint_id = ? AND project_id = ?")
+        .params(endpointId, projects.get(0)).query(Long.class).single();
   }
 
   List<Link> list(long endpointId) {

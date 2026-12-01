@@ -5,6 +5,8 @@ import static com.smg.ingest.gitlab.GitLabClient.text;
 
 import java.util.List;
 import javax.sql.DataSource;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -16,7 +18,9 @@ import tools.jackson.databind.JsonNode;
  * rules narrow it. Rows are keyed by GitLab's numeric id, so a rename or transfer only updates the path.
  */
 @Component
-class GitLabDiscovery {
+public class GitLabDiscovery {
+  private static final Logger log = LoggerFactory.getLogger(GitLabDiscovery.class);
+
   static final String PROJECTS = "/projects?membership=true&simple=true&pagination=keyset&order_by=id&sort=asc"
       + "&per_page=100";
 
@@ -28,6 +32,26 @@ class GitLabDiscovery {
     this.endpoints = endpoints;
     this.jdbc = JdbcClient.create(dataSource);
     this.tx = new TransactionTemplate(txManager);
+  }
+
+  /**
+   * Discovers {@code endpointId}, or every GitLab endpoint when null (run open, refresh, the scheduler, unknown webhook
+   * projects). An endpoint that cannot be read or opened keeps its stored project statuses; returns how many were
+   * discovered.
+   */
+  public int refresh(Long endpointId) {
+    List<Long> ids = endpointId != null ? List.of(endpointId)
+        : jdbc.sql("SELECT id FROM source_endpoint WHERE kind = 'GITLAB' ORDER BY id").query(Long.class).list();
+    int done = 0;
+    for (long id : ids) {
+      try {
+        discover(id);
+        done++;
+      } catch (RuntimeException e) { // best effort (unreadable, unusable credential, ...): never blocks a run
+        log.warn("GitLab discovery of endpoint {} failed: {}", id, e.toString());
+      }
+    }
+    return done;
   }
 
   /** Returns the ids of the in-scope (ACTIVE) projects. No connection is held while GitLab is read. */

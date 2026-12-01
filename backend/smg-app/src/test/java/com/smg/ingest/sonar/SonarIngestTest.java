@@ -35,7 +35,8 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /** T08: capability negotiation, collection, delta, 10k partitioning, coverage and the link API, against a JDK HttpServer stub. */
-@SpringBootTest(classes = com.smg.app.SmgApplication.class, properties = {"smg.sources.allow-plaintext-http=true", "smg.sonar.result-cap=2000"})
+@SpringBootTest(classes = com.smg.app.SmgApplication.class, properties = {"smg.sources.allow-plaintext-http=true", "smg.sonar.result-cap=2000",
+    "smg.sonar.issue-overlap=PT10S"})
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 class SonarIngestTest {
@@ -90,6 +91,16 @@ class SonarIngestTest {
     return source("SONARQUBE", s.url(), true);
   }
 
+  /** A discovered GitLab project at {@code path}, on a GitLab endpoint of its own; returns the path. */
+  String gl(String path) {
+    String name = "gl-" + SEQ.incrementAndGet() + "-" + System.nanoTime();
+    jdbc.sql("INSERT INTO source_endpoint (kind, name, base_url) VALUES ('GITLAB', ?, ?)")
+        .params(name, "https://" + name + ".example.internal").update();
+    jdbc.sql("INSERT INTO gitlab_project (endpoint_id, gitlab_project_id, path_with_namespace, status) "
+        + "VALUES ((SELECT id FROM source_endpoint WHERE name = ?), 1, ?, 'ACTIVE')").params(name, path).update();
+    return path;
+  }
+
   String path(long ep, String tail) {
     return "/api/v1/sources/" + ep + "/sonar" + tail;
   }
@@ -103,7 +114,7 @@ class SonarIngestTest {
   void link(long ep, String key) throws Exception {
     if (jdbc.sql("SELECT COUNT(*) FROM sonar_project_link WHERE endpoint_id = ? AND sonar_project_key = ?").params(ep, key)
         .query(Long.class).single() == 0) {
-      send(post(path(ep, "/links")), "MANAGE_SOURCES", link("g/" + SEQ.incrementAndGet() + "/" + ep, key), 201);
+      send(post(path(ep, "/links")), "MANAGE_SOURCES", link(gl("g/" + SEQ.incrementAndGet() + "/" + ep), key), 201);
     }
   }
 
@@ -326,13 +337,20 @@ class SonarIngestTest {
     collect(ep, "proj:a");
     assertThat(cursor(ep, "proj:a")).isEqualTo(T0.plusSeconds(3).toString().replace("Z", "Z"));
     s.dataset = List.of(new Issue("i1", T0, T0.plusSeconds(4)), new Issue("i2", T0, T0.plusSeconds(2)),
-        new Issue("i3", T0, T0.plusSeconds(3)));
+        new Issue("i3", T0, T0.plusSeconds(3)), new Issue("i4", T0.minusSeconds(9), T0.minusSeconds(7)),
+        new Issue("i5", T0.minusSeconds(9), T0.minusSeconds(8)));
     JsonNode issues = evidence(collect(ep, "proj:a"), "ISSUES");
-    assertThat(issues.path("objectCount").asInt()).isEqualTo(2); // i1 (new) and i3 (on the watermark); i2 is older
-    assertThat(versions(ep, "SONAR_ISSUE")).isEqualTo(4);
+    // i1 changed; i2 and i3 are re-read unchanged; i4 (late, inside the 10 s overlap) is caught; i5 is older
+    assertThat(issues.path("objectCount").asInt()).isEqualTo(4);
+    assertThat(versions(ep, "SONAR_ISSUE")).isEqualTo(5);
     assertThat(cursor(ep, "proj:a")).isEqualTo(T0.plusSeconds(4).toString());
     s.dataset = List.of();
     assertThat(evidence(collect(ep, "proj:a"), "ISSUES").path("objectCount").asInt()).isZero();
+    SonarStub empty = stub("webservices-list.community.json");
+    empty.dataset = List.of();
+    long fresh = sonar(empty);
+    collect(fresh, "proj:a");
+    assertThat(cursor(fresh, "proj:a")).isNull(); // nothing seen yet: no mark
     assertThat(cursor(ep, "proj:a")).isEqualTo(T0.plusSeconds(4).toString()); // an empty run never moves it back
   }
 
@@ -348,13 +366,56 @@ class SonarIngestTest {
     JsonNode coverage = collect(ep, "proj:a");
     assertThat(evidence(coverage, "MEASURES").path("status").asString()).isEqualTo("UNAVAILABLE");
     assertThat(evidence(coverage, "MEASURES").path("note").asString()).isEqualTo("AUTH");
-    assertThat(evidence(coverage, "BRANCHES").path("status").asString()).isEqualTo("UNAVAILABLE");
-    assertThat(evidence(coverage, "BRANCHES").path("note").asString()).isEqualTo("NOT_FOUND");
+    assertThat(evidence(coverage, "BRANCHES").path("status").asString()).isEqualTo("FAILED"); // the linked project is gone
+    assertThat(evidence(coverage, "BRANCHES").path("note").asString()).isEqualTo(SonarStore.SOURCE_GONE + "NOT_FOUND");
+    assertThat(linkStatus(ep)).isEqualTo("MISSING");
     assertThat(evidence(coverage, "ISSUES").path("status").asString()).isEqualTo("FAILED");
     assertThat(evidence(coverage, "ISSUES").path("note").asString()).isEqualTo("HTTP_ERROR");
     assertThat(evidence(coverage, "PULL_REQUESTS").path("status").asString()).isEqualTo("FAILED");
     assertThat(cursor(ep, "proj:a")).isNull();
     assertThat(coverage.toString()).doesNotContain(TOKEN);
+  }
+
+  String linkStatus(long ep) {
+    return jdbc.sql("SELECT status FROM sonar_project_link WHERE endpoint_id = ?").param(ep).query(String.class).single();
+  }
+
+  @Test
+  void aProjectThatWorkedAndIsNowDeniedIsRevokedNotACapabilityGap() throws Exception {
+    SonarStub s = stub("webservices-list.developer.json");
+    long ep = sonar(s);
+    collect(ep, "proj:a");
+    assertThat(linkStatus(ep)).isEqualTo("ACTIVE");
+    s.status.put("/api/measures/component", 403);
+    s.status.put("/api/issues/search", 401);
+    s.status.put("/api/project_branches/list", 500);
+    JsonNode coverage = collect(ep, "proj:a");
+    assertThat(evidence(coverage, "MEASURES").path("status").asString()).isEqualTo("FAILED");
+    assertThat(evidence(coverage, "MEASURES").path("note").asString()).isEqualTo(SonarStore.SOURCE_GONE + "AUTH");
+    assertThat(evidence(coverage, "ISSUES").path("note").asString()).isEqualTo(SonarStore.SOURCE_GONE + "AUTH");
+    assertThat(evidence(coverage, "BRANCHES").path("note").asString()).isEqualTo("HTTP_ERROR"); // a failure, not a loss
+    assertThat(linkStatus(ep)).isEqualTo("MISSING");
+    s.status.clear();
+    collect(ep, "proj:a");
+    assertThat(linkStatus(ep)).isEqualTo("ACTIVE"); // access restored
+    s.status.put("/api/server/version", 500);
+    send(post(path(ep, "/projects/proj:a/collect")), "MANAGE_SOURCES", null, 502);
+    assertThat(linkStatus(ep)).isEqualTo("ACTIVE");
+    s.status.put("/api/server/version", 401); // the token itself was revoked
+    send(post(path(ep, "/projects/proj:a/collect")), "MANAGE_SOURCES", null, 502);
+    assertThat(linkStatus(ep)).isEqualTo("MISSING");
+  }
+
+  @Test
+  void aTokenThatNeverWorkedLeavesTheLinkActive() throws Exception {
+    SonarStub s = stub("webservices-list.developer.json");
+    s.status.put("/api/server/version", 403);
+    long ep = sonar(s);
+    link(ep, "proj:a");
+    send(post(path(ep, "/projects/proj:a/collect")), "MANAGE_SOURCES", null, 502);
+    s.status.put("/api/server/version", 500);
+    send(post(path(ep, "/projects/proj:a/collect")), "MANAGE_SOURCES", null, 502);
+    assertThat(linkStatus(ep)).isEqualTo("ACTIVE");
   }
 
   static Stream<Arguments> malformed() {
@@ -537,7 +598,7 @@ class SonarIngestTest {
   @Test
   void linkIsCreatedListedAndAudited() throws Exception {
     long ep = sonar(stub("webservices-list.community.json"));
-    String ref = "grp/app-" + SEQ.incrementAndGet();
+    String ref = gl("grp/app-" + SEQ.incrementAndGet());
     String loc = mvc.perform(as(post(path(ep, "/links")), "MANAGE_SOURCES").content(link(ref, "grp:app")))
         .andExpect(status().isCreated()).andReturn().getResponse().getHeader("Location");
     long id = jdbc.sql("SELECT id FROM sonar_project_link WHERE gitlab_project_ref = ?").param(ref).query(Long.class).single();
@@ -555,10 +616,13 @@ class SonarIngestTest {
     long ep = sonar(stub("webservices-list.community.json"));
     long other = sonar(stub("webservices-list.community.json"));
     String n = String.valueOf(SEQ.incrementAndGet());
-    send(post(path(ep, "/links")), "MANAGE_SOURCES", link("g/a" + n, "k:a" + n), 201);
+    send(post(path(ep, "/links")), "MANAGE_SOURCES", link(gl("g/a" + n), "k:a" + n), 201);
     send(post(path(ep, "/links")), "MANAGE_SOURCES", link("g/a" + n, "k:b" + n), 409); // one GitLab project, two keys
-    send(post(path(ep, "/links")), "MANAGE_SOURCES", link("g/b" + n, "k:a" + n), 409); // one key, two projects
-    send(post(path(other, "/links")), "MANAGE_SOURCES", link("g/c" + n, "k:a" + n), 201); // same key on another server is fine
+    send(post(path(ep, "/links")), "MANAGE_SOURCES", link(gl("g/b" + n), "k:a" + n), 409); // one key, two projects
+    send(post(path(other, "/links")), "MANAGE_SOURCES", link("g/a" + n, "k:a" + n), 201); // same key and project on another server is fine
+    send(post(path(ep, "/links")), "MANAGE_SOURCES", link("g/none" + n, "k:n" + n), 400); // not a discovered project
+    gl(gl("g/twice" + n));
+    send(post(path(ep, "/links")), "MANAGE_SOURCES", link("g/twice" + n, "k:t" + n), 409); // same path on two GitLab sources
     send(post(path(ep, "/links")), "MANAGE_SOURCES", link("g/d" + n, "bad key"), 400);
     send(post(path(ep, "/links")), "MANAGE_SOURCES", link("g/d?" + n, "k:d" + n), 400);
     send(post(path(ep, "/links")), "MANAGE_SOURCES", link("", "k:d"), 400);

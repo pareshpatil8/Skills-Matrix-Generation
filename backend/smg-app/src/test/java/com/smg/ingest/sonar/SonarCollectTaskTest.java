@@ -67,9 +67,9 @@ class SonarCollectTaskTest {
     long gitlab = jdbc.sql("SELECT id FROM source_endpoint WHERE name = ?").param("gl-" + run).query(Long.class).single();
     jdbc.sql("INSERT INTO gitlab_project (endpoint_id, gitlab_project_id, path_with_namespace, status) "
         + "VALUES (?, ?, ?, 'ACTIVE')").params(gitlab, run, path).update();
-    jdbc.sql("INSERT INTO sonar_project_link (endpoint_id, gitlab_project_ref, sonar_project_key, created_by) VALUES "
-        + "(?, ?, ?, (SELECT id FROM app_user WHERE username = ?))").params(endpoint, "linked/" + run, "key:" + run, "t11-" + run)
-        .update();
+    jdbc.sql("INSERT INTO sonar_project_link (endpoint_id, gitlab_project_ref, project_id, sonar_project_key, created_by) "
+        + "VALUES (?, ?, ?, ?, (SELECT id FROM app_user WHERE username = ?))")
+        .params(endpoint, "linked/" + run, project(path), "key:" + run, "t11-" + run).update();
     TestRuns.create(jdbc, run);
   }
 
@@ -95,6 +95,9 @@ class SonarCollectTaskTest {
     assertThat(first).hasSize(1);
     assertThat(task.submit(22, project("linked/21"), AS_OF)).isEqualTo(first);
     assertThat(task.submit(22, project("linked/21"), AS_OF.plusSeconds(60))).isNotEqualTo(first);
+    long linked = project("linked/21");
+    jdbc.sql("UPDATE gitlab_project SET path_with_namespace = 'renamed/21' WHERE id = ?").param(linked).update();
+    assertThat(task.submit(22, linked, AS_OF)).as("a rename keeps the link").isEqualTo(first);
     assertThat(jdbc.sql("SELECT compatibility_fingerprint FROM analysis_task WHERE id = ?").param(first.iterator().next())
         .query(String.class).single()).matches("sonar:\\d+:" + AS_OF.getEpochSecond());
     assertThat(jdbc.sql("SELECT COUNT(*) FROM task_subscriber WHERE task_id = ?").param(first.iterator().next())

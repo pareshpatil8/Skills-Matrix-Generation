@@ -2,7 +2,7 @@ package com.smg.ingest.sonar;
 
 /** Category only: no URL, token or response text is carried (they could reach logs and audit). */
 final class SonarException extends RuntimeException {
-  enum Category { AUTH, NOT_FOUND, HTTP_ERROR, TIMEOUT, UNREACHABLE, BAD_RESPONSE }
+  enum Category { AUTH, NOT_FOUND, RATE_LIMITED, HTTP_ERROR, TIMEOUT, UNREACHABLE, BAD_RESPONSE }
 
   private final transient Category category;
 

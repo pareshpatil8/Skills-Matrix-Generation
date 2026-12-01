@@ -73,6 +73,21 @@ class GitLabDiscoveryTest {
   }
 
   @Test
+  void refreshDiscoversEveryGitLabEndpointAndAFailingOneKeepsItsRows() {
+    db.jdbc.sql("INSERT INTO source_endpoint (kind, name, base_url) VALUES ('SONARQUBE', 'sq', 'https://sq')").update();
+    stub.on("/projects", new Reply(200, Map.of(), array(project(4, "a/one"))), new Reply(500, Map.of(), array()));
+    assertThat(discovery.refresh(null)).isOne(); // the Sonar endpoint is not a GitLab one
+    assertThat(discovery.refresh(db.endpointId)).isZero(); // GitLab answered 500
+    assertThat(status(4)).isEqualTo("ACTIVE:a/one");
+    assertThat(discovery.refresh(999L)).isZero();
+    GitLabEndpoints broken = new GitLabEndpoints(db.ds, id -> {
+      throw new IllegalStateException("Secret could not be processed");
+    }, url -> url, Duration.ofSeconds(5), d -> { });
+    assertThat(new GitLabDiscovery(broken, db.ds, new DataSourceTransactionManager(db.ds)).refresh(null)).isZero();
+    assertThat(status(4)).isEqualTo("ACTIVE:a/one");
+  }
+
+  @Test
   void invalidProjectRollsBackTheWholeDiscovery() {
     stub.on("/projects", new Reply(200, Map.of(), array(project(4, "a/one"))),
         new Reply(200, Map.of(), array(project(4, "a/renamed"), GitLabStub.json("{}"))));

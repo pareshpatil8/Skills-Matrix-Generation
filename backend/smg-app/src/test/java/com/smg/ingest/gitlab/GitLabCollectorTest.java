@@ -247,12 +247,36 @@ class GitLabCollectorTest {
         + "ON o.id = v.source_object_id WHERE o.external_id = '48'").query(String.class).single())
         .contains("\"updated_at\":\"2016-08-12T10:09:56.223Z\"},\"jobs\"");
     assertThat(watermark("COMMIT")).isNull();
-    assertThat(versions("COMMIT")).isZero();
+    assertThat(versions("COMMIT")).isEqualTo(2); // the merged MR's commits are still stored
 
     standard();
     run(Window.ALL, AS_OF.plusSeconds(1));
     assertThat(coverage("MR_APPROVALS")).isEqualTo("COLLECTED");
     assertThat(coverage("COMMIT")).isEqualTo("COLLECTED");
+  }
+
+  static String commit(String sha) {
+    return "{\"id\":\"" + sha + "\",\"created_at\":\"2012-01-01T00:00:00Z\",\"author_email\":\"ann@x.io\"}";
+  }
+
+  @Test
+  void aNonSquashMergeStoresItsCommitsDatedBeforeTheWatermarkButASquashOrOpenMrDoesNot() {
+    standard();
+    run(Window.ALL, AS_OF);
+    Instant mark = watermark("COMMIT");
+    stub.ok(COMMITS, "[]") // the since-filtered branch listing never returns commits older than the watermark
+        .ok(MR, array(mr(201, "2026-05-10T00:00:00Z").put("iid", 2),
+            mr(202, "2026-05-10T00:00:00Z").put("iid", 3).put("squash", true),
+            mr(203, "2026-05-10T00:00:00Z").put("iid", 4).put("state", "opened")))
+        .ok(MR + "/2/commits", "[" + commit("old1") + "," + commit("ed899a2f4b50b4370feeea94676502b42383c746") + "]")
+        .ok(MR + "/3/commits", "[" + commit("old2") + "]")
+        .ok(MR + "/4/commits", "[" + commit("old3") + "]");
+    run(Window.ALL, AS_OF.plusSeconds(60));
+    assertThat(db.jdbc.sql("SELECT o.external_id || ' ' || v.event_time FROM source_object o JOIN source_object_version v "
+        + "ON v.source_object_id = o.id WHERE o.object_type = 'COMMIT' AND o.external_id LIKE '4:old%'").query(String.class)
+        .list()).hasSize(1).allMatch(r -> r.startsWith("4:old1 2012-01-01"));
+    assertThat(versions("COMMIT")).isEqualTo(3); // a SHA already stored gets no second revision
+    assertThat(watermark("COMMIT")).isEqualTo(mark);
   }
 
   @Test

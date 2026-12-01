@@ -320,14 +320,21 @@ class SourceApiTest {
         .isEqualTo("team-a,b/c.d_e");
     manage(put("/api/v1/sources/" + id + "/scope"), "{\"include\":[\"team-a\"],\"exclude\":[\"x\"]}")
         .andExpect(status().isNoContent());
-    assertThat(reasons("SOURCE_SCOPE_UPDATED", name)).containsExactly("projectInclude  -> team-a,b/c.d_e",
-        "projectExclude  -> x", "projectInclude team-a,b/c.d_e -> team-a");
+    assertThat(reasons("SOURCE_SCOPE_UPDATED", name)).containsExactly(
+        "projectInclude 0 rules sha256:" + sha("") + " -> 2 rules sha256:" + sha("team-a,b/c.d_e"),
+        "projectExclude 0 rules sha256:" + sha("") + " -> 1 rules sha256:" + sha("x"),
+        "projectInclude 2 rules sha256:" + sha("team-a,b/c.d_e") + " -> 1 rules sha256:" + sha("team-a"));
     // legacy hand-written setting (comma or newline separated, blanks) reads back as a clean list
     jdbc.sql("UPDATE source_endpoint SET project_include = ' a , \n b,,' WHERE id = ?").param(id).update();
     manage(get("/api/v1/sources/" + id)).andExpect(jsonPath("$.projectInclude.length()").value(2))
         .andExpect(jsonPath("$.projectInclude[0]").value("a")).andExpect(jsonPath("$.projectInclude[1]").value("b"));
     manage(put("/api/v1/sources/" + id + "/scope"), "{\"include\":[],\"exclude\":[\"x\"]}").andExpect(status().isNoContent());
-    assertThat(reasons("SOURCE_SCOPE_UPDATED", name)).last().isEqualTo("projectInclude a,b -> ");
+    assertThat(reasons("SOURCE_SCOPE_UPDATED", name)).last()
+        .isEqualTo("projectInclude 2 rules sha256:" + sha("a,b") + " -> 0 rules sha256:" + sha(""));
+  }
+
+  static String sha(String joined) {
+    return com.smg.ingest.gitlab.GitLabCollector.digest("SHA-256", joined);
   }
 
   @Test
@@ -338,9 +345,15 @@ class SourceApiTest {
       manage(put(url), "{\"include\":[\"" + bad.replace("\\", "\\\\") + "\"],\"exclude\":[]}").andExpect(status().isBadRequest());
       manage(put(url), "{\"include\":[],\"exclude\":[\"" + bad.replace("\\", "\\\\") + "\"]}").andExpect(status().isBadRequest());
     }
-    String long95 = "a".repeat(95);
-    manage(put(url), "{\"include\":[\"" + long95 + "\",\"" + "b".repeat(95) + "\"],\"exclude\":[]}").andExpect(status().isBadRequest());
-    manage(put(url), "{\"include\":[\"" + long95 + "\",\"" + "b".repeat(94) + "\"],\"exclude\":[]}").andExpect(status().isNoContent());
+    // the joined list must fit the 4000-character column: 19 rules of 200 plus one of 181 is exactly 4000
+    StringBuilder many = new StringBuilder();
+    for (int i = 0; i < 19; i++) {
+      many.append('"').append(String.valueOf((char) ('a' + i)).repeat(200)).append("\",");
+    }
+    manage(put(url), "{\"include\":[" + many + "\"" + "t".repeat(182) + "\"],\"exclude\":[]}").andExpect(status().isBadRequest());
+    manage(put(url), "{\"include\":[" + many + "\"" + "t".repeat(181) + "\"],\"exclude\":[]}").andExpect(status().isNoContent());
+    assertThat(jdbc.sql("SELECT LENGTH(project_include) FROM source_endpoint WHERE id = ?").param(id).query(Integer.class)
+        .single()).isEqualTo(4000);
     manage(put(url), "{\"include\":[\"" + "a".repeat(201) + "\"],\"exclude\":[]}").andExpect(status().isBadRequest());
     manage(put(url), "{\"include\":[null],\"exclude\":[]}").andExpect(status().isBadRequest());
     manage(put(url), "{\"include\":[]}").andExpect(status().isBadRequest());

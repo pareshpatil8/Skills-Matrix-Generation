@@ -16,3 +16,4 @@ smg.bootstrap.admin:
 # Workers stay off in tests: shared-DB tests create tasks that must not be claimed.
 smg.worker.enabled: false
 smg.webhook.drain-cron: "-"
+smg.gitlab.discovery-cron: "-"

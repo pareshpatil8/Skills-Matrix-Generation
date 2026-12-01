@@ -89,6 +89,46 @@ class EvidenceTest {
   }
 
   @Test
+  void aSonarReferenceShowsAndIsFlaggedWhenItsLinkWentMissing() {
+    scored();
+    reference(test, "src/T.java", 1);
+    long sonar = db.insert("INSERT INTO source_endpoint (kind, name, base_url) VALUES ('SONARQUBE', 'sq', 'https://sq')");
+    long link = db.insert("INSERT INTO sonar_project_link (endpoint_id, gitlab_project_ref, project_id, sonar_project_key, "
+        + "created_by) VALUES (?, 'g/b', ?, 'k:b', ?)", sonar, db.project2, db.user("linker"));
+    db.jdbc.sql("UPDATE source_object SET project_id = NULL, sonar_project_link_id = ? WHERE id = (SELECT "
+        + "source_object_id FROM source_object_version WHERE id = (SELECT object_version_id FROM technical_observation "
+        + "WHERE id = ?))").params(link, test).update();
+    long score = score(db.competencyC);
+    assertThat(controller.evidence(score, 0, 50).items().get(1).references()).extracting(Reference::sourceAvailable)
+        .containsExactly(true);
+    db.jdbc.sql("UPDATE sonar_project_link SET status = 'MISSING' WHERE id = ?").param(link).update();
+    assertThat(controller.evidence(score, 0, 50).items().get(1).references()).extracting(Reference::sourceAvailable)
+        .containsExactly(false);
+  }
+
+  @Test
+  void moreThanAThousandContributionsAreQueriedInChunks() {
+    scored();
+    long score = score(db.competencyC);
+    List<Long> real = new java.util.ArrayList<>();
+    Scorer.JSON.readTree(db.jdbc.sql("SELECT explanation_json FROM competency_score WHERE id = ?").param(score)
+        .query(String.class).single()).path("contributions").forEach(c -> real.add(c.asLong()));
+    List<Long> many = new java.util.ArrayList<>(java.util.stream.LongStream.range(0, 1200).map(i -> -1 - i).boxed().toList());
+    many.set(0, real.get(0));
+    many.set(1100, real.get(1)); // in the third chunk
+    db.jdbc.sql("UPDATE competency_score SET explanation_json = ? WHERE id = ?")
+        .params("{\"contributions\":" + many + "}", score).update();
+    Evidence e = controller.evidence(score, 0, 50);
+    assertThat(e.total()).isEqualTo(2);
+    assertThat(e.items()).extracting(Item::observationId).containsExactly(sql, test);
+    assertThat(e.items().get(1).contributions()).hasSize(1);
+    EvidenceController.In in = EvidenceController.in("c.id", many.subList(0, 1001));
+    assertThat(in.sql()).isEqualTo("(c.id IN (:in0) OR c.id IN (:in500) OR c.id IN (:in1000))");
+    assertThat(in.params().values()).extracting(List::size).containsExactly(500, 500, 1);
+    assertThat(EvidenceController.in("x", many.subList(0, 500)).sql()).isEqualTo("(x IN (:in0))");
+  }
+
+  @Test
   void pagesOverObservationsAndAnEmptyPageStillReportsTheTotal() {
     scored();
     long score = score(db.competencyC);

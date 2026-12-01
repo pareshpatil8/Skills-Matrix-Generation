@@ -9,8 +9,10 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -20,6 +22,7 @@ import com.smg.audit.AuditService;
 import com.smg.extract.ExtractionTask;
 import com.smg.identity.AttributionTask;
 import com.smg.ingest.gitlab.GitLabCollector;
+import com.smg.ingest.gitlab.GitLabDiscovery;
 import com.smg.ingest.sonar.SonarCollectTask;
 import com.smg.orchestration.EngineFixture;
 import com.smg.orchestration.JobService;
@@ -45,12 +48,13 @@ class RunServiceTest {
   final AssessmentDb db = new AssessmentDb();
   final AuditService audit = mock(AuditService.class);
   final GitLabCollector collector = mock(GitLabCollector.class);
+  final GitLabDiscovery discovery = mock(GitLabDiscovery.class);
   final SonarCollectTask sonar = mock(SonarCollectTask.class);
   final AttributionTask attribution = mock(AttributionTask.class);
   final ExtractionTask extraction = mock(ExtractionTask.class);
   final ScoringTask scoring = mock(ScoringTask.class);
   final Clock clock = Clock.fixed(NOW.toInstant(), ZoneOffset.UTC);
-  final RunService runs = new RunService(db.jdbc, db.txm, audit, collector, sonar, attribution, extraction, scoring, clock);
+  final RunService runs = new RunService(db.jdbc, db.txm, audit, collector, discovery, sonar, attribution, extraction, scoring, clock);
   final ProfileService profiles = new ProfileService(db.jdbc, db.txm, audit);
   final AtomicLong taskIds = new AtomicLong(100);
 
@@ -84,6 +88,19 @@ class RunServiceTest {
       assertThat(e.getStatusCode()).isEqualTo(status);
       assertThat(e.getReason()).isEqualTo(reason);
     });
+  }
+
+  @Test
+  void discoveryRunsBeforeTheScopeIsFrozen() {
+    long[] found = new long[1];
+    doAnswer(i -> {
+      found[0] = db.project(77, "g/new", "ACTIVE");
+      return 1;
+    }).when(discovery).refresh(null);
+    long id = runs.start(RunType.BASELINE, null, select(null, null, null, null, null), "op");
+    assertThat(db.members("run_scope_project", id)).contains(found[0] + ":ALL_ACTIVE");
+    runs.start(RunType.TARGETED_DELTA, null, select(null, Set.of(db.ga), null, null, null), "op");
+    verify(discovery, times(1)).refresh(null); // a targeted delta names known projects: no discovery
   }
 
   @Test
@@ -188,7 +205,7 @@ class RunServiceTest {
   void equalScopesShareAScopeKeyAndDifferentOnesDoNot() {
     String a = (String) run(runs.start(RunType.BASELINE, null, window(12, null, null), "op")).get("SCOPE_KEY");
     Clock later = Clock.offset(clock, java.time.Duration.ofDays(1));
-    RunService tomorrow = new RunService(db.jdbc, db.txm, audit, collector, sonar, attribution, extraction, scoring, later);
+    RunService tomorrow = new RunService(db.jdbc, db.txm, audit, collector, discovery, sonar, attribution, extraction, scoring, later);
     assertThat(run(tomorrow.start(RunType.SCHEDULED_DELTA, null, window(12, null, null), "op")).get("SCOPE_KEY"))
         .isEqualTo(a).asString().hasSize(36);
     assertThat(run(runs.start(RunType.BASELINE, null, window(6, null, null), "op")).get("SCOPE_KEY")).isNotEqualTo(a);
@@ -226,6 +243,7 @@ class RunServiceTest {
     db.jdbc.sql("UPDATE gitlab_project SET status = 'MISSING' WHERE id = ?").param(db.gxc).update();
     profiles.create("c", scheduled, "op");
     assertThat(runs.startScheduled()).isEqualTo(2);
+    verify(discovery, times(1)).refresh(null); // once per tick, not per profile
     assertThat(db.jdbc.sql("SELECT p.name FROM assessment_run r JOIN profile_version v ON v.id = r.profile_version_id "
         + "JOIN assessment_profile p ON p.id = v.profile_id WHERE r.run_type = 'SCHEDULED_DELTA' ORDER BY r.id")
         .query(String.class).list()).containsExactly("a", "c");

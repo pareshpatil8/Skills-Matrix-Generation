@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.smg.assessment.RunService;
+import com.smg.ingest.gitlab.GitLabDiscovery;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -32,6 +33,7 @@ class DeltaSchedulerTest {
 
   final TestDb db = new TestDb();
   final RunService runs = mock(RunService.class);
+  final GitLabDiscovery discovery = mock(GitLabDiscovery.class);
 
   @AfterEach
   void close() {
@@ -39,7 +41,7 @@ class DeltaSchedulerTest {
   }
 
   DeltaScheduler scheduler(String holder) {
-    return new DeltaScheduler(db.ds, new DataSourceTransactionManager(db.ds), runs, holder, LEASE, db.clock);
+    return new DeltaScheduler(db.ds, new DataSourceTransactionManager(db.ds), runs, discovery, holder, LEASE, db.clock);
   }
 
   String holder() {
@@ -69,6 +71,14 @@ class DeltaSchedulerTest {
     assertThat(b.tick()).isZero();
     assertThat(holder()).isEqualTo("A");
     assertThat(leaseUntil().toInstant()).isEqualTo(db.clock.instant().plus(LEASE));
+  }
+
+  @Test
+  void dailyDiscoveryRunsOnlyOnTheLockHolder() {
+    when(discovery.refresh(null)).thenReturn(3);
+    assertThat(scheduler("A").discover()).isEqualTo(3);
+    assertThat(scheduler("B").discover()).isZero();
+    verify(discovery, times(1)).refresh(null);
   }
 
   @Test
@@ -127,9 +137,9 @@ class DeltaSchedulerTest {
 
   @Test
   void leaseMustBePositive() {
-    assertThatThrownBy(() -> new DeltaScheduler(db.ds, new DataSourceTransactionManager(db.ds), runs, "A",
+    assertThatThrownBy(() -> new DeltaScheduler(db.ds, new DataSourceTransactionManager(db.ds), runs, discovery, "A",
         Duration.ZERO, db.clock)).isInstanceOf(IllegalArgumentException.class);
-    assertThat(new DeltaScheduler(db.ds, new DataSourceTransactionManager(db.ds), runs, "A", Duration.ofMillis(1),
+    assertThat(new DeltaScheduler(db.ds, new DataSourceTransactionManager(db.ds), runs, discovery, "A", Duration.ofMillis(1),
         db.clock).acquire()).isTrue();
   }
 }
