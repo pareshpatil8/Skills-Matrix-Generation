@@ -364,13 +364,13 @@ tasks:
     title: Progression, backfill, corrections, human ratings
     depends_on: [T24]
     effort: 4
-    status: RUNNING
+    status: TESTING
     external: false
     owner: agent-c
     branch: null
     base_commit: b97ce71
     head_commit: null
-    lease_expires_at: '2026-12-01T21:58:04Z'
+    lease_expires_at: '2026-12-02T00:15:28Z'
     retry_count: 0
   - id: T26
     parent: P7
