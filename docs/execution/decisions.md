@@ -12,3 +12,4 @@ Binding pre-kickoff decisions: see PENDING_ITEMS_RESOLUTION.md §1, §11, §12.
 - 2026-11-30 | DEC-008 | R0 re-review Sev3 tracked as T32 (P0), blocks T30. Flyway migrations frozen after R0 fixes. gate.sh: MAVEN_SKIP_RC=1 + forced gate thresholds; multi-task single run.
 - 2026-11-30 | DEC-009 | Frontend gate adds tsc type-check (app + spec) before Vitest/Stryker (gap found by agent-b in T35). UI-16 accessible with MANAGE_USERS or VIEW_AUDIT.
 - 2026-11-30 | DEC-010 | Agents verify in private rsync copies (shared target/ race seen in T13). T23 must add FK run_control.run_id -> assessment_run (T13 request).
+- 2026-12-01 | DEC-011 | Accepted R1-fix-a extension: source create/alias change also require the secret. Deployment (T29): set server.forward-headers-strategy behind reverse proxy (per-IP throttle). T17 prod qwen config also in T29.
