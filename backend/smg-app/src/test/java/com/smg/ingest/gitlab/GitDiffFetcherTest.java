@@ -142,6 +142,7 @@ class GitDiffFetcherTest {
         procs = ProcessHandle.current().descendants().toList();
       }
       assertThat(procs).hasSizeGreaterThanOrEqualTo(2);
+      List<ProcessHandle> direct = ProcessHandle.current().children().toList(); // git itself, captured while alive
       if (interrupt) {
         worker.interrupt();
       }
@@ -149,6 +150,9 @@ class GitDiffFetcherTest {
       assertThat(error.get()).isInstanceOf(GitFetchException.class).hasMessage(message);
       assertThat(((GitFetchException) error.get()).retryable).isTrue();
       assertThat(flag.get()).isEqualTo(interrupt);
+      // stop() reaps the direct git child before the exception leaves run(); without it git would still be blocked
+      // reading the silent socket here (it only dies later, once its working directory is gone).
+      assertThat(direct).isNotEmpty().noneMatch(ProcessHandle::isAlive);
       for (long end = System.nanoTime() + Duration.ofSeconds(10).toNanos();
           procs.stream().anyMatch(ProcessHandle::isAlive) && System.nanoTime() < end;) {
         Thread.sleep(50);
