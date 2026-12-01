@@ -494,13 +494,13 @@ tasks:
     title: Independent review of phase P5
     depends_on: [T20, T21, T22]
     effort: 1
-    status: READY
+    status: RUNNING
     external: false
-    owner: null
+    owner: reviewer
     branch: null
-    base_commit: null
+    base_commit: 15b3e75311e082dd1a71e8a2e10b377dcd518669
     head_commit: null
-    lease_expires_at: null
+    lease_expires_at: '2026-12-01T16:06:16Z'
     retry_count: 0
   - id: R6
     parent: P6
@@ -663,13 +663,13 @@ tasks:
     title: GitLab pipeline collection includes triggering user (for PIPELINE_TRIGGER attribution)
     depends_on: [T07]
     effort: 1
-    status: READY
+    status: RUNNING
     external: false
-    owner: null
-    branch: null
-    base_commit: null
+    owner: agent-a
+    branch: task/T39
+    base_commit: 15b3e75311e082dd1a71e8a2e10b377dcd518669
     head_commit: null
-    lease_expires_at: null
+    lease_expires_at: '2026-12-01T16:06:16Z'
     retry_count: 0
   - id: T40
     parent: P4
