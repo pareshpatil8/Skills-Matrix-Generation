@@ -79,10 +79,40 @@ class MigrationTest {
     }
     tables.remove("FLYWAY_SCHEMA_HISTORY");
     assertEquals(List.of("ANALYSIS_TASK", "API_SLOT_LEASE", "APP_PERMISSION", "APP_ROLE", "APP_ROLE_PERMISSION", "APP_USER", "APP_USER_ROLE",
-        "AUDIT_EVENT", "COLLECTION_BATCH", "COLLECTION_COVERAGE", "CREDENTIAL_ALIAS", "EXECUTION_DOMAIN", "GITLAB_PROJECT",
-        "MODEL_CONFIG_VERSION", "RUN_CONTROL", "SCHEDULER_LOCK", "SOURCE_ENDPOINT", "SOURCE_OBJECT", "SOURCE_OBJECT_VERSION",
-        "SOURCE_SYNC_CURSOR",
-        "SPRING_SESSION", "SPRING_SESSION_ATTRIBUTES", "TASK_ATTEMPT", "TASK_DEPENDENCY", "TASK_SUBSCRIBER"), tables.stream().sorted().toList());
+        "AUDIT_EVENT", "COLLECTION_BATCH", "COLLECTION_COVERAGE", "COMPETENCY", "COMPETENCY_INDICATOR",
+        "CREDENTIAL_ALIAS", "EXECUTION_DOMAIN", "GITLAB_PROJECT",
+        "MODEL_CONFIG_VERSION", "ROLE_TARGET", "RUN_CONTROL", "SCHEDULER_LOCK", "SKILL_CANDIDATE", "SOURCE_ENDPOINT", "SOURCE_OBJECT",
+        "SOURCE_OBJECT_VERSION", "SOURCE_SYNC_CURSOR",
+        "SPRING_SESSION", "SPRING_SESSION_ATTRIBUTES", "TASK_ATTEMPT", "TASK_DEPENDENCY", "TASK_SUBSCRIBER", "TAXONOMY_VERSION",
+        "TECHNOLOGY"), tables.stream().sorted().toList());
+  }
+
+  /** D-03: the pilot taxonomy (Java/Spring Boot, Angular, Oracle SQL) is seeded as an EXPERIMENTAL DRAFT, never ACTIVE. */
+  @Test
+  void pilotTaxonomyIsSeededAsAnExperimentalDraft() throws SQLException {
+    try (Connection c = connect(); Statement s = c.createStatement()) {
+      try (ResultSet rs = s.executeQuery("SELECT status, experimental, approved_by, activated_at FROM taxonomy_version")) {
+        assertTrue(rs.next());
+        assertEquals("DRAFT", rs.getString(1));
+        assertEquals(1, rs.getInt(2));
+        assertEquals(0, rs.getLong(3));
+        assertTrue(rs.wasNull());
+        assertEquals(null, rs.getObject(4));
+        assertTrue(!rs.next());
+      }
+      try (ResultSet rs = s.executeQuery("SELECT code FROM technology ORDER BY code")) {
+        List<String> codes = new ArrayList<>();
+        while (rs.next()) {
+          codes.add(rs.getString(1));
+        }
+        assertEquals(List.of("ANGULAR", "JAVA_SPRING_BOOT", "ORACLE_SQL"), codes);
+      }
+      try (ResultSet rs = s.executeQuery("SELECT COUNT(*), COUNT(DISTINCT competency_id) FROM competency_indicator")) {
+        assertTrue(rs.next());
+        assertEquals(21, rs.getInt(1));
+        assertEquals(3, rs.getInt(2));
+      }
+    }
   }
 
   @Test
@@ -160,7 +190,17 @@ class MigrationTest {
       "INSERT INTO model_config_version (model_identifier, endpoint_ref, prompt_version, schema_version, transport) "
           + "VALUES ('m', 'https://q', 'p', 's', 'FTP')",
       "INSERT INTO task_attempt (task_id, model_config_id, attempt_mode, status, latency_ms, started_at) "
-          + "VALUES (900001, 424242, 'PRIMARY', 'SUCCEEDED', 1, CURRENT_TIMESTAMP)"
+          + "VALUES (900001, 424242, 'PRIMARY', 'SUCCEEDED', 1, CURRENT_TIMESTAMP)",
+      // taxonomy (V11): status set, unique name, ACTIVE <=> slot 1, approval recorded, level 0..10, candidate status
+      "INSERT INTO taxonomy_version (name, status) VALUES ('x', 'LIVE')",
+      "INSERT INTO taxonomy_version (name, status) VALUES ('Pilot taxonomy (EXPERIMENTAL)', 'DRAFT')",
+      "INSERT INTO taxonomy_version (name, status, active_slot) VALUES ('x', 'DRAFT', 1)",
+      "INSERT INTO taxonomy_version (name, status, active_slot) VALUES ('x', 'ACTIVE', 1)",
+      "INSERT INTO taxonomy_version (name, status) VALUES ('x', 'RETIRED')",
+      "INSERT INTO technology (taxonomy_version_id, code, name) SELECT id, 'JAVA_SPRING_BOOT', 'dup' FROM taxonomy_version",
+      "INSERT INTO role_target (taxonomy_version_id, role_code, competency_id, target_level) "
+          + "SELECT taxonomy_version_id, 'R', id, 11 FROM competency",
+      "INSERT INTO skill_candidate (technology_code, code, name, status, proposed_by) VALUES ('T', 'C', 'N', 'ACCEPTED', 'u')"
   })
   void constraintsRejectInvalidRows(String sql) throws SQLException {
     try (Connection c = connect(); Statement s = c.createStatement()) {
