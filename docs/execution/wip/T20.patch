@@ -3359,6 +3359,23 @@ index b02c137..33fd7b3 100644
    })
    void constraintsRejectInvalidRows(String sql) throws SQLException {
      try (Connection c = connect(); Statement s = c.createStatement()) {
+diff --git a/docs/execution/reports/T20.md b/docs/execution/reports/T20.md
+new file mode 100644
+index 0000000..af64693
+--- /dev/null
++++ b/docs/execution/reports/T20.md
+@@ -0,0 +1,11 @@
++# T20 report
++Task: T20 / Parent: P5 / Status: gate pending (see below) / Commit: task/T20 (local, not pushed)
++
++Delivered in `com.smg.taxonomy`: versioned taxonomy (DRAFT/ACTIVE/RETIRED, single ACTIVE, approver+time, clone), CRUD for technologies/competencies/indicators/role targets on DRAFT (audited, `MANAGE_TAXONOMY`), POI Excel import (row-level errors, all-or-nothing) and export (formula escaping), emerging-skill candidates (`APPROVE_METHODOLOGY`), Caffeine cache for ACTIVE reads, OpenAPI updated, root pom `poi` version property.
++
++Migration: **V11__taxonomy.sql** (schema + EXPERIMENTAL pilot DRAFT seed for Java/Spring Boot, Angular, Oracle SQL; not activated). V9/V10 left reserved.
++
++Recovery: restored uncommitted work; `mvn verify` failed only JaCoCo on `TaxonomyExcel` (default constructor, null-parent branches). Fixed with a private constructor and `missingParentCodesReportOnlyTheMissingField`.
++
++Tests: TaxonomyApiTest, TaxonomyCandidateTest, TaxonomyExcelTest, MigrationTest.
++Blockers: none known. New task requests: none.
 diff --git a/pom.xml b/pom.xml
 index 4539b4e..e59c3a1 100644
 --- a/pom.xml
