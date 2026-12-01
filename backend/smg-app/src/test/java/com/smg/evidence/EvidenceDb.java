@@ -100,8 +100,24 @@ final class EvidenceDb implements AutoCloseable {
   }
 
   long attempt(long task, long modelConfig) {
+    return attempt(task, modelConfig, "PRIMARY");
+  }
+
+  long attempt(long task, long modelConfig, String mode) {
     return insert("INSERT INTO task_attempt (task_id, model_config_id, attempt_mode, status, latency_ms, started_at) "
-        + "VALUES (?, ?, 'PRIMARY', 'SUCCEEDED', 1, CURRENT_TIMESTAMP)", task, modelConfig);
+        + "VALUES (?, ?, ?, 'SUCCEEDED', 1, CURRENT_TIMESTAMP)", task, modelConfig, mode);
+  }
+
+  /** The CPU fallback's model config. */
+  long fallbackConfig() {
+    return insert("INSERT INTO model_config_version (model_identifier, endpoint_ref, prompt_version, "
+        + "schema_version, transport) VALUES ('cpu', 'https://f', 'evidence-1', 'finding-1', 'HTTPS')");
+  }
+
+  /** An ANALYZE task row for the part, as the pipeline would have created it. */
+  long analyzeTask(String kind, long modelConfig) {
+    return insert("INSERT INTO analysis_task (compatibility_fingerprint, task_type, state, max_attempts) "
+        + "VALUES (?, 'ANALYZE', 'SUCCEEDED', 3)", kind + ":" + result + ":" + modelConfig + ":1.1.0");
   }
 
   List<Long> versions() {

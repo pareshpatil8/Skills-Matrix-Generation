@@ -39,6 +39,12 @@ class FallbackRecheck {
         .params(recheckTaskId, at.withOffsetSameInstant(ZoneOffset.UTC), taskId).update();
   }
 
+  /** The primary's verdict on a flagged item; a repeated recheck overwrites it. */
+  void recordOutcome(long taskId, TriageVerdict verdict, OffsetDateTime at) {
+    jdbc.sql("UPDATE fallback_recheck SET primary_verdict = ?, rechecked_at = ? WHERE task_id = ?")
+        .params(verdict.name(), at.withOffsetSameInstant(ZoneOffset.UTC), taskId).update();
+  }
+
   long taskByFingerprint(String fingerprint) {
     return jdbc.sql("SELECT id FROM analysis_task WHERE compatibility_fingerprint = ?").param(fingerprint)
         .query(Long.class).single();

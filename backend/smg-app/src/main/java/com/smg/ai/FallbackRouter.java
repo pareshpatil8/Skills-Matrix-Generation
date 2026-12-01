@@ -21,7 +21,7 @@ import org.springframework.scheduling.annotation.Scheduled;
  * deferred: the handler must stop. Slot contention (NO_SLOT) only waits, it never reaches the fallback. Other primary failures (rejected, truncated, TLS) are not outages and propagate.
  */
 public class FallbackRouter {
-  static final String RECHECK_TYPE = "TRIAGE_RECHECK";
+  public static final String RECHECK_TYPE = "TRIAGE_RECHECK";
 
   private final QwenService primary;
   private final FallbackService fallback;
@@ -57,6 +57,22 @@ public class FallbackRouter {
         engine.defer(lease, down + "; fallback failed: " + f.kind(), props.deferFor());
         return Optional.empty();
       }
+    }
+  }
+
+  /**
+   * Re-runs the triage of a flagged fallback verdict on the primary only and records the answer on fallback_recheck.
+   * Empty when the primary is down or busy: the re-check task waits (never fails). Other failures propagate.
+   */
+  public Optional<TriageVerdict> recheck(Lease lease, long flaggedTaskId, long primaryConfigId, String item) {
+    try {
+      TriageVerdict verdict = Triage.parse(primary.chat(lease.taskId(), primaryConfigId, Triage.prompt(item))
+          .content());
+      rechecks.recordOutcome(flaggedTaskId, verdict, OffsetDateTime.now(clock));
+      return Optional.of(verdict);
+    } catch (PrimaryUnavailable | QwenException e) {
+      engine.defer(lease, waitReason(e), props.deferFor());
+      return Optional.empty();
     }
   }
 

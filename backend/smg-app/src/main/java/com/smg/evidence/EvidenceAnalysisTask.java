@@ -7,6 +7,8 @@ import com.smg.ai.QwenException;
 import com.smg.ai.QwenService;
 import com.smg.ai.QwenService.ChatResult;
 import com.smg.ai.QwenService.Message;
+import com.smg.ai.TriageResult;
+import com.smg.ai.TriageVerdict;
 import com.smg.evidence.Validator.Accept;
 import com.smg.evidence.Validator.Reject;
 import com.smg.evidence.Validator.Verdict;
@@ -23,6 +25,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
@@ -32,7 +35,10 @@ import tools.jackson.databind.JsonNode;
  * validates every finding and records it as an accepted observation or a quarantined finding before completing. The
  * task fingerprint holds the part and the model, prompt and validator versions, so an analysed input is attached to,
  * never re-sent. On a primary outage semantic work waits unless the fallback is SEMANTIC_QUALIFIED: a TRIAGE_ONLY
- * fallback only yields a {@code TriageResult}, which this task never consumes, so it cannot produce a claim.
+ * fallback only yields a {@code TriageResult}, which this task never consumes, so it cannot produce a claim. With a
+ * router configured and the primary unavailable the part is triaged first, by the fallback (PR-F020): SKIP and LOW_VALUE end the task without a claim, and a
+ * fallback verdict is re-checked by the primary later ({@link TriageRecheckTask}). A {@code reassess:} task skips
+ * triage and uses the primary only.
  */
 @Component
 @ConditionalOnProperty(prefix = "smg.ai.qwen", name = "base-url")
@@ -41,6 +47,12 @@ public class EvidenceAnalysisTask implements TaskHandler {
   static final String PROMPT_VERSION = "evidence-1";
   static final Duration DEFER_FOR = Duration.ofMinutes(1);
   static final String SCHEMA_VERSION = "finding-1";
+  /** Triage calls are logged under their own model config, not the analysis one. */
+  static final String TRIAGE_PROMPT_VERSION = "triage-1";
+  static final String TRIAGE_SCHEMA_VERSION = "verdict-1";
+  static final int TRIAGE_ITEM_CHARS = 8000;
+  /** Fingerprint prefix of a primary-only re-analysis (fallback reassessment or a disagreeing triage recheck). */
+  static final String REASSESS = "reassess";
   static final String SYSTEM = "You review one GitLab merge request part for a developer competency assessment. Reply "
       + "with JSON only: {\"findings\":[...]} (an empty array when nothing qualifies). Each finding has exactly these "
       + "fields: objectVersionId, path, lineFrom, lineTo (new-file line numbers as listed), developerId and "
@@ -85,6 +97,20 @@ public class EvidenceAnalysisTask implements TaskHandler {
     }
   }
 
+  /**
+   * Queues a primary-only ANALYZE of one part again, bypassing triage (PR-F020, DRD §7.3). The result supersedes any
+   * fallback observation of the same input. False when that re-analysis was already queued.
+   */
+  public boolean reanalyse(long resultId) {
+    long config = primary.modelConfigId(PROMPT_VERSION, SCHEMA_VERSION);
+    try {
+      engine.create(REASSESS + ":" + resultId + ":" + config + ":" + Validator.VERSION, TASK_TYPE, 0, Set.of());
+      return true;
+    } catch (DuplicateKeyException e) {
+      return false;
+    }
+  }
+
   @Override
   public String taskType() {
     return TASK_TYPE;
@@ -95,10 +121,25 @@ public class EvidenceAnalysisTask implements TaskHandler {
     String[] key = lease.fingerprint().split(":");
     long resultId = Long.parseLong(key[1]);
     long config = Long.parseLong(key[2]);
+    boolean reassess = key[0].equals(REASSESS); // primary only, triage already agreed or the fallback answered
     engine.start(lease);
     Part part = Part.load(jdbc, resultId);
+    if (router.isPresent() && !reassess && !primary.available()) { // healthy primary: no extra Qwen call
+      Optional<TriageResult> triage = router.get().triage(lease,
+          primary.modelConfigId(TRIAGE_PROMPT_VERSION, TRIAGE_SCHEMA_VERSION),
+          fallback.orElseThrow().modelConfigId(TRIAGE_PROMPT_VERSION, TRIAGE_SCHEMA_VERSION), triageItem(part));
+      if (triage.isEmpty()) {
+        return; // deferred by the router
+      }
+      TriageVerdict verdict = triage.get().verdict();
+      if (verdict != TriageVerdict.ANALYSE_WITH_PRIMARY) {
+        engine.beginValidation(lease);
+        engine.complete(lease, "{\"triage\":\"" + verdict + "\",\"source\":\"" + triage.get().source() + "\"}");
+        return;
+      }
+    }
     List<Message> prompt = prompt(part);
-    Optional<ChatResult> reply = router.isPresent()
+    Optional<ChatResult> reply = router.isPresent() && !reassess
         ? router.get().semantic(lease, config, fallback.orElseThrow().modelConfigId(PROMPT_VERSION, SCHEMA_VERSION),
             prompt, checkpoint(resultId))
         : unrouted(lease, config, prompt, resultId);
@@ -144,6 +185,16 @@ public class EvidenceAnalysisTask implements TaskHandler {
       engine.defer(lease, FallbackRouter.waitReason(e), DEFER_FOR);
       return Optional.empty();
     }
+  }
+
+  /** What triage sees: the part's facts and its new-side lines, bounded for a small model. */
+  static String triageItem(Part part) {
+    StringBuilder item = new StringBuilder("facts ").append(part.factsJson());
+    part.files().forEach((path, file) -> {
+      item.append("\nfile ").append(path);
+      file.lines().values().forEach(line -> item.append('\n').append(line));
+    });
+    return item.substring(0, Math.min(item.length(), TRIAGE_ITEM_CHARS));
   }
 
   private static String checkpoint(long resultId) {

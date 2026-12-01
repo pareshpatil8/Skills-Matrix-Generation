@@ -1,8 +1,10 @@
 package com.smg.evidence;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -17,6 +19,8 @@ import com.smg.ai.QwenException;
 import com.smg.ai.QwenService;
 import com.smg.ai.QwenService.ChatResult;
 import com.smg.ai.QwenService.Message;
+import com.smg.ai.TriageResult;
+import com.smg.ai.TriageVerdict;
 import com.smg.audit.AuditService;
 import com.smg.orchestration.EngineFixture;
 import com.smg.orchestration.JobService;
@@ -43,6 +47,13 @@ class EvidenceAnalysisTaskTest {
 
   EvidenceAnalysisTaskTest() {
     when(primary.modelConfigId("evidence-1", "finding-1")).thenReturn(db.config);
+    when(primary.modelConfigId("triage-1", "verdict-1")).thenReturn(55L);
+    when(fallback.modelConfigId("triage-1", "verdict-1")).thenReturn(88L);
+  }
+
+  void triage(Lease lease, TriageVerdict verdict, TriageResult.Source source) {
+    when(router.triage(eq(lease), eq(55L), eq(88L), org.mockito.ArgumentMatchers.startsWith("facts {")))
+        .thenReturn(Optional.of(new TriageResult(verdict, source)));
   }
 
   @AfterEach
@@ -129,6 +140,7 @@ class EvidenceAnalysisTaskTest {
     when(fallback.modelConfigId("evidence-1", "finding-1")).thenReturn(77L);
     routed.submit(7, "x1", db.versions());
     Lease lease = claim();
+    triage(lease, TriageVerdict.ANALYSE_WITH_PRIMARY, TriageResult.Source.PRIMARY);
     when(router.semantic(eq(lease), eq(db.config), eq(77L), anyList(), eq("{\"extractionResult\":" + db.result + "}")))
         .thenReturn(Optional.empty());
     routed.run(lease);
@@ -194,14 +206,99 @@ class EvidenceAnalysisTaskTest {
     when(fallback.modelConfigId("evidence-1", "finding-1")).thenReturn(fallbackConfig);
     routed.submit(7, "x1", db.versions());
     Lease lease = claim();
+    triage(lease, TriageVerdict.ANALYSE_WITH_PRIMARY, TriageResult.Source.FALLBACK);
     when(router.semantic(eq(lease), eq(db.config), eq(fallbackConfig), anyList(), anyStringJson())).thenAnswer(i -> {
-      db.attempt(lease.taskId(), fallbackConfig);
+      db.attempt(lease.taskId(), fallbackConfig, "FALLBACK");
       return Optional.of(new ChatResult(findings(db.finding()), "cpu", null, null));
     });
     routed.run(lease);
     assertThat(result(lease.taskId())).startsWith("SUCCEEDED {\"accepted\":1");
     assertThat(db.jdbc.sql("SELECT model_config_id FROM technical_observation").query(Long.class).single())
         .isEqualTo(fallbackConfig);
+  }
+
+  EvidenceAnalysisTask routed() {
+    return new EvidenceAnalysisTask(db.jdbc, engine, jobs, primary, Optional.of(router), Optional.of(fallback),
+        db.evidence);
+  }
+
+  @Test
+  void aTriagedAwayPartEndsWithoutAnyClaimAndNeverReachesSemanticWork() {
+    EvidenceAnalysisTask routed = routed();
+    routed.submit(7, "x1", db.versions());
+    Lease lease = claim();
+    triage(lease, TriageVerdict.LOW_VALUE, TriageResult.Source.FALLBACK);
+    routed.run(lease);
+    assertThat(result(lease.taskId())).isEqualTo("SUCCEEDED {\"triage\":\"LOW_VALUE\",\"source\":\"FALLBACK\"}");
+    verify(router, never()).semantic(any(), anyLong(), anyLong(), anyList(), any());
+    assertThat(db.count("technical_observation") + db.count("quarantined_finding")).isZero();
+  }
+
+  @Test
+  void aHealthyPrimaryIsNotTriagedSoEachPartCostsOneQwenCall() {
+    when(primary.available()).thenReturn(true);
+    EvidenceAnalysisTask routed = routed();
+    routed.submit(7, "x1", db.versions());
+    Lease lease = claim();
+    when(router.semantic(eq(lease), eq(db.config), eq(77L), anyList(), anyStringJson())).thenAnswer(i -> {
+      db.attempt(lease.taskId(), db.config);
+      return Optional.of(new ChatResult(findings(db.finding()), "qwen", 1, 1));
+    });
+    when(fallback.modelConfigId("evidence-1", "finding-1")).thenReturn(77L);
+    routed.run(lease);
+    assertThat(result(lease.taskId())).startsWith("SUCCEEDED {\"accepted\":1");
+    verify(router, never()).triage(any(), anyLong(), anyLong(), anyString());
+    verify(router, times(1)).semantic(any(), anyLong(), anyLong(), anyList(), any());
+    verify(primary, never()).chat(anyLong(), anyLong(), anyList());
+  }
+
+  @Test
+  void aDeferredTriageStopsTheTask() {
+    EvidenceAnalysisTask routed = routed();
+    routed.submit(7, "x1", db.versions());
+    Lease lease = claim();
+    when(router.triage(eq(lease), eq(55L), eq(88L), anyString())).thenReturn(Optional.empty());
+    routed.run(lease);
+    assertThat(result(lease.taskId())).isEqualTo("RUNNING -");
+    verify(router, never()).semantic(any(), anyLong(), anyLong(), anyList(), any());
+  }
+
+  @Test
+  void aReanalysisUsesThePrimaryOnlyWithoutTriage() {
+    EvidenceAnalysisTask routed = routed();
+    assertThat(routed.reanalyse(db.result)).isTrue();
+    assertThat(routed.reanalyse(db.result)).as("queued once").isFalse();
+    Lease lease = claim();
+    assertThat(lease.fingerprint()).isEqualTo("reassess:" + db.result + ":" + db.config + ":1.1.0");
+    reply(findings(db.finding()));
+    routed.run(lease);
+    assertThat(result(lease.taskId())).startsWith("SUCCEEDED {\"accepted\":1");
+    verify(router, never()).triage(any(), anyLong(), anyLong(), anyString());
+    verify(router, never()).semantic(any(), anyLong(), anyLong(), anyList(), any());
+  }
+
+  @Test
+  void aReanalysisWaitsForAnUnavailablePrimaryEvenWithAFallback() {
+    EvidenceAnalysisTask routed = routed();
+    routed.reanalyse(db.result);
+    Lease lease = claim();
+    when(primary.chat(anyLong(), anyLong(), anyList())).thenThrow(mock(PrimaryUnavailable.class));
+    routed.run(lease);
+    assertThat(db.jdbc.sql("SELECT state || ' ' || deferred_reason FROM analysis_task WHERE id = ?")
+        .param(lease.taskId()).query(String.class).single()).isEqualTo("RETRY_WAIT PRIMARY_UNAVAILABLE BREAKER_OPEN");
+    verify(router, never()).semantic(any(), anyLong(), anyLong(), anyList(), any());
+  }
+
+  @Test
+  void triageSeesTheFactsAndNumberedLinesAndIsBounded() {
+    String item = EvidenceAnalysisTask.triageItem(db.part());
+    assertThat(item).startsWith("facts {\"files\"").contains("\nfile " + EvidenceDb.SOURCE + "\n class Repo {\n+  String q")
+        .hasSizeLessThan(EvidenceAnalysisTask.TRIAGE_ITEM_CHARS);
+    Part p = db.part();
+    Part big = new Part(p.resultId(), p.versionId(), p.extractorVersion(), p.inputFingerprint(), p.factsJson(),
+        java.util.Map.of("a", new Part.FileFacts(java.util.Set.of(), java.util.Map.of(1, "x".repeat(9000)))),
+        p.projectRef(), p.externalId(), p.revision());
+    assertThat(EvidenceAnalysisTask.triageItem(big)).hasSize(EvidenceAnalysisTask.TRIAGE_ITEM_CHARS);
   }
 
   static String anyStringJson() {

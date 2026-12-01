@@ -4,6 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
 import com.smg.audit.AuditService;
+import com.smg.evidence.EvidenceAnalysisTask;
+import com.smg.evidence.Reassessment;
+import com.smg.evidence.TriageRecheckTask;
 import com.smg.orchestration.TaskEngine;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
@@ -17,6 +20,7 @@ class FallbackConfigTest {
   ApplicationContextRunner runner() {
     return new ApplicationContextRunner().withUserConfiguration(AiConfig.class, FallbackConfig.class)
         .withBean(AuditService.class, () -> mock(AuditService.class)).withBean(DataSource.class, () -> db.ds)
+        .withBean(EvidenceAnalysisTask.class, () -> mock(EvidenceAnalysisTask.class))
         .withBean(PlatformTransactionManager.class, () -> db.tx)
         .withBean(TaskEngine.class, () -> com.smg.orchestration.EngineFixture.engine(db.ds, java.time.Clock.systemUTC()));
   }
@@ -30,6 +34,8 @@ class FallbackConfigTest {
           assertThat(ctx.getBean(FallbackService.class).authority())
               .isEqualTo(FallbackProperties.Authority.TRIAGE_ONLY);
           assertThat(ctx.getBean(FallbackRouter.class).requeueRechecks()).isZero();
+          assertThat(ctx.getBean(TriageRecheckTask.class).taskType()).isEqualTo("TRIAGE_RECHECK");
+          assertThat(ctx.getBean(Reassessment.class).enqueue()).isZero();
         });
     db.close();
   }

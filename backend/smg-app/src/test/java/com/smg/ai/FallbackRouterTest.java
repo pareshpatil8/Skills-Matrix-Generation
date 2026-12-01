@@ -276,4 +276,56 @@ class FallbackRouterTest {
     assertThat(jdbc.sql("SELECT recheck_task_id FROM fallback_recheck").query(Long.class).single())
         .isEqualTo(existing);
   }
+
+  String outcome(long flaggedTask) {
+    return jdbc.sql("SELECT COALESCE(primary_verdict, '-') || ' ' || (CASE WHEN rechecked_at IS NULL THEN 'unset' "
+        + "ELSE 'set' END) FROM fallback_recheck WHERE task_id = ?").param(flaggedTask).query(String.class).single();
+  }
+
+  @Test
+  void recheckRunsTheTriageOnThePrimaryAndRecordsItsVerdict() throws Exception {
+    setup(QwenStub.http(verdict("ANALYSE_WITH_PRIMARY")), QwenStub.http(verdict("SKIP")), List.of());
+    Lease flagged = lease();
+    fallback.triage(flagged.taskId(), fallbackCfg, "a");
+    assertThat(outcome(flagged.taskId())).isEqualTo("- unset");
+    Lease re = lease();
+    assertThat(router.recheck(re, flagged.taskId(), primaryCfg, "a")).contains(TriageVerdict.ANALYSE_WITH_PRIMARY);
+    assertThat(outcome(flagged.taskId())).isEqualTo("ANALYSE_WITH_PRIMARY set");
+    assertThat(modes(re.taskId())).containsExactly("PRIMARY");
+    assertThat(fallbackStub.requests).hasValue(1); // only the original triage
+  }
+
+  @Test
+  void recheckWaitsWhileThePrimaryIsDownAndRecordsNothing() throws Exception {
+    setup(QwenStub.http(body(503, "{}")), QwenStub.http(verdict("SKIP")), List.of("retry-max-attempts=1"));
+    Lease flagged = lease();
+    fallback.triage(flagged.taskId(), fallbackCfg, "a");
+    Lease re = lease();
+    assertThat(router.recheck(re, flagged.taskId(), primaryCfg, "a")).isEmpty();
+    assertThat(state(re.taskId())).isEqualTo("RETRY_WAIT");
+    assertThat(column(re.taskId(), "deferred_reason").orElseThrow()).startsWith("PRIMARY_UNAVAILABLE");
+    assertThat(outcome(flagged.taskId())).isEqualTo("- unset");
+  }
+
+  @Test
+  void recheckWaitsWhenTheBreakerIsOpen() throws Exception {
+    setup(QwenStub.http(body(503, "{}")), QwenStub.http(verdict("SKIP")),
+        List.of("retry-max-attempts=1", "breaker-failure-threshold=1"));
+    Lease flagged = lease();
+    fallback.triage(flagged.taskId(), fallbackCfg, "a");
+    router.recheck(lease(), flagged.taskId(), primaryCfg, "a"); // opens the breaker
+    Lease re = lease();
+    assertThat(router.recheck(re, flagged.taskId(), primaryCfg, "a")).isEmpty();
+    assertThat(column(re.taskId(), "deferred_reason")).contains("PRIMARY_UNAVAILABLE BREAKER_OPEN");
+  }
+
+  @Test
+  void recheckPropagatesANonRetryableFailure() throws Exception {
+    setup(QwenStub.http(body(400, "{}")), QwenStub.http(verdict("SKIP")), List.of());
+    Lease flagged = lease();
+    fallback.triage(flagged.taskId(), fallbackCfg, "a");
+    assertThatThrownBy(() -> router.recheck(lease(), flagged.taskId(), primaryCfg, "a"))
+        .isInstanceOfSatisfying(QwenException.class, e -> assertThat(e.kind()).isEqualTo(Kind.REJECTED));
+    assertThat(outcome(flagged.taskId())).isEqualTo("- unset");
+  }
 }
