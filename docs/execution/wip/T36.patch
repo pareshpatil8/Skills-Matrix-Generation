@@ -3120,7 +3120,7 @@ index 0000000..fae2797
 +3. Worker dispatcher claiming engine tasks by task_type (GITLAB_COLLECT → GitLabCollector.run). Parent P2; deps T12/T13/T07; blocks running collection outside tests; effort S.
 diff --git a/docs/execution/reports/T36.md b/docs/execution/reports/T36.md
 new file mode 100644
-index 0000000..64cbcbe
+index 0000000..f021d71
 --- /dev/null
 +++ b/docs/execution/reports/T36.md
 @@ -0,0 +1,13 @@
@@ -3133,8 +3133,8 @@ index 0000000..64cbcbe
 +
 +Notes
 +- `sources-page.ts` serves UI-11; view mode (VIEW_ASSESSMENTS) is read-only and never requests credentials. `pages.ts` UI-11 now accepts MANAGE_SOURCES or VIEW_ASSESSMENTS.
-+- URL edit forces a password field (never prefilled, cleared after submit); on save the UI first PUTs `/credentials/{alias}/secret`, then the source. If R1 Sev2 #1 lands as "secret in the source PUT", change `save()` only.
-+- A source without an alias still requires the secret on URL change but nothing is stored (no alias to rotate).
++- A bound alias needs `secret` in the same source request on create, URL change and alias change (password field, never prefilled, cleared after submit); no separate rotate step. Rotating from the alias list is unchanged.
++- URL change with no alias is rejected by the backend (400, generic message shown).
 +- "Last test" is per page session: the backend stores no test result.
 +- Delete is not in the UI (not requested).
 diff --git a/docs/execution/task-graph.yaml b/docs/execution/task-graph.yaml
@@ -5148,10 +5148,10 @@ index 1744655..eefbcc6 100644
    ['UI-14', 'AI/resource administration', ['MANAGE_AI_CONFIG']],
 diff --git a/frontend/src/app/sources-page.spec.ts b/frontend/src/app/sources-page.spec.ts
 new file mode 100644
-index 0000000..c931d16
+index 0000000..25dc844
 --- /dev/null
 +++ b/frontend/src/app/sources-page.spec.ts
-@@ -0,0 +1,427 @@
+@@ -0,0 +1,473 @@
 +import { provideHttpClient } from '@angular/common/http';
 +import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 +import { TestBed } from '@angular/core/testing';
@@ -5245,7 +5245,7 @@ index 0000000..c931d16
 +    ],
 +  );
 +  const rows = t.el.querySelectorAll('tbody tr');
-+  expect(t.q('table caption').textContent).toBe('Source endpoints');
++  expect(t.q('table caption').textContent?.trim()).toBe('Source endpoints');
 +  expect(rows[0].textContent).toContain('GL');
 +  expect(rows[0].textContent).toContain('Yes');
 +  expect(rows[0].textContent).toContain('gl-token');
@@ -5355,7 +5355,7 @@ index 0000000..c931d16
 +it('edits without a secret while the URL is unchanged, kind locked', async () => {
 +  const t = await setup();
 +  await t.click('Edit GL');
-+  expect(t.q('#source-form-title').textContent).toBe('Edit source endpoint');
++  expect(t.q('#source-form-title').textContent?.trim()).toBe('Edit source endpoint');
 +  expect(t.q<HTMLSelectElement>('#src-kind').disabled).toBe(true);
 +  expect(t.el.querySelector('#src-secret')).toBeNull();
 +  t.type('src-name', 'GL2');
@@ -5371,10 +5371,10 @@ index 0000000..c931d16
 +  r.flush(null, { status: 204, statusText: 'x' });
 +  await flushReload(t);
 +  expect(t.q<HTMLSelectElement>('#src-kind').disabled).toBe(false);
-+  expect(t.q('#source-form-title').textContent).toBe('New source endpoint');
++  expect(t.q('#source-form-title').textContent?.trim()).toBe('New source endpoint');
 +});
 +
-+it('forces a write-only secret when the URL changes, then rotates before saving', async () => {
++it('forces a write-only secret when the URL changes and sends it in the same request', async () => {
 +  const t = await setup();
 +  await t.click('Edit GL');
 +  t.type('src-baseUrl', 'https://new.example');
@@ -5386,21 +5386,61 @@ index 0000000..c931d16
 +  await t.submit(0);
 +  expect(t.q('#source-errors').textContent).toContain('Secret is missing or not valid.');
 +  expect(secret.getAttribute('aria-invalid')).toBe('true');
-+  t.ctl.expectNone('/api/v1/credentials/7/secret');
++  t.ctl.expectNone('/api/v1/sources/1');
 +  t.type('src-secret', 's3cret');
 +  await t.submit(0);
-+  const rot = t.ctl.expectOne('/api/v1/credentials/7/secret');
-+  expect(rot.request.method).toBe('PUT');
-+  expect(rot.request.body).toEqual({ secret: 's3cret' });
-+  rot.flush(null, { status: 204, statusText: 'x' });
-+  const put = await vi.waitFor(() => t.ctl.expectOne('/api/v1/sources/1'));
-+  expect(JSON.stringify(put.request.body)).not.toContain('s3cret');
++  t.ctl.expectNone('/api/v1/credentials/7/secret');
++  const put = t.ctl.expectOne('/api/v1/sources/1');
++  expect(put.request.body).toEqual({
++    name: 'GL',
++    baseUrl: 'https://new.example',
++    credentialAliasId: 7,
++    enabled: true,
++    secret: 's3cret',
++  });
 +  put.flush(null, { status: 204, statusText: 'x' });
 +  await flushReload(t);
 +  expect(t.el.querySelector('#src-secret')).toBeNull();
 +});
 +
-+it('still requires the secret when the source has no alias, but rotates nothing', async () => {
++it('requires the secret when the alias changes, and for a new source with an alias', async () => {
++  const t = await setup(
++    ['MANAGE_SOURCES'],
++    [SRC({ credentialAliasId: null, credentialAlias: null })],
++  );
++  await t.click('Edit GL');
++  expect(t.el.querySelector('#src-secret')).toBeNull();
++  t.q<HTMLSelectElement>('#src-alias').value = '1: 7';
++  t.q('#src-alias').dispatchEvent(new Event('change'));
++  await t.settle();
++  t.type('src-secret', 'x');
++  await t.submit(0);
++  const put = t.ctl.expectOne('/api/v1/sources/1');
++  expect(put.request.body).toEqual({
++    name: 'GL',
++    baseUrl: 'https://gl.example',
++    credentialAliasId: 7,
++    enabled: true,
++    secret: 'x',
++  });
++  put.flush(null, { status: 204, statusText: 'x' });
++  await flushReload(t);
++  t.type('src-name', 'N');
++  t.type('src-baseUrl', 'https://n.example');
++  t.q<HTMLSelectElement>('#src-alias').value = '1: 7';
++  t.q('#src-alias').dispatchEvent(new Event('change'));
++  await t.settle();
++  await t.submit(0);
++  expect(t.q('#source-errors').textContent).toContain('Secret');
++  t.type('src-secret', 'y');
++  await t.submit(0);
++  const post = t.ctl.expectOne('/api/v1/sources');
++  expect(post.request.body).toMatchObject({ kind: 'GITLAB', credentialAliasId: 7, secret: 'y' });
++  post.flush(null, { status: 201, statusText: 'x' });
++  await flushReload(t);
++});
++
++it('sends no secret when the alias and URL are unchanged or no alias is bound', async () => {
 +  const t = await setup(
 +    ['MANAGE_SOURCES'],
 +    [SRC({ credentialAliasId: null, credentialAlias: null })],
@@ -5408,21 +5448,27 @@ index 0000000..c931d16
 +  await t.click('Edit GL');
 +  t.type('src-baseUrl', 'https://new.example');
 +  await t.settle();
-+  t.type('src-secret', 'x');
++  expect(t.el.querySelector('#src-secret')).toBeNull();
 +  await t.submit(0);
-+  t.ctl.expectOne('/api/v1/sources/1').flush(null, { status: 204, statusText: 'x' });
++  const put = t.ctl.expectOne('/api/v1/sources/1');
++  expect(put.request.body).toEqual({
++    name: 'GL',
++    baseUrl: 'https://new.example',
++    credentialAliasId: null,
++    enabled: true,
++  });
++  put.flush(null, { status: 204, statusText: 'x' });
 +  await flushReload(t);
-+  t.ctl.expectNone('/api/v1/credentials/7/secret');
 +});
 +
 +it('switching between editing a source and rotating a secret clears the other form', async () => {
 +  const t = await setup();
 +  await t.click('Rotate secret for gl-token');
 +  await t.click('Edit GL');
-+  expect(t.q('#cred-form-title').textContent).toBe('New credential alias');
++  expect(t.q('#cred-form-title').textContent?.trim()).toBe('New credential alias');
 +  expect(t.q<HTMLInputElement>('#cred-alias').disabled).toBe(false);
 +  await t.click('Rotate secret for gl-token');
-+  expect(t.q('#source-form-title').textContent).toBe('New source endpoint');
++  expect(t.q('#source-form-title').textContent?.trim()).toBe('New source endpoint');
 +  expect(t.q<HTMLInputElement>('#cred-credSecret').value).toBe('');
 +});
 +
@@ -5446,7 +5492,7 @@ index 0000000..c931d16
 +  await t.click('Edit GL');
 +  expect(t.el.querySelectorAll('#src-alias option')).toHaveLength(2);
 +  await t.click('Cancel');
-+  expect(t.q('#source-form-title').textContent).toBe('New source endpoint');
++  expect(t.q('#source-form-title').textContent?.trim()).toBe('New source endpoint');
 +  expect([...t.el.querySelectorAll('button')].some((b) => b.textContent === 'Cancel')).toBe(false);
 +});
 +
@@ -5460,7 +5506,7 @@ index 0000000..c931d16
 +    expect(t.q('[role=alert]').textContent).toContain('The server rejected the request');
 +  });
 +  expect(t.q<HTMLButtonElement>('button[type=submit]').disabled).toBe(false);
-+  expect(t.q('#source-form-title').textContent).toBe('Edit source endpoint');
++  expect(t.q('#source-form-title').textContent?.trim()).toBe('Edit source endpoint');
 +  expect(t.el.querySelector('[role=status]')).toBeNull();
 +});
 +
@@ -5528,7 +5574,7 @@ index 0000000..c931d16
 +  expect(rows[0].textContent).toContain('k1');
 +  expect(rows[0].textContent).toContain('never');
 +  expect(rows[1].textContent).toContain('r1');
-+  expect(t.q('#cred-form-title').textContent).toBe('New credential alias');
++  expect(t.q('#cred-form-title').textContent?.trim()).toBe('New credential alias');
 +  expect(t.q<HTMLInputElement>('#cred-credSecret').type).toBe('password');
 +  await t.submit(1);
 +  expect(t.el.querySelectorAll('form')[1].textContent).toContain('Alias is missing or not valid.');
@@ -5555,12 +5601,12 @@ index 0000000..c931d16
 +it('rotates a secret with the alias locked, and can cancel', async () => {
 +  const t = await setup(['MANAGE_SOURCES'], [SRC()], [CRED(), CRED({ id: 8, alias: 'b' })]);
 +  await t.click('Rotate secret for b');
-+  expect(t.q('#cred-form-title').textContent).toBe('Rotate secret');
++  expect(t.q('#cred-form-title').textContent?.trim()).toBe('Rotate secret');
 +  expect(t.q<HTMLInputElement>('#cred-alias').disabled).toBe(true);
 +  expect(t.q<HTMLInputElement>('#cred-alias').value).toBe('b');
 +  await t.click('Cancel');
 +  expect(t.q<HTMLInputElement>('#cred-alias').disabled).toBe(false);
-+  expect(t.q('#cred-form-title').textContent).toBe('New credential alias');
++  expect(t.q('#cred-form-title').textContent?.trim()).toBe('New credential alias');
 +  await t.click('Rotate secret for b');
 +  t.type('cred-credSecret', 'new');
 +  await t.submit(1);
@@ -5581,10 +5627,10 @@ index 0000000..c931d16
 +});
 diff --git a/frontend/src/app/sources-page.ts b/frontend/src/app/sources-page.ts
 new file mode 100644
-index 0000000..f8fdea3
+index 0000000..7759fcc
 --- /dev/null
 +++ b/frontend/src/app/sources-page.ts
-@@ -0,0 +1,461 @@
+@@ -0,0 +1,468 @@
 +import { HttpClient } from '@angular/common/http';
 +import { Component, computed, inject, signal } from '@angular/core';
 +import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -5764,7 +5810,9 @@ index 0000000..f8fdea3
 +        </p>
 +        @if (secretRequired()) {
 +          <p>
-+            <label for="src-secret">Secret (required because the URL changed)</label>
++            <label for="src-secret"
++              >Secret (required to bind an alias: new source, URL or alias change)</label
++            >
 +            <input
 +              id="src-secret"
 +              type="password"
@@ -5913,15 +5961,21 @@ index 0000000..f8fdea3
 +    credSecret: ['', [Validators.required, Validators.maxLength(2048)]],
 +  });
 +  private readonly url = signal(this.form.controls.baseUrl.value);
++  private readonly aliasId = signal(this.form.controls.credentialAliasId.value);
 +
 +  // Editing the URL of an existing source needs the secret re-entered (a stored secret must not follow a new URL).
++  // A bound alias needs its secret in the same request on create, URL change and alias change (never stored secret to a new host).
 +  protected readonly secretRequired = computed(() => {
 +    const e = this.editing();
-+    return e !== null && this.url() !== e.baseUrl;
++    return (
++      this.aliasId() !== null &&
++      (e === null || this.url() !== e.baseUrl || this.aliasId() !== e.credentialAliasId)
++    );
 +  });
 +
 +  constructor() {
 +    this.form.controls.baseUrl.valueChanges.subscribe((v) => this.url.set(v));
++    this.form.controls.credentialAliasId.valueChanges.subscribe((v) => this.aliasId.set(v));
 +    void this.load();
 +  }
 +
@@ -6005,17 +6059,16 @@ index 0000000..f8fdea3
 +    this.form.markAllAsTouched();
 +    if (this.form.invalid) return;
 +    const e = this.editing();
-+    await this.run(async () => {
-+      if (this.secretRequired() && f.credentialAliasId !== null)
-+        await firstValueFrom(
-+          this.http.put(`/api/v1/credentials/${f.credentialAliasId}/secret`, { secret }),
-+        );
-+      await firstValueFrom(
-+        e
-+          ? this.http.put(`/api/v1/sources/${e.id}`, f)
-+          : this.http.post('/api/v1/sources', { kind, ...f }),
-+      );
-+    }, 'Source saved.');
++    const body = this.secretRequired() ? { ...f, secret } : f;
++    await this.run(
++      () =>
++        firstValueFrom(
++          e
++            ? this.http.put(`/api/v1/sources/${e.id}`, body)
++            : this.http.post('/api/v1/sources', { kind, ...body }),
++        ),
++      'Source saved.',
++    );
 +  }
 +
 +  protected async saveCredential() {
