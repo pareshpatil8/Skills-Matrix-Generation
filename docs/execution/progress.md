@@ -15,3 +15,4 @@
 - 2026-12-01 | T07,R1,T36 | DONE | gate PASS e3d2560 (656+184 mutants). Phase P1 review closed.
 - 2026-12-01 | RECOVERY 2 | second container restart. Worktree WIP committed locally (T08, T20; T14 had committed). PIT threads=2; agents iterate with package-scoped PIT; ≤2 concurrent full builds.
 - 2026-12-01 | T20 | TESTING | merged. Sev4 note for R5: TaxonomyExcel private-ctor reflection test (prefer simplification).
+- 2026-12-01 | T08 | DONE | gate PASS b739057 (1072 mutants). T38 merged (gate pending). T10 claimed agent-a (critical path).
