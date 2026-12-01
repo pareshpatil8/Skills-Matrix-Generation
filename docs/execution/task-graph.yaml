@@ -221,13 +221,13 @@ tasks:
     title: Scheduler, targeted refresh, adaptive throttling
     depends_on: [T12, T13]
     effort: 4
-    status: READY
+    status: RUNNING
     external: false
-    owner: null
-    branch: null
-    base_commit: null
+    owner: agent-c
+    branch: task/T14
+    base_commit: ed7e2a836d8d7a6f0968708dc32440e6a198ba0b
     head_commit: null
-    lease_expires_at: null
+    lease_expires_at: '2026-12-01T00:58:51Z'
     retry_count: 0
   - id: T15
     parent: P3
@@ -299,13 +299,13 @@ tasks:
     title: Versioned taxonomy, role targets, Excel import/export, candidates
     depends_on: [T04, T05, D-03]
     effort: 4
-    status: READY
+    status: RUNNING
     external: false
-    owner: null
-    branch: null
-    base_commit: null
+    owner: agent-a
+    branch: task/T20
+    base_commit: ed7e2a836d8d7a6f0968708dc32440e6a198ba0b
     head_commit: null
-    lease_expires_at: null
+    lease_expires_at: '2026-12-01T00:58:51Z'
     retry_count: 0
   - id: T21
     parent: P5
