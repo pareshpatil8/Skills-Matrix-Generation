@@ -325,13 +325,13 @@ tasks:
     title: ECI, explanations, methodology activation
     depends_on: [T21]
     effort: 5
-    status: BLOCKED
+    status: RUNNING
     external: false
-    owner: null
-    branch: null
-    base_commit: null
+    owner: agent-c
+    branch: task/T22
+    base_commit: f8697d6
     head_commit: null
-    lease_expires_at: null
+    lease_expires_at: '2026-12-01T12:57:34Z'
     retry_count: 0
   - id: T23
     parent: P6
