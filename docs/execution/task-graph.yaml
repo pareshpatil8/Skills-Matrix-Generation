@@ -416,13 +416,13 @@ tasks:
     title: Windows and OpenShift packaging and runbooks
     depends_on: [T04, T05, T14, T15, D-07]
     effort: 5
-    status: TESTING
+    status: DONE
     external: false
     owner: agent-a
     branch: task/T29
     base_commit: f4bb49165bdf489025a7ab7ef0a9234c48f2810a
-    head_commit: null
-    lease_expires_at: '2026-12-01T21:58:05Z'
+    head_commit: f7ca143467ea4b02b56b95f97bec7647c3c05b7d
+    lease_expires_at: null
     retry_count: 0
   - id: R0
     parent: P0
