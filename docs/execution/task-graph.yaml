@@ -169,18 +169,18 @@ tasks:
     title: Canonical identities, aliases, attribution, coverage
     depends_on: [T07, T08]
     effort: 4
-    status: RUNNING
+    status: TESTING
     external: false
     owner: agent-a
     branch: task/T10
     base_commit: d1773411af34e5b8d7582d150e1f550488bd1892
     head_commit: null
-    lease_expires_at: '2026-12-01T04:33:09Z'
+    lease_expires_at: '2026-12-01T05:23:18Z'
     retry_count: 0
   - id: T11
     parent: P2
     title: Evidence vertical slice
-    depends_on: [T05, T07, T08, T09, T10, T38]
+    depends_on: [T05, T07, T08, T09, T10, T38, T39]
     effort: 5
     status: BLOCKED
     external: false
@@ -656,5 +656,18 @@ tasks:
     branch: task/T38
     base_commit: 7ed49a88ea23e60468b65bbc8838a0b4280ec20b
     head_commit: 10272f735581b1fdd652cfdbde93962f26ec6812
+    lease_expires_at: null
+    retry_count: 0
+  - id: T39
+    parent: P2
+    title: GitLab pipeline collection includes triggering user (for PIPELINE_TRIGGER attribution)
+    depends_on: [T07]
+    effort: 1
+    status: BLOCKED
+    external: false
+    owner: null
+    branch: null
+    base_commit: null
+    head_commit: null
     lease_expires_at: null
     retry_count: 0

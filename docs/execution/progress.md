@@ -17,3 +17,4 @@
 - 2026-12-01 | T20 | TESTING | merged. Sev4 note for R5: TaxonomyExcel private-ctor reflection test (prefer simplification).
 - 2026-12-01 | T08 | DONE | gate PASS b739057 (1072 mutants). T38 merged (gate pending). T10 claimed agent-a (critical path).
 - 2026-12-01 | T38 | DONE | gate PASS 10272f7 (1090 mutants). Note for R2: scope lists capped at 190 chars to fit audit.
+- 2026-12-01 | T10 | TESTING | merged. NEW: T39 pipeline user (blocks T11). Collection->attribution wiring folded into T11.
