@@ -34,7 +34,7 @@ it('maps every page to a seeded permission code', () => {
     ...Array(7).fill(['VIEW_ASSESSMENTS']),
     ['RUN_ASSESSMENT'],
     ['CONTROL_JOBS'],
-    ['MANAGE_SOURCES'],
+    ['MANAGE_SOURCES', 'VIEW_ASSESSMENTS'],
     ['MANAGE_TAXONOMY'],
     ['MANAGE_METHODOLOGY'],
     ['MANAGE_AI_CONFIG'],

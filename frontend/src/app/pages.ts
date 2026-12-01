@@ -9,7 +9,7 @@ export const pages = ([
   ['UI-08', 'Staffing/training insights', ['VIEW_ASSESSMENTS']],
   ['UI-09', 'Assessment launch', ['RUN_ASSESSMENT']],
   ['UI-10', 'Job operations', ['CONTROL_JOBS']],
-  ['UI-11', 'Source administration', ['MANAGE_SOURCES']],
+  ['UI-11', 'Source administration', ['MANAGE_SOURCES', 'VIEW_ASSESSMENTS']],
   ['UI-12', 'Skills & role target administration', ['MANAGE_TAXONOMY']],
   ['UI-13', 'Methodology studio', ['MANAGE_METHODOLOGY']],
   ['UI-14', 'AI/resource administration', ['MANAGE_AI_CONFIG']],

@@ -4,11 +4,12 @@ import { authGuard, permissionGuard } from './auth.guard';
 import { LoginPage } from './login-page';
 import { pages } from './pages';
 import { PlaceholderPage } from './placeholder-page';
+import { SourcesPage } from './sources-page';
 
 const page = ({ id, title, path, permission }: { id: string; title: string; path: string; permission: string[] }) => ({
   path,
   title: `${title} (${id})`,
-  component: PlaceholderPage,
+  component: id === 'UI-11' ? SourcesPage : PlaceholderPage,
   canActivate: [permissionGuard(...permission)],
 });
 
