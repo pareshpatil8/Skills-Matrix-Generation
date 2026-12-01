@@ -505,7 +505,7 @@ tasks:
   - id: R6
     parent: P6
     title: Independent review of phase P6
-    depends_on: [T23, T24, T25]
+    depends_on: [T23, T24, T25, T41]
     effort: 1
     status: BLOCKED
     external: false
@@ -544,7 +544,7 @@ tasks:
   - id: R8
     parent: P8
     title: Final whole-product review
-    depends_on: [T29, T30]
+    depends_on: [T29, T30, T42]
     effort: 1
     status: BLOCKED
     external: false
@@ -682,5 +682,31 @@ tasks:
     branch: task/T40
     base_commit: 8f9563e8b2c7ad092f40df24ca92ab949f9bb71a
     head_commit: 94c940f6d7526bbdca727dc38e340f54d6631f79
+    lease_expires_at: null
+    retry_count: 0
+  - id: T41
+    parent: P5
+    title: Sonar evidence into observations, attribution-aware scoring and LATE_SONAR_FINDING
+    depends_on: [T11, T21, T25]
+    effort: 3
+    status: BLOCKED
+    external: false
+    owner: null
+    branch: null
+    base_commit: null
+    head_commit: null
+    lease_expires_at: null
+    retry_count: 0
+  - id: T42
+    parent: P2
+    title: 'Bound stored MR-revision payload size (R2 #9 part 1)'
+    depends_on: [T07]
+    effort: 2
+    status: BLOCKED
+    external: false
+    owner: null
+    branch: null
+    base_commit: null
+    head_commit: null
     lease_expires_at: null
     retry_count: 0
