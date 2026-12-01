@@ -44,7 +44,7 @@ class ExplanationTest {
     reference(o1, "src/A.java", 10);
     reference(o2, "src/ATest.java", 3);
     reference(other, "src/Other.java", 1);
-    new ScoringTask(db.jdbc, db.txm, null, null, ScoringTaskTest.CLOCK).score(Methodology.load(db.jdbc, m), TestRuns.create(db.jdbc, 7),
+    new ScoringTask(db.jdbc, db.txm, null, null, ScoringTaskTest.CLOCK).score(Methodology.load(db.jdbc, m), TestRuns.scoped(db.jdbc, 7),
         ScoringTaskTest.T1);
 
     Explanation c = controller.explanation(score(db.competencyC));
@@ -80,7 +80,7 @@ class ExplanationTest {
     long m = db.methodology("tech", MethodologyTest.BASE.replace("\"eci\":{", "\"eci\":{\"SQL\":"
         + ScoringDb.ECI.replaceFirst("\\{\"EVIDENCE_COVERAGE\".*?}", "{\"RECENCY\":2}") + ","));
     db.observation(db.source(db.project1), "PARAMETERIZED_SQL", db.ann, 1, "VERIFIED");
-    new ScoringTask(db.jdbc, db.txm, null, null, ScoringTaskTest.CLOCK).score(Methodology.load(db.jdbc, m), TestRuns.create(db.jdbc, 7),
+    new ScoringTask(db.jdbc, db.txm, null, null, ScoringTaskTest.CLOCK).score(Methodology.load(db.jdbc, m), TestRuns.scoped(db.jdbc, 7),
         ScoringTaskTest.T1);
     assertThat(controller.explanation(score(db.competencyD)).eciBreakdown()).extracting(EciRow::weight)
         .containsExactly(0.0, 0.0, 0.0, 2.0, 0.0);

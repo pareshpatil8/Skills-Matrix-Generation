@@ -78,7 +78,7 @@ class RefreshTest {
     long p1 = project(ep, "ACTIVE");
     long p2 = project(ep, "ACTIVE");
     project(ep, "EXCLUDED");
-    long other = project(endpoint(), "ACTIVE");
+    project(endpoint(), "ACTIVE"); // another endpoint's project is not refreshed
     long run = newRun();
     RefreshService service = service();
 
@@ -90,8 +90,7 @@ class RefreshTest {
     assertThat(jdbc.sql("SELECT compatibility_fingerprint FROM analysis_task WHERE id IN (?, ?)")
         .params(tasks.get(0), tasks.get(1)).query(String.class).list())
         .allMatch(f -> f.endsWith(":all:" + clock.instant().getEpochSecond() / 60 * 60))
-        .anyMatch(f -> f.contains(":" + p1 + ":")).anyMatch(f -> f.contains(":" + p2 + ":"))
-        .noneMatch(f -> f.contains(":" + other + ":"));
+        .extracting(f -> Long.parseLong(f.split(":")[2])).containsExactlyInAnyOrder(p1, p2); // gitlab:ep:project:..
     assertThat(audits(run, "SUCCESS", "tasks=2")).isEqualTo(1);
 
     clock.advance(Duration.ofSeconds(49));

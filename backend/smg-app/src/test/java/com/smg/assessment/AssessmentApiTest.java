@@ -59,11 +59,13 @@ class AssessmentApiTest {
     dev = jdbc.sql("SELECT id FROM developer WHERE username = ?").param("t23-" + tag).query(Long.class).single();
   }
 
-  /** Other classes wipe methodology versions; never leave a run pointing at one. */
+  /** Other classes wipe methodology versions and developers; never leave a run pointing at either. */
   @AfterEach
   void unpin() {
-    runs.forEach(r -> jdbc.sql("UPDATE assessment_run SET methodology_version_id = NULL WHERE id = ?").param(r)
-        .update());
+    runs.forEach(r -> {
+      jdbc.sql("UPDATE assessment_run SET methodology_version_id = NULL WHERE id = ?").param(r).update();
+      jdbc.sql("DELETE FROM run_scope_developer WHERE run_id = ?").param(r).update();
+    });
   }
 
   long project(String path) {

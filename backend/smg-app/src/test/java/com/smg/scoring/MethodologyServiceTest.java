@@ -137,7 +137,7 @@ class MethodologyServiceTest {
     atomic.submit(m1, "author");
     atomic.approve(m1, "approver");
     db.observation(db.source(db.project1), "PARAMETERIZED_SQL", db.ann, 1, "VERIFIED");
-    scoring.score(Methodology.load(db.jdbc, m1), TestRuns.create(db.jdbc, 7), ScoringTaskTest.T1);
+    scoring.score(Methodology.load(db.jdbc, m1), TestRuns.scoped(db.jdbc, 7), ScoringTaskTest.T1);
     atomic.submit(m2, "author");
     assertThatThrownBy(() -> atomic.approve(m2, "approver")).hasMessage("enqueue failed");
     assertThat(List.of(status(m1), status(m2))).containsExactly("ACTIVE", "PENDING");
@@ -179,15 +179,15 @@ class MethodologyServiceTest {
     long m2 = db.methodology("m2", ScoringDb.params(ScoringDb.RULES, ScoringDb.GATE, "{\"BREADTH\":1}"));
     db.observation(db.source(db.project1), "PARAMETERIZED_SQL", db.ann, 1, "VERIFIED");
     Methodology method1 = Methodology.load(db.jdbc, m1);
-    scoring.score(method1, TestRuns.create(db.jdbc, 7), ScoringTaskTest.T1);
-    TestRuns.create(db.jdbc, 9); // same scope as 7, later, never scored itself
+    scoring.score(method1, TestRuns.scoped(db.jdbc, 7), ScoringTaskTest.T1);
+    TestRuns.scoped(db.jdbc, 9); // same scope as 7, later, never scored itself
     db.jdbc.sql("UPDATE assessment_run SET scope_key = 'test-7', window_from = ? WHERE id = 9")
         .param(ScoringDb.EVENT_TIME.minusDays(1)).update();
-    long project1Only = TestRuns.create(db.jdbc, 8);
+    long project1Only = TestRuns.scoped(db.jdbc, 8);
     db.jdbc.sql("DELETE FROM run_scope_project WHERE run_id = 8 AND project_id <> ?").param(db.project1).update();
     db.jdbc.sql("DELETE FROM run_scope_developer WHERE run_id = 8 AND developer_id <> ?").param(db.ann).update();
     scoring.score(method1, project1Only, ScoringTaskTest.T1);
-    TestRuns.create(db.jdbc, 10); // never scored: no re-score
+    TestRuns.scoped(db.jdbc, 10); // never scored: no re-score
     long observations = db.count("technical_observation");
     service.submit(m2, "author");
     assertThat(service.approve(m2, "approver")).isEqualTo(2);
