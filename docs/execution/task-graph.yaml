@@ -351,13 +351,13 @@ tasks:
     title: Publication, canonical projection, immutable snapshots (M1 thin slice)
     depends_on: [T19, T21, T22, T23]
     effort: 5
-    status: TESTING
+    status: DONE
     external: false
     owner: agent-c
     branch: task/T24
     base_commit: 7b64ec71b1e14c5ce2a8f75ac80937f2f45954e8
-    head_commit: null
-    lease_expires_at: '2026-12-01T20:03:10Z'
+    head_commit: f4bb49165bdf489025a7ab7ef0a9234c48f2810a
+    lease_expires_at: null
     retry_count: 0
   - id: T25
     parent: P6
