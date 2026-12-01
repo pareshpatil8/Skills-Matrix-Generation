@@ -1,0 +1,1642 @@
+diff --git a/backend/smg-app/src/main/java/com/smg/ai/FallbackProperties.java b/backend/smg-app/src/main/java/com/smg/ai/FallbackProperties.java
+index a06c805..0935668 100644
+--- a/backend/smg-app/src/main/java/com/smg/ai/FallbackProperties.java
++++ b/backend/smg-app/src/main/java/com/smg/ai/FallbackProperties.java
+@@ -1,7 +1,10 @@
+ package com.smg.ai;
+ 
++import java.net.InetAddress;
+ import java.net.URI;
++import java.net.UnknownHostException;
+ import java.time.Duration;
++import java.util.regex.Pattern;
+ import org.springframework.boot.context.properties.ConfigurationProperties;
+ import org.springframework.boot.context.properties.bind.DefaultValue;
+ 
+@@ -45,8 +48,23 @@ public record FallbackProperties(
+     baseUrl = baseUrl.replaceAll("/+$", "");
+   }
+ 
++  private static final Pattern IPV4 = Pattern.compile("\\d{1,3}(?:\\.\\d{1,3}){3}"); // URI has validated the ranges
++
++  /** localhost, or a literal loopback IP; a host name is never resolved. */
+   private static boolean loopback(String host) {
+-    return host.equals("localhost") || host.startsWith("127.") || host.equals("[::1]");
++    if (host.equals("localhost")) {
++      return true;
++    }
++    boolean v6 = host.startsWith("[");
++    String literal = v6 ? host.substring(1, host.length() - 1) : host;
++    if (!v6 && !IPV4.matcher(literal).matches()) {
++      return false;
++    }
++    try {
++      return InetAddress.getByName(literal).isLoopbackAddress(); // a literal: no DNS lookup
++    } catch (UnknownHostException e) {
++      return false;
++    }
+   }
+ 
+   boolean plaintext() {
+diff --git a/backend/smg-app/src/main/java/com/smg/ai/FallbackRouter.java b/backend/smg-app/src/main/java/com/smg/ai/FallbackRouter.java
+index a2afd32..8b6b64f 100644
+--- a/backend/smg-app/src/main/java/com/smg/ai/FallbackRouter.java
++++ b/backend/smg-app/src/main/java/com/smg/ai/FallbackRouter.java
+@@ -18,7 +18,7 @@ import org.springframework.scheduling.annotation.Scheduled;
+  * Outage routing (AT-07, PR-F019, PR-F020). The primary is unavailable when its breaker is open or its retries are
+  * exhausted. Then triage goes to the fallback; semantic work goes to the fallback only under SEMANTIC_QUALIFIED,
+  * otherwise it waits (RETRY_WAIT with a reason, durable checkpoint, no score). An empty Optional means the task was
+- * deferred: the handler must stop. Other primary failures (rejected, truncated, TLS) are not outages and propagate.
++ * deferred: the handler must stop. Slot contention (NO_SLOT) only waits, it never reaches the fallback. Other primary failures (rejected, truncated, TLS) are not outages and propagate.
+  */
+ public class FallbackRouter {
+   static final String RECHECK_TYPE = "TRIAGE_RECHECK";
+@@ -46,7 +46,11 @@ public class FallbackRouter {
+       ChatResult r = primary.chat(lease.taskId(), primaryConfigId, Triage.prompt(item));
+       return Optional.of(new TriageResult(Triage.parse(r.content()), Source.PRIMARY));
+     } catch (PrimaryUnavailable | QwenException e) {
+-      String down = outage(e);
++      String down = waitReason(e);
++      if (busy(e)) { // contention is not an outage: wait for a slot, never ask the fallback
++        engine.defer(lease, down, props.deferFor());
++        return Optional.empty();
++      }
+       try {
+         return Optional.of(fallback.triage(lease.taskId(), fallbackConfigId, item));
+       } catch (QwenException f) {
+@@ -65,7 +69,11 @@ public class FallbackRouter {
+     try {
+       return Optional.of(primary.chat(lease.taskId(), primaryConfigId, messages));
+     } catch (PrimaryUnavailable | QwenException e) {
+-      String down = outage(e);
++      String down = waitReason(e);
++      if (busy(e)) {
++        wait(lease, checkpointJson, down);
++        return Optional.empty();
++      }
+       if (fallback.authority() == Authority.SEMANTIC_QUALIFIED) {
+         try {
+           return Optional.of(fallback.complete(lease.taskId(), fallbackConfigId, messages));
+@@ -105,14 +113,22 @@ public class FallbackRouter {
+     engine.defer(lease, reason, props.deferFor());
+   }
+ 
+-  /** The outage reason: breaker open, or the kind of the last retryable failure. Non-retryable failures are rethrown. */
+-  private static String outage(RuntimeException e) {
++  /**
++   * Why the task waits: slot contention (NO_SLOT, the primary is healthy but busy), breaker open, or the kind of the
++   * last retryable failure. Non-retryable failures are rethrown.
++   */
++  public static String waitReason(RuntimeException e) {
+     if (e instanceof QwenException q) {
+       if (!q.kind().retryable()) {
+         throw q;
+       }
+-      return "PRIMARY_UNAVAILABLE " + q.kind();
++      return (busy(e) ? "PRIMARY_BUSY " : "PRIMARY_UNAVAILABLE ") + q.kind();
+     }
+     return "PRIMARY_UNAVAILABLE BREAKER_OPEN";
+   }
++
++  /** NO_SLOT: all Qwen slots are in use. Contention, not an outage. */
++  private static boolean busy(RuntimeException e) {
++    return e instanceof QwenException q && q.kind() == QwenException.Kind.NO_SLOT;
++  }
+ }
+diff --git a/backend/smg-app/src/main/java/com/smg/evidence/AttributionCheck.java b/backend/smg-app/src/main/java/com/smg/evidence/AttributionCheck.java
+index 441575b..fae9300 100644
+--- a/backend/smg-app/src/main/java/com/smg/evidence/AttributionCheck.java
++++ b/backend/smg-app/src/main/java/com/smg/evidence/AttributionCheck.java
+@@ -5,7 +5,8 @@ import java.util.Optional;
+ import org.springframework.jdbc.core.simple.JdbcClient;
+ 
+ /**
+- * Step 4: the developer has a contribution_link of the claimed role on the cited version. Unresolved attribution is
++ * Step 4: the developer has a contribution_link of the claimed role on the cited version
++ * that is not flagged ambiguous. Unresolved attribution is
+  * quarantined, never guessed.
+  */
+ final class AttributionCheck implements Check {
+@@ -22,10 +23,10 @@ final class AttributionCheck implements Check {
+     return link(f, p).isEmpty() ? "ATTRIBUTION_UNRESOLVED" : null;
+   }
+ 
+-  /** The most confident matching link. */
++  /** The most confident matching link that is not flagged ambiguous. */
+   Optional<Link> link(Finding f, Part p) {
+     return jdbc.sql("SELECT id, confidence FROM contribution_link WHERE object_version_id = ? AND developer_id = ? "
+-        + "AND role = ? ORDER BY confidence DESC, id FETCH FIRST 1 ROWS ONLY")
++        + "AND role = ? AND ambiguity_reason IS NULL ORDER BY confidence DESC, id FETCH FIRST 1 ROWS ONLY")
+         .params(p.versionId(), f.developerId(), f.contributionType())
+         .query((rs, n) -> new Link(rs.getLong(1), rs.getBigDecimal(2))).optional();
+   }
+diff --git a/backend/smg-app/src/main/java/com/smg/evidence/ClaimValidators.java b/backend/smg-app/src/main/java/com/smg/evidence/ClaimValidators.java
+index b9ed55d..9cead51 100644
+--- a/backend/smg-app/src/main/java/com/smg/evidence/ClaimValidators.java
++++ b/backend/smg-app/src/main/java/com/smg/evidence/ClaimValidators.java
+@@ -6,7 +6,8 @@ import java.util.regex.Pattern;
+ /** Typed claim validators keyed by claim type (CR-03): each checks its claim against the cited diff text. */
+ final class ClaimValidators {
+   interface ClaimValidator {
+-    /** {@code span}: the cited lines; {@code text}: every new-side line of the part (for configuration). */
++    /** {@code span}: the cited added lines; {@code text}: every added line of the part (for configuration). Both
++     * arrive without comments; string literals are dropped where a claim is about code, kept for SQL and config. */
+     boolean supports(String path, String span, String text);
+   }
+ 
+@@ -21,9 +22,10 @@ final class ClaimValidators {
+   private static final Pattern CONCATENATION = Pattern.compile(SQL + "\"\\s*\\+\\s*[A-Za-z_]");
+ 
+   static final Map<String, ClaimValidator> REGISTRY = Map.of(
+-      "KAFKA_MANUAL_COMMIT", (path, span, text) -> COMMIT_CALL.matcher(span).find()
++      "KAFKA_MANUAL_COMMIT", (path, span, text) -> COMMIT_CALL.matcher(Code.withoutStrings(span)).find()
+           && AUTO_COMMIT_OFF.matcher(text).find(),
+-      "UNIT_TEST_ADDED", (path, span, text) -> TEST_PATH.matcher(path).find() && TEST_CASE.matcher(span).find(),
++      "UNIT_TEST_ADDED", (path, span, text) -> TEST_PATH.matcher(path).find()
++          && TEST_CASE.matcher(Code.withoutStrings(span)).find(),
+       "PARAMETERIZED_SQL", (path, span, text) -> PLACEHOLDER.matcher(span).find()
+           && !CONCATENATION.matcher(span).find(),
+       "SQL_STRING_CONCATENATION", (path, span, text) -> CONCATENATION.matcher(span).find());
+diff --git a/backend/smg-app/src/main/java/com/smg/evidence/Code.java b/backend/smg-app/src/main/java/com/smg/evidence/Code.java
+new file mode 100644
+index 0000000..603b209
+--- /dev/null
++++ b/backend/smg-app/src/main/java/com/smg/evidence/Code.java
+@@ -0,0 +1,68 @@
++package com.smg.evidence;
++
++import java.util.regex.Pattern;
++
++/**
++ * Removes what is not executable from added source before a typed validator matches it (CR-03): comments always
++ * (Java, TS/JS, properties, yaml) and, on request, string literals. A comment or a string must never earn a claim.
++ */
++final class Code {
++  private static final Pattern CONFIG_COMMENT = Pattern.compile("(?m)(?:^[ \\t]*[#!]|[ \\t]#).*$");
++
++  private Code() {
++  }
++
++  /** The text without comments; string literals stay. */
++  static String uncommented(String path, String text) {
++    return path.endsWith(".properties") || path.endsWith(".yml") || path.endsWith(".yaml")
++        ? CONFIG_COMMENT.matcher(text).replaceAll("") : scan(text, false);
++  }
++
++  /** The text without comments and with every string literal emptied. */
++  static String withoutStrings(String text) {
++    return scan(text, true);
++  }
++
++  private static String scan(String text, boolean dropStrings) {
++    StringBuilder out = new StringBuilder();
++    int i = 0;
++    while (i < text.length()) {
++      char c = text.charAt(i);
++      if (text.startsWith("//", i)) {
++        int eol = text.indexOf('\n', i);
++        i = eol < 0 ? text.length() : eol; // the newline stays
++      } else if (text.startsWith("/*", i)) {
++        int end = text.indexOf("*/", i + 2);
++        i = end < 0 ? text.length() : end + 2;
++        out.append(' ');
++      } else if (c == '"' || c == '\'' || c == '`') {
++        int end = stringEnd(text, i);
++        out.append(dropStrings ? "" + c + c : text.substring(i, end));
++        i = end;
++      } else {
++        out.append(c);
++        i++;
++      }
++    }
++    return out.toString();
++  }
++
++  /** Index after the literal opened at {@code open}; a quote or apostrophe literal ends at the line end if unclosed. */
++  private static int stringEnd(String text, int open) {
++    char quote = text.charAt(open);
++    int j = open + 1;
++    while (j < text.length()) {
++      char c = text.charAt(j);
++      if (c == '\\') {
++        j += 2;
++      } else if (c == quote) {
++        return j + 1;
++      } else if (c == '\n' && quote != '`') {
++        return j;
++      } else {
++        j++;
++      }
++    }
++    return text.length();
++  }
++}
+diff --git a/backend/smg-app/src/main/java/com/smg/evidence/Evidence.java b/backend/smg-app/src/main/java/com/smg/evidence/Evidence.java
+index f16f55e..cb93960 100644
+--- a/backend/smg-app/src/main/java/com/smg/evidence/Evidence.java
++++ b/backend/smg-app/src/main/java/com/smg/evidence/Evidence.java
+@@ -1,5 +1,7 @@
+ package com.smg.evidence;
+ 
++import static com.smg.ingest.gitlab.GitLabCollector.digest;
++
+ import com.smg.evidence.Validator.Accept;
+ import com.smg.evidence.Validator.Reject;
+ import com.smg.evidence.Validator.Versions;
+@@ -69,11 +71,20 @@ public class Evidence {
+     });
+   }
+ 
+-  /** Quarantined finding and its validation outcome: all or nothing. */
++  /**
++   * Quarantined finding and its validation outcome: all or nothing. The same finding of the same attempt is stored once
++   * (uq_quarantine_finding); asking again returns the stored row.
++   */
+   long quarantine(long attemptId, Reject r, String validatorVersion) {
++    String fingerprint = digest("SHA-256", r.reason() + "\u0000" + r.findingJson());
+     return tx.execute(s -> {
+-      long id = insert("INSERT INTO quarantined_finding (attempt_id, reason, finding_json) VALUES (?, ?, ?)", attemptId,
+-          r.reason(), r.findingJson());
++      Optional<Long> same = jdbc.sql("SELECT id FROM quarantined_finding WHERE attempt_id = ? AND finding_fingerprint = ?")
++          .params(attemptId, fingerprint).query(Long.class).optional();
++      if (same.isPresent()) {
++        return same.get();
++      }
++      long id = insert("INSERT INTO quarantined_finding (attempt_id, reason, finding_json, finding_fingerprint) "
++          + "VALUES (?, ?, ?, ?)", attemptId, r.reason(), r.findingJson(), fingerprint);
+       insert("INSERT INTO claim_validation (quarantined_id, outcome, reason_codes_json, validator_version) "
+           + "VALUES (?, ?, ?, ?)", id, r.outcome(), "[\"" + r.reason() + "\"]", validatorVersion);
+       return id;
+diff --git a/backend/smg-app/src/main/java/com/smg/evidence/EvidenceAnalysisTask.java b/backend/smg-app/src/main/java/com/smg/evidence/EvidenceAnalysisTask.java
+index 1fad2fb..d59e75b 100644
+--- a/backend/smg-app/src/main/java/com/smg/evidence/EvidenceAnalysisTask.java
++++ b/backend/smg-app/src/main/java/com/smg/evidence/EvidenceAnalysisTask.java
+@@ -2,6 +2,8 @@ package com.smg.evidence;
+ 
+ import com.smg.ai.FallbackRouter;
+ import com.smg.ai.FallbackService;
++import com.smg.ai.PrimaryUnavailable;
++import com.smg.ai.QwenException;
+ import com.smg.ai.QwenService;
+ import com.smg.ai.QwenService.ChatResult;
+ import com.smg.ai.QwenService.Message;
+@@ -14,6 +16,8 @@ import com.smg.orchestration.Lease;
+ import com.smg.orchestration.TaskEngine;
+ import com.smg.orchestration.TaskHandler;
+ import com.smg.orchestration.TaskSpec;
++import java.time.Duration;
++import java.util.Collection;
+ import java.util.List;
+ import java.util.Optional;
+ import java.util.Set;
+@@ -35,6 +39,7 @@ import tools.jackson.databind.JsonNode;
+ public class EvidenceAnalysisTask implements TaskHandler {
+   public static final String TASK_TYPE = "ANALYZE";
+   static final String PROMPT_VERSION = "evidence-1";
++  static final Duration DEFER_FOR = Duration.ofMinutes(1);
+   static final String SCHEMA_VERSION = "finding-1";
+   static final String SYSTEM = "You review one GitLab merge request part for a developer competency assessment. Reply "
+       + "with JSON only: {\"findings\":[...]} (an empty array when nothing qualifies). Each finding has exactly these "
+@@ -66,13 +71,18 @@ public class EvidenceAnalysisTask implements TaskHandler {
+     this.validator = new Validator(jdbc, evidence);
+   }
+ 
+-  /** Subscribes the run to one shared ANALYZE task per AI_ELIGIBLE part of this extractor version. */
+-  public void submit(long runId, String extractorVersion) {
++  /**
++   * Subscribes the run to one shared ANALYZE task per AI_ELIGIBLE part of this extractor version, for the object
++   * versions the run's own extraction handled: a run never waits for another run's parts.
++   */
++  public void submit(long runId, String extractorVersion, Collection<Long> versionIds) {
+     long config = primary.modelConfigId(PROMPT_VERSION, SCHEMA_VERSION);
+-    jdbc.sql("SELECT id FROM extraction_result WHERE decision = 'AI_ELIGIBLE' AND extractor_version = ? ORDER BY id")
+-        .param(extractorVersion).query(Long.class).list()
+-        .forEach(id -> jobs.submitOrAttach(runId, new TaskSpec(TASK_TYPE,
+-            "analyze:" + id + ":" + config + ":" + Validator.VERSION, 0, Set.of())));
++    for (long versionId : versionIds) {
++      jdbc.sql("SELECT id FROM extraction_result WHERE decision = 'AI_ELIGIBLE' AND extractor_version = ? "
++          + "AND object_version_id = ? ORDER BY id").params(extractorVersion, versionId).query(Long.class).list()
++          .forEach(id -> jobs.submitOrAttach(runId, new TaskSpec(TASK_TYPE,
++              "analyze:" + id + ":" + config + ":" + Validator.VERSION, 0, Set.of())));
++    }
+   }
+ 
+   @Override
+@@ -90,8 +100,8 @@ public class EvidenceAnalysisTask implements TaskHandler {
+     List<Message> prompt = prompt(part);
+     Optional<ChatResult> reply = router.isPresent()
+         ? router.get().semantic(lease, config, fallback.orElseThrow().modelConfigId(PROMPT_VERSION, SCHEMA_VERSION),
+-            prompt, "{\"extractionResult\":" + resultId + "}")
+-        : Optional.of(primary.chat(lease.taskId(), config, prompt));
++            prompt, checkpoint(resultId))
++        : unrouted(lease, config, prompt, resultId);
+     if (reply.isEmpty()) {
+       return; // deferred by the router; the task runs again from the start
+     }
+@@ -125,6 +135,21 @@ public class EvidenceAnalysisTask implements TaskHandler {
+         + "}");
+   }
+ 
++  /** No fallback configured: a primary outage or slot contention defers the task, it never spends the retry budget. */
++  private Optional<ChatResult> unrouted(Lease lease, long config, List<Message> prompt, long resultId) {
++    try {
++      return Optional.of(primary.chat(lease.taskId(), config, prompt));
++    } catch (PrimaryUnavailable | QwenException e) {
++      engine.checkpoint(lease, checkpoint(resultId));
++      engine.defer(lease, FallbackRouter.waitReason(e), DEFER_FOR);
++      return Optional.empty();
++    }
++  }
++
++  private static String checkpoint(long resultId) {
++    return "{\"extractionResult\":" + resultId + "}";
++  }
++
+   /** System contract plus the part: version, facts, active competencies and every file's numbered new-side lines. */
+   List<Message> prompt(Part part) {
+     StringBuilder user = new StringBuilder("objectVersionId ").append(part.versionId()).append("\nfacts ")
+diff --git a/backend/smg-app/src/main/java/com/smg/evidence/Part.java b/backend/smg-app/src/main/java/com/smg/evidence/Part.java
+index c8c4c13..ab24ed4 100644
+--- a/backend/smg-app/src/main/java/com/smg/evidence/Part.java
++++ b/backend/smg-app/src/main/java/com/smg/evidence/Part.java
+@@ -1,5 +1,6 @@
+ package com.smg.evidence;
+ 
++import com.smg.ingest.gitlab.GitDiffSplit;
+ import java.util.HashMap;
+ import java.util.Map;
+ import java.util.Set;
+@@ -35,22 +36,32 @@ record Part(long resultId, long versionId, String extractorVersion, String input
+         .single();
+   }
+ 
+-  /** The cited lines joined by newlines; the caller has checked that the span exists. */
++  /** True when at least one cited line is an added line: context lines alone earn no credit. */
++  boolean adds(Finding f) {
++    return IntStream.rangeClosed(f.lineFrom(), f.lineTo()).anyMatch(n -> files.get(f.path()).lines().get(n).startsWith("+"));
++  }
++
++  /** The cited added lines (no prefix, no comments) joined by newlines; the caller has checked that the span exists. */
+   String span(Finding f) {
+     Map<Integer, String> lines = files.get(f.path()).lines();
+-    return IntStream.rangeClosed(f.lineFrom(), f.lineTo()).mapToObj(lines::get).collect(Collectors.joining("\n"));
++    return Code.uncommented(f.path(), IntStream.rangeClosed(f.lineFrom(), f.lineTo()).mapToObj(lines::get)
++        .filter(l -> l.startsWith("+")).map(l -> l.substring(1)).collect(Collectors.joining("\n")));
+   }
+ 
+-  /** All new-side lines of the part, for checks that look beyond the span (for example configuration). */
++  /** All added lines of the part, comments removed, for checks that look beyond the span (for example configuration). */
+   String text() {
+-    return files.values().stream().flatMap(f -> f.lines().values().stream()).collect(Collectors.joining("\n"));
++    return files.entrySet().stream().map(e -> Code.uncommented(e.getKey(), e.getValue().lines().values().stream()
++        .filter(l -> l.startsWith("+")).map(l -> l.substring(1)).collect(Collectors.joining("\n"))))
++        .collect(Collectors.joining("\n"));
+   }
+ 
+   private static Map<String, FileFacts> files(String factsJson, String payload) {
++    JsonNode tree = JSON.readTree(payload);
+     Map<String, String> diffs = new HashMap<>();
+-    for (JsonNode c : JSON.readTree(payload).path("changes").path("changes")) {
++    for (JsonNode c : tree.path("changes").path("changes")) {
+       diffs.put(c.path("new_path").asString(), c.path("diff").asString(""));
+     }
++    diffs.putAll(GitDiffSplit.of(tree)); // the complete git diff replaces what GitLab truncated
+     Map<String, FileFacts> files = new TreeMap<>();
+     for (JsonNode f : JSON.readTree(factsJson).path("files")) {
+       Set<String> facts = new TreeSet<>();
+diff --git a/backend/smg-app/src/main/java/com/smg/evidence/SpanCheck.java b/backend/smg-app/src/main/java/com/smg/evidence/SpanCheck.java
+index a530d9c..ef25561 100644
+--- a/backend/smg-app/src/main/java/com/smg/evidence/SpanCheck.java
++++ b/backend/smg-app/src/main/java/com/smg/evidence/SpanCheck.java
+@@ -2,7 +2,7 @@ package com.smg.evidence;
+ 
+ import java.util.stream.IntStream;
+ 
+-/** Step 3: the cited version is this part's, the path is one of its files and every cited line lies in its diff. */
++/** Step 3: the cited version is this part's, the path is one of its files and every cited line lies in its diff and at least one is an added line. */
+ final class SpanCheck implements Check {
+   @Override
+   public String check(Finding f, Part p) {
+@@ -10,7 +10,9 @@ final class SpanCheck implements Check {
+     if (f.objectVersionId() != p.versionId() || file == null) {
+       return "SOURCE_NOT_FOUND";
+     }
+-    return IntStream.rangeClosed(f.lineFrom(), f.lineTo()).allMatch(file.lines()::containsKey) ? null
+-        : "SPAN_OUT_OF_RANGE";
++    if (!IntStream.rangeClosed(f.lineFrom(), f.lineTo()).allMatch(file.lines()::containsKey)) {
++      return "SPAN_OUT_OF_RANGE";
++    }
++    return p.adds(f) ? null : "SPAN_NO_ADDED_LINE";
+   }
+ }
+diff --git a/backend/smg-app/src/main/java/com/smg/evidence/Validator.java b/backend/smg-app/src/main/java/com/smg/evidence/Validator.java
+index 25921a4..5e58bb7 100644
+--- a/backend/smg-app/src/main/java/com/smg/evidence/Validator.java
++++ b/backend/smg-app/src/main/java/com/smg/evidence/Validator.java
+@@ -15,7 +15,7 @@ import tools.jackson.databind.JsonNode;
+  * finding becomes an observation.
+  */
+ final class Validator {
+-  static final String VERSION = "1.0.0";
++  static final String VERSION = "1.1.0";
+ 
+   /** The versions an observation is valid under; equal versions and input reuse the same observation. */
+   record Versions(long modelConfigId, String promptVersion, String validatorVersion) {}
+diff --git a/backend/smg-app/src/main/java/com/smg/extract/ChangeSet.java b/backend/smg-app/src/main/java/com/smg/extract/ChangeSet.java
+index 78411d1..9107b27 100644
+--- a/backend/smg-app/src/main/java/com/smg/extract/ChangeSet.java
++++ b/backend/smg-app/src/main/java/com/smg/extract/ChangeSet.java
+@@ -1,12 +1,15 @@
+ package com.smg.extract;
+ 
++import com.smg.ingest.gitlab.GitDiffSplit;
+ import java.util.ArrayList;
+ import java.util.List;
++import java.util.Map;
+ import tools.jackson.databind.JsonNode;
+ 
+ /**
+  * Attribution-preserving change set of one merge request version (PRD §18.2): parent MR, its commits, per-file hunks,
+- * review notes and the contributors linked by attribution (T10).
++ * review notes and the contributors linked by attribution (T10). Where the version carries the complete {@code git_diff}
++ * (T37), each file's hunks come from it instead of the API diff GitLab truncated.
+  */
+ record ChangeSet(long mergeRequestIid, List<String> commits, List<FileChange> files, List<Review> reviews,
+     List<String> contributors) {
+@@ -34,8 +37,9 @@ record ChangeSet(long mergeRequestIid, List<String> commits, List<FileChange> fi
+       commits.add(c.path("id").asString());
+     }
+     List<FileChange> files = new ArrayList<>();
++    Map<String, String> git = GitDiffSplit.of(payload); // complete, where GitLab truncated the API diff
+     for (JsonNode f : payload.path("changes").path("changes")) {
+-      files.add(file(f));
++      files.add(file(f, git));
+     }
+     List<Review> reviews = new ArrayList<>();
+     for (JsonNode d : payload.path("discussions")) {
+@@ -49,8 +53,9 @@ record ChangeSet(long mergeRequestIid, List<String> commits, List<FileChange> fi
+     return new ChangeSet(payload.path("merge_request").path("iid").asLong(), commits, files, reviews, contributors);
+   }
+ 
+-  private static FileChange file(JsonNode f) {
+-    String diff = f.path("diff").asString("");
++  private static FileChange file(JsonNode f, Map<String, String> git) {
++    String path = f.path("new_path").asString();
++    String diff = git.getOrDefault(path, f.path("diff").asString(""));
+     List<String> plus = new ArrayList<>();
+     List<String> minus = new ArrayList<>();
+     int hunks = 0;
+@@ -63,7 +68,7 @@ record ChangeSet(long mergeRequestIid, List<String> commits, List<FileChange> fi
+         minus.add(line.substring(1));
+       }
+     }
+-    return new FileChange(f.path("new_path").asString(), f.path("old_path").asString(), f.path("renamed_file").asBoolean(),
++    return new FileChange(path, f.path("old_path").asString(), f.path("renamed_file").asBoolean(),
+         diff, plus, minus, hunks);
+   }
+ }
+diff --git a/backend/smg-app/src/main/java/com/smg/extract/ExtractionTask.java b/backend/smg-app/src/main/java/com/smg/extract/ExtractionTask.java
+index 8c9cad9..48ee165 100644
+--- a/backend/smg-app/src/main/java/com/smg/extract/ExtractionTask.java
++++ b/backend/smg-app/src/main/java/com/smg/extract/ExtractionTask.java
+@@ -6,6 +6,7 @@ import com.smg.orchestration.Lease;
+ import com.smg.orchestration.TaskEngine;
+ import com.smg.orchestration.TaskHandler;
+ import com.smg.orchestration.TaskSpec;
++import java.util.ArrayList;
+ import java.util.List;
+ import java.util.Optional;
+ import java.util.Set;
+@@ -54,14 +55,16 @@ public class ExtractionTask implements TaskHandler {
+   public void run(Lease lease) {
+     engine.start(lease);
+     ExtractionStats stats = new ExtractionStats();
++    List<Long> extracted = new ArrayList<>();
+     for (List<Long> ids = pending(); !ids.isEmpty(); ids = pending()) {
+       for (long id : ids) { // the worker's timer heartbeats the lease
+         tx.execute(s -> extractor.extract(id)).forEach(stats::add);
++        extracted.add(id);
+       }
+     }
+-    // hand-off: AI analysis of every AI_ELIGIBLE part, when Qwen is configured
++    // hand-off: AI analysis of the AI_ELIGIBLE parts this run extracted, when Qwen is configured
+     analysis.ifPresent(a -> a.submit(Long.parseLong(lease.fingerprint().substring("extract:".length())),
+-        extractor.version()));
++        extractor.version(), extracted));
+     engine.beginValidation(lease);
+     engine.complete(lease, stats.json());
+   }
+diff --git a/backend/smg-app/src/main/java/com/smg/extract/Extractor.java b/backend/smg-app/src/main/java/com/smg/extract/Extractor.java
+index 3fb17eb..54d058b 100644
+--- a/backend/smg-app/src/main/java/com/smg/extract/Extractor.java
++++ b/backend/smg-app/src/main/java/com/smg/extract/Extractor.java
+@@ -32,7 +32,7 @@ import tools.jackson.databind.node.ObjectNode;
+ @EnableConfigurationProperties(ExtractionProperties.class)
+ public class Extractor {
+   /** Bump when detector, filter or decision logic changes. */
+-  static final String RULES_VERSION = "1.0.0";
++  static final String RULES_VERSION = "1.1.0";
+   private static final int CHARS_PER_TOKEN = 4; // shortcut: rough ratio, replace with the P0 benchmark's measured one
+ 
+   public enum Decision { SKIP, DETERMINISTIC_ONLY, AI_ELIGIBLE }
+diff --git a/backend/smg-app/src/main/java/com/smg/ingest/gitlab/GitDiffFetcher.java b/backend/smg-app/src/main/java/com/smg/ingest/gitlab/GitDiffFetcher.java
+index 326f935..a6a9c16 100644
+--- a/backend/smg-app/src/main/java/com/smg/ingest/gitlab/GitDiffFetcher.java
++++ b/backend/smg-app/src/main/java/com/smg/ingest/gitlab/GitDiffFetcher.java
+@@ -35,6 +35,8 @@ import org.springframework.stereotype.Component;
+ @Component
+ class GitDiffFetcher {
+   static final String PREFIX = "gitfetch-";
++  private static final long POLL_MILLIS = 50;
++  static final String CAP_EXCEEDED = "fetched data exceeds the size cap";
+   private static final Pattern SHA = Pattern.compile("[0-9a-f]{40}|[0-9a-f]{64}");
+ 
+   private final Path root;
+@@ -83,7 +85,7 @@ class GitDiffFetcher {
+       run(dir, token, "remote", "add", "--", "origin", remote);
+       run(dir, token, "fetch", "-q", "--depth=" + depth, "--filter=blob:none", "origin", base, head);
+       run(dir, token, "diff", "--no-color", "--no-ext-diff", "--no-textconv", base, head);
+-      checkSize(dir); // shortcut: the cap is checked after the fetch, the timeout bounds the transfer itself
++      checkSize(dir);
+       return new String(Files.readAllBytes(dir.resolve(OUT)), StandardCharsets.UTF_8);
+     } catch (IOException e) {
+       throw new GitFetchException("git workspace error", true);
+@@ -100,8 +102,8 @@ class GitDiffFetcher {
+   ProcessBuilder builder(Path dir, String token, List<String> args) {
+     List<String> command = new ArrayList<>(List.of("git"));
+     command.addAll(args);
+-    ProcessBuilder pb = new ProcessBuilder(command).directory(dir.toFile()).redirectErrorStream(true)
+-        .redirectOutput(dir.resolve(OUT).toFile());
++    ProcessBuilder pb = new ProcessBuilder(command).directory(dir.toFile())
++        .redirectOutput(dir.resolve(OUT).toFile()).redirectError(ProcessBuilder.Redirect.DISCARD); // stderr is never diff text
+     Map<String, String> env = pb.environment();
+     env.clear();
+     for (String keep : List.of("PATH", "SystemRoot")) {
+@@ -116,21 +118,31 @@ class GitDiffFetcher {
+     env.put("GIT_CONFIG_NOSYSTEM", "1");
+     env.put("GIT_TERMINAL_PROMPT", "0");
+     env.put("GIT_ALLOW_PROTOCOL", protocols);
+-    env.put("GIT_CONFIG_COUNT", "2");
++    env.put("GIT_CONFIG_COUNT", "3");
+     env.put("GIT_CONFIG_KEY_0", "http.extraHeader");
+     env.put("GIT_CONFIG_VALUE_0", "Authorization: Basic "
+         + Base64.getEncoder().encodeToString(("oauth2:" + token).getBytes(StandardCharsets.UTF_8)));
+     env.put("GIT_CONFIG_KEY_1", "http.followRedirects");
+     env.put("GIT_CONFIG_VALUE_1", "false");
++    env.put("GIT_CONFIG_KEY_2", "core.quotePath");
++    env.put("GIT_CONFIG_VALUE_2", "false"); // non-ASCII paths stay readable in the diff headers
+     return pb;
+   }
+ 
++  /** Runs one git call; while it runs the directory is watched, and git is killed as soon as it exceeds the cap. */
+   private void run(Path dir, String token, String... args) throws IOException {
+     Process process = builder(dir, token, List.of(args)).start();
+     try {
+-      if (!process.waitFor(timeout.toMillis(), TimeUnit.MILLISECONDS)) {
+-        stop(process);
+-        throw new GitFetchException("git " + args[0] + " timed out", true);
++      long deadline = System.nanoTime() + timeout.toNanos();
++      while (!process.waitFor(POLL_MILLIS, TimeUnit.MILLISECONDS)) {
++        if (size(dir.toFile()) > maxBytes) {
++          stop(process);
++          throw new GitFetchException(CAP_EXCEEDED, false);
++        }
++        if (System.nanoTime() - deadline >= 0) {
++          stop(process);
++          throw new GitFetchException("git " + args[0] + " timed out", true);
++        }
+       }
+     } catch (InterruptedException e) {
+       Thread.currentThread().interrupt();
+@@ -149,16 +161,18 @@ class GitDiffFetcher {
+   }
+ 
+   /** Fetched objects and diff text together stay under the cap. */
+-  private void checkSize(Path dir) throws IOException {
+-    long size;
+-    try (Stream<Path> files = Files.walk(dir)) {
+-      size = files.map(Path::toFile).mapToLong(File::length).sum();
+-    }
+-    if (size > maxBytes) {
+-      throw new GitFetchException("fetched data exceeds the size cap", false);
++  private void checkSize(Path dir) {
++    if (size(dir.toFile()) > maxBytes) {
++      throw new GitFetchException(CAP_EXCEEDED, false);
+     }
+   }
+ 
++  /** Bytes of all files below {@code f}; tolerant of files git deletes while we count. */
++  static long size(File f) {
++    File[] children = f.listFiles();
++    return children == null ? f.length() : Stream.of(children).mapToLong(GitDiffFetcher::size).sum();
++  }
++
+   /** Best-effort delete (DRD §38.1), always audited; never throws. */
+   void cleanup(Path dir) {
+     String reason = null;
+diff --git a/backend/smg-app/src/main/java/com/smg/ingest/gitlab/GitDiffSplit.java b/backend/smg-app/src/main/java/com/smg/ingest/gitlab/GitDiffSplit.java
+new file mode 100644
+index 0000000..2f56971
+--- /dev/null
++++ b/backend/smg-app/src/main/java/com/smg/ingest/gitlab/GitDiffSplit.java
+@@ -0,0 +1,55 @@
++package com.smg.ingest.gitlab;
++
++import java.util.Arrays;
++import java.util.LinkedHashMap;
++import java.util.Map;
++import tools.jackson.databind.JsonNode;
++
++/**
++ * Splits the stored {@code git_diff} (one {@code git diff base head} for the whole merge request, T37) per file. The
++ * result maps each file's new path to its diff from the first hunk (or the "Binary files" line) on, the same shape as
++ * GitLab's per-file {@code diff}, so callers can use it in place of a truncated API diff.
++ */
++public final class GitDiffSplit {
++  private static final String FILE = "diff --git ";
++
++  private GitDiffSplit() {
++  }
++
++  /** New path to diff body of a payload: empty when the version has no git diff. */
++  public static Map<String, String> of(JsonNode payload) {
++    JsonNode git = payload.path("git_diff");
++    return git.isString() ? byNewPath(git.asString()) : Map.of();
++  }
++
++  static Map<String, String> byNewPath(String gitDiff) {
++    Map<String, String> files = new LinkedHashMap<>();
++    String[] lines = gitDiff.split("\n", -1);
++    int i = 0;
++    while (i < lines.length) {
++      if (!lines[i].startsWith(FILE)) {
++        i++;
++        continue;
++      }
++      String path = lines[i].substring(lines[i].lastIndexOf(" b/") + 3); // right unless a path holds " b/"
++      int end = i + 1;
++      while (end < lines.length && !lines[end].startsWith(FILE)) {
++        end++;
++      }
++      int body = end;
++      for (int j = i + 1; j < end && body == end; j++) {
++        String line = lines[j];
++        if (line.startsWith("rename to ")) {
++          path = line.substring("rename to ".length());
++        } else if (line.startsWith("+++ b/")) {
++          path = line.substring("+++ b/".length());
++        } else if (line.startsWith("@@") || line.startsWith("Binary files ")) {
++          body = j;
++        }
++      }
++      files.put(path, String.join("\n", Arrays.copyOfRange(lines, body, end)));
++      i = end;
++    }
++    return files;
++  }
++}
+diff --git a/backend/smg-app/src/main/java/com/smg/ingest/gitlab/GitFetchDiffTask.java b/backend/smg-app/src/main/java/com/smg/ingest/gitlab/GitFetchDiffTask.java
+index 08610d9..fd04469 100644
+--- a/backend/smg-app/src/main/java/com/smg/ingest/gitlab/GitFetchDiffTask.java
++++ b/backend/smg-app/src/main/java/com/smg/ingest/gitlab/GitFetchDiffTask.java
+@@ -21,7 +21,7 @@ import tools.jackson.databind.node.ObjectNode;
+ /**
+  * Completes a merge request version whose API diff was truncated (CR-04, PR-F053): fetches the diff with git and
+  * stores it as the next revision of the same object with {@code diff_complete = 1}. On failure the version stays
+- * incomplete, the task records the reason and the coverage item {@code GIT_DIFF} becomes UNAVAILABLE. Nothing is
++ * incomplete, the task records the reason and the coverage item {@code GIT_DIFF:<object id>} becomes UNAVAILABLE. Nothing is
+  * ever invented: without usable commit ids there is no fetch.
+  */
+ @Component
+@@ -101,7 +101,7 @@ class GitFetchDiffTask implements TaskHandler {
+     } catch (GitLabException e) {
+       engine.fail(lease, e.getMessage(), e.retryable());
+     } catch (GitFetchException e) {
+-      tx.executeWithoutResult(s -> coverage(v.projectId(), "UNAVAILABLE", lease.taskId()));
++      tx.executeWithoutResult(s -> coverage(v, "UNAVAILABLE", lease.taskId()));
+       engine.fail(lease, e.getMessage(), e.retryable);
+     }
+   }
+@@ -120,15 +120,18 @@ class GitFetchDiffTask implements TaskHandler {
+         .params(v.objectId(), v.revision() + 1, GitLabCollector.digest("SHA-256", text), v.event(), v.updated(),
+             v.batchId(), text)
+         .update();
+-    coverage(v.projectId(), "COLLECTED", taskId);
++    coverage(v, "COLLECTED", taskId);
+   }
+ 
+-  private void coverage(long projectId, String status, long taskId) {
++  /** One coverage item per merge request ({@code GIT_DIFF:<object id>}): one MR's success never hides another's gap. */
++  private void coverage(Version v, String status, long taskId) {
++    long projectId = v.projectId();
++    String item = COVERAGE + ":" + v.objectId();
+     OffsetDateTime now = OffsetDateTime.now(clock).truncatedTo(ChronoUnit.MICROS);
+     if (jdbc.sql("UPDATE collection_coverage SET status = ?, task_id = ?, updated_at = ? "
+-        + "WHERE project_id = ? AND item = ?").params(status, taskId, now, projectId, COVERAGE).update() == 0) {
++        + "WHERE project_id = ? AND item = ?").params(status, taskId, now, projectId, item).update() == 0) {
+       jdbc.sql("INSERT INTO collection_coverage (project_id, item, status, task_id, updated_at) "
+-          + "VALUES (?, ?, ?, ?, ?)").params(projectId, COVERAGE, status, taskId, now).update();
++          + "VALUES (?, ?, ?, ?, ?)").params(projectId, item, status, taskId, now).update();
+     }
+   }
+ }
+diff --git a/backend/smg-app/src/test/java/com/smg/ai/FallbackPropertiesTest.java b/backend/smg-app/src/test/java/com/smg/ai/FallbackPropertiesTest.java
+index b5cdcce..e1617e0 100644
+--- a/backend/smg-app/src/test/java/com/smg/ai/FallbackPropertiesTest.java
++++ b/backend/smg-app/src/test/java/com/smg/ai/FallbackPropertiesTest.java
+@@ -23,13 +23,16 @@ class FallbackPropertiesTest {
+   }
+ 
+   @ParameterizedTest
+-  @ValueSource(strings = {"http://localhost:1", "http://127.0.0.1:1", "http://127.1.2.3", "http://[::1]:1"})
++  @ValueSource(strings = {"http://localhost:1", "http://127.0.0.1:1", "http://127.1.2.3", "http://[::1]:1",
++      "http://[0:0:0:0:0:0:0:1]", "http://127.0.0.199", "http://127.0.0.9", "http://127.250.0.1"})
+   void plaintextIsAllowedOnLoopbackOnly(String url) {
+     assertThat(props(url).plaintext()).isTrue();
+   }
+ 
+   @ParameterizedTest
+-  @ValueSource(strings = {"http://llm.example", "http://10.0.0.5:8080", "http://localhostx", "http://[::2]:1"})
++  @ValueSource(strings = {"http://llm.example", "http://10.0.0.5:8080", "http://localhostx", "http://[::2]:1",
++      "http://127.evil.example", "http://127.0.0.1.evil.example",
++      "http://[::1%25zz]:1"})
+   void plaintextToAnotherHostIsRefused(String url) {
+     assertThatThrownBy(() -> props(url)).rootCause().isInstanceOf(IllegalStateException.class)
+         .hasMessage(FallbackProperties.PLAINTEXT_REFUSED);
+diff --git a/backend/smg-app/src/test/java/com/smg/ai/FallbackRouterTest.java b/backend/smg-app/src/test/java/com/smg/ai/FallbackRouterTest.java
+index d670971..0b1a224 100644
+--- a/backend/smg-app/src/test/java/com/smg/ai/FallbackRouterTest.java
++++ b/backend/smg-app/src/test/java/com/smg/ai/FallbackRouterTest.java
+@@ -176,6 +176,38 @@ class FallbackRouterTest {
+     assertThat(modes(l.taskId())).containsOnly("PRIMARY");
+   }
+ 
++  /** A router whose primary has every slot busy: {@code mock} chat throws NO_SLOT. */
++  FallbackRouter busyRouter() {
++    QwenService busy = org.mockito.Mockito.mock(QwenService.class);
++    org.mockito.Mockito.when(busy.chat(org.mockito.ArgumentMatchers.anyLong(), org.mockito.ArgumentMatchers.anyLong(),
++        org.mockito.ArgumentMatchers.anyList())).thenThrow(new QwenException(Kind.NO_SLOT, 0));
++    return new FallbackRouter(busy, fallback, engine, new FallbackRecheck(jdbc), props(fallbackStub.url(),
++        "authority=SEMANTIC_QUALIFIED"), Clock.systemUTC());
++  }
++
++  @Test
++  void slotContentionOnTriageWaitsAndNeverAsksTheFallback() throws Exception {
++    qualify();
++    setup(QwenStub.http(chat("x")), QwenStub.http(verdict("LOW_VALUE")), List.of(), "authority=SEMANTIC_QUALIFIED");
++    Lease l = lease();
++    assertThat(busyRouter().triage(l, primaryCfg, fallbackCfg, "item")).isEmpty();
++    assertThat(fallbackStub.requests).hasValue(0);
++    assertThat(state(l.taskId())).isEqualTo("RETRY_WAIT");
++    assertThat(column(l.taskId(), "deferred_reason").orElseThrow()).isEqualTo("PRIMARY_BUSY NO_SLOT");
++  }
++
++  @Test
++  void slotContentionOnSemanticWorkWaitsEvenForAQualifiedFallback() throws Exception {
++    qualify();
++    setup(QwenStub.http(chat("x")), QwenStub.http(chat("{\"level\":2}")), List.of(), "authority=SEMANTIC_QUALIFIED");
++    Lease l = lease();
++    assertThat(busyRouter().semantic(l, primaryCfg, fallbackCfg, SEMANTIC, CHECKPOINT)).isEmpty();
++    assertThat(fallbackStub.requests).hasValue(0);
++    assertThat(state(l.taskId())).isEqualTo("RETRY_WAIT");
++    assertThat(column(l.taskId(), "deferred_reason").orElseThrow()).isEqualTo("PRIMARY_BUSY NO_SLOT");
++    assertThat(column(l.taskId(), "checkpoint_json")).contains(CHECKPOINT);
++  }
++
+   @Test
+   void semanticWorkOnAHealthyPrimaryIsReturned() throws Exception {
+     setup(QwenStub.http(chat("{\"level\":3}")), QwenStub.http(chat("fb")), List.of());
+diff --git a/backend/smg-app/src/test/java/com/smg/evidence/ChecksTest.java b/backend/smg-app/src/test/java/com/smg/evidence/ChecksTest.java
+index 1a24f81..39498cd 100644
+--- a/backend/smg-app/src/test/java/com/smg/evidence/ChecksTest.java
++++ b/backend/smg-app/src/test/java/com/smg/evidence/ChecksTest.java
+@@ -50,6 +50,10 @@ class ChecksTest {
+     assertThat(run(c, db.finding().put("developerId", db.otherDeveloper).put("contributionType", "REVIEWER")))
+         .isNull();
+     assertThat(run(c, db.finding().put("developerId", 999))).isEqualTo("ATTRIBUTION_UNRESOLVED");
++    db.jdbc.sql("UPDATE contribution_link SET ambiguity_reason = 'TWO_USERS' WHERE id = ?").param(db.link).update();
++    assertThat(c.link(db.parsed(db.finding()), part).orElseThrow().id()).as("the unambiguous link").isNotEqualTo(db.link);
++    db.jdbc.sql("UPDATE contribution_link SET ambiguity_reason = 'TWO_USERS'").update();
++    assertThat(run(c, db.finding())).isEqualTo("ATTRIBUTION_UNRESOLVED");
+   }
+ 
+   @Test
+@@ -64,6 +68,16 @@ class ChecksTest {
+         .isNull();
+   }
+ 
++  @Test
++  void commentsEarnNoCorroboration() {
++    String diff = "@@ -1 +1,3 @@\n x\n+// consumer.commitSync(\n+// enable.auto.commit=false";
++    var changes = EvidenceDb.JSON.createObjectNode();
++    changes.putObject("changes").putArray("changes").addObject().put("new_path", EvidenceDb.SOURCE).put("diff", diff);
++    db.jdbc.sql("UPDATE source_object_version SET payload_json = ?").param(changes.toString()).update();
++    assertThat(new CorroborationCheck().check(db.parsed(db.finding().put("claimType", "KAFKA_MANUAL_COMMIT")
++        .put("lineFrom", 2).put("lineTo", 3)), db.part())).isEqualTo("CLAIM_NOT_SUPPORTED");
++  }
++
+   @Test
+   void sufficiencyNeedsTwoLinesAndATwentyCharacterAction() {
+     SufficiencyCheck c = new SufficiencyCheck();
+diff --git a/backend/smg-app/src/test/java/com/smg/evidence/ClaimValidatorsTest.java b/backend/smg-app/src/test/java/com/smg/evidence/ClaimValidatorsTest.java
+index 23364b3..4d75292 100644
+--- a/backend/smg-app/src/test/java/com/smg/evidence/ClaimValidatorsTest.java
++++ b/backend/smg-app/src/test/java/com/smg/evidence/ClaimValidatorsTest.java
+@@ -42,6 +42,13 @@ class ClaimValidatorsTest {
+     assertThat(check("SQL_STRING_CONCATENATION", "A.java", "\"SELECT * FROM t WHERE id = ?\" + \"\"", "")).isFalse();
+   }
+ 
++  @Test
++  void aCallInsideAStringDoesNotCount() {
++    assertThat(check("KAFKA_MANUAL_COMMIT", "A.java", "log(\"consumer.commitSync(\");", "enable.auto.commit=false"))
++        .isFalse();
++    assertThat(check("UNIT_TEST_ADDED", "src/test/java/ATest.java", "x(\"@Test it(\");", "")).isFalse();
++  }
++
+   @Test
+   void opposites() {
+     assertThat(ClaimValidators.OPPOSITE).containsEntry("PARAMETERIZED_SQL", "SQL_STRING_CONCATENATION")
+diff --git a/backend/smg-app/src/test/java/com/smg/evidence/CodeTest.java b/backend/smg-app/src/test/java/com/smg/evidence/CodeTest.java
+new file mode 100644
+index 0000000..2221659
+--- /dev/null
++++ b/backend/smg-app/src/test/java/com/smg/evidence/CodeTest.java
+@@ -0,0 +1,33 @@
++package com.smg.evidence;
++
++import static org.assertj.core.api.Assertions.assertThat;
++
++import org.junit.jupiter.api.Test;
++
++/** Comments never count; string literals are emptied on request. */
++class CodeTest {
++  @Test
++  void lineAndBlockCommentsAreRemovedAndStringsAreKept() {
++    assertThat(Code.uncommented("A.java", "a(); // commitSync(\nb(); /* @Test */ c();\n/* open"))
++        .isEqualTo("a(); \nb();   c();\n ");
++    assertThat(Code.uncommented("a.ts", "x // y")).isEqualTo("x ");
++    assertThat(Code.uncommented("A.java", "s = \"http://x /* y */\"; t = 'a//b'; u = `c\n//d`;"))
++        .isEqualTo("s = \"http://x /* y */\"; t = 'a//b'; u = `c\n//d`;");
++  }
++
++  @Test
++  void stringsAreEmptiedWithTheirEscapesAndEndAtTheLineEndWhenUnclosed() {
++    assertThat(Code.withoutStrings("f(\"a\\\"b\", 'c', `d\ne`) // \"x\"")).isEqualTo("f(\"\", '', ``) ");
++    assertThat(Code.withoutStrings("g(\"open\nh();")).isEqualTo("g(\"\"\nh();");
++    assertThat(Code.withoutStrings("\"unterminated")).isEqualTo("\"\"");
++    assertThat(Code.withoutStrings("'a\\")).isEqualTo("''");
++  }
++
++  @Test
++  void propertiesAndYamlCommentsAreRemoved() {
++    String text = "# enable.auto.commit=false\n  ! enable.auto.commit=false\na=b # c\nkey: v\t#d\nx=y#z";
++    assertThat(Code.uncommented("a.properties", text)).isEqualTo("\n\na=b\nkey: v\nx=y#z");
++    assertThat(Code.uncommented("a.yml", "# c\nk: v")).isEqualTo("\nk: v");
++    assertThat(Code.uncommented("a.yaml", "k: v #c")).isEqualTo("k: v");
++  }
++}
+diff --git a/backend/smg-app/src/test/java/com/smg/evidence/EvidenceAnalysisTaskTest.java b/backend/smg-app/src/test/java/com/smg/evidence/EvidenceAnalysisTaskTest.java
+index eb24cc7..f9d8e13 100644
+--- a/backend/smg-app/src/test/java/com/smg/evidence/EvidenceAnalysisTaskTest.java
++++ b/backend/smg-app/src/test/java/com/smg/evidence/EvidenceAnalysisTaskTest.java
+@@ -12,6 +12,8 @@ import static org.mockito.Mockito.when;
+ 
+ import com.smg.ai.FallbackRouter;
+ import com.smg.ai.FallbackService;
++import com.smg.ai.PrimaryUnavailable;
++import com.smg.ai.QwenException;
+ import com.smg.ai.QwenService;
+ import com.smg.ai.QwenService.ChatResult;
+ import com.smg.ai.QwenService.Message;
+@@ -73,9 +75,9 @@ class EvidenceAnalysisTaskTest {
+   void validatesEveryFindingAndCompletesWithCounts() {
+     assertThat(task.taskType()).isEqualTo("ANALYZE");
+     reply(findings(db.finding(), db.finding(), db.finding().put("claimType", "MAGIC"), db.finding().put("x", 1)));
+-    task.submit(7, "x1");
++    task.submit(7, "x1", db.versions());
+     Lease lease = claim();
+-    assertThat(lease.fingerprint()).isEqualTo("analyze:" + db.result + ":" + db.config + ":1.0.0");
++    assertThat(lease.fingerprint()).isEqualTo("analyze:" + db.result + ":" + db.config + ":1.1.0");
+     task.run(lease);
+     assertThat(result(lease.taskId())).isEqualTo("SUCCEEDED {\"accepted\":1,\"reused\":1,\"quarantined\":2}");
+     assertThat(db.count("technical_observation")).isOne();
+@@ -89,21 +91,30 @@ class EvidenceAnalysisTaskTest {
+   @Test
+   void anAnalysedInputIsAttachedAndNeverSentToQwenAgain() {
+     reply(findings(db.finding()));
+-    task.submit(7, "x1");
+-    task.submit(8, "x1");
+-    task.submit(9, "other-extractor");
++    task.submit(7, "x1", db.versions());
++    task.submit(8, "x1", db.versions());
++    task.submit(9, "other-extractor", db.versions());
+     task.run(claim());
+-    task.submit(10, "x1");
++    task.submit(10, "x1", db.versions());
+     assertThat(engine.claimNext("w", Duration.ofMinutes(5))).isEmpty();
+     verify(primary, times(1)).chat(anyLong(), anyLong(), anyList());
+     assertThat(db.count("analysis_task")).isEqualTo(2); // the seed task and one ANALYZE
+     assertThat(db.count("task_subscriber")).isEqualTo(3);
+   }
+ 
++  @Test
++  void aRunSubscribesOnlyToTheVersionsItsExtractionHandled() {
++    task.submit(7, "x1", List.of());
++    task.submit(8, "x1", List.of(db.version + 1000));
++    assertThat(engine.claimNext("w", Duration.ofMinutes(5))).isEmpty();
++    task.submit(9, "x1", db.versions());
++    assertThat(claim().fingerprint()).startsWith("analyze:" + db.result + ":");
++  }
++
+   @Test
+   void aReplyThatIsNotTheEnvelopeIsQuarantined() {
+     reply("Sure! Here is my analysis.");
+-    task.submit(7, "x1");
++    task.submit(7, "x1", db.versions());
+     Lease lease = claim();
+     task.run(lease);
+     assertThat(result(lease.taskId())).isEqualTo("SUCCEEDED {\"accepted\":0,\"reused\":0,\"quarantined\":1}");
+@@ -116,7 +127,7 @@ class EvidenceAnalysisTaskTest {
+     EvidenceAnalysisTask routed = new EvidenceAnalysisTask(db.jdbc, engine, jobs, primary, Optional.of(router),
+         Optional.of(fallback), db.evidence);
+     when(fallback.modelConfigId("evidence-1", "finding-1")).thenReturn(77L);
+-    routed.submit(7, "x1");
++    routed.submit(7, "x1", db.versions());
+     Lease lease = claim();
+     when(router.semantic(eq(lease), eq(db.config), eq(77L), anyList(), eq("{\"extractionResult\":" + db.result + "}")))
+         .thenReturn(Optional.empty());
+@@ -126,6 +137,54 @@ class EvidenceAnalysisTaskTest {
+     verify(primary, never()).chat(anyLong(), anyLong(), anyList());
+   }
+ 
++  RuntimeException qwen(QwenException.Kind kind) {
++    QwenException e = mock(QwenException.class);
++    when(e.kind()).thenReturn(kind);
++    return e;
++  }
++
++  /** Runs the task with a primary that throws {@code down}; asserts it waits without spending the retry budget. */
++  String deferred(RuntimeException down) {
++    when(primary.chat(anyLong(), anyLong(), anyList())).thenThrow(down);
++    task.submit(7, "x1", db.versions());
++    Lease lease = claim();
++    String budget = "SELECT max_attempts - attempt_count FROM analysis_task WHERE id = ?";
++    long before = db.jdbc.sql(budget).param(lease.taskId()).query(Long.class).single();
++    task.run(lease);
++    assertThat(db.jdbc.sql(budget).param(lease.taskId()).query(Long.class).single()).as("budget kept")
++        .isEqualTo(before + 1);
++    assertThat(db.count("technical_observation") + db.count("quarantined_finding")).isZero();
++    assertThat(db.jdbc.sql("SELECT checkpoint_json FROM analysis_task WHERE id = ?").param(lease.taskId())
++        .query(String.class).single()).isEqualTo("{\"extractionResult\":" + db.result + "}");
++    return db.jdbc.sql("SELECT state || ' ' || deferred_reason FROM analysis_task WHERE id = ?")
++        .param(lease.taskId()).query(String.class).single();
++  }
++
++  @Test
++  void withoutAFallbackAnOpenBreakerDefersTheTask() {
++    assertThat(deferred(mock(PrimaryUnavailable.class))).isEqualTo("RETRY_WAIT PRIMARY_UNAVAILABLE BREAKER_OPEN");
++  }
++
++  @Test
++  void withoutAFallbackExhaustedRetriesDeferTheTask() {
++    assertThat(deferred(qwen(QwenException.Kind.HTTP_RETRYABLE)))
++        .isEqualTo("RETRY_WAIT PRIMARY_UNAVAILABLE HTTP_RETRYABLE");
++  }
++
++  @Test
++  void withoutAFallbackSlotContentionDefersTheTask() {
++    assertThat(deferred(qwen(QwenException.Kind.NO_SLOT))).isEqualTo("RETRY_WAIT PRIMARY_BUSY NO_SLOT");
++  }
++
++  @Test
++  void aNonRetryableFailureStillPropagates() {
++    RuntimeException rejected = qwen(QwenException.Kind.REJECTED);
++    when(primary.chat(anyLong(), anyLong(), anyList())).thenThrow(rejected);
++    task.submit(7, "x1", db.versions());
++    Lease lease = claim();
++    org.assertj.core.api.Assertions.assertThatThrownBy(() -> task.run(lease)).isSameAs(rejected);
++  }
++
+   @Test
+   void aRoutedReplyIsRecordedUnderTheModelThatAnswered() {
+     EvidenceAnalysisTask routed = new EvidenceAnalysisTask(db.jdbc, engine, jobs, primary, Optional.of(router),
+@@ -133,7 +192,7 @@ class EvidenceAnalysisTaskTest {
+     long fallbackConfig = db.insert("INSERT INTO model_config_version (model_identifier, endpoint_ref, prompt_version, "
+         + "schema_version, transport) VALUES ('cpu', 'https://f', 'evidence-1', 'finding-1', 'HTTPS')");
+     when(fallback.modelConfigId("evidence-1", "finding-1")).thenReturn(fallbackConfig);
+-    routed.submit(7, "x1");
++    routed.submit(7, "x1", db.versions());
+     Lease lease = claim();
+     when(router.semantic(eq(lease), eq(db.config), eq(fallbackConfig), anyList(), anyStringJson())).thenAnswer(i -> {
+       db.attempt(lease.taskId(), fallbackConfig);
+diff --git a/backend/smg-app/src/test/java/com/smg/evidence/EvidenceDb.java b/backend/smg-app/src/test/java/com/smg/evidence/EvidenceDb.java
+index 918f3ad..e7f6087 100644
+--- a/backend/smg-app/src/test/java/com/smg/evidence/EvidenceDb.java
++++ b/backend/smg-app/src/test/java/com/smg/evidence/EvidenceDb.java
+@@ -104,6 +104,10 @@ final class EvidenceDb implements AutoCloseable {
+         + "VALUES (?, ?, 'PRIMARY', 'SUCCEEDED', 1, CURRENT_TIMESTAMP)", task, modelConfig);
+   }
+ 
++  List<Long> versions() {
++    return List.of(version);
++  }
++
+   Part part() {
+     return Part.load(jdbc, result);
+   }
+diff --git a/backend/smg-app/src/test/java/com/smg/evidence/EvidenceTest.java b/backend/smg-app/src/test/java/com/smg/evidence/EvidenceTest.java
+index d567693..11471a0 100644
+--- a/backend/smg-app/src/test/java/com/smg/evidence/EvidenceTest.java
++++ b/backend/smg-app/src/test/java/com/smg/evidence/EvidenceTest.java
+@@ -81,6 +81,31 @@ class EvidenceTest {
+     assertThat(db.evidence.accepted(db.developer)).isEmpty();
+   }
+ 
++  @Test
++  void quarantiningTheSameFindingAgainStoresItOnce() {
++    Reject r = new Reject("QUARANTINED", "INSUFFICIENT", "{\"a\":1}");
++    long id = db.evidence.quarantine(db.attempt, r, "v1");
++    assertThat(db.evidence.quarantine(db.attempt, r, "v1")).isEqualTo(id);
++    assertThat(db.count("quarantined_finding")).isEqualTo(1);
++    assertThat(db.count("claim_validation")).isEqualTo(1);
++    assertThat(db.evidence.quarantine(db.attempt, new Reject("QUARANTINED", "INSUFFICIENT", "{\"a\":2}"), "v1"))
++        .isNotEqualTo(id);
++    assertThat(db.evidence.quarantine(db.attempt, new Reject("QUARANTINED", "SPAN_NO_ADDED_LINE", "{\"a\":1}"), "v1"))
++        .isNotEqualTo(id);
++    long other = db.attempt(db.jdbc.sql("SELECT task_id FROM task_attempt WHERE id = ?").param(db.attempt)
++        .query(Long.class).single(), db.config);
++    assertThat(db.evidence.quarantine(other, r, "v1")).isNotEqualTo(id);
++    assertThat(db.count("quarantined_finding")).isEqualTo(4);
++  }
++
++  @Test
++  void theDatabaseRefusesADuplicateQuarantineRow() {
++    String sql = "INSERT INTO quarantined_finding (attempt_id, reason, finding_json, finding_fingerprint) "
++        + "VALUES (?, 'r', '{}', 'f')";
++    db.jdbc.sql(sql).param(db.attempt).update();
++    assertThatThrownBy(() -> db.jdbc.sql(sql).param(db.attempt).update()).isInstanceOf(DataIntegrityViolationException.class);
++  }
++
+   @Test
+   void schemaRejectsAValidationWithoutOrWithBothSubjectsAndUnknownOutcomes() {
+     for (String sql : new String[] {
+diff --git a/backend/smg-app/src/test/java/com/smg/evidence/PartTest.java b/backend/smg-app/src/test/java/com/smg/evidence/PartTest.java
+index 4e6c874..461bc9f 100644
+--- a/backend/smg-app/src/test/java/com/smg/evidence/PartTest.java
++++ b/backend/smg-app/src/test/java/com/smg/evidence/PartTest.java
+@@ -35,8 +35,45 @@ class PartTest {
+     assertThat(p.files().get(EvidenceDb.TEST).facts()).containsExactly("TEST", "language:java", "test:junit");
+     assertThat(p.files().get(EvidenceDb.SOURCE).lines()).hasSize(5);
+     assertThat(p.span(db.parsed(db.finding().put("lineFrom", 3).put("lineTo", 4))))
+-        .isEqualTo("+  String bad = \"SELECT * FROM t WHERE id = \" + id;\n+  void c() { consumer.commitSync(); }");
+-    assertThat(p.text()).contains("+enable.auto.commit=false").contains("+@Test").contains(" class Repo {");
++        .isEqualTo("  String bad = \"SELECT * FROM t WHERE id = \" + id;\n  void c() { consumer.commitSync(); }");
++    assertThat(p.text()).contains("enable.auto.commit=false").contains("@Test").doesNotContain("class Repo")
++        .doesNotContain("a=b").doesNotContain("old()");
++  }
++
++  @Test
++  void aSpanNeedsAnAddedLineAndOnlyAddedLinesAreCited() {
++    Part p = db.part();
++    assertThat(p.adds(db.parsed(db.finding().put("lineFrom", 1).put("lineTo", 1)))).isFalse();
++    assertThat(p.adds(db.parsed(db.finding().put("lineFrom", 5).put("lineTo", 5)))).isFalse();
++    assertThat(p.adds(db.parsed(db.finding().put("lineFrom", 1).put("lineTo", 2)))).isTrue();
++    assertThat(p.adds(db.parsed(db.finding().put("lineFrom", 4).put("lineTo", 5)))).isTrue();
++    assertThat(p.span(db.parsed(db.finding().put("lineFrom", 1).put("lineTo", 2))))
++        .isEqualTo("  String q = \"SELECT * FROM t WHERE id = ?\";");
++    assertThat(new SpanCheck().check(db.parsed(db.finding().put("lineFrom", 1).put("lineTo", 1)), p))
++        .isEqualTo("SPAN_NO_ADDED_LINE");
++  }
++
++  @Test
++  void commentsAreRemovedFromTheSpanAndTheText() {
++    String diff = "@@ -0,0 +1,2 @@\n+x(); // commitSync(\n+/* note */ y();";
++    var changes = EvidenceDb.JSON.createObjectNode();
++    changes.putObject("changes").putArray("changes").addObject().put("new_path", EvidenceDb.SOURCE).put("diff", diff);
++    db.jdbc.sql("UPDATE source_object_version SET payload_json = ?").param(changes.toString()).update();
++    Part p = db.part();
++    assertThat(p.span(db.parsed(db.finding().put("lineFrom", 1).put("lineTo", 2)))).isEqualTo("x(); \n  y();");
++    assertThat(p.text()).isEqualTo("x(); \n  y();\n\n");
++  }
++
++  @Test
++  void theCompleteGitDiffReplacesATruncatedApiDiff() {
++    var changes = EvidenceDb.JSON.createObjectNode();
++    changes.putObject("changes").putArray("changes").addObject().put("new_path", EvidenceDb.SOURCE).put("diff", "");
++    changes.put("git_diff", "diff --git a/" + EvidenceDb.SOURCE + " b/" + EvidenceDb.SOURCE + "\n--- a/x\n+++ b/"
++        + EvidenceDb.SOURCE + "\n@@ -1 +1,2 @@\n ctx\n+added\n");
++    db.jdbc.sql("UPDATE source_object_version SET payload_json = ?").param(changes.toString()).update();
++    Part p = db.part();
++    assertThat(p.files().get(EvidenceDb.SOURCE).lines()).containsEntry(1, " ctx").containsEntry(2, "+added");
++    assertThat(p.span(db.parsed(db.finding().put("lineFrom", 1).put("lineTo", 2)))).isEqualTo("added");
+   }
+ 
+   @Test
+diff --git a/backend/smg-app/src/test/java/com/smg/evidence/ValidatorTest.java b/backend/smg-app/src/test/java/com/smg/evidence/ValidatorTest.java
+index c0a1dc4..a2e1a8a 100644
+--- a/backend/smg-app/src/test/java/com/smg/evidence/ValidatorTest.java
++++ b/backend/smg-app/src/test/java/com/smg/evidence/ValidatorTest.java
+@@ -53,13 +53,19 @@ class ValidatorTest {
+         .isEqualTo("SOURCE_NOT_FOUND");
+     assertThat(reject(db.finding().put("developerId", 999).put("technology", "x")).reason())
+         .isEqualTo("ATTRIBUTION_UNRESOLVED");
+-    assertThat(reject(db.finding().put("technology", "x").put("lineTo", 1))).extracting(Reject::outcome, Reject::reason)
++    assertThat(reject(db.finding().put("technology", "x").put("lineFrom", 2).put("lineTo", 2))).extracting(Reject::outcome, Reject::reason)
+         .containsExactly("QUARANTINED", "NOT_CORROBORATED");
+-    assertThat(reject(db.finding().put("claimType", "MAGIC").put("lineTo", 1))).extracting(Reject::outcome,
++    assertThat(reject(db.finding().put("claimType", "MAGIC").put("lineFrom", 2).put("lineTo", 2))).extracting(Reject::outcome,
+         Reject::reason).containsExactly("UNVERIFIABLE", "CLAIM_TYPE_UNKNOWN");
+     assertThat(reject(db.finding().put("action", "short")).reason()).isEqualTo("INSUFFICIENT");
+   }
+ 
++  @Test
++  void aSpanOfContextLinesOnlyIsQuarantined() {
++    assertThat(reject(db.finding().put("lineFrom", 5).put("lineTo", 5).put("developerId", 999)).reason())
++        .isEqualTo("SPAN_NO_ADDED_LINE");
++  }
++
+   @Test
+   void sameFindingUnderSameVersionsIsReusedAndAnOppositeClaimIsContradicted() {
+     long id = accept(db, part, db.finding(), Validator.VERSION);
+diff --git a/backend/smg-app/src/test/java/com/smg/extract/ChangeSetTest.java b/backend/smg-app/src/test/java/com/smg/extract/ChangeSetTest.java
+index 0980dff..00bc3e7 100644
+--- a/backend/smg-app/src/test/java/com/smg/extract/ChangeSetTest.java
++++ b/backend/smg-app/src/test/java/com/smg/extract/ChangeSetTest.java
+@@ -39,6 +39,19 @@ class ChangeSetTest {
+         new Review(null, ""));
+   }
+ 
++  @Test
++  void theCompleteGitDiffReplacesTheTruncatedApiDiffPerFile() {
++    var p = mr(List.of(file("A.java", ""), file("B.java", "@@ -1 +1 @@\n-b\n+c"), file("C.bin", "")));
++    p.put("git_diff", "diff --git a/A.java b/A.java\n--- a/A.java\n+++ b/A.java\n@@ -1,2 +1,2 @@\n-x\n+y\n z\n"
++        + "diff --git a/C.bin b/C.bin\nBinary files a/C.bin and b/C.bin differ\n");
++    ChangeSet cs = ChangeSet.of(p, List.of());
++    assertThat(cs.files().get(0).plus()).containsExactly("y");
++    assertThat(cs.files().get(0).minus()).containsExactly("x");
++    assertThat(cs.files().get(0).hunks()).isOne();
++    assertThat(cs.files().get(1).plus()).as("not in the git diff: the API diff stays").containsExactly("c");
++    assertThat(cs.files().get(2).diff()).startsWith("Binary files ");
++  }
++
+   @Test
+   void unavailableChangesGiveNoFiles() {
+     var p = mr(List.of());
+diff --git a/backend/smg-app/src/test/java/com/smg/extract/ExtractionTaskTest.java b/backend/smg-app/src/test/java/com/smg/extract/ExtractionTaskTest.java
+index cc52f60..331d9ca 100644
+--- a/backend/smg-app/src/test/java/com/smg/extract/ExtractionTaskTest.java
++++ b/backend/smg-app/src/test/java/com/smg/extract/ExtractionTaskTest.java
+@@ -66,9 +66,10 @@ class ExtractionTaskTest {
+   void handsOffToEvidenceAnalysisWhenQwenIsConfigured() {
+     EvidenceAnalysisTask analysis = mock(EvidenceAnalysisTask.class);
+     ExtractionTask withAnalysis = new ExtractionTask(db.jdbc, extractor, txm, engine, jobs, Optional.of(analysis));
++    long version = db.mr(mr(List.of(file("A.java", "+abcdefg"))));
+     withAnalysis.submit(42, Set.of());
+     withAnalysis.run(engine.claimNext("w1", Duration.ofMinutes(5)).orElseThrow());
+-    verify(analysis).submit(42, extractor.version());
++    verify(analysis).submit(42, extractor.version(), List.of(version));
+   }
+ 
+   @Test
+diff --git a/backend/smg-app/src/test/java/com/smg/extract/ExtractorTest.java b/backend/smg-app/src/test/java/com/smg/extract/ExtractorTest.java
+index 41432a0..9cb4639 100644
+--- a/backend/smg-app/src/test/java/com/smg/extract/ExtractorTest.java
++++ b/backend/smg-app/src/test/java/com/smg/extract/ExtractorTest.java
+@@ -158,7 +158,7 @@ class ExtractorTest {
+     assertThat(next.version()).isNotEqualTo(extractor.version());
+     assertThat(next.extract(v)).hasSize(1);
+     assertThat(db.facts(v)).containsExactly(facts, facts);
+-    assertThat(extractor.version()).matches("1\\.0\\.0-[0-9a-f]{12}")
++    assertThat(extractor.version()).matches("1\\.1\\.0-[0-9a-f]{12}")
+         .isNotEqualTo(new Extractor(null, new ExtractionProperties(1499, List.of("**/vendor/**"))).version())
+         .isEqualTo(new Extractor(null, new ExtractionProperties(1500, List.of("**/vendor/**"))).version());
+   }
+diff --git a/backend/smg-app/src/test/java/com/smg/ingest/gitlab/GitDiffFetcherTest.java b/backend/smg-app/src/test/java/com/smg/ingest/gitlab/GitDiffFetcherTest.java
+index b341150..7f9f7f3 100644
+--- a/backend/smg-app/src/test/java/com/smg/ingest/gitlab/GitDiffFetcherTest.java
++++ b/backend/smg-app/src/test/java/com/smg/ingest/gitlab/GitDiffFetcherTest.java
+@@ -87,7 +87,7 @@ class GitDiffFetcherTest {
+ 
+   @Test
+   void sha256ObjectIdsAreAccepted() {
+-    assertThatThrownBy(() -> fetcher(root(), Duration.ofSeconds(30), 1000, "file")
++    assertThatThrownBy(() -> fetcher(root(), Duration.ofSeconds(30), 10_000_000, "file")
+         .diff("file:///missing.git", TOKEN, "b".repeat(64), "c".repeat(64)))
+         .hasMessage("git fetch failed (exit 128)");
+   }
+@@ -129,7 +129,7 @@ class GitDiffFetcherTest {
+       java.util.concurrent.atomic.AtomicBoolean flag = new java.util.concurrent.atomic.AtomicBoolean();
+       Thread worker = new Thread(() -> {
+         try {
+-          fetcher(root(), timeout, 1000, "http").diff(remote, TOKEN, SHA, SHA);
++          fetcher(root(), timeout, 10_000_000, "http").diff(remote, TOKEN, SHA, SHA);
+         } catch (RuntimeException e) {
+           error.set(e);
+           flag.set(Thread.currentThread().isInterrupted());
+@@ -174,6 +174,75 @@ class GitDiffFetcherTest {
+         second.base, second.head)).hasMessage("fetched data exceeds the size cap");
+   }
+ 
++  /**
++   * Portable stand-in for a shell one-liner (tests also run on Windows): the current JVM in single-file source mode
++   * runs {@code body} with the arguments in {@code a}. The source lives outside the git workspace so it adds no size.
++   */
++  List<String> java(String name, String body) {
++    Path src = tmp.resolve(name + ".java");
++    try {
++      Files.writeString(src, "class " + name + " { public static void main(String[] a) throws Exception { " + body + " } }");
++    } catch (IOException e) {
++      throw new java.io.UncheckedIOException(e);
++    }
++    String jvm = ProcessHandle.current().info().command().orElseThrow();
++    return new java.util.ArrayList<>(List.of(jvm, src.toString()));
++  }
++
++  /** A fetcher whose {@code fetch} is a shell script run in the workspace; the other git calls are real. */
++  GitDiffFetcher scripted(Duration timeout, long maxBytes, java.util.function.ToLongFunction<Long> script) {
++    return new GitDiffFetcher(audit, root(), timeout, maxBytes, 2, Duration.ofHours(1), "file", Clock.systemUTC()) {
++      @Override
++      ProcessBuilder builder(Path dir, String token, List<String> args) {
++        ProcessBuilder pb = super.builder(dir, token, args);
++        if (args.get(0).equals("fetch")) {
++          long bytes = script.applyAsLong(GitDiffFetcher.size(dir.toFile()));
++          List<String> cmd = java("FillAndHang", "java.nio.file.Files.write(java.nio.file.Path.of(\"big\"),"
++              + " new byte[Integer.parseInt(a[0])]); Thread.sleep(30_000);");
++          cmd.add(String.valueOf(bytes));
++          pb.command(cmd);
++        }
++        return pb;
++      }
++    };
++  }
++
++  @Test
++  void gitIsKilledAsSoonAsTheFetchGrowsPastTheCap() throws IOException {
++    long start = System.nanoTime();
++    assertThatThrownBy(() -> scripted(Duration.ofSeconds(60), 200_000, used -> 200_000 - used + 1)
++        .diff("file:///x", TOKEN, SHA, SHA)).isInstanceOf(GitFetchException.class)
++        .hasMessage("fetched data exceeds the size cap")
++        .satisfies(e -> assertThat(((GitFetchException) e).retryable).isFalse());
++    assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(20));
++    assertThat(ProcessHandle.current().descendants().filter(h -> h.info().commandLine().orElse("").contains("FillAndHang")))
++        .isEmpty();
++    assertThat(leftovers()).isZero();
++  }
++
++  @Test
++  void aFetchExactlyAtTheCapIsNotStopped() {
++    assertThatThrownBy(() -> scripted(Duration.ofSeconds(2), 200_000, used -> 200_000 - used)
++        .diff("file:///x", TOKEN, SHA, SHA)).hasMessage("git fetch timed out");
++  }
++
++  @Test
++  void stderrIsNeverPartOfTheDiff() throws IOException {
++    GitRepo repo = new GitRepo(tmp.resolve("e"), "two");
++    GitDiffFetcher noisy = new GitDiffFetcher(audit, root(), Duration.ofSeconds(30), 10_000_000, 2, Duration.ofHours(1),
++        "file", Clock.systemUTC()) {
++      @Override
++      ProcessBuilder builder(Path dir, String token, List<String> args) {
++        ProcessBuilder pb = super.builder(dir, token, args);
++        if (args.get(0).equals("diff")) {
++          pb.command(java("Noisy", "System.err.println(\"warning: bad\"); System.out.print(\"the-diff\\n\");"));
++        }
++        return pb;
++      }
++    };
++    assertThat(noisy.diff(remote(repo), TOKEN, repo.base, repo.head)).isEqualTo("the-diff\n");
++  }
++
+   /** Size of the directory after a successful run, measured by a fetcher that keeps it (delete overridden). */
+   long capFor(GitRepo repo) throws IOException {
+     Path keep = tmp.resolve("keep");
+@@ -185,8 +254,8 @@ class GitDiffFetcherTest {
+       }
+     };
+     probe.diff(remote(repo), TOKEN, repo.base, repo.head);
+-    try (var dirs = Files.list(keep); var files = Files.walk(dirs.findFirst().orElseThrow())) {
+-      return files.map(Path::toFile).mapToLong(java.io.File::length).sum();
++    try (var dirs = Files.list(keep)) {
++      return GitDiffFetcher.size(dirs.findFirst().orElseThrow().toFile());
+     }
+   }
+ 
+@@ -205,12 +274,14 @@ class GitDiffFetcherTest {
+     assertThat(pb.command()).containsExactly("git", "fetch", "origin");
+     assertThat(String.join(" ", pb.command())).doesNotContain(TOKEN).doesNotContain(AUTH);
+     assertThat(pb.directory()).isEqualTo(tmp.toFile());
+-    assertThat(pb.redirectErrorStream()).isTrue();
++    assertThat(pb.redirectErrorStream()).isFalse();
++    assertThat(pb.redirectError()).isEqualTo(ProcessBuilder.Redirect.DISCARD);
+     Map<String, String> env = pb.environment();
+     assertThat(env).containsEntry("GIT_CONFIG_KEY_0", "http.extraHeader")
+         .containsEntry("GIT_CONFIG_VALUE_0", "Authorization: " + AUTH)
+         .containsEntry("GIT_CONFIG_KEY_1", "http.followRedirects").containsEntry("GIT_CONFIG_VALUE_1", "false")
+-        .containsEntry("GIT_CONFIG_COUNT", "2").containsEntry("GIT_ALLOW_PROTOCOL", "https")
++        .containsEntry("GIT_CONFIG_COUNT", "3").containsEntry("GIT_CONFIG_KEY_2", "core.quotePath")
++        .containsEntry("GIT_CONFIG_VALUE_2", "false").containsEntry("GIT_ALLOW_PROTOCOL", "https")
+         .containsEntry("GIT_CONFIG_NOSYSTEM", "1").containsEntry("GIT_TERMINAL_PROMPT", "0")
+         .containsEntry("HOME", tmp.toString()).containsEntry("USERPROFILE", tmp.toString())
+         .containsEntry("XDG_CONFIG_HOME", tmp.toString()).containsEntry("PATH", System.getenv("PATH"));
+@@ -232,7 +303,7 @@ class GitDiffFetcherTest {
+     root.addAppender(appender);
+     try {
+       String remote = "http://127.0.0.1:" + first.getAddress().getPort() + "/g/p4.git";
+-      assertThatThrownBy(() -> fetcher(root(), Duration.ofSeconds(30), 1000, "http").diff(remote, TOKEN, SHA, SHA))
++      assertThatThrownBy(() -> fetcher(root(), Duration.ofSeconds(30), 10_000_000, "http").diff(remote, TOKEN, SHA, SHA))
+           .hasMessage("git fetch failed (exit 128)");
+       assertThat(auth).isNotEmpty().containsOnly(AUTH);
+       assertThat(elsewhere).isEmpty();
+@@ -265,7 +336,7 @@ class GitDiffFetcherTest {
+ 
+   @Test
+   void aFailedDeleteIsAuditedAndNeverThrown() {
+-    GitDiffFetcher failing = new GitDiffFetcher(audit, root(), Duration.ofSeconds(30), 1000, 1, Duration.ofHours(1),
++    GitDiffFetcher failing = new GitDiffFetcher(audit, root(), Duration.ofSeconds(30), 10_000_000, 1, Duration.ofHours(1),
+         "file", Clock.systemUTC()) {
+       @Override
+       void delete(Path dir) throws IOException {
+diff --git a/backend/smg-app/src/test/java/com/smg/ingest/gitlab/GitDiffSplitTest.java b/backend/smg-app/src/test/java/com/smg/ingest/gitlab/GitDiffSplitTest.java
+new file mode 100644
+index 0000000..e4787cb
+--- /dev/null
++++ b/backend/smg-app/src/test/java/com/smg/ingest/gitlab/GitDiffSplitTest.java
+@@ -0,0 +1,80 @@
++package com.smg.ingest.gitlab;
++
++import static org.assertj.core.api.Assertions.assertThat;
++
++import java.util.List;
++import org.junit.jupiter.api.Test;
++import tools.jackson.databind.json.JsonMapper;
++
++class GitDiffSplitTest {
++  static final String DIFF = String.join("\n",
++      "diff --git a/A.java b/A.java",
++      "index 111..222 100644",
++      "--- a/A.java",
++      "+++ b/A.java",
++      "@@ -1 +1,2 @@",
++      " x",
++      "+++ b/evil",
++      "diff --git a/new.txt b/new.txt",
++      "new file mode 100644",
++      "--- /dev/null",
++      "+++ b/new.txt",
++      "@@ -0,0 +1 @@",
++      "+n",
++      "diff --git a/gone.txt b/gone.txt",
++      "deleted file mode 100644",
++      "--- a/gone.txt",
++      "+++ /dev/null",
++      "@@ -1 +0,0 @@",
++      "-g",
++      "diff --git a/old name.txt b/new name.txt",
++      "similarity index 90%",
++      "rename from old name.txt",
++      "rename to new name.txt",
++      "--- a/old name.txt",
++      "+++ b/new name.txt",
++      "@@ -1 +1 @@",
++      "-a",
++      "+b",
++      "diff --git a/moved.txt b/moved2.txt",
++      "similarity index 100%",
++      "rename from moved.txt",
++      "rename to moved2.txt",
++      "diff --git a/img.png b/img.png",
++      "index 1..2 100644",
++      "Binary files a/img.png and b/img.png differ",
++      "diff --git a/run.sh b/run.sh",
++      "old mode 100644",
++      "new mode 100755",
++      "");
++
++  @Test
++  void splitsPerNewPathFromTheFirstHunk() {
++    var files = GitDiffSplit.byNewPath("warning: ignored\n" + DIFF);
++    assertThat(files.keySet()).containsExactly("A.java", "new.txt", "gone.txt", "new name.txt", "moved2.txt", "img.png",
++        "run.sh");
++    assertThat(files.get("A.java")).isEqualTo("@@ -1 +1,2 @@\n x\n+++ b/evil");
++    assertThat(files.get("new.txt")).isEqualTo("@@ -0,0 +1 @@\n+n");
++    assertThat(files.get("gone.txt")).isEqualTo("@@ -1 +0,0 @@\n-g");
++    assertThat(files.get("new name.txt")).isEqualTo("@@ -1 +1 @@\n-a\n+b");
++    assertThat(files.get("moved2.txt")).isEmpty();
++    assertThat(files.get("img.png")).isEqualTo("Binary files a/img.png and b/img.png differ");
++    assertThat(files.get("run.sh")).isEmpty();
++  }
++
++  @Test
++  void emptyAndHeaderlessInputGiveNoFiles() {
++    assertThat(GitDiffSplit.byNewPath("")).isEmpty();
++    assertThat(GitDiffSplit.byNewPath("nothing here\nat all")).isEmpty();
++  }
++
++  @Test
++  void aPayloadWithoutAStringGitDiffHasNoSplit() {
++    var json = JsonMapper.builder().build();
++    assertThat(GitDiffSplit.of(json.readTree("{}"))).isEmpty();
++    assertThat(GitDiffSplit.of(json.readTree("{\"git_diff\":null}"))).isEmpty();
++    assertThat(GitDiffSplit.of(json.readTree("{\"git_diff\":\"diff --git a/x b/x\\n@@ -1 +1 @@\\n+y\"}")))
++        .containsEntry("x", "@@ -1 +1 @@\n+y");
++    assertThat(List.of(GitDiffSplit.of(json.readTree("{\"git_diff\":\"diff --git a/x b/x\"}")).get("x"))).containsExactly("");
++  }
++}
+diff --git a/backend/smg-app/src/test/java/com/smg/ingest/gitlab/GitFetchDiffTaskTest.java b/backend/smg-app/src/test/java/com/smg/ingest/gitlab/GitFetchDiffTaskTest.java
+index 63b0bc3..da0897a 100644
+--- a/backend/smg-app/src/test/java/com/smg/ingest/gitlab/GitFetchDiffTaskTest.java
++++ b/backend/smg-app/src/test/java/com/smg/ingest/gitlab/GitFetchDiffTaskTest.java
+@@ -89,8 +89,8 @@ class GitFetchDiffTaskTest {
+   }
+ 
+   String coverage() {
+-    return db.jdbc.sql("SELECT status FROM collection_coverage WHERE project_id = ? AND item = 'GIT_DIFF'")
+-        .param(projectId).query(String.class).single();
++    return db.jdbc.sql("SELECT status FROM collection_coverage WHERE project_id = ? AND item = 'GIT_DIFF:' || ?")
++        .params(projectId, objects).query(String.class).single();
+   }
+ 
+   long revisions() {
+@@ -124,6 +124,23 @@ class GitFetchDiffTaskTest {
+     assertThat(coverage()).isEqualTo("UNAVAILABLE");
+   }
+ 
++  @Test
++  void coverageIsPerMergeRequestSoOneSuccessNeverHidesAnotherGap() {
++    long bad = version("{\"changes\":{\"diff_refs\":" + refs(repo.base, "d".repeat(40)) + "}}", 0);
++    task.run(claim(bad));
++    long failed = objects;
++    long good = version("{\"changes\":{\"diff_refs\":" + refs(repo.base, repo.head) + "}}", 0);
++    task.run(claim(good));
++    assertThat(db.jdbc.sql("SELECT item || ' ' || status FROM collection_coverage ORDER BY item")
++        .query(String.class).list()).containsExactly("GIT_DIFF:" + failed + " UNAVAILABLE",
++        "GIT_DIFF:" + objects + " COLLECTED");
++    // the same MR fails again with a newer revision: its own row is updated in place
++    long again = addRevision(db.count("SELECT source_object_id FROM source_object_version WHERE id = ?", bad), 2,
++        "{\"changes\":{\"diff_refs\":" + refs(repo.base, "e".repeat(40)) + "}}", 0);
++    task.run(claim(again));
++    assertThat(db.count("SELECT COUNT(*) FROM collection_coverage")).isEqualTo(2);
++  }
++
+   @Test
+   void fallsBackToTheMergeRequestRefs() {
+     long v = version("{\"changes\":null,\"merge_request\":{\"diff_refs\":" + refs(repo.base, repo.head) + "}}", 0);
+diff --git a/backend/smg-db/src/main/resources/db/migration/V19__quarantine_unique.sql b/backend/smg-db/src/main/resources/db/migration/V19__quarantine_unique.sql
+new file mode 100644
+index 0000000..d48bccf
+--- /dev/null
++++ b/backend/smg-db/src/main/resources/db/migration/V19__quarantine_unique.sql
+@@ -0,0 +1,6 @@
++-- R4-fix #6: one quarantined row per attempt and finding. The fingerprint is a SHA-256 of reason and finding JSON;
++-- rows that predate it get a unique placeholder.
++ALTER TABLE quarantined_finding ADD finding_fingerprint VARCHAR2(64 CHAR);
++UPDATE quarantined_finding SET finding_fingerprint = 'legacy-' || id;
++ALTER TABLE quarantined_finding MODIFY finding_fingerprint NOT NULL;
++ALTER TABLE quarantined_finding ADD CONSTRAINT uq_quarantine_finding UNIQUE (attempt_id, finding_fingerprint);
+diff --git a/docs/execution/briefs/R3-fix.md b/docs/execution/briefs/R3-fix.md
+new file mode 100644
+index 0000000..5d7c4c7
+--- /dev/null
++++ b/docs/execution/briefs/R3-fix.md
+@@ -0,0 +1,16 @@
++# Brief R3-fix: Fix R3 findings (owner: agent-b)
++Work ONLY in worktree `.worktrees/R3-fix`. Ponytail `full`. Gate 100%/100%: package-scoped PIT (`com.smg.orchestration.*`, `com.smg.events.*`) while iterating. Do NOT run the full `mvn verify` (the lead gates). Read `docs/execution/reports/R3.md` and only the code it cites. No migrations (#6 is a code change only).
++
++Fix, each with a test that fails before the fix:
++- **Sev2 #1:** SSE dispatch must never block the scheduler. Give the SSE pump its own bounded executor with a per-send timeout, so a slow client is dropped, and set `spring.task.scheduling.pool.size` ≥ 4. Test: a stalled emitter does not delay `recoverExpiredLeases`.
++- **#2:** when a parent ends FAILED_TERMINAL with its retries used up, fail its dependents with `DEPENDENCY_FAILED` and publish an event. A manual retry of the parent revives them.
++- **#3:** on `LeaseLostException` from the heartbeat, interrupt the handler thread and do not settle.
++- **#4:** cancel publishes TASK_STATUS events for every task it changes, including tasks of other runs that fail as orphans.
++- **#6:** add FALLBACK_RUNNING to `RECOVER_SQL`.
++- **#7:** cap `defer`'s `max_attempts` growth with a configured ceiling, then wait without growing.
++- **#8:** document in `docs/design/data-model.md` that gap-free replay assumes a single-instance Oracle (RAC needs identity `ORDER`; add it to the backlog note). No migration edit.
++- **#9:** lock rows in a deterministic order (one row at a time in id order) in `cancel` and `attachOrCreate`.
++
++Out of scope: #5 (needs T23's run table; note it there).
++
++Done when the package tests and package PIT are 100%, the smg-app tests pass, and the work is committed on `task/R3-fix`. Report: `docs/execution/reports/R3-fix.md` (≤250 words, with the real sha). Reply ≤150 words.
+diff --git a/docs/execution/briefs/R4-fix.md b/docs/execution/briefs/R4-fix.md
+new file mode 100644
+index 0000000..e80aedf
+--- /dev/null
++++ b/docs/execution/briefs/R4-fix.md
+@@ -0,0 +1,21 @@
++# Brief R4-fix: Fix R4 findings (owner: agent-a)
++Work ONLY in worktree `.worktrees/R4-fix`. Ponytail `full`. Gate 100%/100%: package-scoped PIT while iterating. Do NOT run the full `mvn verify` (the lead gates). Read `docs/execution/reports/R4.md` (the findings, with file:line) and only the code it cites. No new migration unless a fix needs a uq; if it does, use **V19** (T21 holds V18).
++
++Fix, each with a test that fails before the fix:
++- **Sev2 #1:** spans must contain at least one added (`+`) line. Typed validators and corroboration see only added lines; context lines never earn credit.
++- **Sev2 #2:** when `git_diff` (T37) is present for a version, `ChangeSet`/`Part` split it per file and use it instead of the truncated `changes[].diff`. The truncated files are then no longer filtered out.
++- **Sev2 #3:** if the primary is unavailable and there is no router or fallback, the task defers (`engine.defer`, RETRY_WAIT with a reason) and does not burn the retry budget.
++- **#4:** strip line and block comments, and string literals, before the typed validators match (Java, TS/JS, properties/yaml comments).
++- **#5:** `NO_SLOT` is contention, not an outage: retry or wait locally, never route to the fallback, and never fail terminally because of it.
++- **#6:** a uq on `quarantined_finding` (attempt id plus finding fingerprint), plus a duplicate-safe insert. Re-dispatch must not duplicate rows.
++- **#9:** loopback check: parse the host as a literal IP and use `InetAddress.isLoopbackAddress`; `localhost` stays allowed; never resolve DNS.
++- **#10:**
++  - Git fetch: bound the transfer size during the fetch (watch the dir size while waiting, and kill git when over the cap).
++  - Keep stderr out of the stored diff.
++  - `GIT_DIFF` coverage per MR, not per project (or record it per object version).
++- **#11:** scope `EvidenceAnalysisTask.submit` to the parts of the run's own extraction.
++- **#12:** a contribution link with an `ambiguity_reason` does not satisfy `AttributionCheck` (→ quarantine).
++
++Out of scope: #7 and #8 (moved to T40).
++
++Done when the package tests and package PIT are 100%, the smg-app tests pass, and the work is committed on `task/R4-fix`. Report: `docs/execution/reports/R4-fix.md` (≤250 words, with the real sha). Reply ≤150 words.
+diff --git a/docs/execution/reports/R3.md b/docs/execution/reports/R3.md
+new file mode 100644
+index 0000000..55dcd81
+--- /dev/null
++++ b/docs/execution/reports/R3.md
+@@ -0,0 +1,33 @@
++# R3: Review of P3 orchestration (T12–T15) at 08dd33f
++
++**Verdict: PASS_WITH_FIXES** (Sev1 0, Sev2 1, Sev3 4, Sev4 4). Static review only; no Maven run.
++
++Paths: `o/` = `backend/smg-app/src/main/java/com/smg/orchestration`, `e/` = `.../com/smg/events`.
++
++## Sev2
++1. **A slow SSE client can stall lease recovery.** `e/EventStream.java:192-205` sends with blocking `SseEmitter.send` from `@Scheduled dispatch()`. No scheduler pool is configured anywhere (`application*.yml`, no `TaskScheduler` bean), so Spring's single scheduler thread also runs `TaskEngine.recoverExpiredLeases` (`o/TaskEngine.java:214`), `DeltaScheduler.tick` and `FallbackRouter.requeueRechecks`. One viewer reading slowly (up to 5 streams each) blocks recovery for as long as the container's write timeout, on every tick. Fix: run SSE dispatch on its own executor, or set `spring.task.scheduling.pool.size` ≥ 4 and give `pump` a per-send timeout.
++
++## Sev3
++2. **A dependent of a task that failed for a normal reason waits forever.** `FAIL_ORPHANS` (`o/JobService.java:41-44`) only fires for CANCELED or DEPENDENCY_CANCELLED parents. When a parent ends FAILED_TERMINAL after its manual retries are used up (`:120-123`), its dependents stay PENDING with no event, and the run never finishes. Fix: fail dependents with `DEPENDENCY_FAILED` once the parent is out of retries, and allow that to be revived on retry.
++3. **The handler keeps running after it loses the lease.** `o/TaskWorkers.java:149-155` only logs a `LeaseLostException` from the heartbeat. Cancel (`JobService:102`) or lease expiry lets two workers do the work at once, so Qwen is called twice and quarantine rows are duplicated (see R4 #6). Fix: interrupt the handler thread on `LeaseLostException`.
++4. **Cancel publishes no TASK_STATUS events.** `JobService.cancel` (`:98-115`) writes only `RUN_CONTROL`. Tasks of other runs that `FAIL_ORPHANS` fails get no event at all, which breaks invariant 14 for those runs. Fix: call `outbox.publishTasks(now, now)` before marking the subscribers CANCELLED.
++5. **Any `RUN_ASSESSMENT` user can attach tasks to any run id.** `o/RefreshController.java:95` → `JobService.ensureRun` creates `run_control` rows for arbitrary ids, and there is no FK until T23. Fix: validate the run's existence once T23 lands, and track that as a dependency.
++
++## Sev4
++6. `RECOVER_SQL` (`o/TaskEngine.java:59`) leaves out FALLBACK_RUNNING, although `ck_task_lease` (V2:29) treats it as a leased state. Nothing sets it yet; add it, or drop it from the CHECK.
++7. `defer` raises `max_attempts` by 1 each time with no upper bound (`o/TaskEngine.java:207`).
++8. Gap-free replay relies on `progress_event_lock` plus identity order. This holds on single-instance Oracle. On RAC, the default `CACHE 20 NOORDER` identity breaks it (V15:4). Declare `ORDER`, or document that RAC is out of scope. No test commits a lower id after a higher one.
++9. Lock order: `cancel` locks rows with a single `FOR UPDATE` statement, which Oracle does not lock in `ORDER BY` order. A deadlock with `attachOrCreate` is possible but would surface as ORA-00060, not as corruption.
++
++## Checked and OK
++- SKIP LOCKED claim capped with maxRows: Oracle-safe (ORA-02014 avoided).
++- Attempt fencing in `lockHeld` (`:240`).
++- Checkpoints persist across attempts.
++- Reference-aware cancel (invariant 8).
++- Outbox written in the same transaction, and refused outside one (`e/Outbox.java:52`).
++- Last-Event-ID replay and REST paging use one query.
++- Multi-pod cursor is DB-polled.
++- Per-user stream cap; there is no global cap.
++- **Event authorization:** any `VIEW_ASSESSMENTS` user sees every run's events. The payload is only taskId and state, and the PRD defines no row-level scope, so this is acceptable as stated.
++- Migrations V2, V5 and V15 are Oracle-portable: identity, CHECK constraints, and NULL-tolerant constraints.
++- Gate: no exclusions, no `@Disabled`, no reflection hacks in scope.
+diff --git a/docs/execution/reports/R4-fix.md b/docs/execution/reports/R4-fix.md
+new file mode 100644
+index 0000000..c7c4a7a
+--- /dev/null
++++ b/docs/execution/reports/R4-fix.md
+@@ -0,0 +1,10 @@
++Task: R4-fix (fixes for R4 review) / Parent: P4 / Status: READY FOR GATE / Progress: 100%
++Commit: b6ddb34 (task/R4-fix). Written by the lead from the agent's hand-back and verified against git.
++Tests: smg-app test phase 764/764 green at ffd5a96. A JaCoCo branch gap in GitFetchDiffTask was fixed in 20210ad. GitDiffFetcherTest 19/19 at b6ddb34. Full PIT not yet run: the lead gate decides.
++Acceptance (R4 findings):
++- Fixed, each with a test: #1 (span needs an added line; validators see added lines only), #2 (GitDiffSplit used by ChangeSet/Part), #3/#5 (outage and NO_SLOT defer, never the fallback, no retry burn), #4 (comments stripped; strings stripped for KAFKA/UNIT_TEST), #6 (V19 uq on quarantined_finding), #9 (literal-IP loopback), #10 (size watched during fetch, stderr discarded, per-object coverage), #11 (submit scoped to the run), #12 (ambiguous links rejected).
++- Moved to T40: #7, #8.
++Versions: extractor RULES_VERSION and Validator.VERSION are 1.1.0, so earlier results are never reused (inv. 7).
++Limits: #11 a retried extraction run does not re-submit parts extracted before a crash. #10 git paths with tab, quote or backslash stay quoted.
++Lead change: the tests that used `sh` were replaced with JVM single-file scripts so the suite runs on Windows.
++New task requests: none.
+diff --git a/docs/execution/reports/R4.md b/docs/execution/reports/R4.md
+new file mode 100644
+index 0000000..074756e
+--- /dev/null
++++ b/docs/execution/reports/R4.md
+@@ -0,0 +1,38 @@
++# R4: Review of P4 evidence intelligence (T16–T19, T37) at 08dd33f
++
++**Verdict: PASS_WITH_FIXES** (Sev1 0, Sev2 3, Sev3 7, Sev4 2). Static review only; no Maven run.
++
++Paths are relative to `backend/smg-app/src/main/java/com/smg/`.
++
++## Sev2
++1. **A finding can cite unchanged context lines and still be accepted.** `evidence/Part.java:66-77` maps every non-`-` diff line, including context lines, and `SpanCheck` (`evidence/SpanCheck.java:158`) accepts them. As a result, `UNIT_TEST_ADDED` passes for an existing `@Test` in the context, and the observation is credited to the MR author for code they did not write. This conflicts with invariant 4 ("accepted attribution"). Fix: require at least one `+` line in the span, and give typed validators only the added lines.
++2. **The T37 git diff is fetched but never used.** `ingest/gitlab/GitFetchDiffTask.java:97` stores `git_diff`. Neither `extract/ChangeSet.java:113` nor `evidence/Part.java:51` reads it: both use `changes.changes[].diff`, and `Filters` drops the truncated files (`extract/Filters.java:35`). The CR-04 completion has no effect on evidence. Fix: when `git_diff` is present, have `ChangeSet` split it per file.
++3. **Without a fallback configured, a primary outage fails tasks permanently.** `evidence/EvidenceAnalysisTask.java:94` calls `primary.chat` directly. `PrimaryUnavailable` and the retryable `QwenException` then go to `TaskWorkers.settle(retryable=true)`, which spends the retry budget and ends in FAILED_TERMINAL. AT-07 and PR-F019 require the work to wait. Fix: always route through the defer path (`engine.defer`) on an outage, whether or not a fallback exists.
++
++## Sev3
++4. **CR-03 validators can be satisfied by comments and strings.** In `evidence/ClaimValidators.java:236-241`, a comment `// commitSync(` plus `enable.auto.commit=false` anywhere in the part passes `KAFKA_MANUAL_COMMIT`. Fix: strip comments first, and build the adjudicated calibration set that CR-03 requires.
++5. **Slot contention is treated as an outage.** `NO_SLOT` is marked retryable (`ai/QwenException.java:13`). The router then sends triage to the fallback or defers the task (`ai/FallbackRouter.java:157-164`). Without a router, it burns the retry budget.
++6. **Invariant 15 is unmet: `inference_record`/`result_key` does not exist.** When a task is dispatched again, Qwen is called again, and `quarantined_finding` has no unique key, so its rows are duplicated.
++7. **The recheck path does nothing.** `TRIAGE_RECHECK` has no `TaskHandler`, so its tasks fail with "no handler", and `FallbackRouter.triage` has no production caller (PR-F020).
++8. **SEMANTIC_QUALIFIED results are never reassessed by the primary.** They are cached under the primary-config fingerprint (`evidence/EvidenceAnalysisTask.java:75`), contrary to DRD §7.3 [C].
++9. **Plaintext HTTP can reach a non-loopback fallback host.** `ai/FallbackProperties.java:345` uses `startsWith("127.")`, which also accepts a host such as `127.evil.example`. Fix: use `InetAddress.isLoopbackAddress` on a literal IP.
++10. **Git fetch:**
++    - The size cap is checked only after the fetch, so the disk can fill first (`GitDiffFetcher.java:86`).
++    - `redirectErrorStream(true)` mixes git warnings into the stored diff (`:103`).
++    - The `GIT_DIFF` coverage is per project and the last write wins, so one success hides another MR's UNAVAILABLE (`GitFetchDiffTask.java:126`).
++
++## Sev4
++11. **Every run subscribes to every AI_ELIGIBLE part ever extracted.** `EvidenceAnalysisTask.submit` (`:72`) is not scoped to the run.
++12. **Ambiguous attribution links are accepted.** `AttributionCheck` (`:226`) ignores `ambiguity_reason`.
++
++## Checked and OK
++- **TRIAGE_ONLY can never produce a claim.** It is enforced in `FallbackService.complete:228` and in `FallbackRouter.semantic:117`.
++- **D-06 is met:** `QwenProperties:251`, plus the WARN and the audit event (`AiConfig:320`).
++- **The API key is safe:** it is never logged, and `QwenException` carries only the kind and status.
++- **Validator order matches DRD §7.5 line 148.**
++- **CR-07 is met:** the observation has no competency or weight (`Evidence.java:100`), and the ANALYZE fingerprint has no taxonomy or methodology version, so a methodology change triggers no Qwen call.
++- **Transactions 2 and 4 hold:** accept and quarantine are atomic.
++- **Invariant 7 holds:** model, prompt, extractor and validator versions are all in the fingerprint.
++- **Git fetch is safe:** the token is only in the environment, argv uses `--` and validated SHAs, the protocol allow-list is set, redirects are off, and cleanup is audited in `finally`.
++- **Migrations V6, V13, V14 and V16 are Oracle-portable**, including the single-column unique key that allows NULLs.
++- **Gate:** only a constructor reflection test (`DetectorsTest.java:77`, same pattern as TaxonomyExcel). No exclusions, no `@Disabled`.

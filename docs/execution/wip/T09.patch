@@ -1,0 +1,1871 @@
+diff --git a/api/openapi.json b/api/openapi.json
+index e22daeb..ba6b754 100644
+--- a/api/openapi.json
++++ b/api/openapi.json
+@@ -527,6 +527,61 @@
+         }
+       }
+     },
++    "/api/v1/sources/{id}/webhook-secret" : {
++      "get" : {
++        "tags" : [ "webhook-secret-controller" ],
++        "operationId" : "get_1",
++        "parameters" : [ {
++          "name" : "id",
++          "in" : "path",
++          "required" : true,
++          "schema" : {
++            "type" : "integer",
++            "format" : "int64"
++          }
++        } ],
++        "responses" : {
++          "200" : {
++            "description" : "OK",
++            "content" : {
++              "*/*" : {
++                "schema" : {
++                  "$ref" : "#/components/schemas/State"
++                }
++              }
++            }
++          }
++        }
++      },
++      "put" : {
++        "tags" : [ "webhook-secret-controller" ],
++        "operationId" : "set",
++        "parameters" : [ {
++          "name" : "id",
++          "in" : "path",
++          "required" : true,
++          "schema" : {
++            "type" : "integer",
++            "format" : "int64"
++          }
++        } ],
++        "requestBody" : {
++          "content" : {
++            "application/json" : {
++              "schema" : {
++                "$ref" : "#/components/schemas/Secret"
++              }
++            }
++          },
++          "required" : true
++        },
++        "responses" : {
++          "200" : {
++            "description" : "OK"
++          }
++        }
++      }
++    },
+     "/api/v1/sources/{id}/scope" : {
+       "put" : {
+         "tags" : [ "source-controller" ],
+@@ -625,6 +680,36 @@
+         }
+       }
+     },
++    "/api/v1/webhooks/gitlab/{endpointId}" : {
++      "post" : {
++        "tags" : [ "webhook-controller" ],
++        "operationId" : "receive",
++        "parameters" : [ {
++          "name" : "endpointId",
++          "in" : "path",
++          "required" : true,
++          "schema" : {
++            "type" : "integer",
++            "format" : "int64"
++          }
++        } ],
++        "responses" : {
++          "200" : {
++            "description" : "OK",
++            "content" : {
++              "*/*" : {
++                "schema" : {
++                  "type" : "object",
++                  "additionalProperties" : {
++                    "type" : "string"
++                  }
++                }
++              }
++            }
++          }
++        }
++      }
++    },
+     "/api/v1/users" : {
+       "get" : {
+         "tags" : [ "user-admin-controller" ],
+@@ -1657,6 +1742,45 @@
+         }
+       }
+     },
++    "/api/v1/sources/{id}/webhook-events" : {
++      "get" : {
++        "tags" : [ "webhook-event-controller" ],
++        "operationId" : "list_5",
++        "parameters" : [ {
++          "name" : "id",
++          "in" : "path",
++          "required" : true,
++          "schema" : {
++            "type" : "integer",
++            "format" : "int64"
++          }
++        }, {
++          "name" : "limit",
++          "in" : "query",
++          "required" : false,
++          "schema" : {
++            "type" : "integer",
++            "format" : "int32",
++            "default" : 50
++          }
++        } ],
++        "responses" : {
++          "200" : {
++            "description" : "OK",
++            "content" : {
++              "*/*" : {
++                "schema" : {
++                  "type" : "array",
++                  "items" : {
++                    "$ref" : "#/components/schemas/View"
++                  }
++                }
++              }
++            }
++          }
++        }
++      }
++    },
+     "/api/v1/sources/{endpointId}/sonar/projects/{projectKey}/coverage" : {
+       "get" : {
+         "tags" : [ "sonar-controller" ],
+@@ -1985,7 +2109,7 @@
+     "/api/v1/audit" : {
+       "get" : {
+         "tags" : [ "audit-controller" ],
+-        "operationId" : "list_5",
++        "operationId" : "list_6",
+         "parameters" : [ {
+           "name" : "category",
+           "in" : "query",
+@@ -2242,6 +2366,17 @@
+         },
+         "required" : [ "baseUrl", "enabled", "name" ]
+       },
++      "Secret" : {
++        "type" : "object",
++        "properties" : {
++          "secret" : {
++            "type" : "string",
++            "maxLength" : 255,
++            "minLength" : 16
++          }
++        },
++        "required" : [ "secret" ]
++      },
+       "Scope" : {
+         "type" : "object",
+         "properties" : {
+@@ -2839,6 +2974,14 @@
+           }
+         }
+       },
++      "State" : {
++        "type" : "object",
++        "properties" : {
++          "configured" : {
++            "type" : "boolean"
++          }
++        }
++      },
+       "Link" : {
+         "type" : "object",
+         "properties" : {
+@@ -2885,30 +3028,6 @@
+           }
+         }
+       },
+-      "State" : {
+-        "type" : "object",
+-        "properties" : {
+-          "throttled" : {
+-            "type" : "boolean"
+-          },
+-          "cpu" : {
+-            "type" : "number",
+-            "format" : "double"
+-          },
+-          "heap" : {
+-            "type" : "number",
+-            "format" : "double"
+-          },
+-          "cpuMax" : {
+-            "type" : "number",
+-            "format" : "double"
+-          },
+-          "heapMax" : {
+-            "type" : "number",
+-            "format" : "double"
+-          }
+-        }
+-      },
+       "Developer" : {
+         "type" : "object",
+         "properties" : {
+diff --git a/backend/smg-app/src/main/java/com/smg/security/SecurityConfig.java b/backend/smg-app/src/main/java/com/smg/security/SecurityConfig.java
+index 87fe52a..628e4c6 100644
+--- a/backend/smg-app/src/main/java/com/smg/security/SecurityConfig.java
++++ b/backend/smg-app/src/main/java/com/smg/security/SecurityConfig.java
+@@ -48,6 +48,8 @@ import org.springframework.session.web.http.DefaultCookieSerializer;
+ @OpenAPIDefinition(security = {@SecurityRequirement(name = "session"), @SecurityRequirement(name = "csrf")})
+ class SecurityConfig {
+   static final String LOGIN = "/api/v1/auth/login";
++  /** Authenticated by the per-endpoint webhook secret (T09), not by session or CSRF token. */
++  static final String WEBHOOK = "/api/v1/webhooks/gitlab/*";
+ 
+   /** Forces the deferred CSRF token so the SPA receives the XSRF-TOKEN cookie on its first request. */
+   private static final Filter LOAD_CSRF_TOKEN = (req, res, chain) -> {
+@@ -107,9 +109,10 @@ class SecurityConfig {
+     return http
+         .authorizeHttpRequests(a -> a
+             .requestMatchers(HttpMethod.POST, LOGIN).permitAll()
++            .requestMatchers(HttpMethod.POST, WEBHOOK).permitAll()
+             .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
+             .anyRequest().authenticated())
+-        .csrf(c -> c.spa().csrfTokenRepository(csrf))
++        .csrf(c -> c.spa().csrfTokenRepository(csrf).ignoringRequestMatchers(WEBHOOK))
+         .addFilterAfter(LOAD_CSRF_TOKEN, CsrfFilter.class)
+         .securityContext(s -> s.securityContextRepository(context))
+         .exceptionHandling(e -> e
+diff --git a/backend/smg-app/src/main/java/com/smg/source/SecretCipher.java b/backend/smg-app/src/main/java/com/smg/source/SecretCipher.java
+index 8e90f69..d0b0344 100644
+--- a/backend/smg-app/src/main/java/com/smg/source/SecretCipher.java
++++ b/backend/smg-app/src/main/java/com/smg/source/SecretCipher.java
+@@ -26,7 +26,7 @@ import org.springframework.stereotype.Component;
+  * Blobs sealed before that change (no AAD) no longer open; none exist in production, so there is no data migration.
+  */
+ @Component
+-class SecretCipher {
++public class SecretCipher {
+   private static final Logger LOG = LoggerFactory.getLogger(SecretCipher.class);
+   private static final int NONCE_BYTES = 12;
+   private static final SecureRandom RANDOM = new SecureRandom();
+@@ -72,32 +72,41 @@ class SecretCipher {
+     }
+   }
+ 
+-  String keyId() {
++  public String keyId() {
+     return keyId;
+   }
+ 
+   byte[] seal(String secret, long aliasId) {
++    return seal(secret, "credential_alias:" + aliasId);
++  }
++
++  /** {@code aad} binds the blob to its row and table: a blob copied elsewhere fails to open. */
++  public byte[] seal(String secret, String aad) {
+     byte[] nonce = new byte[NONCE_BYTES];
+     RANDOM.nextBytes(nonce);
+-    byte[] ct = run(Cipher.ENCRYPT_MODE, nonce, aliasId, secret.getBytes(StandardCharsets.UTF_8));
++    byte[] ct = run(Cipher.ENCRYPT_MODE, nonce, aad, secret.getBytes(StandardCharsets.UTF_8));
+     return ByteBuffer.allocate(NONCE_BYTES + ct.length).put(nonce).put(ct).array();
+   }
+ 
+   /** A blob sealed under another key id is refused: master-key rotation is a re-seal runbook step (T29). */
+   String open(byte[] blob, String storedKeyId, long aliasId) {
++    return open(blob, storedKeyId, "credential_alias:" + aliasId);
++  }
++
++  public String open(byte[] blob, String storedKeyId, String aad) {
+     if (!keyId.equals(storedKeyId)) {
+       throw new IllegalStateException("Secret was sealed with key '" + storedKeyId + "', active key is '" + keyId + "'");
+     }
+     byte[] nonce = Arrays.copyOfRange(blob, 0, NONCE_BYTES);
+-    return new String(run(Cipher.DECRYPT_MODE, nonce, aliasId, Arrays.copyOfRange(blob, NONCE_BYTES, blob.length)),
++    return new String(run(Cipher.DECRYPT_MODE, nonce, aad, Arrays.copyOfRange(blob, NONCE_BYTES, blob.length)),
+         StandardCharsets.UTF_8);
+   }
+ 
+-  private byte[] run(int mode, byte[] nonce, long aliasId, byte[] input) {
++  private byte[] run(int mode, byte[] nonce, String aad, byte[] input) {
+     try {
+       Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+       cipher.init(mode, key, new GCMParameterSpec(128, nonce));
+-      cipher.updateAAD(("credential_alias:" + aliasId).getBytes(StandardCharsets.UTF_8));
++      cipher.updateAAD(aad.getBytes(StandardCharsets.UTF_8));
+       return cipher.doFinal(input);
+     } catch (GeneralSecurityException e) {
+       throw new IllegalStateException("Secret could not be processed (wrong key or corrupted data)");
+diff --git a/backend/smg-app/src/main/java/com/smg/webhook/WebhookController.java b/backend/smg-app/src/main/java/com/smg/webhook/WebhookController.java
+new file mode 100644
+index 0000000..400da83
+--- /dev/null
++++ b/backend/smg-app/src/main/java/com/smg/webhook/WebhookController.java
+@@ -0,0 +1,26 @@
++package com.smg.webhook;
++
++import jakarta.servlet.http.HttpServletRequest;
++import java.io.IOException;
++import java.util.Map;
++import org.springframework.http.ResponseEntity;
++import org.springframework.web.bind.annotation.PathVariable;
++import org.springframework.web.bind.annotation.PostMapping;
++import org.springframework.web.bind.annotation.RestController;
++
++/** Unauthenticated by session, CSRF-exempt (SecurityConfig); the per-endpoint secret is the credential. */
++@RestController
++class WebhookController {
++  private final WebhookReceiver receiver;
++
++  WebhookController(WebhookReceiver receiver) {
++    this.receiver = receiver;
++  }
++
++  @PostMapping("/api/v1/webhooks/gitlab/{endpointId}")
++  ResponseEntity<Map<String, String>> receive(@PathVariable("endpointId") long endpointId, HttpServletRequest req)
++      throws IOException {
++    WebhookReceiver.Outcome o = receiver.receive(endpointId, req);
++    return ResponseEntity.status(o.status).body(Map.of("status", o.name().toLowerCase(java.util.Locale.ROOT)));
++  }
++}
+diff --git a/backend/smg-app/src/main/java/com/smg/webhook/WebhookDrain.java b/backend/smg-app/src/main/java/com/smg/webhook/WebhookDrain.java
+new file mode 100644
+index 0000000..d4a8c6e
+--- /dev/null
++++ b/backend/smg-app/src/main/java/com/smg/webhook/WebhookDrain.java
+@@ -0,0 +1,92 @@
++package com.smg.webhook;
++
++import com.smg.orchestration.RefreshService;
++import java.time.Clock;
++import java.time.Duration;
++import java.time.OffsetDateTime;
++import java.time.temporal.ChronoUnit;
++import java.util.LinkedHashMap;
++import java.util.List;
++import java.util.Map;
++import java.util.Set;
++import org.springframework.jdbc.core.simple.JdbcClient;
++import org.springframework.scheduling.annotation.Scheduled;
++import org.springframework.stereotype.Component;
++
++/**
++ * Inbox worker. An event is only a hint that a project changed: it is mapped to its tracked project and the existing
++ * delta collection is submitted; the payload itself is never used as data. Safe on several pods: a row is claimed by a
++ * compare-and-set status update, a claim older than {@code STALE} (crashed pod) can be taken over. Events of one project in
++ * a batch share one submission.
++ */
++@Component
++class WebhookDrain {
++  static final int BATCH = 200;
++  static final Duration STALE = Duration.ofMinutes(10);
++  private static final String CLAIMABLE = "(process_status = 'RECEIVED' OR (process_status = 'PROCESSING' AND status_at < ?))";
++
++  private record Event(long id, long endpointId, Long projectId) {}
++
++  private record Target(long endpointId, Long projectId) {}
++
++  private final JdbcClient jdbc;
++  private final RefreshService refresh;
++  private final Clock clock;
++
++  WebhookDrain(JdbcClient jdbc, RefreshService refresh, Clock clock) {
++    this.jdbc = jdbc;
++    this.refresh = refresh;
++    this.clock = clock;
++  }
++
++  /** Returns how many events reached a final status. {@code drain-cron} "-" disables the trigger (tests). */
++  @Scheduled(cron = "${smg.webhook.drain-cron:*/2 * * * * *}")
++  public int drain() {
++    OffsetDateTime now = now();
++    OffsetDateTime staleBefore = now.minus(STALE);
++    Map<Target, List<Long>> claimed = new LinkedHashMap<>();
++    jdbc.sql("SELECT id, endpoint_id, external_project_id AS project_id FROM source_event WHERE " + CLAIMABLE
++            + " ORDER BY id FETCH FIRST ? ROWS ONLY").params(staleBefore, BATCH).query(Event.class).list().stream()
++        .filter(e -> claim(e.id(), now, staleBefore))
++        .forEach(e -> claimed.computeIfAbsent(new Target(e.endpointId(), e.projectId()), k -> new java.util.ArrayList<>())
++            .add(e.id()));
++    claimed.forEach(this::process);
++    return claimed.values().stream().mapToInt(List::size).sum();
++  }
++
++  /** Compare-and-set: only one pod wins a given row. */
++  boolean claim(long id, OffsetDateTime now, OffsetDateTime staleBefore) {
++    return jdbc.sql("UPDATE source_event SET process_status = 'PROCESSING', status_at = ? WHERE id = ? AND " + CLAIMABLE)
++        .params(now, id, staleBefore).update() == 1;
++  }
++
++  private void process(Target t, List<Long> ids) {
++    if (t.projectId() == null) {
++      finish(ids, "IGNORED", "no project in payload");
++      return;
++    }
++    List<Long> project = jdbc.sql("SELECT id FROM gitlab_project WHERE endpoint_id = ? AND gitlab_project_id = ? "
++        + "AND status = 'ACTIVE'").params(t.endpointId(), t.projectId()).query(Long.class).list();
++    if (project.isEmpty()) {
++      finish(ids, "IGNORED", "project not tracked");
++      return;
++    }
++    try {
++      refresh.refresh(-clock.instant().getEpochSecond(), t.endpointId(), Set.of(project.get(0)), "webhook");
++      finish(ids, "PROCESSED", ids.size() == 1 ? "delta sync submitted" : "delta sync submitted for " + ids.size() + " events");
++    } catch (RuntimeException e) {
++      String why = e.getClass().getSimpleName() + ": " + e.getMessage();
++      finish(ids, "FAILED", why.substring(0, Math.min(200, why.length())));
++    }
++  }
++
++  private void finish(List<Long> ids, String status, String reason) {
++    OffsetDateTime now = now();
++    ids.forEach(id -> jdbc.sql("UPDATE source_event SET process_status = ?, process_reason = ?, status_at = ? WHERE id = ?")
++        .params(status, reason, now, id).update());
++  }
++
++  private OffsetDateTime now() {
++    return OffsetDateTime.now(clock).truncatedTo(ChronoUnit.MICROS);
++  }
++}
+diff --git a/backend/smg-app/src/main/java/com/smg/webhook/WebhookEventController.java b/backend/smg-app/src/main/java/com/smg/webhook/WebhookEventController.java
+new file mode 100644
+index 0000000..f8e019f
+--- /dev/null
++++ b/backend/smg-app/src/main/java/com/smg/webhook/WebhookEventController.java
+@@ -0,0 +1,34 @@
++package com.smg.webhook;
++
++import java.time.OffsetDateTime;
++import java.util.List;
++import org.springframework.jdbc.core.simple.JdbcClient;
++import org.springframework.security.access.prepost.PreAuthorize;
++import org.springframework.web.bind.annotation.GetMapping;
++import org.springframework.web.bind.annotation.PathVariable;
++import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.RequestParam;
++import org.springframework.web.bind.annotation.RestController;
++
++/** Inbox view for operators and scripts/env-check/verify-webhooks.sh: metadata only, never payload or headers. */
++@RestController
++@RequestMapping("/api/v1/sources/{id}/webhook-events")
++class WebhookEventController {
++  record View(long id, String eventType, String idempotencyKey, OffsetDateTime receivedAt, String processStatus,
++      String processReason) {}
++
++  private final JdbcClient jdbc;
++
++  WebhookEventController(JdbcClient jdbc) {
++    this.jdbc = jdbc;
++  }
++
++  /** Newest first; {@code limit} is clamped to 1..200. */
++  @GetMapping
++  @PreAuthorize("hasAuthority('MANAGE_SOURCES')")
++  List<View> list(@PathVariable("id") long id, @RequestParam(name = "limit", defaultValue = "50") int limit) {
++    return jdbc.sql("SELECT id, event_type, idempotency_key, received_at, process_status, process_reason FROM source_event "
++            + "WHERE endpoint_id = ? ORDER BY id DESC FETCH FIRST ? ROWS ONLY")
++        .params(id, Math.max(1, Math.min(200, limit))).query(View.class).list();
++  }
++}
+diff --git a/backend/smg-app/src/main/java/com/smg/webhook/WebhookLimiter.java b/backend/smg-app/src/main/java/com/smg/webhook/WebhookLimiter.java
+new file mode 100644
+index 0000000..f8d45fc
+--- /dev/null
++++ b/backend/smg-app/src/main/java/com/smg/webhook/WebhookLimiter.java
+@@ -0,0 +1,53 @@
++package com.smg.webhook;
++
++import static com.smg.audit.AuditService.Category.SECURITY;
++import static com.smg.audit.AuditService.Outcome.DENIED;
++
++import com.github.benmanes.caffeine.cache.Cache;
++import com.github.benmanes.caffeine.cache.Caffeine;
++import com.smg.audit.AuditService;
++import java.time.Clock;
++import org.springframework.beans.factory.annotation.Value;
++import org.springframework.stereotype.Component;
++
++/**
++ * Fixed one-minute window per endpoint id, checked before authentication so that a flood of bad tokens is also cut off.
++ * Only the first rejection of a window is audited. The size cap bounds memory under random endpoint ids.
++ */
++@Component
++class WebhookLimiter {
++  private static final long WINDOW_MS = 60_000;
++
++  private static final class Window {
++    long start;
++    int count;
++  }
++
++  private final Cache<Long, Window> windows = Caffeine.newBuilder().maximumSize(10_000).build();
++  private final int perMinute;
++  private final Clock clock;
++  private final AuditService audit;
++
++  WebhookLimiter(@Value("${smg.webhook.rate-limit-per-minute:600}") int perMinute, Clock clock, AuditService audit) {
++    this.perMinute = perMinute;
++    this.clock = clock;
++    this.audit = audit;
++  }
++
++  boolean allow(long endpointId) {
++    Window w = windows.get(endpointId, k -> new Window());
++    long now = clock.millis();
++    int n;
++    synchronized (w) {
++      if (now - w.start >= WINDOW_MS) {
++        w.start = now;
++        w.count = 0;
++      }
++      n = ++w.count;
++    }
++    if (n == perMinute + 1) {
++      audit.record(SECURITY, "WEBHOOK_RATE_LIMITED", DENIED, null, "ENDPOINT", String.valueOf(endpointId), null);
++    }
++    return n <= perMinute;
++  }
++}
+diff --git a/backend/smg-app/src/main/java/com/smg/webhook/WebhookReceiver.java b/backend/smg-app/src/main/java/com/smg/webhook/WebhookReceiver.java
+new file mode 100644
+index 0000000..fe295d2
+--- /dev/null
++++ b/backend/smg-app/src/main/java/com/smg/webhook/WebhookReceiver.java
+@@ -0,0 +1,156 @@
++package com.smg.webhook;
++
++import static com.smg.audit.AuditService.Category.SECURITY;
++import static com.smg.audit.AuditService.Outcome.DENIED;
++
++import com.smg.audit.AuditService;
++import com.smg.ingest.gitlab.GitLabCollector;
++import jakarta.servlet.http.HttpServletRequest;
++import java.io.IOException;
++import java.nio.charset.StandardCharsets;
++import java.security.MessageDigest;
++import java.time.Clock;
++import java.time.OffsetDateTime;
++import java.time.temporal.ChronoUnit;
++import java.util.LinkedHashMap;
++import java.util.List;
++import java.util.Map;
++import org.springframework.beans.factory.annotation.Value;
++import org.springframework.dao.DuplicateKeyException;
++import org.springframework.http.HttpStatus;
++import org.springframework.jdbc.core.simple.JdbcClient;
++import org.springframework.stereotype.Service;
++import org.springframework.web.server.ResponseStatusException;
++import tools.jackson.core.JacksonException;
++import tools.jackson.databind.JsonNode;
++import tools.jackson.databind.json.JsonMapper;
++
++/**
++ * Acknowledgement path (threat row 9, U-02 p95 at most 1 s): scheme, rate limit, secret, event allow-list, size and
++ * JSON checks, then one insert. No GitLab call and no other work on the request thread; the drain does the rest.
++ */
++@Service
++class WebhookReceiver {
++  enum Outcome {
++    ACCEPTED(HttpStatus.ACCEPTED), IGNORED(HttpStatus.ACCEPTED), DUPLICATE(HttpStatus.OK);
++
++    final HttpStatus status;
++
++    Outcome(HttpStatus status) {
++      this.status = status;
++    }
++  }
++
++  /** The 7 supported families by X-Gitlab-Event value. */
++  static final Map<String, String> FAMILIES = Map.of("Push Hook", "PUSH", "Tag Push Hook", "TAG_PUSH",
++      "Merge Request Hook", "MERGE_REQUEST", "Note Hook", "NOTE", "Pipeline Hook", "PIPELINE", "Job Hook", "JOB",
++      "System Hook", "SYSTEM");
++  /** Everything else (above all X-Gitlab-Token) is dropped before storage. */
++  static final List<String> KEPT_HEADERS = List.of("Content-Type", "User-Agent", "X-Gitlab-Event", "X-Gitlab-Instance",
++      "X-Gitlab-Event-UUID", "X-Gitlab-Webhook-UUID", "Idempotency-Key");
++  private static final JsonMapper JSON = JsonMapper.builder().build();
++
++  private final JdbcClient jdbc;
++  private final WebhookSecrets secrets;
++  private final WebhookLimiter limiter;
++  private final AuditService audit;
++  private final Clock clock;
++  private final boolean allowPlaintext;
++  private final int maxBody;
++
++  WebhookReceiver(JdbcClient jdbc, WebhookSecrets secrets, WebhookLimiter limiter, AuditService audit, Clock clock,
++      @Value("${smg.sources.allow-plaintext-http:false}") boolean allowPlaintext,
++      @Value("${smg.webhook.max-body-bytes:1048576}") int maxBody) {
++    this.jdbc = jdbc;
++    this.secrets = secrets;
++    this.limiter = limiter;
++    this.audit = audit;
++    this.clock = clock;
++    this.allowPlaintext = allowPlaintext;
++    this.maxBody = maxBody;
++  }
++
++  Outcome receive(long endpointId, HttpServletRequest req) throws IOException {
++    if (!req.isSecure() && !allowPlaintext) { // GitLab sends the secret in clear text: https only
++      throw new ResponseStatusException(HttpStatus.FORBIDDEN, "HTTPS is required");
++    }
++    if (!limiter.allow(endpointId)) {
++      throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Too many requests");
++    }
++    authenticate(endpointId, req.getHeader("X-Gitlab-Token"));
++    String header = req.getHeader("X-Gitlab-Event");
++    String event = header == null ? null : FAMILIES.get(header);
++    if (event == null) {
++      return Outcome.IGNORED;
++    }
++    byte[] raw = req.getInputStream().readNBytes(maxBody + 1);
++    if (raw.length > maxBody) {
++      throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "Body too large");
++    }
++    String body = new String(raw, StandardCharsets.UTF_8);
++    Long project = projectId(body);
++    String key = key(req, body);
++    Map<String, String> kept = new LinkedHashMap<>();
++    KEPT_HEADERS.forEach(h -> {
++      if (req.getHeader(h) != null) {
++        kept.put(h, req.getHeader(h));
++      }
++    });
++    OffsetDateTime now = OffsetDateTime.now(clock).truncatedTo(ChronoUnit.MICROS);
++    try {
++      jdbc.sql("INSERT INTO source_event (endpoint_id, idempotency_key, event_type, external_project_id, received_at, "
++              + "headers_json, payload_json, status_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
++          .params(endpointId, key, event, project, now, JSON.writeValueAsString(kept), body, now).update();
++    } catch (DuplicateKeyException e) {
++      return Outcome.DUPLICATE;
++    }
++    return Outcome.ACCEPTED;
++  }
++
++  private void authenticate(long endpointId, String token) {
++    boolean ok = token != null && secrets.secretOf(endpointId)
++        .map(s -> MessageDigest.isEqual(token.getBytes(StandardCharsets.UTF_8), s.getBytes(StandardCharsets.UTF_8)))
++        .orElse(false);
++    if (!ok) { // unknown endpoint, no secret and wrong token look the same; the token is never logged or audited
++      audit.record(SECURITY, "WEBHOOK_REJECTED", DENIED, null, "ENDPOINT", String.valueOf(endpointId), "invalid token");
++      throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid webhook credentials");
++    }
++  }
++
++  /** Body must be a JSON object; the GitLab project id sits in project.id or project_id (system hooks, job hooks). */
++  private static Long projectId(String body) {
++    JsonNode root;
++    try {
++      root = JSON.readTree(body);
++    } catch (JacksonException e) {
++      throw badBody();
++    }
++    if (!root.isObject()) {
++      throw badBody();
++    }
++    JsonNode id = root.path("project").path("id");
++    if (!id.isIntegralNumber()) {
++      id = root.path("project_id");
++    }
++    return id.isIntegralNumber() ? id.asLong() : null;
++  }
++
++  private static ResponseStatusException badBody() {
++    return new ResponseStatusException(HttpStatus.BAD_REQUEST, "Body must be a JSON object");
++  }
++
++  /** Idempotency-Key, else X-Gitlab-Event-UUID, else SHA-256 of the body. */
++  private static String key(HttpServletRequest req, String body) {
++    String key = req.getHeader("Idempotency-Key");
++    if (key == null || key.isBlank()) {
++      key = req.getHeader("X-Gitlab-Event-UUID");
++    }
++    if (key == null || key.isBlank()) {
++      return GitLabCollector.digest("SHA-256", body);
++    }
++    if (key.length() > 128) {
++      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Idempotency key too long");
++    }
++    return key;
++  }
++}
+diff --git a/backend/smg-app/src/main/java/com/smg/webhook/WebhookSecretController.java b/backend/smg-app/src/main/java/com/smg/webhook/WebhookSecretController.java
+new file mode 100644
+index 0000000..1b378e1
+--- /dev/null
++++ b/backend/smg-app/src/main/java/com/smg/webhook/WebhookSecretController.java
+@@ -0,0 +1,47 @@
++package com.smg.webhook;
++
++import jakarta.validation.Valid;
++import jakarta.validation.constraints.NotBlank;
++import jakarta.validation.constraints.Size;
++import org.springframework.http.ResponseEntity;
++import org.springframework.security.access.prepost.PreAuthorize;
++import org.springframework.security.core.Authentication;
++import org.springframework.web.bind.annotation.GetMapping;
++import org.springframework.web.bind.annotation.PathVariable;
++import org.springframework.web.bind.annotation.PutMapping;
++import org.springframework.web.bind.annotation.RequestBody;
++import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.RestController;
++
++/** Webhook secret provisioning (MANAGE_SOURCES). The secret is write-only: reads only say whether one is configured. */
++@RestController
++@RequestMapping("/api/v1/sources/{id}/webhook-secret")
++class WebhookSecretController {
++  record Secret(@NotBlank @Size(min = 16, max = 255) String secret) {
++    @Override
++    public String toString() { // request bodies are DEBUG-logged by Spring MVC
++      return "Secret[PROTECTED]";
++    }
++  }
++
++  record State(boolean configured) {}
++
++  private final WebhookSecrets secrets;
++
++  WebhookSecretController(WebhookSecrets secrets) {
++    this.secrets = secrets;
++  }
++
++  @PutMapping
++  @PreAuthorize("hasAuthority('MANAGE_SOURCES')")
++  ResponseEntity<Void> set(@PathVariable("id") long id, @Valid @RequestBody Secret body, Authentication auth) {
++    secrets.set(id, body.secret(), auth.getName());
++    return ResponseEntity.noContent().build();
++  }
++
++  @GetMapping
++  @PreAuthorize("hasAuthority('MANAGE_SOURCES')")
++  State get(@PathVariable("id") long id) {
++    return new State(secrets.configured(id));
++  }
++}
+diff --git a/backend/smg-app/src/main/java/com/smg/webhook/WebhookSecrets.java b/backend/smg-app/src/main/java/com/smg/webhook/WebhookSecrets.java
+new file mode 100644
+index 0000000..2938172
+--- /dev/null
++++ b/backend/smg-app/src/main/java/com/smg/webhook/WebhookSecrets.java
+@@ -0,0 +1,62 @@
++package com.smg.webhook;
++
++import static com.smg.audit.AuditService.Category.CONFIG;
++import static com.smg.audit.AuditService.Outcome.SUCCESS;
++
++import com.smg.audit.AuditService;
++import com.smg.source.SecretCipher;
++import java.util.Optional;
++import org.springframework.http.HttpStatus;
++import org.springframework.jdbc.core.simple.JdbcClient;
++import org.springframework.stereotype.Service;
++import org.springframework.web.server.ResponseStatusException;
++
++/** Per-endpoint webhook secret: sealed like credential aliases, write-only, every change audited without the value. */
++@Service
++class WebhookSecrets {
++  private record Sealed(byte[] ciphertext, String keyId) {}
++
++  private final JdbcClient jdbc;
++  private final SecretCipher cipher;
++  private final AuditService audit;
++
++  WebhookSecrets(JdbcClient jdbc, SecretCipher cipher, AuditService audit) {
++    this.jdbc = jdbc;
++    this.cipher = cipher;
++    this.audit = audit;
++  }
++
++  private static String aad(long endpointId) {
++    return "source_endpoint_webhook:" + endpointId;
++  }
++
++  /** Sets or rotates the secret of a GitLab endpoint; 404 for anything else. */
++  void set(long endpointId, String secret, String actor) {
++    int rows = jdbc.sql("UPDATE source_endpoint SET webhook_secret_ciphertext = ?, webhook_key_id = ?, "
++            + "updated_at = CURRENT_TIMESTAMP, row_version = row_version + 1 WHERE id = ? AND kind = 'GITLAB'")
++        .params(cipher.seal(secret, aad(endpointId)), cipher.keyId(), endpointId).update();
++    if (rows == 0) {
++      throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown GitLab source endpoint");
++    }
++    audit.record(CONFIG, "WEBHOOK_SECRET_SET", SUCCESS, actor, "SOURCE", String.valueOf(endpointId),
++        "secret replaced; keyId " + cipher.keyId());
++  }
++
++  boolean configured(long endpointId) {
++    record Counts(long n, long s) {}
++    Counts c = jdbc.sql("SELECT COUNT(*) AS n, COUNT(webhook_key_id) AS s FROM source_endpoint "
++        + "WHERE id = ? AND kind = 'GITLAB'").param(endpointId).query(Counts.class).single();
++    if (c.n() == 0) {
++      throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown GitLab source endpoint");
++    }
++    return c.s() == 1;
++  }
++
++  /** Secret of an enabled GitLab endpoint with one configured; callers must never return or log it. */
++  Optional<String> secretOf(long endpointId) {
++    return jdbc.sql("SELECT webhook_secret_ciphertext AS ciphertext, webhook_key_id AS key_id FROM source_endpoint "
++            + "WHERE id = ? AND kind = 'GITLAB' AND enabled = 1 AND webhook_secret_ciphertext IS NOT NULL")
++        .param(endpointId).query(Sealed.class).optional()
++        .map(s -> cipher.open(s.ciphertext(), s.keyId(), aad(endpointId)));
++  }
++}
+diff --git a/backend/smg-app/src/main/resources/application-test.yml b/backend/smg-app/src/main/resources/application-test.yml
+index e926431..75a34a2 100644
+--- a/backend/smg-app/src/main/resources/application-test.yml
++++ b/backend/smg-app/src/main/resources/application-test.yml
+@@ -15,3 +15,4 @@ smg.bootstrap.admin:
+   password: Test-Root-Pw-2026!
+ # Workers stay off in tests: shared-DB tests create tasks that must not be claimed.
+ smg.worker.enabled: false
++smg.webhook.drain-cron: "-"
+diff --git a/backend/smg-app/src/test/java/com/smg/security/SecurityTest.java b/backend/smg-app/src/test/java/com/smg/security/SecurityTest.java
+index 9226c77..0c5a480 100644
+--- a/backend/smg-app/src/test/java/com/smg/security/SecurityTest.java
++++ b/backend/smg-app/src/test/java/com/smg/security/SecurityTest.java
+@@ -371,7 +371,8 @@ class SecurityTest {
+   /** Deny by default for authorisation too: every /api handler needs @PreAuthorize unless listed here. */
+   @Test
+   void everyApiEndpointDeclaresAPermission() {
+-    Set<String> anyAuthenticated = Set.of("/api/v1/auth/login", "/api/v1/auth/logout", "/api/v1/auth/me", "/api/v1/system/info");
++    Set<String> anyAuthenticated = Set.of("/api/v1/auth/login", "/api/v1/auth/logout", "/api/v1/auth/me", "/api/v1/system/info",
++        "/api/v1/webhooks/gitlab/{endpointId}"); // webhook: authenticated by its per-endpoint secret (T09)
+     List<String> unguarded = new ArrayList<>();
+     mappings.getHandlerMethods().forEach((info, method) -> {
+       Set<String> paths = info.getPatternValues();
+diff --git a/backend/smg-app/src/test/java/com/smg/webhook/WebhookApiTest.java b/backend/smg-app/src/test/java/com/smg/webhook/WebhookApiTest.java
+new file mode 100644
+index 0000000..548068d
+--- /dev/null
++++ b/backend/smg-app/src/test/java/com/smg/webhook/WebhookApiTest.java
+@@ -0,0 +1,326 @@
++package com.smg.webhook;
++
++import static com.smg.webhook.WebhookFixtures.SECRET;
++import static com.smg.webhook.WebhookFixtures.delivery;
++import static com.smg.webhook.WebhookFixtures.endpoint;
++import static com.smg.webhook.WebhookFixtures.post;
++import static org.assertj.core.api.Assertions.assertThat;
++import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
++import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
++import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
++import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
++import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
++import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
++
++import ch.qos.logback.classic.Level;
++import ch.qos.logback.classic.Logger;
++import ch.qos.logback.classic.spi.ILoggingEvent;
++import ch.qos.logback.core.read.ListAppender;
++import jakarta.servlet.http.Cookie;
++import java.util.LinkedHashMap;
++import java.util.List;
++import java.util.Map;
++import java.util.UUID;
++import org.junit.jupiter.api.Test;
++import org.junit.jupiter.params.ParameterizedTest;
++import org.junit.jupiter.params.provider.ValueSource;
++import org.slf4j.LoggerFactory;
++import org.springframework.beans.factory.annotation.Autowired;
++import org.springframework.boot.test.context.SpringBootTest;
++import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
++import org.springframework.http.MediaType;
++import org.springframework.jdbc.core.simple.JdbcClient;
++import org.springframework.test.context.ActiveProfiles;
++import org.springframework.test.web.servlet.MockMvc;
++import org.springframework.test.web.servlet.ResultActions;
++import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
++
++/** T09: the unauthenticated webhook endpoint and secret provisioning over HTTP (threat row 9). */
++@SpringBootTest(classes = com.smg.app.SmgApplication.class, properties = "smg.sources.allow-plaintext-http=true")
++@AutoConfigureMockMvc
++@ActiveProfiles("test")
++class WebhookApiTest {
++  @Autowired MockMvc mvc;
++  @Autowired JdbcClient jdbc;
++  @Autowired WebhookSecrets secrets;
++
++  long armed() {
++    long id = endpoint(jdbc, true);
++    secrets.set(id, SECRET, "admin");
++    return id;
++  }
++
++  long count(String where, Object... params) {
++    return jdbc.sql("SELECT COUNT(*) FROM source_event WHERE " + where).params(params).query(Long.class).single();
++  }
++
++
++  Map<String, String> headers(String event, String key) {
++    Map<String, String> h = new LinkedHashMap<>();
++    if (event != null) {
++      h.put("X-Gitlab-Event", event);
++    }
++    if (key != null) {
++      h.put("Idempotency-Key", key);
++    }
++    return h;
++  }
++
++  ResultActions send(MockHttpServletRequestBuilder b) throws Exception {
++    return mvc.perform(b); // no session, no CSRF token
++  }
++
++  // ---- acceptance ------------------------------------------------------------------------------------------------
++
++  @ParameterizedTest
++  @ValueSource(strings = {"push", "tag-push", "merge-request", "note-merge-request", "pipeline", "job", "system-hook-push"})
++  void everyFixtureIsAcceptedStoredAndPending(String family) throws Exception {
++    long ep = armed();
++    send(delivery(ep, family, SECRET)).andExpect(status().isAccepted()).andExpect(jsonPath("$.status").value("accepted"));
++    assertThat(count("endpoint_id = ? AND process_status = 'RECEIVED' AND external_project_id IS NOT NULL", ep)).isEqualTo(1);
++    assertThat(jdbc.sql("SELECT payload_json FROM source_event WHERE endpoint_id = ?").param(ep).query(String.class).single())
++        .isEqualTo(WebhookFixtures.payload(family));
++  }
++
++  @Test
++  void eventTypeAndProjectAreMapped() throws Exception {
++    long ep = armed();
++    send(delivery(ep, "push", SECRET)).andExpect(status().isAccepted());
++    send(delivery(ep, "merge-request", SECRET)).andExpect(status().isAccepted());
++    send(delivery(ep, "job", SECRET)).andExpect(status().isAccepted());
++    assertThat(jdbc.sql("SELECT event_type || ':' || external_project_id FROM source_event WHERE endpoint_id = ? ORDER BY id")
++        .param(ep).query(String.class).list()).containsExactly("PUSH:15", "MERGE_REQUEST:2", "JOB:380");
++  }
++
++  @Test
++  void tokenIsNeverStoredOrLogged() throws Exception {
++    long ep = armed();
++    Logger root = (Logger) LoggerFactory.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME);
++    ListAppender<ILoggingEvent> log = new ListAppender<>();
++    log.start();
++    Level before = root.getLevel();
++    root.addAppender(log);
++    root.setLevel(Level.DEBUG);
++    try {
++      send(delivery(ep, "push", SECRET)).andExpect(status().isAccepted());
++      send(delivery(ep, "push", "wrong-" + SECRET)).andExpect(status().isUnauthorized());
++      mvc.perform(secretPut(ep, "{\"secret\":\"" + SECRET + "-2\"}")).andExpect(status().isNoContent());
++    } finally {
++      root.detachAppender(log);
++      root.setLevel(before);
++    }
++    assertThat(log.list.stream().map(ILoggingEvent::getFormattedMessage).toList()).noneMatch(m -> m.contains("whsec-"));
++    assertThat(jdbc.sql("SELECT headers_json || payload_json FROM source_event WHERE endpoint_id = ?").param(ep)
++        .query(String.class).single()).doesNotContain("whsec-").doesNotContain("Token");
++    assertThat(jdbc.sql("SELECT COUNT(*) FROM audit_event WHERE reason LIKE '%whsec-%' OR target_id LIKE '%whsec-%'")
++        .query(Long.class).single()).isZero();
++  }
++
++  @Test
++  void onlyAllowListedHeadersAreStored() throws Exception {
++    long ep = armed();
++    Map<String, String> h = WebhookFixtures.headers("push");
++    h.put("Idempotency-Key", UUID.randomUUID().toString());
++    h.put("Authorization", "Bearer should-not-be-kept");
++    h.put("webhook-timestamp", "1");
++    send(post(ep, h, SECRET, WebhookFixtures.payload("push"))).andExpect(status().isAccepted());
++    String stored = jdbc.sql("SELECT headers_json FROM source_event WHERE endpoint_id = ?").param(ep).query(String.class).single();
++    assertThat(stored).contains("X-Gitlab-Event", "Idempotency-Key", "Push Hook").doesNotContain("Authorization")
++        .doesNotContain("webhook-timestamp").doesNotContain("X-Gitlab-Token");
++  }
++
++  // ---- authentication --------------------------------------------------------------------------------------------
++
++  @Test
++  void wrongOrMissingTokenIs401AuditedAndNotStored() throws Exception {
++    long ep = armed();
++    send(delivery(ep, "push", "nope")).andExpect(status().isUnauthorized());
++    send(delivery(ep, "push", null)).andExpect(status().isUnauthorized());
++    send(delivery(ep, "push", SECRET.substring(0, SECRET.length() - 1))).andExpect(status().isUnauthorized());
++    assertThat(count("endpoint_id = ?", ep)).isZero();
++    assertThat(jdbc.sql("SELECT COUNT(*) FROM audit_event WHERE action = 'WEBHOOK_REJECTED' AND outcome = 'DENIED' "
++        + "AND category = 'SECURITY' AND target_id = ? AND reason = 'invalid token'").param(String.valueOf(ep))
++        .query(Long.class).single()).isEqualTo(3);
++  }
++
++  @Test
++  void unknownEndpointNoSecretAndDisabledEndpointAreIndistinguishable() throws Exception {
++    long unknown = 987_654_321L;
++    long noSecret = endpoint(jdbc, true);
++    long disabled = endpoint(jdbc, false);
++    secrets.set(disabled, SECRET, "admin");
++    for (long ep : new long[] {unknown, noSecret, disabled}) {
++      send(delivery(ep, "push", SECRET)).andExpect(status().isUnauthorized())
++          .andExpect(content().string(org.hamcrest.Matchers.containsString("Invalid webhook credentials")));
++    }
++  }
++
++  @Test
++  void sessionAndCsrfAreNotNeededButOtherApiPathsStillAre() throws Exception {
++    long ep = armed();
++    send(delivery(ep, "push", SECRET)).andExpect(status().isAccepted()); // anonymous, no CSRF token
++    mvc.perform(get("/api/v1/sources/" + ep + "/webhook-secret")).andExpect(status().isUnauthorized());
++  }
++
++  // ---- allow-list, size, validation ------------------------------------------------------------------------------
++
++  @Test
++  void unknownOrMissingEventIs202IgnoredAndNotStored() throws Exception {
++    long ep = armed();
++    send(post(ep, headers("Wiki Page Hook", "k-" + UUID.randomUUID()), SECRET, "{}")).andExpect(status().isAccepted())
++        .andExpect(jsonPath("$.status").value("ignored"));
++    send(post(ep, headers(null, "k-" + UUID.randomUUID()), SECRET, "{}")).andExpect(status().isAccepted())
++        .andExpect(jsonPath("$.status").value("ignored"));
++    assertThat(count("endpoint_id = ?", ep)).isZero();
++  }
++
++  @Test
++  void bodyAtTheLimitIsAcceptedOneByteMoreIs413() throws Exception {
++    long ep = armed();
++    String head = "{\"project_id\":1,\"pad\":\"";
++    String at = head + "x".repeat(1_048_576 - head.length() - 2) + "\"}";
++    assertThat(at).hasSize(1_048_576);
++    send(post(ep, headers("Push Hook", "k-" + UUID.randomUUID()), SECRET, at)).andExpect(status().isAccepted());
++    send(post(ep, headers("Push Hook", "k-" + UUID.randomUUID()), SECRET, at + " ")).andExpect(status().isPayloadTooLarge());
++    assertThat(count("endpoint_id = ?", ep)).isEqualTo(1);
++  }
++
++  @Test
++  void bodyMustBeAJsonObject() throws Exception {
++    long ep = armed();
++    for (String bad : List.of("not json", "[1]", "")) {
++      send(post(ep, headers("Push Hook", "k-" + UUID.randomUUID()), SECRET, bad)).andExpect(status().isBadRequest());
++    }
++    assertThat(count("endpoint_id = ?", ep)).isZero();
++  }
++
++  @Test
++  void projectIdComesFromProjectObjectThenProjectIdElseNull() throws Exception {
++    long ep = armed();
++    String[] bodies = {"{\"project\":{\"id\":7},\"project_id\":8}", "{\"project\":{},\"project_id\":8}",
++        "{\"project\":{\"id\":\"7\"},\"project_id\":\"x\"}"};
++    for (String b : bodies) {
++      send(post(ep, headers("Push Hook", "k-" + UUID.randomUUID()), SECRET, b)).andExpect(status().isAccepted());
++    }
++    assertThat(jdbc.sql("SELECT COALESCE(CAST(external_project_id AS VARCHAR(20)), 'none') FROM source_event "
++        + "WHERE endpoint_id = ? ORDER BY id").param(ep).query(String.class).list()).containsExactly("7", "8", "none");
++  }
++
++  // ---- idempotency -----------------------------------------------------------------------------------------------
++
++  @Test
++  void duplicateIs200WithNoNewRow() throws Exception {
++    long ep = armed();
++    Map<String, String> h = headers("Push Hook", "dup-" + UUID.randomUUID());
++    send(post(ep, h, SECRET, "{\"project_id\":1}")).andExpect(status().isAccepted());
++    send(post(ep, h, SECRET, "{\"project_id\":1}")).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("duplicate"));
++    assertThat(count("endpoint_id = ?", ep)).isEqualTo(1);
++  }
++
++  @Test
++  void keyFallsBackFromIdempotencyKeyToEventUuidToBodyHash() throws Exception {
++    long ep = armed();
++    String uuid = "uuid-" + UUID.randomUUID();
++    Map<String, String> blankKey = headers("Push Hook", " ");
++    blankKey.put("X-Gitlab-Event-UUID", uuid);
++    send(post(ep, blankKey, SECRET, "{\"project_id\":1}")).andExpect(status().isAccepted());
++    Map<String, String> noKey = headers("Push Hook", null);
++    String body = "{\"project_id\":1,\"n\":\"" + UUID.randomUUID() + "\"}";
++    send(post(ep, noKey, SECRET, body)).andExpect(status().isAccepted());
++    send(post(ep, noKey, SECRET, body)).andExpect(status().isOk());
++    Map<String, String> bothBlank = headers("Push Hook", " ");
++    bothBlank.put("X-Gitlab-Event-UUID", " ");
++    String blankBody = "{\"project_id\":1,\"b\":\"" + UUID.randomUUID() + "\"}";
++    send(post(ep, bothBlank, SECRET, blankBody)).andExpect(status().isAccepted());
++    assertThat(count("idempotency_key = ?", com.smg.ingest.gitlab.GitLabCollector.digest("SHA-256", blankBody))).isEqualTo(1);
++    assertThat(count("idempotency_key = ?", uuid)).isEqualTo(1);
++    assertThat(count("idempotency_key = ?", com.smg.ingest.gitlab.GitLabCollector.digest("SHA-256", body))).isEqualTo(1);
++  }
++
++  @Test
++  void keyLengthIsBoundedAt128() throws Exception {
++    long ep = armed();
++    send(post(ep, headers("Push Hook", "k".repeat(128)), SECRET, "{}")).andExpect(status().isAccepted());
++    send(post(ep, headers("Push Hook", "k".repeat(129)), SECRET, "{}")).andExpect(status().isBadRequest());
++  }
++
++  // ---- provisioning ----------------------------------------------------------------------------------------------
++
++  MockHttpServletRequestBuilder secretPut(long id, String json, String... permissions) {
++    return put("/api/v1/sources/" + id + "/webhook-secret").content(json).contentType(MediaType.APPLICATION_JSON)
++        .with(user("admin").authorities(java.util.Arrays.stream(permissions.length == 0 ? new String[] {"MANAGE_SOURCES"} : permissions)
++            .map(p -> (org.springframework.security.core.GrantedAuthority) () -> p).toList()))
++        .cookie(new Cookie("XSRF-TOKEN", "t")).header("X-XSRF-TOKEN", "t");
++  }
++
++  @Test
++  void secretIsSealedWriteOnlyRotatableAndAudited() throws Exception {
++    long ep = endpoint(jdbc, true);
++    mvc.perform(secretPut(ep, "{\"secret\":\"" + SECRET + "\"}")).andExpect(status().isNoContent());
++    byte[] blob = jdbc.sql("SELECT webhook_secret_ciphertext FROM source_endpoint WHERE id = ?").param(ep).query(byte[].class).single();
++    assertThat(blob).hasSize(12 + SECRET.length() + 16);
++    assertThat(new String(blob, java.nio.charset.StandardCharsets.ISO_8859_1)).doesNotContain(SECRET);
++    mvc.perform(get("/api/v1/sources/" + ep + "/webhook-secret").with(user("admin").authorities(() -> "MANAGE_SOURCES")))
++        .andExpect(status().isOk()).andExpect(jsonPath("$.configured").value(true))
++        .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString(SECRET))));
++    send(delivery(ep, "push", SECRET)).andExpect(status().isAccepted());
++
++    String rotated = SECRET + "-rotated";
++    mvc.perform(secretPut(ep, "{\"secret\":\"" + rotated + "\"}")).andExpect(status().isNoContent());
++    send(delivery(ep, "push", SECRET)).andExpect(status().isUnauthorized());
++    send(delivery(ep, "push", rotated)).andExpect(status().isAccepted());
++    assertThat(jdbc.sql("SELECT COUNT(*) FROM audit_event WHERE action = 'WEBHOOK_SECRET_SET' AND category = 'CONFIG' "
++        + "AND outcome = 'SUCCESS' AND actor_name = 'admin' AND target_id = ? AND reason = 'secret replaced; keyId k1'")
++        .param(String.valueOf(ep)).query(Long.class).single()).isEqualTo(2);
++  }
++
++  @Test
++  void unconfiguredEndpointReportsFalse() throws Exception {
++    long ep = endpoint(jdbc, true);
++    mvc.perform(get("/api/v1/sources/" + ep + "/webhook-secret").with(user("admin").authorities(() -> "MANAGE_SOURCES")))
++        .andExpect(status().isOk()).andExpect(jsonPath("$.configured").value(false));
++  }
++
++  @Test
++  void provisioningNeedsManageSourcesAndAValidGitlabEndpointAndSecret() throws Exception {
++    long ep = endpoint(jdbc, true);
++    mvc.perform(secretPut(ep, "{\"secret\":\"" + SECRET + "\"}", "VIEW_ASSESSMENTS")).andExpect(status().isForbidden());
++    mvc.perform(get("/api/v1/sources/" + ep + "/webhook-secret").with(user("v").authorities(() -> "VIEW_ASSESSMENTS")))
++        .andExpect(status().isForbidden());
++    mvc.perform(secretPut(ep, "{\"secret\":\"short\"}")).andExpect(status().isBadRequest());
++    mvc.perform(secretPut(ep, "{\"secret\":\" \"}")).andExpect(status().isBadRequest());
++    mvc.perform(secretPut(987_654_321L, "{\"secret\":\"" + SECRET + "\"}")).andExpect(status().isNotFound());
++    mvc.perform(get("/api/v1/sources/987654321/webhook-secret").with(user("admin").authorities(() -> "MANAGE_SOURCES")))
++        .andExpect(status().isNotFound());
++    jdbc.sql("INSERT INTO source_endpoint (kind, name, base_url) VALUES ('SONARQUBE', 'sq-wh', 'https://sq-wh.example')").update();
++    long sonar = jdbc.sql("SELECT id FROM source_endpoint WHERE name = 'sq-wh'").query(Long.class).single();
++    mvc.perform(secretPut(sonar, "{\"secret\":\"" + SECRET + "\"}")).andExpect(status().isNotFound());
++  }
++
++  @Test
++  void secretRequestBodyToStringIsProtected() {
++    assertThat(new WebhookSecretController.Secret(SECRET)).hasToString("Secret[PROTECTED]");
++  }
++
++  @Test
++  void inboxViewIsNewestFirstBoundedMetadataOnlyAndNeedsManageSources() throws Exception {
++    long ep = armed();
++    for (int i = 0; i < 3; i++) {
++      send(delivery(ep, "push", SECRET)).andExpect(status().isAccepted());
++    }
++    var manage = user("admin").authorities(() -> "MANAGE_SOURCES");
++    mvc.perform(get("/api/v1/sources/" + ep + "/webhook-events").with(manage)).andExpect(status().isOk())
++        .andExpect(jsonPath("$.length()").value(3)).andExpect(jsonPath("$[0].eventType").value("PUSH"))
++        .andExpect(jsonPath("$[0].processStatus").value("RECEIVED")).andExpect(jsonPath("$[0].payload").doesNotExist())
++        .andExpect(jsonPath("$[0].id").value(org.hamcrest.Matchers.greaterThan(
++            jdbc.sql("SELECT MIN(id) FROM source_event WHERE endpoint_id = ?").param(ep).query(Integer.class).single())));
++    mvc.perform(get("/api/v1/sources/" + ep + "/webhook-events?limit=2").with(manage))
++        .andExpect(jsonPath("$.length()").value(2));
++    mvc.perform(get("/api/v1/sources/" + ep + "/webhook-events?limit=0").with(manage))
++        .andExpect(jsonPath("$.length()").value(1));
++    mvc.perform(get("/api/v1/sources/" + ep + "/webhook-events?limit=100000").with(manage))
++        .andExpect(jsonPath("$.length()").value(3));
++    mvc.perform(get("/api/v1/sources/" + ep + "/webhook-events").with(user("v").authorities(() -> "VIEW_ASSESSMENTS")))
++        .andExpect(status().isForbidden());
++  }
++}
+diff --git a/backend/smg-app/src/test/java/com/smg/webhook/WebhookDrainTest.java b/backend/smg-app/src/test/java/com/smg/webhook/WebhookDrainTest.java
+new file mode 100644
+index 0000000..ea5cf78
+--- /dev/null
++++ b/backend/smg-app/src/test/java/com/smg/webhook/WebhookDrainTest.java
+@@ -0,0 +1,217 @@
++package com.smg.webhook;
++
++import static org.assertj.core.api.Assertions.assertThat;
++import static org.mockito.ArgumentMatchers.anyLong;
++import static org.mockito.ArgumentMatchers.any;
++import static org.mockito.ArgumentMatchers.eq;
++import static org.mockito.ArgumentMatchers.longThat;
++import static org.mockito.Mockito.doReturn;
++import static org.mockito.Mockito.spy;
++import static org.mockito.Mockito.never;
++import static org.mockito.Mockito.reset;
++import static org.mockito.Mockito.times;
++import static org.mockito.Mockito.verify;
++import static org.mockito.Mockito.when;
++
++import com.smg.orchestration.RefreshService;
++import java.time.Clock;
++import java.time.OffsetDateTime;
++import java.util.List;
++import java.util.Set;
++import java.util.UUID;
++import java.util.concurrent.atomic.AtomicLong;
++import org.junit.jupiter.api.BeforeEach;
++import org.junit.jupiter.api.Test;
++import org.springframework.beans.factory.annotation.Autowired;
++import org.springframework.boot.test.context.SpringBootTest;
++import org.springframework.jdbc.core.simple.JdbcClient;
++import org.springframework.test.context.ActiveProfiles;
++import org.springframework.test.context.bean.override.mockito.MockitoBean;
++
++/** Inbox drain against H2; the GitLab delta collection itself is mocked (T07 owns it). */
++@SpringBootTest(classes = com.smg.app.SmgApplication.class)
++@ActiveProfiles("test")
++class WebhookDrainTest {
++  static final AtomicLong GITLAB_IDS = new AtomicLong(70_000);
++
++  @Autowired JdbcClient jdbc;
++  @Autowired WebhookDrain drain;
++  @Autowired Clock clock;
++  @MockitoBean RefreshService refresh;
++
++  @BeforeEach
++  void clean() {
++    reset(refresh);
++    jdbc.sql("DELETE FROM source_event").update(); // other classes share the database; this test owns the whole inbox
++  }
++
++  long endpoint() {
++    return WebhookFixtures.endpoint(jdbc, true);
++  }
++
++  /** Returns the internal project id; the GitLab id is {@code gitlabId}. */
++  long project(long endpoint, long gitlabId, String status) {
++    jdbc.sql("INSERT INTO gitlab_project (endpoint_id, gitlab_project_id, path_with_namespace, status) VALUES (?, ?, ?, ?)")
++        .params(endpoint, gitlabId, "g/p" + gitlabId, status).update();
++    return jdbc.sql("SELECT id FROM gitlab_project WHERE endpoint_id = ? AND gitlab_project_id = ?").params(endpoint, gitlabId)
++        .query(Long.class).single();
++  }
++
++  long event(long endpoint, Long gitlabProject, String status, OffsetDateTime statusAt) {
++    OffsetDateTime now = OffsetDateTime.now(clock);
++    String key = UUID.randomUUID().toString();
++    jdbc.sql("INSERT INTO source_event (endpoint_id, idempotency_key, event_type, external_project_id, received_at, "
++            + "headers_json, payload_json, process_status, status_at) VALUES (?, ?, 'PUSH', ?, ?, '{}', '{}', ?, ?)")
++        .params(endpoint, key, gitlabProject, now, status, statusAt == null ? now : statusAt).update();
++    return jdbc.sql("SELECT id FROM source_event WHERE idempotency_key = ?").param(key).query(Long.class).single();
++  }
++
++  long event(long endpoint, Long gitlabProject) {
++    return event(endpoint, gitlabProject, "RECEIVED", null);
++  }
++
++  record Row(String status, String reason) {}
++
++  Row row(long id) {
++    return jdbc.sql("SELECT process_status AS status, process_reason AS reason FROM source_event WHERE id = ?").param(id)
++        .query(Row.class).single();
++  }
++
++  @Test
++  void eventsOfOneProjectCollapseToOneSubmissionAndAreProcessed() {
++    long ep = endpoint();
++    long gl = GITLAB_IDS.incrementAndGet();
++    long project = project(ep, gl, "ACTIVE");
++    long a = event(ep, gl);
++    long b = event(ep, gl);
++    long c = event(ep, gl);
++    assertThat(drain.drain()).isEqualTo(3);
++    verify(refresh, times(1)).refresh(longThat(runId -> runId < 0), eq(ep), eq(Set.of(project)), eq("webhook")); // like the scheduler
++    assertThat(List.of(row(a), row(b), row(c))).containsOnly(new Row("PROCESSED", "delta sync submitted for 3 events"));
++    assertThat(drain.drain()).isZero(); // nothing left, nothing resubmitted
++    verify(refresh, times(1)).refresh(anyLong(), anyLong(), eq(Set.of(project)), eq("webhook"));
++  }
++
++  @Test
++  void singleEventHasTheShortReasonAndProjectsAreSubmittedSeparately() {
++    long ep = endpoint();
++    long g1 = GITLAB_IDS.incrementAndGet();
++    long g2 = GITLAB_IDS.incrementAndGet();
++    long p1 = project(ep, g1, "ACTIVE");
++    long p2 = project(ep, g2, "ACTIVE");
++    long a = event(ep, g1);
++    event(ep, g2);
++    event(ep, g1); // later event of the first project joins its group
++    assertThat(drain.drain()).isEqualTo(3);
++    verify(refresh).refresh(anyLong(), eq(ep), eq(Set.of(p1)), eq("webhook"));
++    verify(refresh).refresh(anyLong(), eq(ep), eq(Set.of(p2)), eq("webhook"));
++    assertThat(row(a).reason()).isEqualTo("delta sync submitted for 2 events");
++    long solo = event(ep, g2);
++    drain.drain();
++    assertThat(row(solo)).isEqualTo(new Row("PROCESSED", "delta sync submitted"));
++  }
++
++  @Test
++  void sameGitlabProjectIdOnAnotherEndpointIsADifferentProject() {
++    long ep1 = endpoint();
++    long ep2 = endpoint();
++    long gl = GITLAB_IDS.incrementAndGet();
++    long p1 = project(ep1, gl, "ACTIVE");
++    project(ep2, gl, "ACTIVE");
++    event(ep1, gl);
++    drain.drain();
++    verify(refresh).refresh(anyLong(), eq(ep1), eq(Set.of(p1)), eq("webhook"));
++    verify(refresh, never()).refresh(anyLong(), eq(ep2), org.mockito.ArgumentMatchers.anySet(), eq("webhook"));
++  }
++
++  @Test
++  void failedSubmitMarksEveryEventOfTheProjectFailedWithTheReason() {
++    long ep = endpoint();
++    long gl = GITLAB_IDS.incrementAndGet();
++    long project = project(ep, gl, "ACTIVE");
++    when(refresh.refresh(anyLong(), eq(ep), eq(Set.of(project)), eq("webhook")))
++        .thenThrow(new IllegalStateException("x".repeat(500)));
++    long a = event(ep, gl);
++    long b = event(ep, gl);
++    assertThat(drain.drain()).isEqualTo(2);
++    assertThat(row(a).status()).isEqualTo("FAILED");
++    assertThat(row(b).status()).isEqualTo("FAILED");
++    assertThat(row(a).reason()).hasSize(200).startsWith("IllegalStateException: xxx");
++  }
++
++  @Test
++  void shortFailureReasonIsKeptWhole() {
++    long ep = endpoint();
++    long gl = GITLAB_IDS.incrementAndGet();
++    long project = project(ep, gl, "ACTIVE");
++    when(refresh.refresh(anyLong(), eq(ep), eq(Set.of(project)), eq("webhook"))).thenThrow(new IllegalStateException("boom"));
++    long a = event(ep, gl);
++    drain.drain();
++    assertThat(row(a)).isEqualTo(new Row("FAILED", "IllegalStateException: boom"));
++  }
++
++  @Test
++  void eventsWithoutProjectOrForUntrackedOrInactiveProjectsAreIgnoredWithAReason() {
++    long ep = endpoint();
++    long inactive = GITLAB_IDS.incrementAndGet();
++    project(ep, inactive, "MISSING");
++    long none = event(ep, null);
++    long unknown = event(ep, GITLAB_IDS.incrementAndGet());
++    long gone = event(ep, inactive);
++    assertThat(drain.drain()).isEqualTo(3);
++    assertThat(row(none)).isEqualTo(new Row("IGNORED", "no project in payload"));
++    assertThat(row(unknown)).isEqualTo(new Row("IGNORED", "project not tracked"));
++    assertThat(row(gone)).isEqualTo(new Row("IGNORED", "project not tracked"));
++    verify(refresh, never()).refresh(anyLong(), anyLong(), org.mockito.ArgumentMatchers.anySet(), eq("webhook"));
++  }
++
++  @Test
++  void aFreshClaimIsLeftAloneAndAStaleOneIsTakenOver() {
++    long ep = endpoint();
++    long gl = GITLAB_IDS.incrementAndGet();
++    project(ep, gl, "ACTIVE");
++    OffsetDateTime now = OffsetDateTime.now(clock);
++    long fresh = event(ep, gl, "PROCESSING", now.minusMinutes(9));
++    long stale = event(ep, gl, "PROCESSING", now.minusMinutes(11));
++    long done = event(ep, gl, "PROCESSED", now.minusDays(1));
++    assertThat(drain.drain()).isEqualTo(1);
++    assertThat(row(stale).status()).isEqualTo("PROCESSED");
++    assertThat(row(fresh).status()).isEqualTo("PROCESSING");
++    assertThat(row(done).status()).isEqualTo("PROCESSED");
++  }
++
++  @Test
++  void claimIsCompareAndSetSoOnlyOnePodWins() {
++    long ep = endpoint();
++    long id = event(ep, 1L);
++    OffsetDateTime now = OffsetDateTime.now(clock);
++    assertThat(drain.claim(id, now, now.minusMinutes(10))).isTrue();
++    assertThat(drain.claim(id, now, now.minusMinutes(10))).isFalse();
++  }
++
++  @Test
++  void aRowAnotherPodClaimedFirstIsSkipped() {
++    long ep = endpoint();
++    long gl = GITLAB_IDS.incrementAndGet();
++    project(ep, gl, "ACTIVE");
++    long lost = event(ep, gl);
++    long won = event(ep, gl);
++    WebhookDrain racing = spy(new WebhookDrain(jdbc, refresh, clock));
++    doReturn(false).when(racing).claim(eq(lost), any(), any());
++    assertThat(racing.drain()).isEqualTo(1);
++    assertThat(row(lost).status()).isEqualTo("RECEIVED");
++    assertThat(row(won).status()).isEqualTo("PROCESSED");
++  }
++
++  @Test
++  void aBatchIsBoundedAndOldestFirst() {
++    long ep = endpoint();
++    long first = event(ep, null);
++    for (int i = 0; i < WebhookDrain.BATCH; i++) {
++      event(ep, null);
++    }
++    assertThat(drain.drain()).isEqualTo(WebhookDrain.BATCH);
++    assertThat(row(first).status()).isEqualTo("IGNORED");
++    assertThat(drain.drain()).isEqualTo(1);
++  }
++}
+diff --git a/backend/smg-app/src/test/java/com/smg/webhook/WebhookFixtures.java b/backend/smg-app/src/test/java/com/smg/webhook/WebhookFixtures.java
+new file mode 100644
+index 0000000..1393953
+--- /dev/null
++++ b/backend/smg-app/src/test/java/com/smg/webhook/WebhookFixtures.java
+@@ -0,0 +1,57 @@
++package com.smg.webhook;
++
++import java.io.IOException;
++import java.nio.file.Files;
++import java.nio.file.Path;
++import java.util.LinkedHashMap;
++import java.util.List;
++import java.util.Map;
++import java.util.UUID;
++import org.springframework.jdbc.core.simple.JdbcClient;
++import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
++import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
++import tools.jackson.databind.json.JsonMapper;
++
++/** The 7 contract fixtures and helpers to build deliveries and endpoints. */
++final class WebhookFixtures {
++  static final Path DIR = Path.of("../../contracts/gitlab/webhooks");
++  static final List<String> FAMILIES = List.of("push", "tag-push", "merge-request", "note-merge-request", "pipeline", "job",
++      "system-hook-push");
++  static final String SECRET = "whsec-0123456789-abcdef";
++  private static final JsonMapper JSON = JsonMapper.builder().build();
++
++  private WebhookFixtures() {}
++
++  static String payload(String family) throws IOException {
++    return Files.readString(DIR.resolve(family + ".payload.json"));
++  }
++
++  @SuppressWarnings("unchecked")
++  static Map<String, String> headers(String family) throws IOException {
++    return new LinkedHashMap<>(JSON.readValue(Files.readString(DIR.resolve(family + ".headers.json")), Map.class));
++  }
++
++  /** A delivery of the fixture with the given token and a fresh idempotency key (all fixtures share one). */
++  static MockHttpServletRequestBuilder delivery(long endpoint, String family, String token) throws IOException {
++    Map<String, String> h = headers(family);
++    h.put("Idempotency-Key", UUID.randomUUID().toString());
++    return post(endpoint, h, token, payload(family));
++  }
++
++  static MockHttpServletRequestBuilder post(long endpoint, Map<String, String> headers, String token, String body) {
++    MockHttpServletRequestBuilder b = MockMvcRequestBuilders.post("/api/v1/webhooks/gitlab/" + endpoint).content(body);
++    headers.forEach((k, v) -> {
++      if (!k.equals("X-Gitlab-Token")) { // the fixture holds a placeholder
++        b.header(k, v);
++      }
++    });
++    return token == null ? b : b.header("X-Gitlab-Token", token);
++  }
++
++  static long endpoint(JdbcClient jdbc, boolean enabled) {
++    String name = "wh-" + UUID.randomUUID();
++    jdbc.sql("INSERT INTO source_endpoint (kind, name, base_url, enabled) VALUES ('GITLAB', ?, ?, ?)")
++        .params(name, "https://" + name + ".example", enabled ? 1 : 0).update();
++    return jdbc.sql("SELECT id FROM source_endpoint WHERE name = ?").param(name).query(Long.class).single();
++  }
++}
+diff --git a/backend/smg-app/src/test/java/com/smg/webhook/WebhookLimiterTest.java b/backend/smg-app/src/test/java/com/smg/webhook/WebhookLimiterTest.java
+new file mode 100644
+index 0000000..6be058b
+--- /dev/null
++++ b/backend/smg-app/src/test/java/com/smg/webhook/WebhookLimiterTest.java
+@@ -0,0 +1,60 @@
++package com.smg.webhook;
++
++import static org.assertj.core.api.Assertions.assertThat;
++import static org.mockito.ArgumentMatchers.any;
++import static org.mockito.ArgumentMatchers.eq;
++import static org.mockito.ArgumentMatchers.isNull;
++import static org.mockito.Mockito.mock;
++import static org.mockito.Mockito.times;
++import static org.mockito.Mockito.verify;
++
++import com.smg.audit.AuditService;
++import java.time.Clock;
++import java.time.Instant;
++import java.time.ZoneOffset;
++import org.junit.jupiter.api.Test;
++
++class WebhookLimiterTest {
++  static final class Now extends Clock {
++    long ms = 1_000_000;
++
++    @Override public ZoneOffset getZone() { return ZoneOffset.UTC; }
++
++    @Override public Clock withZone(java.time.ZoneId zone) { return this; }
++
++    @Override public Instant instant() { return Instant.ofEpochMilli(ms); }
++  }
++
++  final Now clock = new Now();
++  final AuditService audit = mock(AuditService.class);
++  final WebhookLimiter limiter = new WebhookLimiter(2, clock, audit);
++
++  @Test
++  void windowAllowsLimitThenRejectsAndResetsExactlyAfterOneMinute() {
++    assertThat(limiter.allow(1)).isTrue();
++    assertThat(limiter.allow(1)).isTrue();
++    assertThat(limiter.allow(1)).isFalse();
++    clock.ms += 59_999;
++    assertThat(limiter.allow(1)).isFalse();
++    clock.ms += 1;
++    assertThat(limiter.allow(1)).isTrue();
++    assertThat(limiter.allow(1)).isTrue();
++    assertThat(limiter.allow(1)).isFalse();
++  }
++
++  @Test
++  void endpointsHaveSeparateBudgetsAndOnlyTheFirstRejectionOfAWindowIsAudited() {
++    limiter.allow(1);
++    limiter.allow(1);
++    limiter.allow(1);
++    limiter.allow(1);
++    limiter.allow(1);
++    assertThat(limiter.allow(2)).isTrue();
++    verify(audit, times(1)).record(any(), eq("WEBHOOK_RATE_LIMITED"), any(), isNull(), eq("ENDPOINT"), eq("1"), isNull());
++    clock.ms += 60_000;
++    limiter.allow(1);
++    limiter.allow(1);
++    limiter.allow(1);
++    verify(audit, times(2)).record(any(), eq("WEBHOOK_RATE_LIMITED"), any(), isNull(), eq("ENDPOINT"), eq("1"), isNull());
++  }
++}
+diff --git a/backend/smg-app/src/test/java/com/smg/webhook/WebhookStrictApiTest.java b/backend/smg-app/src/test/java/com/smg/webhook/WebhookStrictApiTest.java
+new file mode 100644
+index 0000000..9da7597
+--- /dev/null
++++ b/backend/smg-app/src/test/java/com/smg/webhook/WebhookStrictApiTest.java
+@@ -0,0 +1,50 @@
++package com.smg.webhook;
++
++import static com.smg.webhook.WebhookFixtures.SECRET;
++import static com.smg.webhook.WebhookFixtures.delivery;
++import static com.smg.webhook.WebhookFixtures.endpoint;
++import static org.assertj.core.api.Assertions.assertThat;
++import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
++
++import org.junit.jupiter.api.Test;
++import org.springframework.beans.factory.annotation.Autowired;
++import org.springframework.boot.test.context.SpringBootTest;
++import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
++import org.springframework.jdbc.core.simple.JdbcClient;
++import org.springframework.test.context.ActiveProfiles;
++import org.springframework.test.web.servlet.MockMvc;
++
++/** Production defaults for the scheme (https only) with a tiny per-endpoint rate limit. */
++@SpringBootTest(classes = com.smg.app.SmgApplication.class, properties = {"smg.sources.allow-plaintext-http=false",
++    "smg.webhook.rate-limit-per-minute=3"})
++@AutoConfigureMockMvc
++@ActiveProfiles("test")
++class WebhookStrictApiTest {
++  @Autowired MockMvc mvc;
++  @Autowired JdbcClient jdbc;
++  @Autowired WebhookSecrets secrets;
++
++  @Test
++  void plainHttpIsRefusedBeforeAnythingElse() throws Exception {
++    long ep = endpoint(jdbc, true);
++    secrets.set(ep, SECRET, "admin");
++    mvc.perform(delivery(ep, "push", SECRET)).andExpect(status().isForbidden());
++    assertThat(jdbc.sql("SELECT COUNT(*) FROM source_event WHERE endpoint_id = ?").param(ep).query(Long.class).single()).isZero();
++    mvc.perform(delivery(ep, "push", SECRET).secure(true)).andExpect(status().isAccepted());
++  }
++
++  @Test
++  void overTheRateLimitIs429ForThatEndpointOnlyAndAuditedOnce() throws Exception {
++    long ep = endpoint(jdbc, true);
++    long other = endpoint(jdbc, true);
++    secrets.set(ep, SECRET, "admin");
++    for (int i = 0; i < 3; i++) {
++      mvc.perform(delivery(ep, "push", SECRET).secure(true)).andExpect(status().isAccepted());
++    }
++    mvc.perform(delivery(ep, "push", SECRET).secure(true)).andExpect(status().isTooManyRequests());
++    mvc.perform(delivery(ep, "push", "bad").secure(true)).andExpect(status().isTooManyRequests()); // flood of bad tokens too
++    mvc.perform(delivery(other, "push", "bad").secure(true)).andExpect(status().isUnauthorized());
++    assertThat(jdbc.sql("SELECT COUNT(*) FROM audit_event WHERE action = 'WEBHOOK_RATE_LIMITED' AND target_id = ?")
++        .param(String.valueOf(ep)).query(Long.class).single()).isEqualTo(1);
++  }
++}
+diff --git a/backend/smg-db/src/main/resources/db/migration/V17__webhook_inbox.sql b/backend/smg-db/src/main/resources/db/migration/V17__webhook_inbox.sql
+new file mode 100644
+index 0000000..fc9c5f5
+--- /dev/null
++++ b/backend/smg-db/src/main/resources/db/migration/V17__webhook_inbox.sql
+@@ -0,0 +1,26 @@
++-- T09 webhook inbox (data-model "source_event"; threat row 9). Rows are never deleted; only the status columns change.
++-- payload_json is the raw body, headers_json only the allow-listed headers (never X-Gitlab-Token).
++CREATE TABLE source_event (
++  id               NUMBER(19) GENERATED BY DEFAULT AS IDENTITY,
++  endpoint_id      NUMBER(19) NOT NULL,
++  idempotency_key  VARCHAR2(128 CHAR) NOT NULL,
++  event_type       VARCHAR2(32 CHAR) NOT NULL,
++  external_project_id NUMBER(19),
++  received_at      TIMESTAMP WITH TIME ZONE NOT NULL,
++  headers_json     CLOB NOT NULL,
++  payload_json     CLOB NOT NULL,
++  process_status   VARCHAR2(16 CHAR) DEFAULT 'RECEIVED' NOT NULL,
++  process_reason   VARCHAR2(200 CHAR),
++  status_at        TIMESTAMP WITH TIME ZONE NOT NULL,
++  CONSTRAINT pk_source_event PRIMARY KEY (id),
++  CONSTRAINT uq_source_event_key UNIQUE (idempotency_key),
++  CONSTRAINT fk_source_event_endpoint FOREIGN KEY (endpoint_id) REFERENCES source_endpoint (id),
++  CONSTRAINT ck_source_event_status CHECK (process_status IN ('RECEIVED', 'PROCESSING', 'PROCESSED', 'IGNORED', 'FAILED'))
++);
++CREATE INDEX ix_source_event_drain ON source_event (process_status, received_at);
++CREATE INDEX ix_source_event_endpoint ON source_event (endpoint_id);
++
++-- Per-endpoint webhook secret, sealed like credential aliases (AES-GCM, AAD "source_endpoint_webhook:<id>").
++ALTER TABLE source_endpoint ADD (webhook_secret_ciphertext BLOB, webhook_key_id VARCHAR2(64 CHAR));
++ALTER TABLE source_endpoint ADD CONSTRAINT ck_endpoint_webhook CHECK
++  ((webhook_secret_ciphertext IS NULL AND webhook_key_id IS NULL) OR (webhook_secret_ciphertext IS NOT NULL AND webhook_key_id IS NOT NULL));
+diff --git a/backend/smg-db/src/test/resources/expected-tables.txt b/backend/smg-db/src/test/resources/expected-tables.txt
+index b9bd7e2..bcb7bfb 100644
+--- a/backend/smg-db/src/test/resources/expected-tables.txt
++++ b/backend/smg-db/src/test/resources/expected-tables.txt
+@@ -32,6 +32,7 @@ SONAR_COVERAGE
+ SONAR_CURSOR
+ SONAR_PROJECT_LINK
+ SOURCE_ENDPOINT
++SOURCE_EVENT
+ SOURCE_OBJECT
+ SOURCE_OBJECT_VERSION
+ SOURCE_SYNC_CURSOR
+diff --git a/docs/execution/reports/T09.md b/docs/execution/reports/T09.md
+new file mode 100644
+index 0000000..2215235
+--- /dev/null
++++ b/docs/execution/reports/T09.md
+@@ -0,0 +1,13 @@
++# T09 report
++- Task: T09 webhook inbox, simulator, provisioning
++- Parent: P2
++- Status: DONE pending gate (lead runs scripts/gate.sh T09)
++- Progress: 100%
++- Commit: 2f46c87 on task/T09 (code and tests; this report is the next commit). Not pushed.
++- Tests: full `mvn -q -B verify` in the worktree at 2f46c87: exit code 0 (JaCoCo and PIT gates included). New tests: WebhookApiTest, WebhookStrictApiTest, WebhookLimiterTest, WebhookDrainTest.
++- Acceptance 7/7: V17 source_event + webhook secret columns; endpoint (7 fixtures, 401+audit, 413, 429, ignored, duplicate 200, https only); encrypted write-only secret API; drain (CAS claim, per-project collapse, PROCESSED/IGNORED/FAILED); simulator (run against a local stub only); runbook, verify-webhooks.sh, report template; tests.
++- Blockers: none.
++- New task requests: none. Additions the brief did not list, needed by its deliverables: `GET /api/v1/sources/{id}/webhook-events` (metadata only, MANAGE_SOURCES) because verify-webhooks.sh must poll our API; `SecretCipher` made public with an AAD-string overload (existing behaviour unchanged); SecurityConfig permit/CSRF-ignore for the webhook path; webhook path allow-listed in SecurityTest.everyApiEndpointDeclaresAPermission.
++- Notes: fixtures share one Idempotency-Key, so tests and simulator generate fresh keys. verify-webhooks.sh was only syntax-checked, never run against real GitLab/SMG. "Matches delta sync" is a manual line in the template. Behind a proxy set server.forward-headers-strategy, else https check answers 403.
++- Next action: lead merges (scripts/wt.sh merge T09), runs gate, unblocks T11 and T09-ENV.
++- Last update: 2026-12-01T10:55:35Z
+diff --git a/docs/runbooks/webhooks-report-template.md b/docs/runbooks/webhooks-report-template.md
+new file mode 100644
+index 0000000..63a6a92
+--- /dev/null
++++ b/docs/runbooks/webhooks-report-template.md
+@@ -0,0 +1,21 @@
++# Webhook verification report (T09-ENV)
++
++Date (UTC): ____  Environment: ____  SMG version/sha: ____  GitLab version: ____  Tester: ____
++Source endpoint id: ____  Test project: ____  Webhook URL (host only): ____
++
++| Check | Result (PASS / FAIL / SKIP) | Detail / evidence |
++|---|---|---|
++| Plain HTTP refused (403) | | |
++| Wrong and missing token answered 401 | | |
++| PUSH received and processed | | |
++| MERGE_REQUEST received and processed | | |
++| NOTE received and processed | | |
++| PIPELINE received and processed | | |
++| JOB / TAG_PUSH / SYSTEM received (optional) | | |
++| Resend from GitLab deduplicated (200, no new row) | | |
++| Processed push appears in the next delta sync (manual) | | |
++| Acknowledgement latency p95 under 1 s (GitLab "Recent events" response time) | | |
++| Firewall path GitLab to SMG over HTTPS works | | |
++
++Attach: `env-results/webhooks-report.md`, simulator output, `webhook-events` listing (no secrets).
++Verdict: PASS / FAIL.  Open issues: ____
+diff --git a/docs/runbooks/webhooks.md b/docs/runbooks/webhooks.md
+new file mode 100644
+index 0000000..379b8da
+--- /dev/null
++++ b/docs/runbooks/webhooks.md
+@@ -0,0 +1,50 @@
++# Runbook: GitLab webhooks into SMG (T09, T09-ENV)
++
++Webhooks only make SMG sync sooner. A lost webhook loses nothing: the scheduled delta sync reads from its cursors. The webhook payload is never used as data.
++
++## 1. Prerequisites
++- A GitLab source endpoint exists in SMG (kind GITLAB, enabled). Note its id (`SOURCE_ID`).
++- SMG is reachable from GitLab over **HTTPS** (see step 5). Plain HTTP is refused (403) unless `smg.sources.allow-plaintext-http=true`, which is for tests only: GitLab sends the secret in clear text.
++- An SMG user with `MANAGE_SOURCES`, and a test GitLab project (Maintainer) with a trivial `.gitlab-ci.yml`.
++
++## 2. Set the webhook secret in SMG
++Choose a random secret of 16 to 255 characters (for example `openssl rand -hex 32`). It is write-only: SMG stores it AES-GCM encrypted and never returns it.
++`PUT /api/v1/sources/{SOURCE_ID}/webhook-secret` with `{"secret":"..."}` (session cookie plus `X-XSRF-TOKEN`, as the UI does). Repeat to rotate: update GitLab right after, deliveries with the old secret get 401 until then.
++`GET /api/v1/sources/{SOURCE_ID}/webhook-secret` returns `{"configured":true|false}`. Every change is audited (`WEBHOOK_SECRET_SET`, no value).
++
++## 3. Create the webhook in GitLab
++Project, Settings, Webhooks, Add new webhook:
++- URL: `https://<smg-host>/api/v1/webhooks/gitlab/<SOURCE_ID>`
++- Secret token: the secret from step 2 (GitLab sends it as `X-Gitlab-Token`).
++- Triggers: Push events, Tag push events, Merge request events, Comments, Pipeline events, Job events (system hooks: Admin, System Hooks, same URL and secret).
++- Enable SSL verification. For a private CA, GitLab must trust SMG's certificate chain.
++- Use "Test" to send a push event: expect `202`.
++
++## 4. What SMG answers
++| Status | Meaning |
++|---|---|
++| 202 `accepted` | stored in the inbox, sync follows within seconds |
++| 202 `ignored` | event family not supported, not stored |
++| 200 `duplicate` | same `Idempotency-Key` (else `X-Gitlab-Event-UUID`, else body hash) already stored; no new row |
++| 401 | wrong, missing or unconfigured token, unknown or disabled endpoint (audited `WEBHOOK_REJECTED`) |
++| 403 | plain HTTP |
++| 413 / 400 / 429 | body over `smg.webhook.max-body-bytes` (1 MiB), body not a JSON object, over `smg.webhook.rate-limit-per-minute` (600 per endpoint) |
++
++Operators can inspect the inbox with `GET /api/v1/sources/{SOURCE_ID}/webhook-events?limit=50` (status, reason, no payload).
++
++## 5. HTTPS and firewall path
++- GitLab server to SMG: TCP 443 (or the reverse proxy's port) must be open from the GitLab host(s) to the SMG host or its OpenShift route. GitLab blocks webhooks to local addresses by default: an admin must allow it (Admin, Settings, Network, Outbound requests: allow requests to the local network, or list the SMG host).
++- Terminate TLS at SMG or at a reverse proxy/route. Behind a proxy set `server.forward-headers-strategy=framework` and forward `X-Forwarded-Proto`, otherwise SMG sees http and answers 403.
++- Behind a proxy the rate limit is per endpoint id, not per client IP, so it is unaffected.
++- Do not expose `/api/v1/webhooks/gitlab/*` more widely than needed; restrict the source to the GitLab hosts at the firewall.
++
++## 6. Verify (T09-ENV)
++1. `scripts/webhook-simulator.sh` (no GitLab needed): `WEBHOOK_URL=https://<smg-host>/api/v1/webhooks/gitlab/<SOURCE_ID> WEBHOOK_TOKEN=<secret> scripts/webhook-simulator.sh`.
++2. `scripts/env-check/verify-webhooks.sh` (needs `SMG_URL SMG_USER SMG_PASSWORD SOURCE_ID GITLAB_URL GITLAB_TOKEN GITLAB_PROJECT`, optional `HOOK_ID`): triggers push, MR, note and pipeline on the test project and polls SMG until each is PROCESSED.
++3. Fill `docs/runbooks/webhooks-report-template.md` from the script's `env-results/webhooks-report.md`, including the manual check that the processed push appears in the next delta sync. Attach it to T30 release evidence.
++
++## 7. Troubleshooting
++- Always 401: secret mismatch (rotate again), endpoint disabled, or trailing space in GitLab's field.
++- Events stay RECEIVED: the drain is off or stuck (`smg.webhook.drain-cron`, default every 2 s). Events in PROCESSING for over 10 minutes are retaken automatically.
++- FAILED with a reason: the delta submission failed; the scheduled delta sync still covers the project.
++- IGNORED "project not tracked": the project is not an ACTIVE GitLab project of that endpoint (discovery scope).
+diff --git a/scripts/env-check/README.md b/scripts/env-check/README.md
+index 238113d..a6c4041 100644
+--- a/scripts/env-check/README.md
++++ b/scripts/env-check/README.md
+@@ -25,3 +25,10 @@ Measures the local fallback model on 20 labelled triage cases (`contracts/fallba
+ 5. Send back the JSON. The 20 cases are synthetic; add real anonymised cases before treating agreement as a qualification result.
+ 
+ Authority stays `TRIAGE_ONLY` (`smg.ai.fallback.authority`). `SEMANTIC_QUALIFIED` makes startup fail unless an admin has stored a qualification for that model id: `INSERT INTO fallback_qualification (model_identifier, sample_size, agreement, qualified_by) VALUES ('<model id>', 20, 0.95, '<who>');`. The benchmark never writes this record.
++
++## Webhooks (T09, T09-ENV)
++
++Runbook: `docs/runbooks/webhooks.md`; report template: `docs/runbooks/webhooks-report-template.md`. Needs `bash`, `curl`, `jq`; secrets only from env vars.
++
++- `scripts/webhook-simulator.sh` replays the 7 fixtures from `contracts/gitlab/webhooks/` against one SMG endpoint: valid token, wrong and missing token, a duplicate, out-of-order delivery and a burst. `WEBHOOK_URL=https://smg/api/v1/webhooks/gitlab/<id> WEBHOOK_TOKEN=... scripts/webhook-simulator.sh` (`BURST=20`, `FIXTURES=dir` optional). Exit 0 = all checks passed. Idempotency keys are generated per delivery because the fixtures share one.
++- `verify-webhooks.sh` (here): `SMG_URL SMG_USER SMG_PASSWORD SOURCE_ID GITLAB_URL GITLAB_TOKEN GITLAB_PROJECT [HOOK_ID] ./verify-webhooks.sh`. Creates a throwaway branch, commit, MR, note and pipeline in the test project, waits until SMG shows each event PROCESSED, optionally has GitLab resend a delivery (deduplication), cleans up and writes `env-results/webhooks-report.md`.
+diff --git a/scripts/env-check/verify-webhooks.sh b/scripts/env-check/verify-webhooks.sh
+new file mode 100755
+index 0000000..c835e33
+--- /dev/null
++++ b/scripts/env-check/verify-webhooks.sh
+@@ -0,0 +1,65 @@
++#!/usr/bin/env bash
++# T09-ENV: end-to-end webhook check against a TEST GitLab project and a running SMG (https only).
++# Triggers push, merge request, note and pipeline events through the GitLab API, then polls SMG until each event is
++# RECEIVED -> PROCESSED, and (when HOOK_ID is set) asks GitLab to resend a delivery to prove deduplication.
++# Env (secrets from env vars only, handed to curl on stdin, never argv):
++#   SMG_URL=https://smg.host  SMG_USER=...  SMG_PASSWORD=...  SOURCE_ID=<SMG source endpoint id>
++#   GITLAB_URL=https://gitlab.host  GITLAB_TOKEN=<api scope, test project only>  GITLAB_PROJECT=<numeric id>
++#   optional: HOOK_ID=<GitLab webhook id, enables the dedupe check>  WAIT=120 (seconds per event)  OUT=env-results
++# The test project needs a .gitlab-ci.yml (any trivial job) for the pipeline event, and the webhook of runbook
++# docs/runbooks/webhooks.md. Writes $OUT/webhooks-report.md (template: docs/runbooks/webhooks-report-template.md).
++. "$(dirname "$0")/common.sh"
++need SMG_URL SMG_USER SMG_PASSWORD SOURCE_ID GITLAB_URL GITLAB_TOKEN GITLAB_PROJECT
++case "$SMG_URL" in https://*) ;; *) echo "SMG_URL must be https:// (the webhook secret travels in clear text)" >&2; exit 2;; esac
++WAIT="${WAIT:-120}"; S="${SMG_URL%/}"; G="${GITLAB_URL%/}/api/v4/projects/$GITLAB_PROJECT"
++JAR="$(mktemp)"; trap 'rm -f "$JAR"' EXIT
++RUN="smg-webhook-check-$(date +%s)"; REPORT="$OUT/webhooks-report.md"; fail=0
++
++gl() { # gl <method> <path> [json-body]; prints the response body
++  local a=(-X "$1"); [ -n "${3:-}" ] && a+=(-H 'Content-Type: application/json' --data "$3")
++  printf 'header = "PRIVATE-TOKEN: %s"\n' "$GITLAB_TOKEN" | curl -sS -K - --max-time 30 "${a[@]}" "$G$2"
++}
++smg() { curl -sS --max-time 30 -b "$JAR" -c "$JAR" "$@"; }
++xsrf() { awk '$6 == "XSRF-TOKEN" {print $7}' "$JAR" | tail -1; }
++
++smg -o /dev/null "$S/actuator/health"
++jq -n --arg u "$SMG_USER" --arg p "$SMG_PASSWORD" '{username: $u, password: $p}' |
++  smg -o /dev/null -w 'login: %{http_code}\n' -X POST -H "X-XSRF-TOKEN: $(xsrf)" -H 'Content-Type: application/json' --data @- "$S/api/v1/auth/login"
++events() { smg "$S/api/v1/sources/$SOURCE_ID/webhook-events?limit=200"; }
++before="$(events | jq '[.[].id] | max // 0')"
++
++echo "== triggering events in project $GITLAB_PROJECT (branch $RUN)"
++default="$(gl GET "" | jq -r .default_branch)"
++gl POST /repository/commits "$(jq -n --arg b "$RUN" --arg s "$default" '{branch:$b,start_branch:$s,commit_message:"SMG webhook check",actions:[{action:"create",file_path:"smg-webhook-check.txt",content:"check"}]}')" >/dev/null
++mr="$(gl POST /merge_requests "$(jq -n --arg b "$RUN" --arg t "$default" '{source_branch:$b,target_branch:$t,title:"SMG webhook check"}')" | jq -r .iid)"
++gl POST "/merge_requests/$mr/notes" '{"body":"SMG webhook check note"}' >/dev/null
++gl POST /pipeline "$(jq -n --arg r "$RUN" '{ref:$r}')" >/dev/null
++
++line() { echo "| $1 | $2 | $3 |" >> "$REPORT"; [ "$2" = FAIL ] && fail=1; return 0; }
++mkdir -p "$OUT"; { echo "# Webhook verification $(date -u +%FT%TZ)"; echo; echo "| Check | Result | Detail |"; echo "|---|---|---|"; } > "$REPORT"
++
++wait_for() { # wait_for <EVENT_TYPE>: PROCESSED within WAIT seconds; FAILED or timeout = fail
++  local t="$1" end=$((SECONDS + WAIT)) st
++  while [ $SECONDS -lt $end ]; do
++    st="$(events | jq -r --argjson b "$before" --arg t "$t" '[.[] | select(.id > $b and .eventType == $t)] | map(.processStatus) | if length == 0 then "NONE" elif any(. == "FAILED") then "FAILED" elif all(. == "PROCESSED" or . == "IGNORED") then "DONE" else "PENDING" end')"
++    case "$st" in DONE) line "$t received and processed" PASS "within ${WAIT}s"; return;; FAILED) line "$t received and processed" FAIL "an event is FAILED (see process_reason)"; return;; esac
++    sleep 3
++  done
++  line "$t received and processed" FAIL "last state $st after ${WAIT}s"
++}
++for t in PUSH MERGE_REQUEST NOTE PIPELINE; do wait_for "$t"; done
++
++dups="$(events | jq '[.[].idempotencyKey] | length - (unique | length)')"
++line "no duplicate idempotency keys in the inbox" "$([ "$dups" = 0 ] && echo PASS || echo FAIL)" "duplicates: $dups"
++if [ -n "${HOOK_ID:-}" ]; then
++  ev="$(gl GET "/hooks/$HOOK_ID/events" | jq -r '.[0].id')"; n0="$(events | jq length)"
++  gl POST "/hooks/$HOOK_ID/events/$ev/resend" >/dev/null; sleep 10
++  line "GitLab resend is deduplicated (HTTP 200, no new row)" "$([ "$(events | jq length)" = "$n0" ] && echo PASS || echo FAIL)" "rows before $n0, after $(events | jq length)"
++else
++  line "resend deduplication" SKIP "HOOK_ID not set"
++fi
++
++echo "== cleanup"
++gl PUT "/merge_requests/$mr" '{"state_event":"close"}' >/dev/null; gl DELETE "/repository/branches/$RUN" >/dev/null
++echo "Manual: compare the PROCESSED push with what the next delta sync collected (runbook, step 6)." | tee -a "$REPORT"
++cat "$REPORT"; exit "$fail"
+diff --git a/scripts/webhook-simulator.sh b/scripts/webhook-simulator.sh
+new file mode 100755
+index 0000000..8ad8c7e
+--- /dev/null
++++ b/scripts/webhook-simulator.sh
+@@ -0,0 +1,51 @@
++#!/usr/bin/env bash
++# Replays the contracts/gitlab/webhooks fixtures against an SMG webhook endpoint (T09).
++# Usage: WEBHOOK_URL=https://smg.host/api/v1/webhooks/gitlab/<endpointId> WEBHOOK_TOKEN=... ./webhook-simulator.sh
++# Optional: FIXTURES=dir  BURST=20  CURL_CA_BUNDLE=ca.pem. The token is read from the environment only (never argv) and is
++# handed to curl on stdin, so it is not visible in `ps`. Needs bash, curl, jq. Exit 0 = every check passed.
++set -u
++: "${WEBHOOK_URL:?set WEBHOOK_URL}"; : "${WEBHOOK_TOKEN:?set WEBHOOK_TOKEN}"
++FIXTURES="${FIXTURES:-$(dirname "$0")/../contracts/gitlab/webhooks}"; BURST="${BURST:-20}"
++command -v curl >/dev/null && command -v jq >/dev/null || { echo "curl and jq required" >&2; exit 2; }
++FAMILIES="push tag-push merge-request note-merge-request pipeline job system-hook-push"
++fail=0; n=0
++
++# send <family> <token|-> <idempotency-key>  -> prints the HTTP status. "-" sends no token.
++send() {
++  local fam="$1" tok="$2" key="$3"
++  {
++    jq -r 'to_entries[] | select(.key != "X-Gitlab-Token" and .key != "Idempotency-Key") | "header = \"\(.key): \(.value)\""' "$FIXTURES/$fam.headers.json"
++    echo "header = \"Idempotency-Key: $key\""
++    [ "$tok" = "-" ] || echo "header = \"X-Gitlab-Token: $tok\""
++  } | curl -sS -K - --max-time 30 -o /dev/null -w '%{http_code}\n' -X POST --data-binary "@$FIXTURES/$fam.payload.json" "$WEBHOOK_URL"
++}
++key() { printf '%s-%s-%s' "$1" "$$" "$(date +%s%N)"; }
++check() { # check <label> <expected-regex> <actual>
++  n=$((n + 1))
++  if [[ "$3" =~ ^($2)$ ]]; then echo "PASS  $1 ($3)"; else echo "FAIL  $1: expected $2, got $3"; fail=$((fail + 1)); fi
++}
++
++echo "== valid token: every family accepted"
++for f in $FAMILIES; do check "$f" 202 "$(send "$f" "$WEBHOOK_TOKEN" "$(key "$f")")"; done
++
++echo "== invalid and missing token"
++check "wrong token" 401 "$(send push "wrong-$(date +%s%N)" "$(key bad)")"
++check "no token" 401 "$(send push - "$(key none)")"
++
++echo "== duplicate delivery"
++k="$(key dup)"
++check "first delivery" 202 "$(send push "$WEBHOOK_TOKEN" "$k")"
++check "same Idempotency-Key again" 200 "$(send push "$WEBHOOK_TOKEN" "$k")"
++
++echo "== out-of-order delivery (job, pipeline, push; GitLab may deliver in any order)"
++for f in job pipeline push; do check "$f" 202 "$(send "$f" "$WEBHOOK_TOKEN" "$(key ooo-$f)")"; done
++
++echo "== burst of $BURST parallel pushes (202 accepted, 429 once the endpoint rate limit is hit)"
++tmp="$(mktemp)"; trap 'rm -f "$tmp"' EXIT
++for i in $(seq 1 "$BURST"); do send push "$WEBHOOK_TOKEN" "$(key burst-$i)" >> "$tmp" & done; wait
++ok=$(grep -c '^202$' "$tmp"); limited=$(grep -c '^429$' "$tmp")
++check "burst: only 202/429 answers, at least one accepted" "yes" "$([ $((ok + limited)) -eq "$BURST" ] && [ "$ok" -ge 1 ] && echo yes || echo no)"
++echo "      burst result: $ok accepted, $limited rate limited"
++
++echo "== $((n - fail))/$n checks passed"
++[ "$fail" -eq 0 ]

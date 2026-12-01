@@ -1,0 +1,1678 @@
+diff --git a/backend/smg-app/src/main/java/com/smg/evidence/AttributionCheck.java b/backend/smg-app/src/main/java/com/smg/evidence/AttributionCheck.java
+new file mode 100644
+index 0000000..441575b
+--- /dev/null
++++ b/backend/smg-app/src/main/java/com/smg/evidence/AttributionCheck.java
+@@ -0,0 +1,32 @@
++package com.smg.evidence;
++
++import java.math.BigDecimal;
++import java.util.Optional;
++import org.springframework.jdbc.core.simple.JdbcClient;
++
++/**
++ * Step 4: the developer has a contribution_link of the claimed role on the cited version. Unresolved attribution is
++ * quarantined, never guessed.
++ */
++final class AttributionCheck implements Check {
++  private final JdbcClient jdbc;
++
++  AttributionCheck(JdbcClient jdbc) {
++    this.jdbc = jdbc;
++  }
++
++  record Link(long id, BigDecimal confidence) {}
++
++  @Override
++  public String check(Finding f, Part p) {
++    return link(f, p).isEmpty() ? "ATTRIBUTION_UNRESOLVED" : null;
++  }
++
++  /** The most confident matching link. */
++  Optional<Link> link(Finding f, Part p) {
++    return jdbc.sql("SELECT id, confidence FROM contribution_link WHERE object_version_id = ? AND developer_id = ? "
++        + "AND role = ? ORDER BY confidence DESC, id FETCH FIRST 1 ROWS ONLY")
++        .params(p.versionId(), f.developerId(), f.contributionType())
++        .query((rs, n) -> new Link(rs.getLong(1), rs.getBigDecimal(2))).optional();
++  }
++}
+diff --git a/backend/smg-app/src/main/java/com/smg/evidence/Check.java b/backend/smg-app/src/main/java/com/smg/evidence/Check.java
+new file mode 100644
+index 0000000..20888ca
+--- /dev/null
++++ b/backend/smg-app/src/main/java/com/smg/evidence/Check.java
+@@ -0,0 +1,6 @@
++package com.smg.evidence;
++
++/** One validator step: null when the finding passes, otherwise its reason code. */
++interface Check {
++  String check(Finding f, Part p);
++}
+diff --git a/backend/smg-app/src/main/java/com/smg/evidence/ClaimValidators.java b/backend/smg-app/src/main/java/com/smg/evidence/ClaimValidators.java
+new file mode 100644
+index 0000000..b9ed55d
+--- /dev/null
++++ b/backend/smg-app/src/main/java/com/smg/evidence/ClaimValidators.java
+@@ -0,0 +1,37 @@
++package com.smg.evidence;
++
++import java.util.Map;
++import java.util.regex.Pattern;
++
++/** Typed claim validators keyed by claim type (CR-03): each checks its claim against the cited diff text. */
++final class ClaimValidators {
++  interface ClaimValidator {
++    /** {@code span}: the cited lines; {@code text}: every new-side line of the part (for configuration). */
++    boolean supports(String path, String span, String text);
++  }
++
++  private static final String SQL = "(?i)\"[^\"]*\\b(select|insert|update|delete|where|values)\\b[^\"]*";
++  private static final Pattern COMMIT_CALL = Pattern.compile("\\bcommit(Sync|Async)\\s*\\(");
++  private static final Pattern AUTO_COMMIT_OFF =
++      Pattern.compile("(?i)enable[._-]auto[._-]commit(_config)?[\"']?\\s*[:=,]\\s*[\"']?false");
++  private static final Pattern TEST_PATH =
++      Pattern.compile("(^|/)(src/test|tests?|__tests__)/|\\.(spec|test)\\.[jt]sx?$|Tests?\\.java$");
++  private static final Pattern TEST_CASE = Pattern.compile("@Test\\b|\\b(it|describe|test)\\s*\\(");
++  private static final Pattern PLACEHOLDER = Pattern.compile(SQL + "(\\?|:[A-Za-z_]\\w*|#\\{)");
++  private static final Pattern CONCATENATION = Pattern.compile(SQL + "\"\\s*\\+\\s*[A-Za-z_]");
++
++  static final Map<String, ClaimValidator> REGISTRY = Map.of(
++      "KAFKA_MANUAL_COMMIT", (path, span, text) -> COMMIT_CALL.matcher(span).find()
++          && AUTO_COMMIT_OFF.matcher(text).find(),
++      "UNIT_TEST_ADDED", (path, span, text) -> TEST_PATH.matcher(path).find() && TEST_CASE.matcher(span).find(),
++      "PARAMETERIZED_SQL", (path, span, text) -> PLACEHOLDER.matcher(span).find()
++          && !CONCATENATION.matcher(span).find(),
++      "SQL_STRING_CONCATENATION", (path, span, text) -> CONCATENATION.matcher(span).find());
++
++  /** Claim types that cannot both hold on overlapping lines. */
++  static final Map<String, String> OPPOSITE = Map.of("PARAMETERIZED_SQL", "SQL_STRING_CONCATENATION",
++      "SQL_STRING_CONCATENATION", "PARAMETERIZED_SQL");
++
++  private ClaimValidators() {
++  }
++}
+diff --git a/backend/smg-app/src/main/java/com/smg/evidence/ConflictCheck.java b/backend/smg-app/src/main/java/com/smg/evidence/ConflictCheck.java
+new file mode 100644
+index 0000000..2022f54
+--- /dev/null
++++ b/backend/smg-app/src/main/java/com/smg/evidence/ConflictCheck.java
+@@ -0,0 +1,22 @@
++package com.smg.evidence;
++
++import org.springframework.jdbc.core.simple.JdbcClient;
++
++/** Step 7 (contradiction): a current observation of the opposite claim type overlaps the cited span. */
++final class ConflictCheck implements Check {
++  private final JdbcClient jdbc;
++
++  ConflictCheck(JdbcClient jdbc) {
++    this.jdbc = jdbc;
++  }
++
++  @Override
++  public String check(Finding f, Part p) {
++    return jdbc.sql("SELECT COUNT(*) FROM technical_observation o JOIN evidence_reference r ON r.observation_id = o.id "
++        + "WHERE o.object_version_id = ? AND o.claim_type = ? AND r.path = ? AND r.line_from <= ? AND r.line_to >= ? "
++        + "AND NOT EXISTS (SELECT 1 FROM technical_observation n WHERE n.supersedes_id = o.id)")
++        .params(p.versionId(), ClaimValidators.OPPOSITE.getOrDefault(f.claimType(), "-"), f.path(), f.lineTo(),
++            f.lineFrom())
++        .query(Long.class).single() > 0 ? "CONTRADICTED" : null;
++  }
++}
+diff --git a/backend/smg-app/src/main/java/com/smg/evidence/CorroborationCheck.java b/backend/smg-app/src/main/java/com/smg/evidence/CorroborationCheck.java
+new file mode 100644
+index 0000000..93e79b3
+--- /dev/null
++++ b/backend/smg-app/src/main/java/com/smg/evidence/CorroborationCheck.java
+@@ -0,0 +1,19 @@
++package com.smg.evidence;
++
++/**
++ * Step 5: the claimed technology (or file category) is a deterministic fact of the cited file, and the typed validator
++ * of the claim type confirms the claim in the diff (CR-03). An unknown claim type is unverifiable.
++ */
++final class CorroborationCheck implements Check {
++  @Override
++  public String check(Finding f, Part p) {
++    if (!p.files().get(f.path()).facts().contains(f.technology())) {
++      return "NOT_CORROBORATED";
++    }
++    ClaimValidators.ClaimValidator validator = ClaimValidators.REGISTRY.get(f.claimType());
++    if (validator == null) {
++      return "CLAIM_TYPE_UNKNOWN";
++    }
++    return validator.supports(f.path(), p.span(f), p.text()) ? null : "CLAIM_NOT_SUPPORTED";
++  }
++}
+diff --git a/backend/smg-app/src/main/java/com/smg/evidence/Evidence.java b/backend/smg-app/src/main/java/com/smg/evidence/Evidence.java
+new file mode 100644
+index 0000000..f16f55e
+--- /dev/null
++++ b/backend/smg-app/src/main/java/com/smg/evidence/Evidence.java
+@@ -0,0 +1,88 @@
++package com.smg.evidence;
++
++import com.smg.evidence.Validator.Accept;
++import com.smg.evidence.Validator.Reject;
++import com.smg.evidence.Validator.Versions;
++import java.util.List;
++import java.util.Optional;
++import org.springframework.jdbc.core.simple.JdbcClient;
++import org.springframework.jdbc.support.GeneratedKeyHolder;
++import org.springframework.jdbc.support.KeyHolder;
++import org.springframework.stereotype.Component;
++import org.springframework.transaction.PlatformTransactionManager;
++import org.springframework.transaction.support.TransactionTemplate;
++import tools.jackson.databind.json.JsonMapper;
++
++/**
++ * Observation-layer writes, one transaction per finding (data-model invariant 4), and the accepted-observation query.
++ * Rows are never updated: a correction appends an observation that supersedes the current one of the same input.
++ */
++@Component
++public class Evidence {
++  private static final JsonMapper JSON = JsonMapper.builder().build();
++
++  private final JdbcClient jdbc;
++  private final TransactionTemplate tx;
++
++  Evidence(JdbcClient jdbc, PlatformTransactionManager txManager) {
++    this.jdbc = jdbc;
++    this.tx = new TransactionTemplate(txManager);
++  }
++
++  /** Current accepted observations attributed to a developer (superseded ones and quarantine excluded). */
++  public List<Long> accepted(long developerId) {
++    return jdbc.sql("SELECT o.id FROM technical_observation o JOIN observation_attribution a ON a.observation_id = o.id "
++        + "WHERE a.developer_id = ? AND NOT EXISTS (SELECT 1 FROM technical_observation n WHERE n.supersedes_id = o.id) "
++        + "ORDER BY o.id").param(developerId).query(Long.class).list();
++  }
++
++  /** The observation already accepted for this input under the same versions. */
++  Optional<Long> existing(String fingerprint, String extractorVersion, Versions v) {
++    return jdbc.sql("SELECT id FROM technical_observation WHERE input_fingerprint = ? AND extractor_version = ? "
++        + "AND model_config_id = ? AND validator_version = ?")
++        .params(fingerprint, extractorVersion, v.modelConfigId(), v.validatorVersion()).query(Long.class).optional();
++  }
++
++  /** Observation, evidence reference, attribution and VERIFIED validation: all or nothing. */
++  long accept(Part p, Accept a, Versions v) {
++    Finding f = a.finding();
++    String facts = JSON.createObjectNode().put("contributionType", f.contributionType())
++        .put("technology", f.technology()).put("action", f.action())
++        .put("complexityRationale", f.complexityRationale()).put("corroboration", f.corroboration())
++        .put("confidence", f.confidence()).put("limitations", f.limitations()).toString();
++    return tx.execute(s -> {
++      Long supersedes = jdbc.sql("SELECT id FROM technical_observation o WHERE input_fingerprint = ? AND NOT EXISTS "
++          + "(SELECT 1 FROM technical_observation n WHERE n.supersedes_id = o.id)").param(a.fingerprint())
++          .query(Long.class).optional().orElse(null);
++      long id = insert("INSERT INTO technical_observation (object_version_id, claim_type, facts_json, extractor_version, "
++          + "model_config_id, prompt_version, validator_version, input_fingerprint, supersedes_id) "
++          + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", p.versionId(), f.claimType(), facts, p.extractorVersion(),
++          v.modelConfigId(), v.promptVersion(), v.validatorVersion(), a.fingerprint(), supersedes);
++      insert("INSERT INTO evidence_reference (observation_id, source_system, project_ref, object_external_id, revision, "
++          + "path, line_from, line_to) VALUES (?, 'GITLAB', ?, ?, ?, ?, ?, ?)", id, p.projectRef(), p.externalId(),
++          p.revision(), f.path(), f.lineFrom(), f.lineTo());
++      insert("INSERT INTO observation_attribution (observation_id, developer_id, contribution_link_id, confidence) "
++          + "VALUES (?, ?, ?, ?)", id, f.developerId(), a.link().id(), a.link().confidence());
++      insert("INSERT INTO claim_validation (observation_id, outcome, reason_codes_json, validator_version) "
++          + "VALUES (?, 'VERIFIED', '[]', ?)", id, v.validatorVersion());
++      return id;
++    });
++  }
++
++  /** Quarantined finding and its validation outcome: all or nothing. */
++  long quarantine(long attemptId, Reject r, String validatorVersion) {
++    return tx.execute(s -> {
++      long id = insert("INSERT INTO quarantined_finding (attempt_id, reason, finding_json) VALUES (?, ?, ?)", attemptId,
++          r.reason(), r.findingJson());
++      insert("INSERT INTO claim_validation (quarantined_id, outcome, reason_codes_json, validator_version) "
++          + "VALUES (?, ?, ?, ?)", id, r.outcome(), "[\"" + r.reason() + "\"]", validatorVersion);
++      return id;
++    });
++  }
++
++  private long insert(String sql, Object... params) {
++    KeyHolder key = new GeneratedKeyHolder();
++    jdbc.sql(sql).params(params).update(key, "id");
++    return key.getKey().longValue();
++  }
++}
+diff --git a/backend/smg-app/src/main/java/com/smg/evidence/EvidenceAnalysisTask.java b/backend/smg-app/src/main/java/com/smg/evidence/EvidenceAnalysisTask.java
+new file mode 100644
+index 0000000..1fad2fb
+--- /dev/null
++++ b/backend/smg-app/src/main/java/com/smg/evidence/EvidenceAnalysisTask.java
+@@ -0,0 +1,141 @@
++package com.smg.evidence;
++
++import com.smg.ai.FallbackRouter;
++import com.smg.ai.FallbackService;
++import com.smg.ai.QwenService;
++import com.smg.ai.QwenService.ChatResult;
++import com.smg.ai.QwenService.Message;
++import com.smg.evidence.Validator.Accept;
++import com.smg.evidence.Validator.Reject;
++import com.smg.evidence.Validator.Verdict;
++import com.smg.evidence.Validator.Versions;
++import com.smg.orchestration.JobService;
++import com.smg.orchestration.Lease;
++import com.smg.orchestration.TaskEngine;
++import com.smg.orchestration.TaskHandler;
++import com.smg.orchestration.TaskSpec;
++import java.util.List;
++import java.util.Optional;
++import java.util.Set;
++import java.util.TreeSet;
++import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
++import org.springframework.jdbc.core.simple.JdbcClient;
++import org.springframework.stereotype.Component;
++import tools.jackson.databind.JsonNode;
++
++/**
++ * ANALYZE: one task per AI_ELIGIBLE extraction part. Prompts Qwen with the part's facts and numbered diff lines, then
++ * validates every finding and records it as an accepted observation or a quarantined finding before completing. The
++ * task fingerprint holds the part and the model, prompt and validator versions, so an analysed input is attached to,
++ * never re-sent. On a primary outage semantic work waits unless the fallback is SEMANTIC_QUALIFIED: a TRIAGE_ONLY
++ * fallback only yields a {@code TriageResult}, which this task never consumes, so it cannot produce a claim.
++ */
++@Component
++@ConditionalOnProperty(prefix = "smg.ai.qwen", name = "base-url")
++public class EvidenceAnalysisTask implements TaskHandler {
++  public static final String TASK_TYPE = "ANALYZE";
++  static final String PROMPT_VERSION = "evidence-1";
++  static final String SCHEMA_VERSION = "finding-1";
++  static final String SYSTEM = "You review one GitLab merge request part for a developer competency assessment. Reply "
++      + "with JSON only: {\"findings\":[...]} (an empty array when nothing qualifies). Each finding has exactly these "
++      + "fields: objectVersionId, path, lineFrom, lineTo (new-file line numbers as listed), developerId and "
++      + "contributionType (from facts.contributors, written ROLE:DEV:<developerId>), technology (a category or "
++      + "technology of that file in facts.files), competencyId and taxonomyVersionId (from the competencies list), "
++      + "claimType (one of " + String.join(", ", new TreeSet<>(ClaimValidators.REGISTRY.keySet())) + "), action "
++      + "(the demonstrable technical action), complexityRationale, corroboration (the deterministic facts that support "
++      + "it), confidence (0 to 1) and limitations. Cite only lines that show the claim; never invent ids.";
++
++  private final JdbcClient jdbc;
++  private final TaskEngine engine;
++  private final JobService jobs;
++  private final QwenService primary;
++  private final Optional<FallbackRouter> router;
++  private final Optional<FallbackService> fallback;
++  private final Evidence evidence;
++  private final Validator validator;
++
++  EvidenceAnalysisTask(JdbcClient jdbc, TaskEngine engine, JobService jobs, QwenService primary,
++      Optional<FallbackRouter> router, Optional<FallbackService> fallback, Evidence evidence) {
++    this.jdbc = jdbc;
++    this.engine = engine;
++    this.jobs = jobs;
++    this.primary = primary;
++    this.router = router;
++    this.fallback = fallback;
++    this.evidence = evidence;
++    this.validator = new Validator(jdbc, evidence);
++  }
++
++  /** Subscribes the run to one shared ANALYZE task per AI_ELIGIBLE part of this extractor version. */
++  public void submit(long runId, String extractorVersion) {
++    long config = primary.modelConfigId(PROMPT_VERSION, SCHEMA_VERSION);
++    jdbc.sql("SELECT id FROM extraction_result WHERE decision = 'AI_ELIGIBLE' AND extractor_version = ? ORDER BY id")
++        .param(extractorVersion).query(Long.class).list()
++        .forEach(id -> jobs.submitOrAttach(runId, new TaskSpec(TASK_TYPE,
++            "analyze:" + id + ":" + config + ":" + Validator.VERSION, 0, Set.of())));
++  }
++
++  @Override
++  public String taskType() {
++    return TASK_TYPE;
++  }
++
++  @Override
++  public void run(Lease lease) {
++    String[] key = lease.fingerprint().split(":");
++    long resultId = Long.parseLong(key[1]);
++    long config = Long.parseLong(key[2]);
++    engine.start(lease);
++    Part part = Part.load(jdbc, resultId);
++    List<Message> prompt = prompt(part);
++    Optional<ChatResult> reply = router.isPresent()
++        ? router.get().semantic(lease, config, fallback.orElseThrow().modelConfigId(PROMPT_VERSION, SCHEMA_VERSION),
++            prompt, "{\"extractionResult\":" + resultId + "}")
++        : Optional.of(primary.chat(lease.taskId(), config, prompt));
++    if (reply.isEmpty()) {
++      return; // deferred by the router; the task runs again from the start
++    }
++    engine.beginValidation(lease);
++    long[] attempt = jdbc.sql("SELECT id, model_config_id FROM task_attempt WHERE task_id = ? AND status = 'SUCCEEDED' "
++        + "ORDER BY id DESC FETCH FIRST 1 ROWS ONLY").param(lease.taskId())
++        .query((rs, n) -> new long[] {rs.getLong(1), rs.getLong(2)}).single();
++    Versions versions = new Versions(attempt[1], PROMPT_VERSION, Validator.VERSION);
++    int accepted = 0;
++    int reused = 0;
++    int quarantined = 0;
++    JsonNode findings = Finding.findings(reply.get().content());
++    if (findings == null) {
++      evidence.quarantine(attempt[0], new Reject("QUARANTINED", "SCHEMA_INVALID", "{}"), Validator.VERSION);
++      quarantined++;
++    } else {
++      for (JsonNode node : findings) {
++        Verdict verdict = validator.validate(node, part, versions);
++        if (verdict instanceof Accept a) {
++          evidence.accept(part, a, versions);
++          accepted++;
++        } else if (verdict instanceof Reject r) {
++          evidence.quarantine(attempt[0], r, Validator.VERSION);
++          quarantined++;
++        } else {
++          reused++;
++        }
++      }
++    }
++    engine.complete(lease, "{\"accepted\":" + accepted + ",\"reused\":" + reused + ",\"quarantined\":" + quarantined
++        + "}");
++  }
++
++  /** System contract plus the part: version, facts, active competencies and every file's numbered new-side lines. */
++  List<Message> prompt(Part part) {
++    StringBuilder user = new StringBuilder("objectVersionId ").append(part.versionId()).append("\nfacts ")
++        .append(part.factsJson()).append("\ncompetencies\n");
++    jdbc.sql("SELECT 'taxonomyVersionId ' || v.id || ' competencyId ' || c.id || ' ' || c.code || ' ' || c.name "
++        + "FROM competency c JOIN taxonomy_version v ON v.id = c.taxonomy_version_id WHERE v.status = 'ACTIVE' "
++        + "ORDER BY c.id").query(String.class).list().forEach(c -> user.append(c).append('\n'));
++    part.files().forEach((path, file) -> {
++      user.append("file ").append(path).append('\n');
++      file.lines().forEach((n, line) -> user.append(n).append(' ').append(line).append('\n'));
++    });
++    return List.of(new Message("system", SYSTEM), new Message("user", user.toString()));
++  }
++}
+diff --git a/backend/smg-app/src/main/java/com/smg/evidence/Finding.java b/backend/smg-app/src/main/java/com/smg/evidence/Finding.java
+new file mode 100644
+index 0000000..8b575c3
+--- /dev/null
++++ b/backend/smg-app/src/main/java/com/smg/evidence/Finding.java
+@@ -0,0 +1,51 @@
++package com.smg.evidence;
++
++import static tools.jackson.databind.DeserializationFeature.ACCEPT_FLOAT_AS_INT;
++import static tools.jackson.databind.DeserializationFeature.FAIL_ON_MISSING_CREATOR_PROPERTIES;
++import static tools.jackson.databind.DeserializationFeature.FAIL_ON_NULL_CREATOR_PROPERTIES;
++import static tools.jackson.databind.DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES;
++import static tools.jackson.databind.DeserializationFeature.FAIL_ON_TRAILING_TOKENS;
++import static tools.jackson.databind.DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES;
++
++import java.util.stream.Stream;
++import tools.jackson.core.JacksonException;
++import tools.jackson.databind.JsonNode;
++import tools.jackson.databind.json.JsonMapper;
++
++/**
++ * AI finding contract (DRD §7.5): source version and new-file line span, contributor and contribution type, technology,
++ * competency in a taxonomy version, claim type, demonstrable action, complexity rationale, deterministic corroboration,
++ * confidence and limitations. Parsed strictly: an unknown, missing or null field fails.
++ */
++public record Finding(long objectVersionId, String path, int lineFrom, int lineTo, long developerId,
++    String contributionType, String technology, long competencyId, long taxonomyVersionId, String claimType,
++    String action, String complexityRationale, String corroboration, double confidence, String limitations) {
++
++  static final JsonMapper STRICT = JsonMapper.builder()
++      .enable(FAIL_ON_UNKNOWN_PROPERTIES, FAIL_ON_MISSING_CREATOR_PROPERTIES, FAIL_ON_NULL_CREATOR_PROPERTIES,
++          FAIL_ON_NULL_FOR_PRIMITIVES, FAIL_ON_TRAILING_TOKENS)
++      .disable(ACCEPT_FLOAT_AS_INT).build();
++
++  public Finding {
++    if (Stream.of(path, contributionType, technology, claimType, action, complexityRationale, corroboration)
++        .anyMatch(String::isBlank) || lineFrom < 1 || lineTo < lineFrom || confidence < 0 || confidence > 1) {
++      throw new IllegalArgumentException("finding violates the contract");
++    }
++  }
++
++  /** One finding; throws {@link JacksonException} when it breaks the contract. */
++  static Finding of(JsonNode node) {
++    return STRICT.treeToValue(node, Finding.class);
++  }
++
++  /** The array of a {@code {"findings":[...]}} reply, or null when the reply is not exactly that envelope. */
++  static JsonNode findings(String content) {
++    try {
++      JsonNode root = STRICT.readTree(content);
++      JsonNode list = root.path("findings");
++      return root.size() == 1 && list.isArray() ? list : null;
++    } catch (JacksonException e) {
++      return null;
++    }
++  }
++}
+diff --git a/backend/smg-app/src/main/java/com/smg/evidence/Part.java b/backend/smg-app/src/main/java/com/smg/evidence/Part.java
+new file mode 100644
+index 0000000..c8c4c13
+--- /dev/null
++++ b/backend/smg-app/src/main/java/com/smg/evidence/Part.java
+@@ -0,0 +1,79 @@
++package com.smg.evidence;
++
++import java.util.HashMap;
++import java.util.Map;
++import java.util.Set;
++import java.util.TreeMap;
++import java.util.TreeSet;
++import java.util.regex.Matcher;
++import java.util.regex.Pattern;
++import java.util.stream.Collectors;
++import java.util.stream.IntStream;
++import org.springframework.jdbc.core.simple.JdbcClient;
++import tools.jackson.databind.JsonNode;
++import tools.jackson.databind.json.JsonMapper;
++
++/**
++ * One AI_ELIGIBLE extraction part as stored: per file its deterministic facts (category and technologies) and the
++ * new-side lines of its diff (number to raw line, context and added), plus the provenance of its object version.
++ */
++record Part(long resultId, long versionId, String extractorVersion, String inputFingerprint, String factsJson,
++    Map<String, FileFacts> files, String projectRef, String externalId, int revision) {
++
++  record FileFacts(Set<String> facts, Map<Integer, String> lines) {}
++
++  private static final JsonMapper JSON = JsonMapper.builder().build();
++  private static final Pattern HUNK = Pattern.compile("^@@ -\\d+(?:,\\d+)? \\+(\\d+)");
++
++  static Part load(JdbcClient jdbc, long resultId) {
++    return jdbc.sql("SELECT r.object_version_id, r.extractor_version, r.input_fingerprint, r.facts_json, v.payload_json, "
++        + "p.path_with_namespace, o.external_id, v.revision FROM extraction_result r "
++        + "JOIN source_object_version v ON v.id = r.object_version_id JOIN source_object o ON o.id = v.source_object_id "
++        + "JOIN gitlab_project p ON p.id = o.project_id WHERE r.id = ? AND r.decision = 'AI_ELIGIBLE'")
++        .param(resultId).query((rs, n) -> new Part(resultId, rs.getLong(1), rs.getString(2), rs.getString(3),
++            rs.getString(4), files(rs.getString(4), rs.getString(5)), rs.getString(6), rs.getString(7), rs.getInt(8)))
++        .single();
++  }
++
++  /** The cited lines joined by newlines; the caller has checked that the span exists. */
++  String span(Finding f) {
++    Map<Integer, String> lines = files.get(f.path()).lines();
++    return IntStream.rangeClosed(f.lineFrom(), f.lineTo()).mapToObj(lines::get).collect(Collectors.joining("\n"));
++  }
++
++  /** All new-side lines of the part, for checks that look beyond the span (for example configuration). */
++  String text() {
++    return files.values().stream().flatMap(f -> f.lines().values().stream()).collect(Collectors.joining("\n"));
++  }
++
++  private static Map<String, FileFacts> files(String factsJson, String payload) {
++    Map<String, String> diffs = new HashMap<>();
++    for (JsonNode c : JSON.readTree(payload).path("changes").path("changes")) {
++      diffs.put(c.path("new_path").asString(), c.path("diff").asString(""));
++    }
++    Map<String, FileFacts> files = new TreeMap<>();
++    for (JsonNode f : JSON.readTree(factsJson).path("files")) {
++      Set<String> facts = new TreeSet<>();
++      facts.add(f.path("category").asString());
++      f.path("technologies").forEach(t -> facts.add(t.asString()));
++      String path = f.path("path").asString();
++      files.put(path, new FileFacts(facts, lines(diffs.getOrDefault(path, ""))));
++    }
++    return files;
++  }
++
++  /** New-file line number to raw diff line; removed lines and "\ No newline" markers have no new-side number. */
++  static Map<Integer, String> lines(String diff) {
++    Map<Integer, String> out = new TreeMap<>();
++    int n = 0;
++    for (String line : diff.split("\n")) {
++      Matcher m = HUNK.matcher(line);
++      if (m.lookingAt()) {
++        n = Integer.parseInt(m.group(1));
++      } else if (!line.startsWith("-") && !line.startsWith("\\")) {
++        out.put(n++, line);
++      }
++    }
++    return out;
++  }
++}
+diff --git a/backend/smg-app/src/main/java/com/smg/evidence/SpanCheck.java b/backend/smg-app/src/main/java/com/smg/evidence/SpanCheck.java
+new file mode 100644
+index 0000000..a530d9c
+--- /dev/null
++++ b/backend/smg-app/src/main/java/com/smg/evidence/SpanCheck.java
+@@ -0,0 +1,16 @@
++package com.smg.evidence;
++
++import java.util.stream.IntStream;
++
++/** Step 3: the cited version is this part's, the path is one of its files and every cited line lies in its diff. */
++final class SpanCheck implements Check {
++  @Override
++  public String check(Finding f, Part p) {
++    Part.FileFacts file = p.files().get(f.path());
++    if (f.objectVersionId() != p.versionId() || file == null) {
++      return "SOURCE_NOT_FOUND";
++    }
++    return IntStream.rangeClosed(f.lineFrom(), f.lineTo()).allMatch(file.lines()::containsKey) ? null
++        : "SPAN_OUT_OF_RANGE";
++  }
++}
+diff --git a/backend/smg-app/src/main/java/com/smg/evidence/SufficiencyCheck.java b/backend/smg-app/src/main/java/com/smg/evidence/SufficiencyCheck.java
+new file mode 100644
+index 0000000..63f33c2
+--- /dev/null
++++ b/backend/smg-app/src/main/java/com/smg/evidence/SufficiencyCheck.java
+@@ -0,0 +1,11 @@
++package com.smg.evidence;
++
++/** Step 6: at least a two-line span and a described action of at least 20 characters. */
++final class SufficiencyCheck implements Check {
++  static final int MIN_ACTION_CHARS = 20;
++
++  @Override
++  public String check(Finding f, Part p) {
++    return f.lineTo() == f.lineFrom() || f.action().strip().length() < MIN_ACTION_CHARS ? "INSUFFICIENT" : null;
++  }
++}
+diff --git a/backend/smg-app/src/main/java/com/smg/evidence/TaxonomyCheck.java b/backend/smg-app/src/main/java/com/smg/evidence/TaxonomyCheck.java
+new file mode 100644
+index 0000000..96707a0
+--- /dev/null
++++ b/backend/smg-app/src/main/java/com/smg/evidence/TaxonomyCheck.java
+@@ -0,0 +1,19 @@
++package com.smg.evidence;
++
++import org.springframework.jdbc.core.simple.JdbcClient;
++
++/** Step 2: the competency belongs to the cited taxonomy version, and that version is the ACTIVE one. */
++final class TaxonomyCheck implements Check {
++  private final JdbcClient jdbc;
++
++  TaxonomyCheck(JdbcClient jdbc) {
++    this.jdbc = jdbc;
++  }
++
++  @Override
++  public String check(Finding f, Part p) {
++    return jdbc.sql("SELECT COUNT(*) FROM competency c JOIN taxonomy_version v ON v.id = c.taxonomy_version_id "
++        + "WHERE c.id = ? AND v.id = ? AND v.status = 'ACTIVE'").params(f.competencyId(), f.taxonomyVersionId())
++        .query(Long.class).single() == 0 ? "TAXONOMY_UNKNOWN" : null;
++  }
++}
+diff --git a/backend/smg-app/src/main/java/com/smg/evidence/Validator.java b/backend/smg-app/src/main/java/com/smg/evidence/Validator.java
+new file mode 100644
+index 0000000..25921a4
+--- /dev/null
++++ b/backend/smg-app/src/main/java/com/smg/evidence/Validator.java
+@@ -0,0 +1,71 @@
++package com.smg.evidence;
++
++import static com.smg.ingest.gitlab.GitLabCollector.digest;
++
++import com.smg.evidence.AttributionCheck.Link;
++import java.util.List;
++import java.util.Optional;
++import org.springframework.jdbc.core.simple.JdbcClient;
++import tools.jackson.core.JacksonException;
++import tools.jackson.databind.JsonNode;
++
++/**
++ * Validator pipeline in DRD §7.5 order: schema, taxonomy, span, attribution, deterministic cross-check with the typed
++ * claim validator, sufficiency, then duplicate and contradiction. The first failing step decides; only an accepted
++ * finding becomes an observation.
++ */
++final class Validator {
++  static final String VERSION = "1.0.0";
++
++  /** The versions an observation is valid under; equal versions and input reuse the same observation. */
++  record Versions(long modelConfigId, String promptVersion, String validatorVersion) {}
++
++  sealed interface Verdict {}
++
++  record Accept(Finding finding, String fingerprint, Link link) implements Verdict {}
++
++  record Reuse(long observationId) implements Verdict {}
++
++  /** findingJson holds contract fields only ("{}" when the finding did not parse). */
++  record Reject(String outcome, String reason, String findingJson) implements Verdict {}
++
++  private final AttributionCheck attribution;
++  private final List<Check> steps;
++  private final ConflictCheck contradiction;
++  private final Evidence evidence;
++
++  Validator(JdbcClient jdbc, Evidence evidence) {
++    this.attribution = new AttributionCheck(jdbc);
++    this.steps = List.of(new TaxonomyCheck(jdbc), new SpanCheck(), attribution, new CorroborationCheck(),
++        new SufficiencyCheck());
++    this.contradiction = new ConflictCheck(jdbc);
++    this.evidence = evidence;
++  }
++
++  Verdict validate(JsonNode node, Part part, Versions versions) {
++    Finding f;
++    try {
++      f = Finding.of(node);
++    } catch (JacksonException e) {
++      return new Reject("QUARANTINED", "SCHEMA_INVALID", "{}");
++    }
++    String json = Finding.STRICT.writeValueAsString(f);
++    for (Check step : steps) {
++      String reason = step.check(f, part);
++      if (reason != null) {
++        return new Reject(reason.equals("CLAIM_TYPE_UNKNOWN") ? "UNVERIFIABLE" : "QUARANTINED", reason, json);
++      }
++    }
++    String fingerprint = digest("SHA-256", String.join("\u0000", part.inputFingerprint(), f.claimType(), f.path(),
++        f.lineFrom() + "-" + f.lineTo(), Long.toString(f.developerId())));
++    Optional<Long> same = evidence.existing(fingerprint, part.extractorVersion(), versions);
++    if (same.isPresent()) {
++      return new Reuse(same.get());
++    }
++    String conflict = contradiction.check(f, part);
++    if (conflict != null) {
++      return new Reject("CONTRADICTED", conflict, json);
++    }
++    return new Accept(f, fingerprint, attribution.link(f, part).orElseThrow());
++  }
++}
+diff --git a/backend/smg-app/src/main/java/com/smg/extract/ExtractionTask.java b/backend/smg-app/src/main/java/com/smg/extract/ExtractionTask.java
+index f0e3a81..8c9cad9 100644
+--- a/backend/smg-app/src/main/java/com/smg/extract/ExtractionTask.java
++++ b/backend/smg-app/src/main/java/com/smg/extract/ExtractionTask.java
+@@ -1,11 +1,13 @@
+ package com.smg.extract;
+ 
++import com.smg.evidence.EvidenceAnalysisTask;
+ import com.smg.orchestration.JobService;
+ import com.smg.orchestration.Lease;
+ import com.smg.orchestration.TaskEngine;
+ import com.smg.orchestration.TaskHandler;
+ import com.smg.orchestration.TaskSpec;
+ import java.util.List;
++import java.util.Optional;
+ import java.util.Set;
+ import org.springframework.jdbc.core.simple.JdbcClient;
+ import org.springframework.stereotype.Component;
+@@ -26,14 +28,16 @@ public class ExtractionTask implements TaskHandler {
+   private final TransactionTemplate tx;
+   private final TaskEngine engine;
+   private final JobService jobs;
++  private final Optional<EvidenceAnalysisTask> analysis;
+ 
+   ExtractionTask(JdbcClient jdbc, Extractor extractor, PlatformTransactionManager txManager, TaskEngine engine,
+-      JobService jobs) {
++      JobService jobs, Optional<EvidenceAnalysisTask> analysis) {
+     this.jdbc = jdbc;
+     this.extractor = extractor;
+     this.tx = new TransactionTemplate(txManager);
+     this.engine = engine;
+     this.jobs = jobs;
++    this.analysis = analysis;
+   }
+ 
+   /** Subscribes the run to extraction, started once the given attribution tasks are done. */
+@@ -55,6 +59,9 @@ public class ExtractionTask implements TaskHandler {
+         tx.execute(s -> extractor.extract(id)).forEach(stats::add);
+       }
+     }
++    // hand-off: AI analysis of every AI_ELIGIBLE part, when Qwen is configured
++    analysis.ifPresent(a -> a.submit(Long.parseLong(lease.fingerprint().substring("extract:".length())),
++        extractor.version()));
+     engine.beginValidation(lease);
+     engine.complete(lease, stats.json());
+   }
+diff --git a/backend/smg-app/src/test/java/com/smg/evidence/ChecksTest.java b/backend/smg-app/src/test/java/com/smg/evidence/ChecksTest.java
+new file mode 100644
+index 0000000..1a24f81
+--- /dev/null
++++ b/backend/smg-app/src/test/java/com/smg/evidence/ChecksTest.java
+@@ -0,0 +1,93 @@
++package com.smg.evidence;
++
++import static org.assertj.core.api.Assertions.assertThat;
++
++import java.math.BigDecimal;
++import org.junit.jupiter.api.AfterEach;
++import org.junit.jupiter.api.Test;
++import tools.jackson.databind.node.ObjectNode;
++
++/** Steps 2 to 7, each passing and failing on its own. */
++class ChecksTest {
++  final EvidenceDb db = new EvidenceDb();
++  final Part part = db.part();
++
++  @AfterEach
++  void close() {
++    db.close();
++  }
++
++  String run(Check check, ObjectNode finding) {
++    return check.check(db.parsed(finding), part);
++  }
++
++  @Test
++  void taxonomyNeedsTheCompetencyInTheActiveVersion() {
++    TaxonomyCheck c = new TaxonomyCheck(db.jdbc);
++    assertThat(run(c, db.finding())).isNull();
++    assertThat(run(c, db.finding().put("competencyId", 999))).isEqualTo("TAXONOMY_UNKNOWN");
++    assertThat(run(c, db.finding().put("taxonomyVersionId", 999))).isEqualTo("TAXONOMY_UNKNOWN");
++    db.jdbc.sql("UPDATE taxonomy_version SET status = 'DRAFT', active_slot = NULL, approved_by = NULL, activated_at = NULL").update();
++    assertThat(run(c, db.finding())).isEqualTo("TAXONOMY_UNKNOWN");
++  }
++
++  @Test
++  void spanNeedsThisVersionAKnownPathAndLinesInTheDiff() {
++    SpanCheck c = new SpanCheck();
++    assertThat(run(c, db.finding().put("lineFrom", 1).put("lineTo", 5))).isNull();
++    assertThat(run(c, db.finding().put("objectVersionId", db.version + 1))).isEqualTo("SOURCE_NOT_FOUND");
++    assertThat(run(c, db.finding().put("path", "Other.java"))).isEqualTo("SOURCE_NOT_FOUND");
++    assertThat(run(c, db.finding().put("lineTo", 6))).isEqualTo("SPAN_OUT_OF_RANGE");
++  }
++
++  @Test
++  void attributionNeedsALinkOfThatDeveloperAndRoleOnTheVersion() {
++    AttributionCheck c = new AttributionCheck(db.jdbc);
++    assertThat(run(c, db.finding())).isNull();
++    assertThat(c.link(db.parsed(db.finding()), part).orElseThrow())
++        .isEqualTo(new AttributionCheck.Link(db.link, new BigDecimal("0.95")));
++    assertThat(run(c, db.finding().put("contributionType", "REVIEWER"))).isEqualTo("ATTRIBUTION_UNRESOLVED");
++    assertThat(run(c, db.finding().put("developerId", db.otherDeveloper).put("contributionType", "REVIEWER")))
++        .isNull();
++    assertThat(run(c, db.finding().put("developerId", 999))).isEqualTo("ATTRIBUTION_UNRESOLVED");
++  }
++
++  @Test
++  void corroborationNeedsAFileFactAndASupportedTypedClaim() {
++    CorroborationCheck c = new CorroborationCheck();
++    assertThat(run(c, db.finding())).isNull();
++    assertThat(run(c, db.finding().put("technology", "SOURCE"))).isNull();
++    assertThat(run(c, db.finding().put("technology", "framework:spring"))).isEqualTo("NOT_CORROBORATED");
++    assertThat(run(c, db.finding().put("claimType", "USES_AI_MAGIC"))).isEqualTo("CLAIM_TYPE_UNKNOWN");
++    assertThat(run(c, db.finding().put("lineFrom", 3).put("lineTo", 4))).isEqualTo("CLAIM_NOT_SUPPORTED");
++    assertThat(run(c, db.finding().put("claimType", "KAFKA_MANUAL_COMMIT").put("lineFrom", 4).put("lineTo", 5)))
++        .isNull();
++  }
++
++  @Test
++  void sufficiencyNeedsTwoLinesAndATwentyCharacterAction() {
++    SufficiencyCheck c = new SufficiencyCheck();
++    assertThat(run(c, db.finding().put("action", "12345678901234567890"))).isNull();
++    assertThat(run(c, db.finding().put("action", "1234567890123456789  "))).isEqualTo("INSUFFICIENT");
++    assertThat(run(c, db.finding().put("lineTo", 1))).isEqualTo("INSUFFICIENT");
++  }
++
++  @Test
++  void contradictionIsAnOppositeClaimOnOverlappingCurrentLines() {
++    ConflictCheck c = new ConflictCheck(db.jdbc);
++    ObjectNode concat = db.finding().put("claimType", "SQL_STRING_CONCATENATION").put("lineFrom", 2).put("lineTo", 3);
++    assertThat(run(c, concat)).isNull();
++    long id = ValidatorTest.accept(db, part, db.finding(), "v1"); // PARAMETERIZED_SQL on lines 1-2
++    assertThat(run(c, concat)).isEqualTo("CONTRADICTED");
++    assertThat(run(c, db.finding().put("claimType", "SQL_STRING_CONCATENATION").put("lineFrom", 3).put("lineTo", 4)))
++        .isNull();
++    assertThat(run(c, db.finding().put("claimType", "SQL_STRING_CONCATENATION").put("lineFrom", 1).put("lineTo", 1)))
++        .isEqualTo("CONTRADICTED");
++    assertThat(run(c, concat.put("path", EvidenceDb.TEST))).isNull();
++    assertThat(run(c, db.finding())).as("same type is no contradiction").isNull();
++    ValidatorTest.accept(db, part, db.finding(), "v2"); // supersedes the v1 observation
++    assertThat(db.jdbc.sql("SELECT supersedes_id FROM technical_observation WHERE validator_version = 'v2'")
++        .query(Long.class).single()).isEqualTo(id);
++    assertThat(run(c, db.finding().put("claimType", "SQL_STRING_CONCATENATION"))).isEqualTo("CONTRADICTED");
++  }
++}
+diff --git a/backend/smg-app/src/test/java/com/smg/evidence/ClaimValidatorsTest.java b/backend/smg-app/src/test/java/com/smg/evidence/ClaimValidatorsTest.java
+new file mode 100644
+index 0000000..23364b3
+--- /dev/null
++++ b/backend/smg-app/src/test/java/com/smg/evidence/ClaimValidatorsTest.java
+@@ -0,0 +1,50 @@
++package com.smg.evidence;
++
++import static org.assertj.core.api.Assertions.assertThat;
++
++import org.junit.jupiter.api.Test;
++
++/** CR-03: each typed validator confirms its claim in the diff text and rejects the near miss. */
++class ClaimValidatorsTest {
++  static boolean check(String type, String path, String span, String text) {
++    return ClaimValidators.REGISTRY.get(type).supports(path, span, text);
++  }
++
++  @Test
++  void kafkaManualCommitNeedsACommitCallAndAutoCommitOff() {
++    String call = "+  consumer.commitSync();";
++    assertThat(check("KAFKA_MANUAL_COMMIT", "A.java", call, "+enable.auto.commit=false")).isTrue();
++    assertThat(check("KAFKA_MANUAL_COMMIT", "A.java", "+  consumer.commitAsync (cb);",
++        "props.put(ENABLE_AUTO_COMMIT_CONFIG, \"false\")")).isTrue();
++    assertThat(check("KAFKA_MANUAL_COMMIT", "A.java", call, "+enable.auto.commit=true")).isFalse();
++    assertThat(check("KAFKA_MANUAL_COMMIT", "A.java", "+  consumer.poll();", "+enable-auto-commit: false")).isFalse();
++  }
++
++  @Test
++  void unitTestNeedsATestPathAndATestCase() {
++    assertThat(check("UNIT_TEST_ADDED", "src/test/java/ATest.java", "+@Test\n+void a() {}", "")).isTrue();
++    assertThat(check("UNIT_TEST_ADDED", "app/a.spec.ts", "+  it('works', () => {", "")).isTrue();
++    assertThat(check("UNIT_TEST_ADDED", "src/main/java/A.java", "+@Test", "")).isFalse();
++    assertThat(check("UNIT_TEST_ADDED", "src/test/java/ATest.java", "+void helper() {}", "")).isFalse();
++  }
++
++  @Test
++  void parameterizedSqlNeedsAPlaceholderAndNoConcatenation() {
++    assertThat(check("PARAMETERIZED_SQL", "A.java", "\"SELECT * FROM t WHERE id = ?\"", "")).isTrue();
++    assertThat(check("PARAMETERIZED_SQL", "A.java", "\"UPDATE t SET a = :a\"", "")).isTrue();
++    assertThat(check("PARAMETERIZED_SQL", "A.java", "\"SELECT * FROM t WHERE a = ? AND b = \" + b", "")).isFalse();
++    assertThat(check("PARAMETERIZED_SQL", "A.java", "\"SELECT 1 FROM dual\"", "")).isFalse();
++  }
++
++  @Test
++  void sqlConcatenationNeedsAVariableAppendedToSql() {
++    assertThat(check("SQL_STRING_CONCATENATION", "A.java", "\"SELECT * FROM t WHERE id = \" + id", "")).isTrue();
++    assertThat(check("SQL_STRING_CONCATENATION", "A.java", "\"SELECT * FROM t WHERE id = ?\" + \"\"", "")).isFalse();
++  }
++
++  @Test
++  void opposites() {
++    assertThat(ClaimValidators.OPPOSITE).containsEntry("PARAMETERIZED_SQL", "SQL_STRING_CONCATENATION")
++        .containsEntry("SQL_STRING_CONCATENATION", "PARAMETERIZED_SQL").hasSize(2);
++  }
++}
+diff --git a/backend/smg-app/src/test/java/com/smg/evidence/EvidenceAnalysisTaskTest.java b/backend/smg-app/src/test/java/com/smg/evidence/EvidenceAnalysisTaskTest.java
+new file mode 100644
+index 0000000..eb24cc7
+--- /dev/null
++++ b/backend/smg-app/src/test/java/com/smg/evidence/EvidenceAnalysisTaskTest.java
+@@ -0,0 +1,164 @@
++package com.smg.evidence;
++
++import static org.assertj.core.api.Assertions.assertThat;
++import static org.mockito.ArgumentMatchers.anyList;
++import static org.mockito.ArgumentMatchers.anyLong;
++import static org.mockito.ArgumentMatchers.eq;
++import static org.mockito.Mockito.mock;
++import static org.mockito.Mockito.never;
++import static org.mockito.Mockito.times;
++import static org.mockito.Mockito.verify;
++import static org.mockito.Mockito.when;
++
++import com.smg.ai.FallbackRouter;
++import com.smg.ai.FallbackService;
++import com.smg.ai.QwenService;
++import com.smg.ai.QwenService.ChatResult;
++import com.smg.ai.QwenService.Message;
++import com.smg.audit.AuditService;
++import com.smg.orchestration.EngineFixture;
++import com.smg.orchestration.JobService;
++import com.smg.orchestration.Lease;
++import com.smg.orchestration.TaskEngine;
++import java.time.Clock;
++import java.time.Duration;
++import java.util.List;
++import java.util.Optional;
++import org.junit.jupiter.api.AfterEach;
++import org.junit.jupiter.api.Test;
++import tools.jackson.databind.node.ObjectNode;
++
++/** ANALYZE: prompt, primary or routed call, validation and one-unit persistence before completion. */
++class EvidenceAnalysisTaskTest {
++  final EvidenceDb db = new EvidenceDb();
++  final TaskEngine engine = EngineFixture.engine(db.ds, Clock.systemUTC());
++  final JobService jobs = new JobService(db.ds, db.txm, engine, mock(AuditService.class));
++  final QwenService primary = mock(QwenService.class);
++  final FallbackRouter router = mock(FallbackRouter.class);
++  final FallbackService fallback = mock(FallbackService.class);
++  final EvidenceAnalysisTask task = new EvidenceAnalysisTask(db.jdbc, engine, jobs, primary, Optional.empty(),
++      Optional.empty(), db.evidence);
++
++  EvidenceAnalysisTaskTest() {
++    when(primary.modelConfigId("evidence-1", "finding-1")).thenReturn(db.config);
++  }
++
++  @AfterEach
++  void close() {
++    db.close();
++  }
++
++  /** Qwen replies with {@code content} and records its SUCCEEDED attempt like the real adapter. */
++  void reply(String content) {
++    when(primary.chat(anyLong(), eq(db.config), anyList())).thenAnswer(i -> {
++      db.attempt(i.getArgument(0), db.config);
++      return new ChatResult(content, "qwen", 1, 1);
++    });
++  }
++
++  static String findings(ObjectNode... findings) {
++    return "{\"findings\":" + List.of(findings) + "}";
++  }
++
++  String result(long taskId) {
++    return db.jdbc.sql("SELECT state || ' ' || COALESCE(result_json, '-') FROM analysis_task WHERE id = ?")
++        .param(taskId).query(String.class).single();
++  }
++
++  Lease claim() {
++    return engine.claimNext("w", Duration.ofMinutes(5)).orElseThrow();
++  }
++
++  @Test
++  void validatesEveryFindingAndCompletesWithCounts() {
++    assertThat(task.taskType()).isEqualTo("ANALYZE");
++    reply(findings(db.finding(), db.finding(), db.finding().put("claimType", "MAGIC"), db.finding().put("x", 1)));
++    task.submit(7, "x1");
++    Lease lease = claim();
++    assertThat(lease.fingerprint()).isEqualTo("analyze:" + db.result + ":" + db.config + ":1.0.0");
++    task.run(lease);
++    assertThat(result(lease.taskId())).isEqualTo("SUCCEEDED {\"accepted\":1,\"reused\":1,\"quarantined\":2}");
++    assertThat(db.count("technical_observation")).isOne();
++    assertThat(db.jdbc.sql("SELECT reason FROM quarantined_finding ORDER BY id").query(String.class).list())
++        .containsExactly("CLAIM_TYPE_UNKNOWN", "SCHEMA_INVALID");
++    assertThat(db.jdbc.sql("SELECT COUNT(*) FROM quarantined_finding q JOIN task_attempt a ON a.id = q.attempt_id "
++        + "WHERE a.task_id = ?").param(lease.taskId()).query(Long.class).single()).isEqualTo(2);
++    assertThat(db.count("claim_validation")).isEqualTo(3);
++  }
++
++  @Test
++  void anAnalysedInputIsAttachedAndNeverSentToQwenAgain() {
++    reply(findings(db.finding()));
++    task.submit(7, "x1");
++    task.submit(8, "x1");
++    task.submit(9, "other-extractor");
++    task.run(claim());
++    task.submit(10, "x1");
++    assertThat(engine.claimNext("w", Duration.ofMinutes(5))).isEmpty();
++    verify(primary, times(1)).chat(anyLong(), anyLong(), anyList());
++    assertThat(db.count("analysis_task")).isEqualTo(2); // the seed task and one ANALYZE
++    assertThat(db.count("task_subscriber")).isEqualTo(3);
++  }
++
++  @Test
++  void aReplyThatIsNotTheEnvelopeIsQuarantined() {
++    reply("Sure! Here is my analysis.");
++    task.submit(7, "x1");
++    Lease lease = claim();
++    task.run(lease);
++    assertThat(result(lease.taskId())).isEqualTo("SUCCEEDED {\"accepted\":0,\"reused\":0,\"quarantined\":1}");
++    assertThat(db.jdbc.sql("SELECT reason || ' ' || finding_json FROM quarantined_finding").query(String.class)
++        .single()).isEqualTo("SCHEMA_INVALID {}");
++  }
++
++  @Test
++  void aDeferredRouteWritesNothingAndLeavesTheTaskUnfinished() {
++    EvidenceAnalysisTask routed = new EvidenceAnalysisTask(db.jdbc, engine, jobs, primary, Optional.of(router),
++        Optional.of(fallback), db.evidence);
++    when(fallback.modelConfigId("evidence-1", "finding-1")).thenReturn(77L);
++    routed.submit(7, "x1");
++    Lease lease = claim();
++    when(router.semantic(eq(lease), eq(db.config), eq(77L), anyList(), eq("{\"extractionResult\":" + db.result + "}")))
++        .thenReturn(Optional.empty());
++    routed.run(lease);
++    assertThat(result(lease.taskId())).isEqualTo("RUNNING -");
++    assertThat(db.count("technical_observation") + db.count("quarantined_finding")).isZero();
++    verify(primary, never()).chat(anyLong(), anyLong(), anyList());
++  }
++
++  @Test
++  void aRoutedReplyIsRecordedUnderTheModelThatAnswered() {
++    EvidenceAnalysisTask routed = new EvidenceAnalysisTask(db.jdbc, engine, jobs, primary, Optional.of(router),
++        Optional.of(fallback), db.evidence);
++    long fallbackConfig = db.insert("INSERT INTO model_config_version (model_identifier, endpoint_ref, prompt_version, "
++        + "schema_version, transport) VALUES ('cpu', 'https://f', 'evidence-1', 'finding-1', 'HTTPS')");
++    when(fallback.modelConfigId("evidence-1", "finding-1")).thenReturn(fallbackConfig);
++    routed.submit(7, "x1");
++    Lease lease = claim();
++    when(router.semantic(eq(lease), eq(db.config), eq(fallbackConfig), anyList(), anyStringJson())).thenAnswer(i -> {
++      db.attempt(lease.taskId(), fallbackConfig);
++      return Optional.of(new ChatResult(findings(db.finding()), "cpu", null, null));
++    });
++    routed.run(lease);
++    assertThat(result(lease.taskId())).startsWith("SUCCEEDED {\"accepted\":1");
++    assertThat(db.jdbc.sql("SELECT model_config_id FROM technical_observation").query(Long.class).single())
++        .isEqualTo(fallbackConfig);
++  }
++
++  static String anyStringJson() {
++    return org.mockito.ArgumentMatchers.startsWith("{\"extractionResult\":");
++  }
++
++  @Test
++  void promptCarriesContractFactsCompetenciesAndNumberedLines() {
++    List<Message> prompt = task.prompt(db.part());
++    assertThat(prompt).extracting(Message::role).containsExactly("system", "user");
++    assertThat(prompt.get(0).content()).isEqualTo(EvidenceAnalysisTask.SYSTEM)
++        .contains("KAFKA_MANUAL_COMMIT, PARAMETERIZED_SQL, SQL_STRING_CONCATENATION, UNIT_TEST_ADDED");
++    assertThat(prompt.get(1).content()).startsWith("objectVersionId " + db.version + "\nfacts {\"files\"")
++        .contains("\ncompetencies\ntaxonomyVersionId " + db.taxonomy + " competencyId " + db.competency
++            + " JAVA_DATA Java data access\nfile ")
++        .contains("file " + EvidenceDb.SOURCE + "\n1  class Repo {\n2 +  String q")
++        .endsWith("file " + EvidenceDb.TEST + "\n1 +@Test\n2 +void works() {}\n3 +}\n");
++  }
++}
+diff --git a/backend/smg-app/src/test/java/com/smg/evidence/EvidenceDb.java b/backend/smg-app/src/test/java/com/smg/evidence/EvidenceDb.java
+new file mode 100644
+index 0000000..918f3ad
+--- /dev/null
++++ b/backend/smg-app/src/test/java/com/smg/evidence/EvidenceDb.java
+@@ -0,0 +1,139 @@
++package com.smg.evidence;
++
++import com.zaxxer.hikari.HikariDataSource;
++import java.util.List;
++import java.util.UUID;
++import org.flywaydb.core.Flyway;
++import org.springframework.jdbc.core.simple.JdbcClient;
++import org.springframework.jdbc.datasource.DataSourceTransactionManager;
++import org.springframework.jdbc.support.GeneratedKeyHolder;
++import org.springframework.jdbc.support.KeyHolder;
++import tools.jackson.databind.json.JsonMapper;
++import tools.jackson.databind.node.ObjectNode;
++
++/**
++ * Fresh migrated H2 (MODE=Oracle): one MR version with a source, a test and a config file, its developer and AUTHOR
++ * link, an ACTIVE taxonomy with one competency, the AI_ELIGIBLE extraction part, a model config and an attempt.
++ */
++final class EvidenceDb implements AutoCloseable {
++  static final JsonMapper JSON = JsonMapper.builder().build();
++  static final String SOURCE = "src/main/java/Repo.java";
++  static final String TEST = "src/test/java/RepoTest.java";
++  static final String CONFIG = "src/main/resources/application.properties";
++  static final String SOURCE_DIFF = "@@ -1,2 +1,5 @@\n class Repo {\n"
++      + "+  String q = \"SELECT * FROM t WHERE id = ?\";\n"
++      + "+  String bad = \"SELECT * FROM t WHERE id = \" + id;\n"
++      + "+  void c() { consumer.commitSync(); }\n"
++      + "-  old();\n }";
++  static final String TEST_DIFF = "@@ -0,0 +1,3 @@\n+@Test\n+void works() {}\n+}";
++  static final String CONFIG_DIFF = "@@ -1 +1,2 @@\n a=b\n+enable.auto.commit=false";
++
++  final HikariDataSource ds = new HikariDataSource();
++  final DataSourceTransactionManager txm;
++  final JdbcClient jdbc;
++  final Evidence evidence;
++  final long version;
++  final long developer;
++  final long otherDeveloper;
++  final long link;
++  final long taxonomy;
++  final long competency;
++  final long result;
++  final long config;
++  final long attempt;
++
++  EvidenceDb() {
++    ds.setJdbcUrl("jdbc:h2:mem:ev" + UUID.randomUUID() + ";MODE=Oracle;LOCK_TIMEOUT=10000");
++    ds.setUsername("sa");
++    Flyway.configure().dataSource(ds).load().migrate();
++    jdbc = JdbcClient.create(ds);
++    txm = new DataSourceTransactionManager(ds);
++    evidence = new Evidence(jdbc, txm);
++    long endpoint = insert("INSERT INTO source_endpoint (kind, name, base_url) VALUES ('GITLAB', 'gl', 'https://gl.example.internal')");
++    long project = insert("INSERT INTO gitlab_project (endpoint_id, gitlab_project_id, path_with_namespace, status) "
++        + "VALUES (?, 1, 'g/a', 'ACTIVE')", endpoint);
++    long cursor = insert("INSERT INTO source_sync_cursor (endpoint_id, project_id, cursor_type) VALUES (?, ?, 'MERGE_REQUEST')",
++        endpoint, project);
++    long batch = insert("INSERT INTO collection_batch (cursor_id, object_count, started_at, finished_at) "
++        + "VALUES (?, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)", cursor);
++    long object = insert("INSERT INTO source_object (endpoint_id, project_id, object_type, external_id) "
++        + "VALUES (?, ?, 'MERGE_REQUEST', 'mr-7')", endpoint, project);
++    ObjectNode payload = JSON.createObjectNode();
++    var changes = payload.putObject("changes").putArray("changes");
++    changes.addObject().put("new_path", SOURCE).put("diff", SOURCE_DIFF);
++    changes.addObject().put("new_path", TEST).put("diff", TEST_DIFF);
++    changes.addObject().put("new_path", CONFIG).put("diff", CONFIG_DIFF);
++    version = insert("INSERT INTO source_object_version (source_object_id, revision, content_fingerprint, event_time, "
++        + "updated_time, batch_id, payload_json, diff_complete) VALUES (?, 3, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, ?, ?, 1)",
++        object, "f".repeat(64), batch, payload.toString());
++    developer = insert("INSERT INTO developer (endpoint_id, gitlab_user_id, username, display_name) VALUES (?, 11, 'ann', 'Ann')",
++        endpoint);
++    otherDeveloper = insert("INSERT INTO developer (endpoint_id, gitlab_user_id, username, display_name) "
++        + "VALUES (?, 12, 'bob', 'Bob')", endpoint);
++    insert("INSERT INTO contribution_link (object_version_id, developer_id, actor_key, role, provenance, confidence) "
++        + "VALUES (?, ?, ?, 'AUTHOR', 'COMMIT_METADATA', 0.60)", version, developer, "DEV:" + developer);
++    link = insert("INSERT INTO contribution_link (object_version_id, developer_id, actor_key, role, provenance, confidence) "
++        + "VALUES (?, ?, ?, 'AUTHOR', 'GITLAB_USER', 0.95)", version, developer, "DEV:" + developer);
++    insert("INSERT INTO contribution_link (object_version_id, developer_id, actor_key, role, provenance, confidence) "
++        + "VALUES (?, ?, ?, 'REVIEWER', 'GITLAB_USER', 0.9)", version, otherDeveloper, "DEV:" + otherDeveloper);
++    jdbc.sql("INSERT INTO app_user (id, username, display_name, password_hash) VALUES (1, 'u', 'U', '{bcrypt}x')").update();
++    taxonomy = insert("INSERT INTO taxonomy_version (name, status, active_slot, approved_by, activated_at) "
++        + "VALUES ('t1', 'ACTIVE', 1, 1, CURRENT_TIMESTAMP)");
++    long tech = insert("INSERT INTO technology (taxonomy_version_id, code, name) VALUES (?, 'JAVA', 'Java')", taxonomy);
++    competency = insert("INSERT INTO competency (taxonomy_version_id, technology_id, code, name) "
++        + "VALUES (?, ?, 'JAVA_DATA', 'Java data access')", taxonomy, tech);
++    ObjectNode facts = JSON.createObjectNode();
++    var files = facts.putArray("files");
++    files.addObject().put("path", SOURCE).put("category", "SOURCE").putArray("technologies").add("language:java");
++    files.addObject().put("path", TEST).put("category", "TEST").putArray("technologies").add("language:java")
++        .add("test:junit");
++    files.addObject().put("path", CONFIG).put("category", "CONFIG").putArray("technologies");
++    facts.putArray("contributors").add("AUTHOR:DEV:" + developer);
++    result = insert("INSERT INTO extraction_result (object_version_id, extractor_version, part_no, part_count, decision, "
++        + "est_prompt_tokens, input_fingerprint, facts_json) VALUES (?, 'x1', 1, 1, 'AI_ELIGIBLE', 10, ?, ?)",
++        version, "a".repeat(64), facts.toString());
++    config = insert("INSERT INTO model_config_version (model_identifier, endpoint_ref, prompt_version, schema_version, "
++        + "transport) VALUES ('qwen', 'https://q', 'evidence-1', 'finding-1', 'HTTPS')");
++    long task = insert("INSERT INTO analysis_task (compatibility_fingerprint, task_type, state, max_attempts) "
++        + "VALUES ('seed', 'ANALYZE', 'SUCCEEDED', 3)");
++    attempt = attempt(task, config);
++  }
++
++  long attempt(long task, long modelConfig) {
++    return insert("INSERT INTO task_attempt (task_id, model_config_id, attempt_mode, status, latency_ms, started_at) "
++        + "VALUES (?, ?, 'PRIMARY', 'SUCCEEDED', 1, CURRENT_TIMESTAMP)", task, modelConfig);
++  }
++
++  Part part() {
++    return Part.load(jdbc, result);
++  }
++
++  /** A valid finding on the source file's parameterized query (lines 1-2). */
++  ObjectNode finding() {
++    return JSON.createObjectNode().put("objectVersionId", version).put("path", SOURCE).put("lineFrom", 1)
++        .put("lineTo", 2).put("developerId", developer).put("contributionType", "AUTHOR")
++        .put("technology", "language:java").put("competencyId", competency).put("taxonomyVersionId", taxonomy)
++        .put("claimType", "PARAMETERIZED_SQL").put("action", "Binds the id as a JDBC placeholder")
++        .put("complexityRationale", "simple").put("corroboration", "language:java").put("confidence", 0.8)
++        .put("limitations", "");
++  }
++
++  Finding parsed(ObjectNode node) {
++    return Finding.of(node);
++  }
++
++  long count(String table) {
++    return jdbc.sql("SELECT COUNT(*) FROM " + table).query(Long.class).single();
++  }
++
++  long insert(String sql, Object... params) {
++    KeyHolder key = new GeneratedKeyHolder();
++    jdbc.sql(sql).params(List.of(params)).update(key, "id");
++    return key.getKey().longValue();
++  }
++
++  @Override
++  public void close() {
++    ds.close();
++  }
++}
+diff --git a/backend/smg-app/src/test/java/com/smg/evidence/EvidenceTest.java b/backend/smg-app/src/test/java/com/smg/evidence/EvidenceTest.java
+new file mode 100644
+index 0000000..d567693
+--- /dev/null
++++ b/backend/smg-app/src/test/java/com/smg/evidence/EvidenceTest.java
+@@ -0,0 +1,93 @@
++package com.smg.evidence;
++
++import static org.assertj.core.api.Assertions.assertThat;
++import static org.assertj.core.api.Assertions.assertThatThrownBy;
++
++import com.smg.evidence.AttributionCheck.Link;
++import com.smg.evidence.Validator.Accept;
++import com.smg.evidence.Validator.Reject;
++import com.smg.evidence.Validator.Versions;
++import java.math.BigDecimal;
++import org.junit.jupiter.api.AfterEach;
++import org.junit.jupiter.api.Test;
++import org.springframework.dao.DataIntegrityViolationException;
++
++/** Invariant 4: one unit per finding; quarantine and superseded rows never reach the accepted query. */
++class EvidenceTest {
++  final EvidenceDb db = new EvidenceDb();
++  final Part part = db.part();
++  final Versions versions = new Versions(db.config, "evidence-1", "v1");
++
++  @AfterEach
++  void close() {
++    db.close();
++  }
++
++  @Test
++  void acceptWritesObservationReferenceAttributionAndValidation() {
++    long id = ValidatorTest.accept(db, part, db.finding(), "v1");
++    assertThat(db.jdbc.sql("SELECT object_version_id || ' ' || claim_type || ' ' || extractor_version || ' ' || "
++        + "model_config_id || ' ' || prompt_version || ' ' || validator_version || ' ' || COALESCE(TO_CHAR(supersedes_id), "
++        + "'-') FROM technical_observation WHERE id = ?").param(id).query(String.class).single())
++        .isEqualTo(db.version + " PARAMETERIZED_SQL x1 " + db.config + " evidence-1 v1 -");
++    String facts = db.jdbc.sql("SELECT facts_json FROM technical_observation").query(String.class).single();
++    assertThat(facts).isEqualTo("{\"contributionType\":\"AUTHOR\",\"technology\":\"language:java\",\"action\":"
++        + "\"Binds the id as a JDBC placeholder\",\"complexityRationale\":\"simple\",\"corroboration\":"
++        + "\"language:java\",\"confidence\":0.8,\"limitations\":\"\"}");
++    assertThat(db.jdbc.sql("SELECT source_system || ' ' || project_ref || ' ' || object_external_id || ' ' || revision "
++        + "|| ' ' || path || ' ' || line_from || '-' || line_to FROM evidence_reference WHERE observation_id = ?")
++        .param(id).query(String.class).single()).isEqualTo("GITLAB g/a mr-7 3 " + EvidenceDb.SOURCE + " 1-2");
++    assertThat(db.jdbc.sql("SELECT developer_id || ' ' || contribution_link_id || ' ' || confidence FROM "
++        + "observation_attribution WHERE observation_id = ?").param(id).query(String.class).single())
++        .isEqualTo(db.developer + " " + db.link + " 0.95");
++    assertThat(db.jdbc.sql("SELECT outcome || ' ' || reason_codes_json || ' ' || validator_version FROM claim_validation "
++        + "WHERE observation_id = ?").param(id).query(String.class).single()).isEqualTo("VERIFIED [] v1");
++    assertThat(db.evidence.accepted(db.developer)).containsExactly(id);
++    assertThat(db.evidence.existing(db.jdbc.sql("SELECT input_fingerprint FROM technical_observation")
++        .query(String.class).single(), "x1", versions)).contains(id);
++    assertThat(db.evidence.existing("b".repeat(64), "x1", versions)).isEmpty();
++  }
++
++  @Test
++  void aFailureAfterTheObservationInsertRollsBackAllFourRows() {
++    Accept bad = new Accept(db.parsed(db.finding()), "c".repeat(64), new Link(999_999, BigDecimal.ONE));
++    assertThatThrownBy(() -> db.evidence.accept(part, bad, versions))
++        .isInstanceOf(DataIntegrityViolationException.class);
++    for (String t : new String[] {"technical_observation", "evidence_reference", "observation_attribution",
++        "claim_validation"}) {
++      assertThat(db.count(t)).as(t).isZero();
++    }
++  }
++
++  @Test
++  void aCorrectionAppendsAndSupersedesTheCurrentObservation() {
++    long v1 = ValidatorTest.accept(db, part, db.finding(), "v1");
++    long v2 = ValidatorTest.accept(db, part, db.finding(), "v2");
++    long v3 = ValidatorTest.accept(db, part, db.finding(), "v3");
++    assertThat(db.jdbc.sql("SELECT id, supersedes_id FROM technical_observation ORDER BY id")
++        .query((rs, n) -> rs.getLong(1) + ">" + rs.getObject(2)).list())
++        .containsExactly(v1 + ">null", v2 + ">" + v1, v3 + ">" + v2);
++    assertThat(db.evidence.accepted(db.developer)).containsExactly(v3);
++  }
++
++  @Test
++  void quarantineWritesTheFindingAndItsOutcomeAndNeverReachesTheAcceptedQuery() {
++    long id = db.evidence.quarantine(db.attempt, new Reject("UNVERIFIABLE", "CLAIM_TYPE_UNKNOWN", "{\"a\":1}"), "v1");
++    assertThat(db.jdbc.sql("SELECT attempt_id || ' ' || reason || ' ' || finding_json FROM quarantined_finding "
++        + "WHERE id = ?").param(id).query(String.class).single()).isEqualTo(db.attempt + " CLAIM_TYPE_UNKNOWN {\"a\":1}");
++    assertThat(db.jdbc.sql("SELECT outcome || ' ' || reason_codes_json || ' ' || validator_version FROM claim_validation "
++        + "WHERE quarantined_id = ?").param(id).query(String.class).single())
++        .isEqualTo("UNVERIFIABLE [\"CLAIM_TYPE_UNKNOWN\"] v1");
++    assertThat(db.evidence.accepted(db.developer)).isEmpty();
++  }
++
++  @Test
++  void schemaRejectsAValidationWithoutOrWithBothSubjectsAndUnknownOutcomes() {
++    for (String sql : new String[] {
++        "INSERT INTO claim_validation (outcome, reason_codes_json, validator_version) VALUES ('QUARANTINED', '[]', 'v')",
++        "INSERT INTO claim_validation (quarantined_id, outcome, reason_codes_json, validator_version) "
++            + "VALUES (1, 'MAYBE', '[]', 'v')"}) {
++      assertThatThrownBy(() -> db.jdbc.sql(sql).update()).isInstanceOf(DataIntegrityViolationException.class);
++    }
++  }
++}
+diff --git a/backend/smg-app/src/test/java/com/smg/evidence/FindingTest.java b/backend/smg-app/src/test/java/com/smg/evidence/FindingTest.java
+new file mode 100644
+index 0000000..9ffeada
+--- /dev/null
++++ b/backend/smg-app/src/test/java/com/smg/evidence/FindingTest.java
+@@ -0,0 +1,52 @@
++package com.smg.evidence;
++
++import static org.assertj.core.api.Assertions.assertThat;
++import static org.assertj.core.api.Assertions.assertThatThrownBy;
++
++import org.junit.jupiter.api.AfterEach;
++import org.junit.jupiter.api.Test;
++import tools.jackson.core.JacksonException;
++import tools.jackson.databind.node.ObjectNode;
++
++/** Step 1: the finding contract is strict. */
++class FindingTest {
++  final EvidenceDb db = new EvidenceDb();
++
++  @AfterEach
++  void close() {
++    db.close();
++  }
++
++  @Test
++  void parsesAValidFindingIncludingBoundaryValues() {
++    Finding f = db.parsed(db.finding());
++    assertThat(f.path()).isEqualTo(EvidenceDb.SOURCE);
++    assertThat(f.limitations()).isEmpty();
++    assertThat(db.parsed(db.finding().put("lineFrom", 1).put("lineTo", 1).put("confidence", 0)).lineTo()).isEqualTo(1);
++    assertThat(db.parsed(db.finding().put("confidence", 1)).confidence()).isEqualTo(1.0);
++  }
++
++  @Test
++  void rejectsUnknownMissingNullAndOutOfRangeFields() {
++    ObjectNode missing = db.finding();
++    missing.remove("limitations");
++    ObjectNode missingPrimitive = db.finding();
++    missingPrimitive.remove("developerId");
++    for (ObjectNode bad : new ObjectNode[] {db.finding().put("score", 9), missing, missingPrimitive,
++        db.finding().putNull("action"), db.finding().putNull("lineFrom"), db.finding().put("action", " "),
++        db.finding().put("lineFrom", 0), db.finding().put("lineFrom", 3), db.finding().put("lineFrom", 1.5),
++        db.finding().put("confidence", -0.01), db.finding().put("confidence", 1.01)}) {
++      assertThatThrownBy(() -> Finding.of(bad)).as(bad.toString()).isInstanceOf(JacksonException.class);
++    }
++  }
++
++  @Test
++  void acceptsOnlyTheExactFindingsEnvelope() {
++    assertThat(Finding.findings("{\"findings\":[{},{}]}")).hasSize(2);
++    assertThat(Finding.findings("{\"findings\":[]}")).isEmpty();
++    assertThat(Finding.findings("{\"findings\":[],\"score\":3}")).isNull();
++    assertThat(Finding.findings("{\"findings\":{}}")).isNull();
++    assertThat(Finding.findings("{\"findings\":[]} trailing")).isNull();
++    assertThat(Finding.findings("not json")).isNull();
++  }
++}
+diff --git a/backend/smg-app/src/test/java/com/smg/evidence/PartTest.java b/backend/smg-app/src/test/java/com/smg/evidence/PartTest.java
+new file mode 100644
+index 0000000..4e6c874
+--- /dev/null
++++ b/backend/smg-app/src/test/java/com/smg/evidence/PartTest.java
+@@ -0,0 +1,47 @@
++package com.smg.evidence;
++
++import static org.assertj.core.api.Assertions.assertThat;
++
++import java.util.Map;
++import org.junit.jupiter.api.AfterEach;
++import org.junit.jupiter.api.Test;
++
++/** A part is read back from the stored extraction result and its version's payload. */
++class PartTest {
++  final EvidenceDb db = new EvidenceDb();
++
++  @AfterEach
++  void close() {
++    db.close();
++  }
++
++  @Test
++  void numbersNewSideLinesPerHunkSkippingRemovedLinesAndMarkers() {
++    assertThat(Part.lines("@@ -1,2 +10,3 @@\n a\n-b\n+c\n\\ No newline at end of file\n@@ -9 +20 @@\n+d"))
++        .isEqualTo(Map.of(10, " a", 11, "+c", 20, "+d"));
++  }
++
++  @Test
++  void loadsFactsSpanAndProvenance() {
++    Part p = db.part();
++    assertThat(p.resultId()).isEqualTo(db.result);
++    assertThat(p.versionId()).isEqualTo(db.version);
++    assertThat(p.extractorVersion()).isEqualTo("x1");
++    assertThat(p.inputFingerprint()).isEqualTo("a".repeat(64));
++    assertThat(p.factsJson()).contains("\"files\"");
++    assertThat(p.projectRef()).isEqualTo("g/a");
++    assertThat(p.externalId()).isEqualTo("mr-7");
++    assertThat(p.revision()).isEqualTo(3);
++    assertThat(p.files().get(EvidenceDb.TEST).facts()).containsExactly("TEST", "language:java", "test:junit");
++    assertThat(p.files().get(EvidenceDb.SOURCE).lines()).hasSize(5);
++    assertThat(p.span(db.parsed(db.finding().put("lineFrom", 3).put("lineTo", 4))))
++        .isEqualTo("+  String bad = \"SELECT * FROM t WHERE id = \" + id;\n+  void c() { consumer.commitSync(); }");
++    assertThat(p.text()).contains("+enable.auto.commit=false").contains("+@Test").contains(" class Repo {");
++  }
++
++  @Test
++  void aFileMissingFromThePayloadHasNoCitableLines() {
++    db.jdbc.sql("UPDATE source_object_version SET payload_json = '{}'").update();
++    assertThat(new SpanCheck().check(db.parsed(db.finding()), db.part())).isEqualTo("SPAN_OUT_OF_RANGE");
++  }
++}
+diff --git a/backend/smg-app/src/test/java/com/smg/evidence/ValidatorTest.java b/backend/smg-app/src/test/java/com/smg/evidence/ValidatorTest.java
+new file mode 100644
+index 0000000..c0a1dc4
+--- /dev/null
++++ b/backend/smg-app/src/test/java/com/smg/evidence/ValidatorTest.java
+@@ -0,0 +1,72 @@
++package com.smg.evidence;
++
++import static org.assertj.core.api.Assertions.assertThat;
++
++import com.smg.evidence.Validator.Accept;
++import com.smg.evidence.Validator.Reject;
++import com.smg.evidence.Validator.Reuse;
++import com.smg.evidence.Validator.Versions;
++import org.junit.jupiter.api.AfterEach;
++import org.junit.jupiter.api.Test;
++import tools.jackson.databind.node.ObjectNode;
++
++/** The pipeline runs the steps in DRD order and stops at the first failure. */
++class ValidatorTest {
++  final EvidenceDb db = new EvidenceDb();
++  final Part part = db.part();
++  final Versions versions = new Versions(db.config, "evidence-1", Validator.VERSION);
++  final Validator validator = new Validator(db.jdbc, db.evidence);
++
++  @AfterEach
++  void close() {
++    db.close();
++  }
++
++  /** Validates and accepts a finding under the given validator version; returns the observation id. */
++  static long accept(EvidenceDb db, Part part, ObjectNode finding, String validatorVersion) {
++    Versions v = new Versions(db.config, "evidence-1", validatorVersion);
++    return db.evidence.accept(part, (Accept) new Validator(db.jdbc, db.evidence).validate(finding, part, v), v);
++  }
++
++  Reject reject(ObjectNode finding) {
++    return (Reject) validator.validate(finding, part, versions);
++  }
++
++  @Test
++  void acceptsAValidFindingWithItsFingerprintAndBestLink() {
++    Accept a = (Accept) validator.validate(db.finding(), part, versions);
++    assertThat(a.finding().claimType()).isEqualTo("PARAMETERIZED_SQL");
++    assertThat(a.fingerprint()).hasSize(64);
++    assertThat(a.link().id()).isEqualTo(db.link);
++    Accept other = (Accept) validator.validate(db.finding().put("lineTo", 3).put("claimType", "SQL_STRING_CONCATENATION")
++        .put("lineFrom", 3).put("lineTo", 4), part, versions);
++    assertThat(other.fingerprint()).isNotEqualTo(a.fingerprint());
++  }
++
++  @Test
++  void firstFailingStepDecidesTheOutcome() {
++    assertThat(reject(db.finding().put("bogus", 1))).isEqualTo(new Reject("QUARANTINED", "SCHEMA_INVALID", "{}"));
++    Reject r = reject(db.finding().put("competencyId", 999).put("path", "Nope.java"));
++    assertThat(r.reason()).isEqualTo("TAXONOMY_UNKNOWN");
++    assertThat(r.findingJson()).contains("\"competencyId\":999").doesNotContain("SELECT");
++    assertThat(reject(db.finding().put("path", "Nope.java").put("developerId", 999)).reason())
++        .isEqualTo("SOURCE_NOT_FOUND");
++    assertThat(reject(db.finding().put("developerId", 999).put("technology", "x")).reason())
++        .isEqualTo("ATTRIBUTION_UNRESOLVED");
++    assertThat(reject(db.finding().put("technology", "x").put("lineTo", 1))).extracting(Reject::outcome, Reject::reason)
++        .containsExactly("QUARANTINED", "NOT_CORROBORATED");
++    assertThat(reject(db.finding().put("claimType", "MAGIC").put("lineTo", 1))).extracting(Reject::outcome,
++        Reject::reason).containsExactly("UNVERIFIABLE", "CLAIM_TYPE_UNKNOWN");
++    assertThat(reject(db.finding().put("action", "short")).reason()).isEqualTo("INSUFFICIENT");
++  }
++
++  @Test
++  void sameFindingUnderSameVersionsIsReusedAndAnOppositeClaimIsContradicted() {
++    long id = accept(db, part, db.finding(), Validator.VERSION);
++    assertThat(validator.validate(db.finding(), part, versions)).isEqualTo(new Reuse(id));
++    Reject r = reject(db.finding().put("claimType", "SQL_STRING_CONCATENATION").put("lineFrom", 2).put("lineTo", 3));
++    assertThat(r.outcome()).isEqualTo("CONTRADICTED");
++    assertThat(r.reason()).isEqualTo("CONTRADICTED");
++    assertThat(r.findingJson()).contains("SQL_STRING_CONCATENATION");
++  }
++}
+diff --git a/backend/smg-app/src/test/java/com/smg/extract/ExtractionTaskTest.java b/backend/smg-app/src/test/java/com/smg/extract/ExtractionTaskTest.java
+index 1e7f2f4..cc52f60 100644
+--- a/backend/smg-app/src/test/java/com/smg/extract/ExtractionTaskTest.java
++++ b/backend/smg-app/src/test/java/com/smg/extract/ExtractionTaskTest.java
+@@ -4,8 +4,10 @@ import static com.smg.extract.ExtractDb.file;
+ import static com.smg.extract.ExtractDb.mr;
+ import static org.assertj.core.api.Assertions.assertThat;
+ import static org.mockito.Mockito.mock;
++import static org.mockito.Mockito.verify;
+ 
+ import com.smg.audit.AuditService;
++import com.smg.evidence.EvidenceAnalysisTask;
+ import com.smg.extract.Extractor.Decision;
+ import com.smg.extract.Extractor.Outcome;
+ import com.smg.orchestration.EngineFixture;
+@@ -15,6 +17,7 @@ import com.smg.orchestration.TaskEngine;
+ import java.time.Clock;
+ import java.time.Duration;
+ import java.util.List;
++import java.util.Optional;
+ import java.util.Set;
+ import org.junit.jupiter.api.AfterEach;
+ import org.junit.jupiter.api.Test;
+@@ -27,7 +30,7 @@ class ExtractionTaskTest {
+   final TaskEngine engine = EngineFixture.engine(db.ds, Clock.systemUTC());
+   final JobService jobs = new JobService(db.ds, txm, engine, mock(AuditService.class));
+   final Extractor extractor = new Extractor(db.jdbc, new ExtractionProperties(1500, List.of()));
+-  final ExtractionTask task = new ExtractionTask(db.jdbc, extractor, txm, engine, jobs);
++  final ExtractionTask task = new ExtractionTask(db.jdbc, extractor, txm, engine, jobs, Optional.empty());
+ 
+   @AfterEach
+   void close() {
+@@ -59,6 +62,15 @@ class ExtractionTaskTest {
+     assertThat(db.count("SELECT COUNT(*) FROM extraction_result")).isEqualTo(3);
+   }
+ 
++  @Test
++  void handsOffToEvidenceAnalysisWhenQwenIsConfigured() {
++    EvidenceAnalysisTask analysis = mock(EvidenceAnalysisTask.class);
++    ExtractionTask withAnalysis = new ExtractionTask(db.jdbc, extractor, txm, engine, jobs, Optional.of(analysis));
++    withAnalysis.submit(42, Set.of());
++    withAnalysis.run(engine.claimNext("w1", Duration.ofMinutes(5)).orElseThrow());
++    verify(analysis).submit(42, extractor.version());
++  }
++
+   @Test
+   void statsRoundTheEligibleFractionAndHandleEmptyRuns() {
+     ExtractionStats empty = new ExtractionStats();
+diff --git a/backend/smg-db/src/main/resources/db/migration/V16__observation.sql b/backend/smg-db/src/main/resources/db/migration/V16__observation.sql
+new file mode 100644
+index 0000000..6e08b9d
+--- /dev/null
++++ b/backend/smg-db/src/main/resources/db/migration/V16__observation.sql
+@@ -0,0 +1,92 @@
++-- T19 observation layer (data-model.md "Evidence: Observation"; DRD §5.2, §7.5; CR-03, CR-07). All five tables are
++-- insert-only: a correction appends a new observation that supersedes the old one (DRD §5.2), and every re-validation
++-- appends a claim_validation row. T11 reuses these tables.
++
++-- Taxonomy-neutral (CR-07): no competency id and no weight. The unique key makes an identical input under identical
++-- versions reuse the existing row instead of a new Qwen call. A row is superseded at most once (linear history).
++CREATE TABLE technical_observation (
++  id                NUMBER(19) GENERATED BY DEFAULT AS IDENTITY,
++  object_version_id NUMBER(19) NOT NULL,
++  claim_type        VARCHAR2(64 CHAR) NOT NULL,
++  facts_json        CLOB NOT NULL,
++  extractor_version VARCHAR2(40 CHAR) NOT NULL,
++  model_config_id   NUMBER(19) NOT NULL,
++  prompt_version    VARCHAR2(64 CHAR) NOT NULL,
++  validator_version VARCHAR2(40 CHAR) NOT NULL,
++  input_fingerprint CHAR(64 CHAR) NOT NULL,
++  supersedes_id     NUMBER(19),
++  created_at        TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL,
++  CONSTRAINT pk_technical_observation PRIMARY KEY (id),
++  CONSTRAINT uq_observation_input UNIQUE (input_fingerprint, extractor_version, model_config_id, validator_version),
++  CONSTRAINT uq_observation_supersedes UNIQUE (supersedes_id),
++  CONSTRAINT fk_observation_version FOREIGN KEY (object_version_id) REFERENCES source_object_version (id),
++  CONSTRAINT fk_observation_model FOREIGN KEY (model_config_id) REFERENCES model_config_version (id),
++  CONSTRAINT fk_observation_supersedes FOREIGN KEY (supersedes_id) REFERENCES technical_observation (id)
++);
++CREATE INDEX ix_observation_version ON technical_observation (object_version_id);
++
++-- Exact provenance span: new-file lines of the cited revision.
++CREATE TABLE evidence_reference (
++  id                 NUMBER(19) GENERATED BY DEFAULT AS IDENTITY,
++  observation_id     NUMBER(19) NOT NULL,
++  source_system      VARCHAR2(16 CHAR) NOT NULL,
++  project_ref        VARCHAR2(512 CHAR) NOT NULL,
++  object_external_id VARCHAR2(128 CHAR) NOT NULL,
++  revision           NUMBER(10) NOT NULL,
++  path               VARCHAR2(1024 CHAR) NOT NULL,
++  line_from          NUMBER(10) NOT NULL,
++  line_to            NUMBER(10) NOT NULL,
++  CONSTRAINT pk_evidence_reference PRIMARY KEY (id),
++  CONSTRAINT fk_reference_observation FOREIGN KEY (observation_id) REFERENCES technical_observation (id),
++  CONSTRAINT ck_reference_system CHECK (source_system IN ('GITLAB')),
++  CONSTRAINT ck_reference_lines CHECK (line_from >= 1 AND line_to >= line_from)
++);
++CREATE INDEX ix_reference_observation ON evidence_reference (observation_id);
++CREATE INDEX ix_reference_revision ON evidence_reference (project_ref, revision);
++
++CREATE TABLE observation_attribution (
++  id                   NUMBER(19) GENERATED BY DEFAULT AS IDENTITY,
++  observation_id       NUMBER(19) NOT NULL,
++  developer_id         NUMBER(19) NOT NULL,
++  contribution_link_id NUMBER(19) NOT NULL,
++  confidence           NUMBER(3, 2) NOT NULL,
++  CONSTRAINT pk_observation_attribution PRIMARY KEY (id),
++  CONSTRAINT uq_observation_attribution UNIQUE (observation_id, developer_id),
++  CONSTRAINT fk_oattr_observation FOREIGN KEY (observation_id) REFERENCES technical_observation (id),
++  CONSTRAINT fk_oattr_developer FOREIGN KEY (developer_id) REFERENCES developer (id),
++  CONSTRAINT fk_oattr_link FOREIGN KEY (contribution_link_id) REFERENCES contribution_link (id),
++  CONSTRAINT ck_oattr_confidence CHECK (confidence > 0 AND confidence <= 1)
++);
++CREATE INDEX ix_oattr_developer ON observation_attribution (developer_id);
++
++-- Rejected or unsupported AI claim kept for review. finding_json holds contract fields only, never raw model output.
++CREATE TABLE quarantined_finding (
++  id           NUMBER(19) GENERATED BY DEFAULT AS IDENTITY,
++  attempt_id   NUMBER(19) NOT NULL,
++  reason       VARCHAR2(200 CHAR) NOT NULL,
++  finding_json CLOB NOT NULL,
++  created_at   TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL,
++  CONSTRAINT pk_quarantined_finding PRIMARY KEY (id),
++  CONSTRAINT fk_quarantine_attempt FOREIGN KEY (attempt_id) REFERENCES task_attempt (id)
++);
++CREATE INDEX ix_quarantine_created ON quarantined_finding (created_at);
++
++-- One outcome per validation of either an observation or a quarantined finding (exactly one of the two).
++CREATE TABLE claim_validation (
++  id                NUMBER(19) GENERATED BY DEFAULT AS IDENTITY,
++  observation_id    NUMBER(19),
++  quarantined_id    NUMBER(19),
++  outcome           VARCHAR2(20 CHAR) NOT NULL,
++  reason_codes_json VARCHAR2(1000 CHAR) NOT NULL,
++  validator_version VARCHAR2(40 CHAR) NOT NULL,
++  validated_at      TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL,
++  CONSTRAINT pk_claim_validation PRIMARY KEY (id),
++  CONSTRAINT fk_validation_observation FOREIGN KEY (observation_id) REFERENCES technical_observation (id),
++  CONSTRAINT fk_validation_quarantine FOREIGN KEY (quarantined_id) REFERENCES quarantined_finding (id),
++  CONSTRAINT ck_validation_outcome CHECK (outcome IN ('VERIFIED', 'PARTIALLY_SUPPORTED', 'CONTRADICTED',
++    'UNVERIFIABLE', 'QUARANTINED')),
++  CONSTRAINT ck_validation_subject CHECK ((observation_id IS NOT NULL AND quarantined_id IS NULL)
++    OR (observation_id IS NULL AND quarantined_id IS NOT NULL))
++);
++CREATE INDEX ix_validation_observation ON claim_validation (observation_id, validated_at);
++CREATE INDEX ix_validation_quarantine ON claim_validation (quarantined_id);
+diff --git a/backend/smg-db/src/test/resources/expected-tables.txt b/backend/smg-db/src/test/resources/expected-tables.txt
+index b9bd7e2..71882a7 100644
+--- a/backend/smg-db/src/test/resources/expected-tables.txt
++++ b/backend/smg-db/src/test/resources/expected-tables.txt
+@@ -7,6 +7,7 @@ APP_USER
+ APP_USER_ROLE
+ ATTRIBUTION_STATE
+ AUDIT_EVENT
++CLAIM_VALIDATION
+ COLLECTION_BATCH
+ COLLECTION_COVERAGE
+ COMPETENCY
+@@ -15,14 +16,17 @@ CONTRIBUTION_LINK
+ CREDENTIAL_ALIAS
+ DEVELOPER
+ DEVELOPER_ALIAS
++EVIDENCE_REFERENCE
+ EXECUTION_DOMAIN
+ EXTRACTION_RESULT
+ FALLBACK_QUALIFICATION
+ FALLBACK_RECHECK
+ GITLAB_PROJECT
+ MODEL_CONFIG_VERSION
++OBSERVATION_ATTRIBUTION
+ PROGRESS_EVENT
+ PROGRESS_EVENT_LOCK
++QUARANTINED_FINDING
+ ROLE_TARGET
+ RUN_CONTROL
+ SCHEDULER_LOCK
+@@ -43,4 +47,5 @@ TASK_SUBSCRIBER
+ TAXONOMY_VERSION
+ TEAM
+ TEAM_MEMBER
++TECHNICAL_OBSERVATION
+ TECHNOLOGY
+diff --git a/docs/execution/reports/T19.md b/docs/execution/reports/T19.md
+new file mode 100644
+index 0000000..5b94ea1
+--- /dev/null
++++ b/docs/execution/reports/T19.md
+@@ -0,0 +1,16 @@
++# T19 report (agent-c)
++- **Task**: T19 Attribution, typed observations, claim validators, quarantine
++- **Parent**: P4
++- **Status**: REVIEW (code complete; full verify did not finish)
++- **Progress %**: 95
++- **Commit**: 93895cd (code), report commit follows on `task/T19`
++- **Tests**: 34 new or changed tests (`com.smg.evidence.*`, `ExtractionTaskTest`) pass. Package-scoped run (`-DtargetClasses=com.smg.evidence.*`): JaCoCo 100% line and branch for evidence and extract, PIT 83/83 killed. Full `mvn -q -B verify` was run once and **did not finish**: smg-db passed (PIT 184/184), smg-app tests and JaCoCo passed, smg-app PIT was still running after ~35 min under host contention (minion TIMED_OUT warnings) and was killed at the tool time limit. There is no exit code.
++- **Acceptance**: 6/7. V16 creates the 5 tables plus expected-tables. The other items done: strict `Finding` contract; 7-step pipeline; 4 typed validators, with unknown type → UNVERIFIABLE; one-transaction persistence; the ANALYZE task with the `ExtractionTask` hand-off. Open: the full verify exit 0.
++- **Deviations**:
++  - `claim_validation` has a nullable `quarantined_id` (exactly one subject), so a quarantine can carry its validation.
++  - The model's competency id is validated but not stored on the observation (CR-07). Mapping it is a job for T21.
++  - The finding fingerprint includes the developer id.
++- **Blockers**: none. A full verify needs more than about 35 min of quiet host time.
++- **New task requests**: none
++- **Next action**: the lead runs `scripts/gate.sh T19`.
++- **Last update**: 2026-12-01

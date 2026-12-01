@@ -1,0 +1,1395 @@
+diff --git a/api/openapi.json b/api/openapi.json
+index 69c254d..e22daeb 100644
+--- a/api/openapi.json
++++ b/api/openapi.json
+@@ -1724,6 +1724,34 @@
+         }
+       }
+     },
++    "/api/v1/runs/{runId}/status" : {
++      "get" : {
++        "tags" : [ "event-controller" ],
++        "operationId" : "status_1",
++        "parameters" : [ {
++          "name" : "runId",
++          "in" : "path",
++          "required" : true,
++          "schema" : {
++            "type" : "integer",
++            "format" : "int64",
++            "minimum" : 1
++          }
++        } ],
++        "responses" : {
++          "200" : {
++            "description" : "OK",
++            "content" : {
++              "*/*" : {
++                "schema" : {
++                  "$ref" : "#/components/schemas/RunStatus"
++                }
++              }
++            }
++          }
++        }
++      }
++    },
+     "/api/v1/ops/orchestration" : {
+       "get" : {
+         "tags" : [ "ops-controller" ],
+@@ -1850,6 +1878,92 @@
+         }
+       }
+     },
++    "/api/v1/events" : {
++      "get" : {
++        "tags" : [ "event-controller" ],
++        "operationId" : "page",
++        "parameters" : [ {
++          "name" : "runId",
++          "in" : "query",
++          "required" : true,
++          "schema" : {
++            "type" : "integer",
++            "format" : "int64",
++            "minimum" : 1
++          }
++        }, {
++          "name" : "after",
++          "in" : "query",
++          "required" : false,
++          "schema" : {
++            "type" : "integer",
++            "format" : "int64",
++            "default" : 0,
++            "minimum" : 0
++          }
++        }, {
++          "name" : "limit",
++          "in" : "query",
++          "required" : false,
++          "schema" : {
++            "type" : "integer",
++            "format" : "int32",
++            "default" : 100,
++            "maximum" : 500,
++            "minimum" : 1
++          }
++        } ],
++        "responses" : {
++          "200" : {
++            "description" : "OK",
++            "content" : {
++              "*/*" : {
++                "schema" : {
++                  "$ref" : "#/components/schemas/Page"
++                }
++              }
++            }
++          }
++        }
++      }
++    },
++    "/api/v1/events/stream" : {
++      "get" : {
++        "tags" : [ "event-controller" ],
++        "operationId" : "stream",
++        "parameters" : [ {
++          "name" : "runId",
++          "in" : "query",
++          "required" : true,
++          "schema" : {
++            "type" : "integer",
++            "format" : "int64",
++            "minimum" : 1
++          }
++        }, {
++          "name" : "Last-Event-ID",
++          "in" : "header",
++          "required" : false,
++          "schema" : {
++            "type" : "integer",
++            "format" : "int64",
++            "minimum" : 0
++          }
++        } ],
++        "responses" : {
++          "200" : {
++            "description" : "OK",
++            "content" : {
++              "text/event-stream" : {
++                "schema" : {
++                  "$ref" : "#/components/schemas/SseEmitter"
++                }
++              }
++            }
++          }
++        }
++      }
++    },
+     "/api/v1/auth/me" : {
+       "get" : {
+         "tags" : [ "auth-controller" ],
+@@ -2748,6 +2862,29 @@
+           }
+         }
+       },
++      "RunStatus" : {
++        "type" : "object",
++        "properties" : {
++          "runId" : {
++            "type" : "integer",
++            "format" : "int64"
++          },
++          "paused" : {
++            "type" : "boolean"
++          },
++          "lastEventId" : {
++            "type" : "integer",
++            "format" : "int64"
++          },
++          "tasks" : {
++            "type" : "object",
++            "additionalProperties" : {
++              "type" : "integer",
++              "format" : "int64"
++            }
++          }
++        }
++      },
+       "State" : {
+         "type" : "object",
+         "properties" : {
+@@ -2850,83 +2987,67 @@
+           }
+         }
+       },
+-      "Me" : {
++      "Page" : {
+         "type" : "object",
+         "properties" : {
+-          "username" : {
+-            "type" : "string"
+-          },
+-          "displayName" : {
+-            "type" : "string"
+-          },
+-          "permissions" : {
++          "events" : {
+             "type" : "array",
+             "items" : {
+-              "type" : "string"
++              "$ref" : "#/components/schemas/ProgressEvent"
+             }
++          },
++          "next" : {
++            "type" : "integer",
++            "format" : "int64"
+           }
+         }
+       },
+-      "Event" : {
++      "ProgressEvent" : {
+         "type" : "object",
+         "properties" : {
+           "id" : {
+             "type" : "integer",
+             "format" : "int64"
+           },
+-          "occurredAt" : {
+-            "type" : "string",
+-            "format" : "date-time"
+-          },
+-          "category" : {
+-            "type" : "string"
+-          },
+-          "action" : {
+-            "type" : "string"
+-          },
+-          "outcome" : {
+-            "type" : "string"
+-          },
+-          "actorName" : {
+-            "type" : "string"
+-          },
+-          "targetType" : {
+-            "type" : "string"
+-          },
+-          "targetId" : {
+-            "type" : "string"
++          "runId" : {
++            "type" : "integer",
++            "format" : "int64"
+           },
+-          "reason" : {
++          "type" : {
+             "type" : "string"
+           },
+-          "correlationId" : {
++          "state" : {
+             "type" : "string"
+           },
+-          "clientAddress" : {
+-            "type" : "string"
++          "createdAt" : {
++            "type" : "string",
++            "format" : "date-time"
+           }
+         }
+       },
+-      "Page" : {
++      "SseEmitter" : {
+         "type" : "object",
+         "properties" : {
+-          "items" : {
+-            "type" : "array",
+-            "items" : {
+-              "$ref" : "#/components/schemas/Event"
+-            }
+-          },
+-          "total" : {
++          "timeout" : {
+             "type" : "integer",
+             "format" : "int64"
++          }
++        }
++      },
++      "Me" : {
++        "type" : "object",
++        "properties" : {
++          "username" : {
++            "type" : "string"
+           },
+-          "page" : {
+-            "type" : "integer",
+-            "format" : "int32"
++          "displayName" : {
++            "type" : "string"
+           },
+-          "size" : {
+-            "type" : "integer",
+-            "format" : "int32"
++          "permissions" : {
++            "type" : "array",
++            "items" : {
++              "type" : "string"
++            }
+           }
+         }
+       }
+diff --git a/backend/smg-app/src/main/java/com/smg/events/EventController.java b/backend/smg-app/src/main/java/com/smg/events/EventController.java
+new file mode 100644
+index 0000000..f85d110
+--- /dev/null
++++ b/backend/smg-app/src/main/java/com/smg/events/EventController.java
+@@ -0,0 +1,53 @@
++package com.smg.events;
++
++import jakarta.validation.constraints.Max;
++import jakarta.validation.constraints.Min;
++import java.util.List;
++import org.springframework.http.HttpStatus;
++import org.springframework.http.MediaType;
++import org.springframework.security.access.prepost.PreAuthorize;
++import org.springframework.security.core.Authentication;
++import org.springframework.web.bind.annotation.GetMapping;
++import org.springframework.web.bind.annotation.PathVariable;
++import org.springframework.web.bind.annotation.RequestHeader;
++import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.RequestParam;
++import org.springframework.web.bind.annotation.RestController;
++import org.springframework.web.server.ResponseStatusException;
++import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
++
++/** Live progress (PR-F036): SSE plus a REST fallback that serves the same outbox rows and a status snapshot. */
++@RestController
++@RequestMapping("/api/v1")
++@PreAuthorize("hasAuthority('VIEW_ASSESSMENTS')")
++class EventController {
++  record Page(List<ProgressEvent> events, long next) {
++  }
++
++  private final EventStream stream;
++  private final EventService events;
++
++  EventController(EventStream stream, EventService events) {
++    this.stream = stream;
++    this.events = events;
++  }
++
++  @GetMapping(value = "/events/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
++  SseEmitter stream(@RequestParam("runId") @Min(1) long runId,
++      @RequestHeader(name = "Last-Event-ID", required = false) @Min(0) Long lastEventId, Authentication auth) {
++    return stream.subscribe(auth.getName(), runId, lastEventId);
++  }
++
++  /** {@code next} is the cursor for the following call: the last returned id, or {@code after} when nothing is new. */
++  @GetMapping("/events")
++  Page page(@RequestParam("runId") @Min(1) long runId, @RequestParam(name = "after", defaultValue = "0") @Min(0) long after,
++      @RequestParam(name = "limit", defaultValue = "100") @Min(1) @Max(500) int limit) {
++    List<ProgressEvent> page = events.after(runId, after, limit);
++    return new Page(page, page.isEmpty() ? after : page.get(page.size() - 1).id());
++  }
++
++  @GetMapping("/runs/{runId}/status")
++  EventService.RunStatus status(@PathVariable("runId") @Min(1) long runId) {
++    return events.status(runId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "run not found"));
++  }
++}
+diff --git a/backend/smg-app/src/main/java/com/smg/events/EventProperties.java b/backend/smg-app/src/main/java/com/smg/events/EventProperties.java
+new file mode 100644
+index 0000000..46665b7
+--- /dev/null
++++ b/backend/smg-app/src/main/java/com/smg/events/EventProperties.java
+@@ -0,0 +1,20 @@
++package com.smg.events;
++
++import java.time.Duration;
++import org.springframework.boot.context.properties.ConfigurationProperties;
++import org.springframework.boot.context.properties.bind.DefaultValue;
++
++/** SSE tuning (DRD §11.2). The poll interval is smg.events.poll-interval (read by the scheduler directly). */
++@ConfigurationProperties("smg.events")
++public record EventProperties(
++    @DefaultValue("PT15S") Duration heartbeat,
++    @DefaultValue("PT30M") Duration timeout,
++    @DefaultValue("5") int maxPerUser,
++    @DefaultValue("100") int pageSize) {
++
++  public EventProperties {
++    if (!heartbeat.isPositive() || !timeout.isPositive() || maxPerUser < 1 || pageSize < 1) {
++      throw new IllegalArgumentException("smg.events: heartbeat and timeout must be positive, max-per-user and page-size >= 1");
++    }
++  }
++}
+diff --git a/backend/smg-app/src/main/java/com/smg/events/EventService.java b/backend/smg-app/src/main/java/com/smg/events/EventService.java
+new file mode 100644
+index 0000000..9927f78
+--- /dev/null
++++ b/backend/smg-app/src/main/java/com/smg/events/EventService.java
+@@ -0,0 +1,53 @@
++package com.smg.events;
++
++import java.time.OffsetDateTime;
++import java.util.List;
++import java.util.Map;
++import java.util.Optional;
++import java.util.TreeMap;
++import javax.sql.DataSource;
++import org.springframework.jdbc.core.simple.JdbcClient;
++import org.springframework.stereotype.Service;
++
++/** Read side of the outbox: replay/paging and the run status snapshot. */
++@Service
++public class EventService {
++  /** {@code lastEventId} is read before the counts, so replaying events after it can only re-apply newer state. */
++  public record RunStatus(long runId, boolean paused, long lastEventId, Map<String, Long> tasks) {
++  }
++
++  private final JdbcClient jdbc;
++
++  EventService(DataSource dataSource) {
++    this.jdbc = JdbcClient.create(dataSource);
++  }
++
++  /** Events of the run with id greater than {@code afterId}, oldest first. */
++  public List<ProgressEvent> after(long runId, long afterId, int limit) {
++    return jdbc.sql("SELECT id, run_id, event_type, state_json, created_at FROM progress_event "
++            + "WHERE run_id = ? AND id > ? ORDER BY id FETCH FIRST ? ROWS ONLY")
++        .params(runId, afterId, limit)
++        .query((rs, n) -> new ProgressEvent(rs.getLong(1), rs.getLong(2), rs.getString(3), rs.getString(4),
++            rs.getObject(5, OffsetDateTime.class)))
++        .list();
++  }
++
++  /** Highest event id so far (0 when none): where a client without Last-Event-ID starts. */
++  public long lastId() {
++    return jdbc.sql("SELECT COALESCE(MAX(id), 0) FROM progress_event").query(Long.class).single();
++  }
++
++  /** Empty when the run is unknown. */
++  public Optional<RunStatus> status(long runId) {
++    long last = lastId();
++    return jdbc.sql("SELECT paused FROM run_control WHERE run_id = ?").param(runId).query(Integer.class).optional()
++        .map(paused -> {
++          Map<String, Long> tasks = new TreeMap<>();
++          jdbc.sql("SELECT t.state, COUNT(*) FROM task_subscriber s JOIN analysis_task t ON t.id = s.task_id "
++                  + "WHERE s.run_id = ? AND s.status = 'ACTIVE' GROUP BY t.state").param(runId)
++              .query((rs, n) -> Map.entry(rs.getString(1), rs.getLong(2))).list()
++              .forEach(e -> tasks.put(e.getKey(), e.getValue()));
++          return new RunStatus(runId, paused == 1, last, tasks);
++        });
++  }
++}
+diff --git a/backend/smg-app/src/main/java/com/smg/events/EventStream.java b/backend/smg-app/src/main/java/com/smg/events/EventStream.java
+new file mode 100644
+index 0000000..b8a4eb8
+--- /dev/null
++++ b/backend/smg-app/src/main/java/com/smg/events/EventStream.java
+@@ -0,0 +1,110 @@
++package com.smg.events;
++
++import java.io.IOException;
++import java.time.Clock;
++import java.time.Instant;
++import java.util.List;
++import java.util.Set;
++import java.util.concurrent.ConcurrentHashMap;
++import org.springframework.beans.factory.annotation.Autowired;
++import org.springframework.boot.context.properties.EnableConfigurationProperties;
++import org.springframework.http.HttpStatus;
++import org.springframework.scheduling.annotation.Scheduled;
++import org.springframework.stereotype.Component;
++import org.springframework.web.server.ResponseStatusException;
++import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
++
++/**
++ * SSE fan-out (DRD §11.2, §26.2). There is no in-memory fan-out: every subscriber has an outbox cursor and the
++ * dispatcher polls the table, so events written by any pod reach this pod's subscribers, and a reconnect with
++ * Last-Event-ID replays through the same code path. Processing never waits for a subscriber (AT-16).
++ */
++@Component
++@EnableConfigurationProperties(EventProperties.class)
++public class EventStream {
++  private static final class Subscription {
++    final String user;
++    final long runId;
++    final SseEmitter emitter;
++    long cursor;
++    Instant lastSent;
++
++    Subscription(String user, long runId, SseEmitter emitter, long cursor, Instant now) {
++      this.user = user;
++      this.runId = runId;
++      this.emitter = emitter;
++      this.cursor = cursor;
++      this.lastSent = now;
++    }
++  }
++
++  private final EventService events;
++  private final EventProperties props;
++  private final Clock clock;
++  private final Set<Subscription> subscriptions = ConcurrentHashMap.newKeySet();
++
++  @Autowired
++  EventStream(EventService events, EventProperties props) {
++    this(events, props, Clock.systemUTC());
++  }
++
++  EventStream(EventService events, EventProperties props, Clock clock) {
++    this.events = events;
++    this.props = props;
++    this.clock = clock;
++  }
++
++  /** Streams the run's events after {@code lastEventId}, or only new ones when it is null. */
++  public SseEmitter subscribe(String user, long runId, Long lastEventId) {
++    return subscribe(user, runId, lastEventId, new SseEmitter(props.timeout().toMillis()));
++  }
++
++  SseEmitter subscribe(String user, long runId, Long lastEventId, SseEmitter emitter) {
++    long cursor = lastEventId != null ? lastEventId : events.lastId();
++    Subscription sub = new Subscription(user, runId, emitter, cursor, clock.instant());
++    synchronized (subscriptions) {
++      if (subscriptions.stream().filter(s -> s.user.equals(user)).count() >= props.maxPerUser()) {
++        throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "too many open event streams");
++      }
++      subscriptions.add(sub);
++    }
++    emitter.onCompletion(() -> subscriptions.remove(sub));
++    emitter.onTimeout(emitter::complete);
++    emitter.onError(e -> subscriptions.remove(sub));
++    pump(sub);
++    return emitter;
++  }
++
++  int subscribers() {
++    return subscriptions.size();
++  }
++
++  @Scheduled(fixedDelayString = "${smg.events.poll-interval:PT1S}")
++  public void dispatch() {
++    subscriptions.forEach(this::pump);
++  }
++
++  /** The subscription lock keeps the request thread and the scheduler from interleaving events. */
++  private void pump(Subscription sub) {
++    synchronized (sub) {
++      try {
++        List<ProgressEvent> page;
++        do {
++          page = events.after(sub.runId, sub.cursor, props.pageSize());
++          for (ProgressEvent e : page) {
++            sub.emitter.send(SseEmitter.event().id(String.valueOf(e.id())).name(e.type()).data(e.state()));
++            sub.cursor = e.id();
++            sub.lastSent = clock.instant();
++          }
++        } while (page.size() == props.pageSize());
++        if (sub.lastSent.plus(props.heartbeat()).compareTo(clock.instant()) <= 0) {
++          sub.emitter.send(SseEmitter.event().comment("heartbeat"));
++          sub.lastSent = clock.instant();
++        }
++      } catch (IOException | IllegalStateException gone) {
++        subscriptions.remove(sub);
++        sub.emitter.complete();
++      }
++    }
++  }
++}
+diff --git a/backend/smg-app/src/main/java/com/smg/events/Outbox.java b/backend/smg-app/src/main/java/com/smg/events/Outbox.java
+new file mode 100644
+index 0000000..373112a
+--- /dev/null
++++ b/backend/smg-app/src/main/java/com/smg/events/Outbox.java
+@@ -0,0 +1,57 @@
++package com.smg.events;
++
++import java.time.OffsetDateTime;
++import javax.sql.DataSource;
++import org.springframework.jdbc.core.simple.JdbcClient;
++import org.springframework.transaction.support.TransactionSynchronizationManager;
++
++/**
++ * Transactional outbox writer (DRD §11.2). Every method must run inside the transaction that changes the state, so
++ * an event exists iff that transaction commits. Each call first locks the single progress_event_lock row; the lock
++ * lasts until commit, so event ids become visible in id order. Callers must therefore publish as the LAST step of
++ * their transaction (after all their other row locks) to keep lock order deadlock free.
++ */
++public class Outbox {
++  public static final String TASK_STATUS = "TASK_STATUS";
++  public static final String RUN_CONTROL = "RUN_CONTROL";
++
++  private final JdbcClient jdbc;
++
++  public Outbox(DataSource dataSource) {
++    this.jdbc = JdbcClient.create(dataSource);
++  }
++
++  /** One event for a run; {@code stateJson} must be a JSON object built by the caller from trusted values. */
++  public void publishRun(long runId, String type, String stateJson, OffsetDateTime now) {
++    lock();
++    jdbc.sql("INSERT INTO progress_event (run_id, event_type, state_json, created_at) VALUES (?, ?, ?, ?)")
++        .params(runId, type, stateJson, now).update();
++  }
++
++  /** Current status of every task whose updated_at is {@code stamp}, once per run with an ACTIVE subscription. */
++  public void publishTasks(OffsetDateTime stamp, OffsetDateTime now) {
++    publishTasks("t.updated_at = ?", stamp, now);
++  }
++
++  /** Current status of one task, once per run with an ACTIVE subscription. */
++  public void publishTask(long taskId, OffsetDateTime now) {
++    publishTasks("t.id = ?", taskId, now);
++  }
++
++  private void publishTasks(String where, Object param, OffsetDateTime now) {
++    lock();
++    jdbc.sql("INSERT INTO progress_event (run_id, event_type, state_json, created_at) "
++            + "SELECT s.run_id, '" + TASK_STATUS + "', '{\"taskId\":' || t.id || ',\"state\":\"' "
++            + "|| t.state || '\"}', ? FROM analysis_task t "
++            + "JOIN task_subscriber s ON s.task_id = t.id AND s.status = 'ACTIVE' WHERE " + where
++            + " ORDER BY t.id, s.run_id")
++        .params(now, param).update();
++  }
++
++  private void lock() {
++    if (!TransactionSynchronizationManager.isActualTransactionActive()) {
++      throw new IllegalStateException("outbox events must be written in the state-changing transaction");
++    }
++    jdbc.sql("SELECT id FROM progress_event_lock WHERE id = 1 FOR UPDATE").query(Long.class).single();
++  }
++}
+diff --git a/backend/smg-app/src/main/java/com/smg/events/ProgressEvent.java b/backend/smg-app/src/main/java/com/smg/events/ProgressEvent.java
+new file mode 100644
+index 0000000..361eeb3
+--- /dev/null
++++ b/backend/smg-app/src/main/java/com/smg/events/ProgressEvent.java
+@@ -0,0 +1,8 @@
++package com.smg.events;
++
++import com.fasterxml.jackson.annotation.JsonRawValue;
++import java.time.OffsetDateTime;
++
++/** One outbox row; {@code state} is the JSON object written with it, served unchanged by SSE and REST. */
++public record ProgressEvent(long id, Long runId, String type, @JsonRawValue String state, OffsetDateTime createdAt) {
++}
+diff --git a/backend/smg-app/src/main/java/com/smg/orchestration/JobService.java b/backend/smg-app/src/main/java/com/smg/orchestration/JobService.java
+index ef9510b..36361c2 100644
+--- a/backend/smg-app/src/main/java/com/smg/orchestration/JobService.java
++++ b/backend/smg-app/src/main/java/com/smg/orchestration/JobService.java
+@@ -1,6 +1,7 @@
+ package com.smg.orchestration;
+ 
+ import com.smg.audit.AuditService;
++import com.smg.events.Outbox;
+ import java.time.Clock;
+ import java.time.OffsetDateTime;
+ import java.time.temporal.ChronoUnit;
+@@ -43,6 +44,7 @@ public class JobService {
+       + "OR p.state = 'FAILED_TERMINAL' AND p.last_error = ?))";
+ 
+   private final JdbcClient jdbc;
++  private final Outbox outbox;
+   private final TransactionTemplate tx;
+   private final TaskEngine engine;
+   private final AuditService audit;
+@@ -57,6 +59,7 @@ public class JobService {
+   JobService(DataSource dataSource, PlatformTransactionManager txManager, TaskEngine engine, AuditService audit,
+       Clock clock) {
+     this.jdbc = JdbcClient.create(dataSource);
++    this.outbox = new Outbox(dataSource);
+     this.tx = new TransactionTemplate(txManager);
+     this.engine = engine;
+     this.audit = audit;
+@@ -113,10 +116,14 @@ public class JobService {
+ 
+   /** Re-queues the run's FAILED_TERMINAL tasks that still have operator retries left; returns how many. */
+   public int retry(long runId, String actor) {
+-    return control("RETRY", runId, actor, now -> jdbc.sql("UPDATE analysis_task SET state = 'READY', "
+-            + "attempt_count = 0, manual_retries = manual_retries + 1, updated_at = ? WHERE state = 'FAILED_TERMINAL' "
+-            + "AND manual_retries < ? AND (last_error IS NULL OR last_error <> ?) AND id IN " + RUN_TASKS)
+-        .params(now, MAX_MANUAL_RETRIES, DEPENDENCY_CANCELLED, runId).update());
++    return control("RETRY", runId, actor, now -> {
++      int requeued = jdbc.sql("UPDATE analysis_task SET state = 'READY', "
++              + "attempt_count = 0, manual_retries = manual_retries + 1, updated_at = ? WHERE state = 'FAILED_TERMINAL' "
++              + "AND manual_retries < ? AND (last_error IS NULL OR last_error <> ?) AND id IN " + RUN_TASKS)
++          .params(now, MAX_MANUAL_RETRIES, DEPENDENCY_CANCELLED, runId).update();
++      outbox.publishTasks(now, now);
++      return requeued;
++    });
+   }
+ 
+   /** Sets the claim priority of the run's unclaimed tasks (higher first); returns how many changed. */
+@@ -131,7 +138,10 @@ public class JobService {
+     try {
+       affected = tx.execute(s -> {
+         lockRun(runId);
+-        return work.applyAsInt(now());
++        OffsetDateTime now = now();
++        int changed = work.applyAsInt(now);
++        outbox.publishRun(runId, Outbox.RUN_CONTROL, "{\"action\":\"" + action + "\",\"tasks\":" + changed + "}", now);
++        return changed;
+       });
+     } catch (RunNotFoundException e) {
+       audit.record(AuditService.Category.JOB_CONTROL, action, AuditService.Outcome.FAILURE, actor, "RUN",
+@@ -156,17 +166,22 @@ public class JobService {
+     List<Row> locked = closure.isEmpty() ? List.of()
+         : jdbc.sql("SELECT id, state, last_error FROM analysis_task WHERE id IN (:ids) ORDER BY id FOR UPDATE")
+             .param("ids", closure).query((rs, n) -> new Row(rs.getLong(1), rs.getString(2), rs.getString(3))).list();
++    OffsetDateTime now = now();
+     Long createdId = existing.isPresent() ? null
+         : engine.create(spec.fingerprint(), spec.taskType(), spec.priority(), spec.dependsOn());
+     for (Row row : locked) {
+       if (row.state().equals(TaskState.CANCELED.name())
+           || DEPENDENCY_CANCELLED.equals(row.lastError())) { // only ever set on FAILED_TERMINAL; revive clears it
+-        revive(row.id());
++        revive(row.id(), now);
+       }
+       subscribe(row.id(), runId);
+     }
+     if (createdId != null) {
+       subscribe(createdId, runId);
++      outbox.publishTask(createdId, now);
++    }
++    for (Row row : locked) {
++      outbox.publishTask(row.id(), now); // the run's initial state for every task it now follows
+     }
+     return new Attachment(createdId != null ? createdId : existing.get(), createdId != null);
+   }
+@@ -195,12 +210,12 @@ public class JobService {
+     }
+   }
+ 
+-  private void revive(long taskId) {
++  private void revive(long taskId, OffsetDateTime now) {
+     long unfinished = jdbc.sql("SELECT COUNT(*) FROM task_dependency d JOIN analysis_task p ON p.id = d.depends_on_id "
+         + "WHERE d.task_id = ? AND p.state <> 'SUCCEEDED'").param(taskId).query(Long.class).single();
+     jdbc.sql("UPDATE analysis_task SET state = ?, pending_deps = ?, attempt_count = 0, manual_retries = 0, "
+             + "last_error = NULL, updated_at = ? WHERE id = ?")
+-        .params(unfinished > 0 ? "PENDING" : "READY", unfinished, now(), taskId).update();
++        .params(unfinished > 0 ? "PENDING" : "READY", unfinished, now, taskId).update();
+   }
+ 
+   /** Own transaction: a lost insert race must not poison the caller's. */
+diff --git a/backend/smg-app/src/main/java/com/smg/orchestration/TaskEngine.java b/backend/smg-app/src/main/java/com/smg/orchestration/TaskEngine.java
+index 826ee1c..46d422b 100644
+--- a/backend/smg-app/src/main/java/com/smg/orchestration/TaskEngine.java
++++ b/backend/smg-app/src/main/java/com/smg/orchestration/TaskEngine.java
+@@ -6,6 +6,7 @@ import static com.smg.orchestration.TaskState.RUNNING;
+ import static com.smg.orchestration.TaskState.SUCCEEDED;
+ import static com.smg.orchestration.TaskState.VALIDATING;
+ 
++import com.smg.events.Outbox;
+ import java.time.Clock;
+ import java.time.Duration;
+ import java.time.OffsetDateTime;
+@@ -62,6 +63,7 @@ public class TaskEngine {
+   }
+ 
+   private final JdbcClient jdbc;
++  private final Outbox outbox;
+   private final JdbcTemplate claimQuery;
+   private final TransactionTemplate tx;
+   private final OrchestrationProperties props;
+@@ -74,6 +76,7 @@ public class TaskEngine {
+ 
+   TaskEngine(DataSource dataSource, PlatformTransactionManager txManager, OrchestrationProperties props, Clock clock) {
+     this.jdbc = JdbcClient.create(dataSource);
++    this.outbox = new Outbox(dataSource);
+     this.claimQuery = new JdbcTemplate(dataSource);
+     this.claimQuery.setMaxRows(1);
+     this.tx = new TransactionTemplate(txManager);
+@@ -121,6 +124,7 @@ public class TaskEngine {
+       jdbc.sql("UPDATE analysis_task SET state = 'LEASED', lease_owner = ?, lease_until = ?, "
+               + "attempt_count = attempt_count + 1, deferred_reason = NULL, updated_at = ? WHERE id = ?")
+           .params(workerId, now.plus(leaseDuration), now, id).update();
++      outbox.publishTask(id, now);
+       return Optional.of(jdbc.sql("SELECT compatibility_fingerprint, task_type, attempt_count, checkpoint_json "
+               + "FROM analysis_task WHERE id = ?").param(id)
+           .query((rs, n) -> new Lease(id, workerId, rs.getInt(3), leaseDuration, rs.getString(1), rs.getString(2),
+@@ -167,6 +171,7 @@ public class TaskEngine {
+               + "result_json = ?, updated_at = ? WHERE id = ?")
+           .params(result, now, lease.taskId()).update();
+       jdbc.sql(RELEASE_SQL).params(now, lease.taskId()).update();
++      outbox.publishTasks(now, now); // this task and the dependents it released
+     });
+   }
+ 
+@@ -182,6 +187,7 @@ public class TaskEngine {
+           .params(retry ? RETRY_WAIT.name() : FAILED_TERMINAL.name(),
+               retry ? now.plus(props.backoffAfter(held.attempt())) : null, bounded, now, lease.taskId())
+           .update();
++      outbox.publishTask(lease.taskId(), now);
+     });
+   }
+ 
+@@ -200,14 +206,20 @@ public class TaskEngine {
+       jdbc.sql("UPDATE analysis_task SET state = 'RETRY_WAIT', lease_owner = NULL, lease_until = ?, "
+               + "max_attempts = max_attempts + 1, deferred_reason = ?, updated_at = ? WHERE id = ?")
+           .params(now.plus(retryAfter), bounded, now, lease.taskId()).update();
++      outbox.publishTask(lease.taskId(), now);
+     });
+   }
+ 
+   /** Expired leases become READY again (the attempt was counted at claim), or FAILED_TERMINAL with no budget left. */
+   @Scheduled(fixedDelayString = "${smg.orchestration.recovery-interval:PT30S}")
+   public int recoverExpiredLeases() {
+-    OffsetDateTime now = now();
+-    return jdbc.sql(RECOVER_SQL).params(now, now).update();
++    return inTx(now -> {
++      int recovered = jdbc.sql(RECOVER_SQL).params(now, now).update();
++      if (recovered > 0) {
++        outbox.publishTasks(now, now);
++      }
++      return recovered;
++    });
+   }
+ 
+   private void advance(Lease lease, TaskState to) {
+@@ -215,6 +227,7 @@ public class TaskEngine {
+       requireTransition(lease, lockHeld(lease, now).state(), to);
+       jdbc.sql("UPDATE analysis_task SET state = ?, updated_at = ? WHERE id = ?")
+           .params(to.name(), now, lease.taskId()).update();
++      outbox.publishTask(lease.taskId(), now);
+     });
+   }
+ 
+diff --git a/backend/smg-app/src/test/java/com/smg/events/EventsTest.java b/backend/smg-app/src/test/java/com/smg/events/EventsTest.java
+new file mode 100644
+index 0000000..5518949
+--- /dev/null
++++ b/backend/smg-app/src/test/java/com/smg/events/EventsTest.java
+@@ -0,0 +1,513 @@
++package com.smg.events;
++
++import static org.assertj.core.api.Assertions.assertThat;
++import static org.assertj.core.api.Assertions.assertThatThrownBy;
++import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
++import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
++import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
++import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
++import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
++
++import com.smg.orchestration.JobService;
++import com.smg.orchestration.Lease;
++import com.smg.orchestration.TaskEngine;
++import com.smg.orchestration.TaskSpec;
++import jakarta.servlet.AsyncEvent;
++import jakarta.servlet.AsyncListener;
++import java.io.IOException;
++import java.time.Clock;
++import java.time.Duration;
++import java.time.Instant;
++import java.time.OffsetDateTime;
++import java.time.ZoneId;
++import java.time.ZoneOffset;
++import java.util.ArrayList;
++import java.util.List;
++import java.util.Set;
++import java.util.concurrent.atomic.AtomicLong;
++import java.util.regex.Matcher;
++import java.util.regex.Pattern;
++import javax.sql.DataSource;
++import org.junit.jupiter.api.Test;
++import org.springframework.beans.factory.annotation.Autowired;
++import org.springframework.boot.test.context.SpringBootTest;
++import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
++import org.springframework.jdbc.core.simple.JdbcClient;
++import org.springframework.mock.web.MockAsyncContext;
++import org.springframework.test.context.ActiveProfiles;
++import org.springframework.test.web.servlet.MockMvc;
++import org.springframework.test.web.servlet.MvcResult;
++import org.springframework.test.web.servlet.request.RequestPostProcessor;
++import org.springframework.transaction.PlatformTransactionManager;
++import org.springframework.transaction.support.TransactionTemplate;
++import org.springframework.web.server.ResponseStatusException;
++import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
++import tools.jackson.databind.JsonNode;
++import tools.jackson.databind.json.JsonMapper;
++
++/** Outbox atomicity, task/run wiring, SSE replay and delivery, REST parity, permissions (PR-F036, AT-16). */
++@SpringBootTest(classes = com.smg.app.SmgApplication.class, properties = {
++    "spring.datasource.url=jdbc:h2:mem:events;MODE=Oracle;DB_CLOSE_DELAY=-1"})
++@AutoConfigureMockMvc
++@ActiveProfiles("test")
++class EventsTest {
++  static final AtomicLong PRIO = new AtomicLong(100_000);
++  static final AtomicLong RUNS = new AtomicLong(70_000);
++  static final JsonMapper JSON = JsonMapper.builder().build();
++  static final Pattern FRAME = Pattern.compile("(?s)id:(\\d+)\\nevent:(\\w+)\\ndata: (.*)\\n\\n");
++
++  @Autowired MockMvc mvc;
++  @Autowired JdbcClient jdbc;
++  @Autowired DataSource ds;
++  @Autowired PlatformTransactionManager tm;
++  @Autowired JobService jobs;
++  @Autowired TaskEngine engine;
++  @Autowired EventService events;
++  @Autowired EventStream bean;
++
++  /** Records frames instead of writing to a response; can simulate a disconnected client. */
++  static final class Recorder extends SseEmitter {
++    final List<String> sent = new ArrayList<>();
++    IOException failWith;
++    int completed;
++
++    Recorder() {
++      super(0L);
++    }
++
++    @Override
++    public void send(SseEventBuilder builder) throws IOException {
++      if (failWith != null) {
++        throw failWith;
++      }
++      StringBuilder frame = new StringBuilder();
++      builder.build().forEach(d -> frame.append(d.getData()));
++      sent.add(frame.toString());
++    }
++
++    @Override
++    public void complete() {
++      completed++;
++      super.complete();
++    }
++
++    List<Long> ids() {
++      return sent.stream().filter(f -> f.startsWith("id:")).map(f -> Long.parseLong(f.substring(3, f.indexOf('\n'))))
++          .toList();
++    }
++  }
++
++  static final class TestClock extends Clock {
++    Instant now = Instant.parse("2026-01-01T00:00:00Z");
++
++    @Override
++    public ZoneId getZone() {
++      return ZoneOffset.UTC;
++    }
++
++    @Override
++    public Clock withZone(ZoneId zone) {
++      throw new UnsupportedOperationException();
++    }
++
++    @Override
++    public Instant instant() {
++      return now;
++    }
++  }
++
++  static EventProperties props(int maxPerUser, int pageSize) {
++    return new EventProperties(Duration.ofSeconds(15), Duration.ofMinutes(1), maxPerUser, pageSize);
++  }
++
++  /** Each test's tasks outrank every earlier leftover, so claimNext returns the test's own task. */
++  static int prio() {
++    return (int) (PRIO.incrementAndGet());
++  }
++
++  long run() {
++    return RUNS.incrementAndGet();
++  }
++
++  void insert(long run, String type) {
++    jdbc.sql("INSERT INTO progress_event (run_id, event_type, state_json, created_at) VALUES (?, ?, '{\"n\":1}', ?)")
++        .params(run, type, OffsetDateTime.now()).update();
++  }
++
++  List<String> states(long run) {
++    return events.after(run, 0, 1000).stream().map(e -> e.type() + e.state()).toList();
++  }
++
++  static RequestPostProcessor viewer() {
++    return user("viewer").authorities(() -> "VIEW_ASSESSMENTS");
++  }
++
++  // ---- outbox atomicity
++
++  @Test
++  void eventExistsIffTheTransactionCommits() {
++    long run = run();
++    jobs.submitOrAttach(run, new TaskSpec("T", "atomic" + run, 0, Set.of()));
++    long before = events.after(run, 0, 1000).size();
++    Outbox outbox = new Outbox(ds);
++    TransactionTemplate tx = new TransactionTemplate(tm);
++    assertThatThrownBy(() -> tx.executeWithoutResult(s -> {
++      outbox.publishRun(run, Outbox.RUN_CONTROL, "{}", OffsetDateTime.now());
++      throw new IllegalStateException("boom");
++    })).isInstanceOf(IllegalStateException.class);
++    assertThat(events.after(run, 0, 1000)).hasSize((int) before);
++    tx.executeWithoutResult(s -> outbox.publishRun(run, Outbox.RUN_CONTROL, "{}", OffsetDateTime.now()));
++    assertThat(events.after(run, 0, 1000)).hasSize((int) before + 1);
++  }
++
++  @Test
++  void rolledBackStateChangeLeavesNoTaskEvent() {
++    long run = run();
++    jobs.submitOrAttach(run, new TaskSpec("T", "rb" + run, prio(), Set.of()));
++    long before = events.after(run, 0, 1000).size();
++    Lease lease = engine.claimNext("w", Duration.ofMinutes(1)).orElseThrow();
++    assertThat(events.after(run, 0, 1000)).hasSize((int) before + 1);
++    new TransactionTemplate(tm).executeWithoutResult(s -> {
++      jdbc.sql("UPDATE analysis_task SET state = 'FAILED_TERMINAL', lease_owner = NULL, lease_until = NULL, "
++          + "last_error = 'x' WHERE id = ?").param(lease.taskId()).update();
++      s.setRollbackOnly();
++    });
++    assertThat(events.after(run, 0, 1000)).hasSize((int) before + 1);
++    engine.fail(lease, "done", false);
++  }
++
++  @Test
++  void writingOutsideATransactionIsRejected() {
++    assertThatThrownBy(() -> new Outbox(ds).publishRun(1, Outbox.RUN_CONTROL, "{}", OffsetDateTime.now()))
++        .isInstanceOf(IllegalStateException.class).hasMessageContaining("transaction");
++  }
++
++  // ---- wiring
++
++  @Test
++  void taskLifecycleIsPublishedInOrderWithDependentsReleased() {
++    long run = run();
++    long a = jobs.submitOrAttach(run, new TaskSpec("T", "a" + run, prio(), Set.of())).taskId();
++    jobs.submitOrAttach(run, new TaskSpec("T", "b" + run, prio(), Set.of(a)));
++    Lease lease = engine.claimNext("w", Duration.ofMinutes(1)).orElseThrow();
++    engine.start(lease);
++    engine.beginValidation(lease);
++    engine.complete(lease, "{}");
++    assertThat(states(run)).containsExactly(
++        "TASK_STATUS{\"taskId\":" + a + ",\"state\":\"READY\"}",
++        "TASK_STATUS{\"taskId\":" + (a + 1) + ",\"state\":\"PENDING\"}",
++        "TASK_STATUS{\"taskId\":" + a + ",\"state\":\"READY\"}", // attaching b re-announces its dependency
++        "TASK_STATUS{\"taskId\":" + a + ",\"state\":\"LEASED\"}",
++        "TASK_STATUS{\"taskId\":" + a + ",\"state\":\"RUNNING\"}",
++        "TASK_STATUS{\"taskId\":" + a + ",\"state\":\"VALIDATING\"}",
++        "TASK_STATUS{\"taskId\":" + a + ",\"state\":\"SUCCEEDED\"}",
++        "TASK_STATUS{\"taskId\":" + (a + 1) + ",\"state\":\"READY\"}");
++    Lease b = engine.claimNext("w", Duration.ofMinutes(1)).orElseThrow();
++    engine.fail(b, "bad", false);
++    assertThat(states(run)).last().isEqualTo("TASK_STATUS{\"taskId\":" + (a + 1) + ",\"state\":\"FAILED_TERMINAL\"}");
++  }
++
++  @Test
++  void deferAndExpiredLeaseRecoveryArePublished() throws Exception {
++    long run = run();
++    long t = jobs.submitOrAttach(run, new TaskSpec("T", "d" + run, prio(), Set.of())).taskId();
++    engine.defer(engine.claimNext("w", Duration.ofMinutes(1)).orElseThrow(), "paused", Duration.ofMillis(1));
++    Thread.sleep(20);
++    engine.claimNext("w", Duration.ofMillis(1)).orElseThrow();
++    Thread.sleep(20);
++    assertThat(engine.recoverExpiredLeases()).isEqualTo(1);
++    assertThat(engine.recoverExpiredLeases()).isZero();
++    assertThat(states(run)).containsSubsequence("TASK_STATUS{\"taskId\":" + t + ",\"state\":\"RETRY_WAIT\"}",
++        "TASK_STATUS{\"taskId\":" + t + ",\"state\":\"LEASED\"}", "TASK_STATUS{\"taskId\":" + t + ",\"state\":\"READY\"}");
++    assertThat(states(run)).last().isEqualTo("TASK_STATUS{\"taskId\":" + t + ",\"state\":\"READY\"}");
++    engine.fail(engine.claimNext("w", Duration.ofMinutes(1)).orElseThrow(), "x", false);
++  }
++
++  @Test
++  void runControlChangesArePublished() {
++    long run = run();
++    long t = jobs.submitOrAttach(run, new TaskSpec("T", "c" + run, prio(), Set.of())).taskId();
++    engine.fail(engine.claimNext("w", Duration.ofMinutes(1)).orElseThrow(), "x", false);
++    jobs.pause(run, "ops");
++    jobs.resume(run, "ops");
++    jobs.reprioritize(run, 5, "ops");
++    jobs.retry(run, "ops");
++    jobs.cancel(run, "ops");
++    List<String> all = states(run);
++    assertThat(all).containsSubsequence(
++        "RUN_CONTROL{\"action\":\"PAUSE\",\"tasks\":1}", "RUN_CONTROL{\"action\":\"RESUME\",\"tasks\":1}",
++        "RUN_CONTROL{\"action\":\"REPRIORITIZE\",\"tasks\":0}", "TASK_STATUS{\"taskId\":" + t + ",\"state\":\"READY\"}",
++        "RUN_CONTROL{\"action\":\"RETRY\",\"tasks\":1}", "RUN_CONTROL{\"action\":\"CANCEL\",\"tasks\":1}");
++  }
++
++  // ---- SSE delivery
++
++  @Test
++  void replayStartsAfterLastEventIdAndThenStreamsNewEvents() {
++    long run = run();
++    long other = run();
++    insert(run, "E1");
++    insert(other, "NOISE");
++    insert(run, "E2");
++    insert(run, "E3");
++    List<ProgressEvent> all = events.after(run, 0, 10);
++    EventStream stream = new EventStream(events, props(5, 100), new TestClock());
++    Recorder r = new Recorder();
++    stream.subscribe("u", run, all.get(0).id(), r);
++    assertThat(r.ids()).containsExactly(all.get(1).id(), all.get(2).id());
++    assertThat(r.sent.get(0)).isEqualTo("id:" + all.get(1).id() + "\nevent:E2\ndata: {\"n\":1}\n\n");
++    insert(run, "E4"); // another instance writes straight to the outbox
++    stream.dispatch();
++    assertThat(r.ids()).hasSize(3).last().isEqualTo(events.after(run, all.get(2).id(), 10).get(0).id());
++    stream.dispatch();
++    assertThat(r.ids()).hasSize(3);
++  }
++
++  @Test
++  void withoutLastEventIdOnlyNewEventsAreSent() {
++    long run = run();
++    insert(run, "OLD");
++    EventStream stream = new EventStream(events, props(5, 100), new TestClock());
++    Recorder r = new Recorder();
++    stream.subscribe("u", run, null, r);
++    assertThat(r.sent).isEmpty();
++    insert(run, "NEW");
++    stream.dispatch();
++    assertThat(r.sent).singleElement().asString().contains("event:NEW");
++  }
++
++  @Test
++  void reconnectLosesNothingAndProcessingNeverWaitsForTheClient() {
++    long run = run();
++    EventStream stream = new EventStream(events, props(5, 100), new TestClock());
++    Recorder first = new Recorder();
++    stream.subscribe("u", run, null, first);
++    insert(run, "E1");
++    insert(run, "E2");
++    stream.dispatch();
++    first.failWith = new IOException("client gone");
++    long lastSeen = first.ids().get(1);
++    jobs.submitOrAttach(run, new TaskSpec("T", "r" + run, 0, Set.of())); // work continues with a dead client
++    insert(run, "E3");
++    stream.dispatch();
++    assertThat(stream.subscribers()).isZero();
++    assertThat(first.completed).isEqualTo(1);
++    Recorder second = new Recorder();
++    stream.subscribe("u", run, lastSeen, second);
++    insert(run, "E4");
++    stream.dispatch();
++    List<Long> expected = events.after(run, lastSeen, 100).stream().map(ProgressEvent::id).toList();
++    assertThat(expected).hasSize(3); // task READY, E3, E4
++    assertThat(second.ids()).isEqualTo(expected);
++  }
++
++  @Test
++  void largeBacklogsAreDrainedPageByPage() {
++    long run = run();
++    for (int i = 0; i < 5; i++) {
++      insert(run, "E");
++    }
++    EventStream stream = new EventStream(events, props(5, 2), new TestClock());
++    Recorder r = new Recorder();
++    stream.subscribe("u", run, 0L, r);
++    assertThat(r.ids()).hasSize(5);
++    insert(run, "E");
++    insert(run, "E");
++    stream.dispatch(); // exactly one full page: the next (empty) page ends the loop
++    assertThat(r.ids()).hasSize(7);
++  }
++
++  @Test
++  void heartbeatsOnlyWhenIdleForTheInterval() {
++    long run = run();
++    TestClock clock = new TestClock();
++    EventStream stream = new EventStream(events, props(5, 100), clock);
++    Recorder r = new Recorder();
++    stream.subscribe("u", run, null, r);
++    clock.now = clock.now.plusSeconds(14);
++    stream.dispatch();
++    assertThat(r.sent).isEmpty();
++    clock.now = clock.now.plusSeconds(1);
++    stream.dispatch();
++    assertThat(r.sent).containsExactly(":heartbeat\n\n");
++    stream.dispatch();
++    assertThat(r.sent).hasSize(1);
++    clock.now = clock.now.plusSeconds(10);
++    insert(run, "E");
++    stream.dispatch();
++    clock.now = clock.now.plusSeconds(10); // 10s after the event, 20s after the heartbeat
++    stream.dispatch();
++    assertThat(r.sent).hasSize(2);
++  }
++
++  @Test
++  void streamsPerUserAreBounded() {
++    long run = run();
++    EventStream stream = new EventStream(events, props(2, 100), new TestClock());
++    stream.subscribe("u", run, null, new Recorder());
++    stream.subscribe("u", run, null, new Recorder());
++    stream.subscribe("v", run, null, new Recorder());
++    assertThatThrownBy(() -> stream.subscribe("u", run, null, new Recorder()))
++        .isInstanceOf(ResponseStatusException.class).hasMessageContaining("429");
++    assertThat(stream.subscribers()).isEqualTo(3);
++  }
++
++  @Test
++  void aClosedEmitterIsDroppedWithoutLeakingTheException() {
++    long run = run();
++    EventStream stream = new EventStream(events, props(5, 100), new TestClock());
++    Recorder r = new Recorder();
++    stream.subscribe("u", run, null, r);
++    r.failWith = new IOException("x");
++    insert(run, "E");
++    stream.dispatch();
++    assertThat(stream.subscribers()).isZero();
++    stream.dispatch();
++    assertThat(r.completed).isEqualTo(1);
++  }
++
++  @Test
++  void defaultSubscribeUsesTheConfiguredTimeout() {
++    EventStream stream = new EventStream(events, props(5, 100), new TestClock());
++    assertThat(stream.subscribe("u", run(), null).getTimeout()).isEqualTo(60_000L);
++    assertThat(stream.subscribers()).isEqualTo(1);
++  }
++
++  @Test
++  void propertiesAreValidated() {
++    assertThat(props(1, 1).pageSize()).isEqualTo(1);
++    for (EventProperties bad : new EventProperties[0]) {
++      assertThat(bad).isNull();
++    }
++    assertThatThrownBy(() -> new EventProperties(Duration.ZERO, Duration.ofSeconds(1), 1, 1))
++        .isInstanceOf(IllegalArgumentException.class);
++    assertThatThrownBy(() -> new EventProperties(Duration.ofSeconds(1), Duration.ZERO, 1, 1))
++        .isInstanceOf(IllegalArgumentException.class);
++    assertThatThrownBy(() -> new EventProperties(Duration.ofSeconds(1), Duration.ofSeconds(1), 0, 1))
++        .isInstanceOf(IllegalArgumentException.class);
++    assertThatThrownBy(() -> new EventProperties(Duration.ofSeconds(1), Duration.ofSeconds(1), 1, 0))
++        .isInstanceOf(IllegalArgumentException.class);
++  }
++
++  // ---- REST and controller wiring
++
++  @Test
++  void restPagingEqualsTheSseContentAndStatusIsASnapshot() throws Exception {
++    long run = run();
++    jobs.submitOrAttach(run, new TaskSpec("T", "p" + run, prio(), Set.of()));
++    Lease lease = engine.claimNext("w", Duration.ofMinutes(1)).orElseThrow();
++    engine.start(lease);
++    jobs.pause(run, "ops");
++    engine.fail(lease, "x", false);
++
++    List<JsonNode> rest = new ArrayList<>();
++    long after = 0;
++    int pages = 0;
++    while (true) {
++      String body = mvc.perform(get("/api/v1/events").param("runId", "" + run).param("after", "" + after)
++          .param("limit", "2").with(viewer())).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
++      JsonNode page = JSON.readTree(body);
++      page.get("events").forEach(rest::add);
++      assertThat(page.get("next").asLong()).isGreaterThanOrEqualTo(after);
++      if (page.get("events").isEmpty()) {
++        assertThat(page.get("next").asLong()).isEqualTo(after);
++        break;
++      }
++      after = page.get("next").asLong();
++      pages++;
++    }
++    assertThat(pages).isEqualTo(3);
++    assertThat(rest).hasSize(5);
++
++    Recorder r = new Recorder();
++    new EventStream(events, props(5, 100), new TestClock()).subscribe("u", run, 0L, r);
++    assertThat(r.sent).hasSameSizeAs(rest);
++    for (int i = 0; i < rest.size(); i++) {
++      Matcher m = FRAME.matcher(r.sent.get(i));
++      assertThat(m.matches()).isTrue();
++      assertThat(Long.parseLong(m.group(1))).isEqualTo(rest.get(i).get("id").asLong());
++      assertThat(m.group(2)).isEqualTo(rest.get(i).get("type").asString());
++      assertThat(JSON.readTree(m.group(3))).isEqualTo(rest.get(i).get("state"));
++      assertThat(rest.get(i).get("runId").asLong()).isEqualTo(run);
++    }
++
++    mvc.perform(get("/api/v1/runs/" + run + "/status").with(viewer())).andExpect(status().isOk())
++        .andExpect(jsonPath("$.runId").value(run)).andExpect(jsonPath("$.paused").value(true))
++        .andExpect(jsonPath("$.lastEventId").value(org.hamcrest.Matchers.greaterThanOrEqualTo(
++            rest.get(4).get("id").asInt())))
++        .andExpect(jsonPath("$.tasks.FAILED_TERMINAL").value(1));
++  }
++
++  @Test
++  void restDefaultsPageFromTheStartAndStatusOfUnknownRunIs404() throws Exception {
++    long run = run();
++    insert(run, "E");
++    mvc.perform(get("/api/v1/events").param("runId", "" + run).with(viewer())).andExpect(status().isOk())
++        .andExpect(jsonPath("$.events.length()").value(1));
++    mvc.perform(get("/api/v1/runs/" + run + "/status").with(viewer())).andExpect(status().isNotFound());
++    jobs.submitOrAttach(run, new TaskSpec("T", "s" + run, prio(), Set.of()));
++    mvc.perform(get("/api/v1/runs/" + run + "/status").with(viewer())).andExpect(status().isOk())
++        .andExpect(jsonPath("$.paused").value(false)).andExpect(jsonPath("$.tasks.READY").value(1));
++  }
++
++  @Test
++  void inputIsValidated() throws Exception {
++    mvc.perform(get("/api/v1/events").param("runId", "0").with(viewer())).andExpect(status().isBadRequest());
++    mvc.perform(get("/api/v1/events").param("runId", "1").param("after", "-1").with(viewer()))
++        .andExpect(status().isBadRequest());
++    mvc.perform(get("/api/v1/events").param("runId", "1").param("limit", "0").with(viewer()))
++        .andExpect(status().isBadRequest());
++    mvc.perform(get("/api/v1/events").param("runId", "1").param("limit", "501").with(viewer()))
++        .andExpect(status().isBadRequest());
++    mvc.perform(get("/api/v1/events").with(viewer())).andExpect(status().isBadRequest());
++    mvc.perform(get("/api/v1/runs/0/status").with(viewer())).andExpect(status().isBadRequest());
++    mvc.perform(get("/api/v1/events/stream").param("runId", "0").with(viewer())).andExpect(status().isBadRequest());
++    mvc.perform(get("/api/v1/events/stream").param("runId", "1").header("Last-Event-ID", "abc").with(viewer()))
++        .andExpect(status().isBadRequest());
++    mvc.perform(get("/api/v1/events/stream").param("runId", "1").header("Last-Event-ID", "-1").with(viewer()))
++        .andExpect(status().isBadRequest());
++  }
++
++  @Test
++  void viewingRequiresTheViewAssessmentsPermission() throws Exception {
++    RequestPostProcessor nobody = user("nobody").authorities(() -> "CONTROL_JOBS");
++    for (String path : new String[] {"/api/v1/events?runId=1", "/api/v1/events/stream?runId=1",
++        "/api/v1/runs/1/status"}) {
++      mvc.perform(get(path).with(nobody)).andExpect(status().isForbidden());
++      mvc.perform(get(path)).andExpect(status().is4xxClientError());
++    }
++  }
++
++  @Test
++  void sseEndpointReplaysFromLastEventIdAndCleansUpOnDisconnect() throws Exception {
++    long run = run();
++    insert(run, "E1");
++    insert(run, "E2");
++    long first = events.after(run, 0, 10).get(0).id();
++    int before = bean.subscribers();
++    MvcResult res = mvc.perform(get("/api/v1/events/stream").param("runId", "" + run)
++        .header("Last-Event-ID", "" + first).with(viewer())).andExpect(request().asyncStarted()).andReturn();
++    assertThat(res.getResponse().getContentAsString()).contains("event:E2").doesNotContain("event:E1");
++    assertThat(bean.subscribers()).isEqualTo(before + 1);
++    MockAsyncContext ctx = (MockAsyncContext) res.getRequest().getAsyncContext();
++    AsyncEvent event = new AsyncEvent(ctx);
++    for (AsyncListener l : List.copyOf(ctx.getListeners())) {
++      l.onTimeout(event);
++    }
++    assertThat(res.getAsyncResult(1000)).isNull(); // a timeout completes the stream, it is not an error result
++    for (AsyncListener l : List.copyOf(ctx.getListeners())) {
++      l.onComplete(event); // the container completes the request after the timeout callbacks
++    }
++    assertThat(bean.subscribers()).isEqualTo(before);
++
++    MvcResult second = mvc.perform(get("/api/v1/events/stream").param("runId", "" + run).with(viewer()))
++        .andExpect(request().asyncStarted()).andReturn();
++    assertThat(bean.subscribers()).isEqualTo(before + 1);
++    MockAsyncContext ctx2 = (MockAsyncContext) second.getRequest().getAsyncContext();
++    AsyncEvent failed = new AsyncEvent(ctx2, new IOException("reset"));
++    for (AsyncListener l : List.copyOf(ctx2.getListeners())) {
++      l.onError(failed);
++    }
++    assertThat(bean.subscribers()).isEqualTo(before);
++  }
++}
+diff --git a/backend/smg-db/src/main/resources/db/migration/V15__progress_event.sql b/backend/smg-db/src/main/resources/db/migration/V15__progress_event.sql
+new file mode 100644
+index 0000000..54164ee
+--- /dev/null
++++ b/backend/smg-db/src/main/resources/db/migration/V15__progress_event.sql
+@@ -0,0 +1,20 @@
++-- T15 transactional outbox (DRD §11.2, §26.2; data-model "Outbox / SSE"). Rows are appended in the same transaction
++-- as the state change and never updated. run_id NULL = system event. run_id has no FK until assessment_run exists (T23).
++CREATE TABLE progress_event (
++  id         NUMBER(19) GENERATED BY DEFAULT AS IDENTITY,
++  run_id     NUMBER(19),
++  event_type VARCHAR2(40 CHAR) NOT NULL,
++  state_json CLOB NOT NULL,
++  created_at TIMESTAMP WITH TIME ZONE NOT NULL,
++  CONSTRAINT pk_progress_event PRIMARY KEY (id)
++);
++CREATE INDEX ix_progress_event_run ON progress_event (run_id, id);
++
++-- Single row writers lock before inserting, so ids become visible in commit order and a reader's "id > cursor"
++-- poll can never skip an event that commits late.
++CREATE TABLE progress_event_lock (
++  id NUMBER(1) NOT NULL,
++  CONSTRAINT pk_progress_event_lock PRIMARY KEY (id),
++  CONSTRAINT ck_progress_event_lock CHECK (id = 1)
++);
++INSERT INTO progress_event_lock (id) VALUES (1);
+diff --git a/backend/smg-db/src/test/java/com/smg/db/MigrationTest.java b/backend/smg-db/src/test/java/com/smg/db/MigrationTest.java
+index d1f4a6f..c977455 100644
+--- a/backend/smg-db/src/test/java/com/smg/db/MigrationTest.java
++++ b/backend/smg-db/src/test/java/com/smg/db/MigrationTest.java
+@@ -322,6 +322,18 @@ class MigrationTest {
+     }
+   }
+ 
++  /** progress_event_lock (T15) is exactly one row; event types and payloads are mandatory. */
++  @Test
++  void progressEventOutboxConstraints() throws SQLException {
++    try (Connection c = connect(); Statement s = c.createStatement()) {
++      assertThrows(SQLException.class, () -> s.executeUpdate("INSERT INTO progress_event_lock (id) VALUES (2)"));
++      assertThrows(SQLException.class, () -> s.executeUpdate("INSERT INTO progress_event_lock (id) VALUES (1)"));
++      assertThrows(SQLException.class, () -> s.executeUpdate(
++          "INSERT INTO progress_event (run_id, event_type, state_json, created_at) VALUES (1, NULL, '{}', CURRENT_TIMESTAMP)"));
++      c.rollback();
++    }
++  }
++
+   /** extraction_result (T16): one row per part and extractor version; SKIP carries reasons, only AI_ELIGIBLE has tokens. */
+   @ParameterizedTest
+   @ValueSource(strings = {
+diff --git a/backend/smg-db/src/test/resources/expected-tables.txt b/backend/smg-db/src/test/resources/expected-tables.txt
+index 8f9e28d..b9bd7e2 100644
+--- a/backend/smg-db/src/test/resources/expected-tables.txt
++++ b/backend/smg-db/src/test/resources/expected-tables.txt
+@@ -21,6 +21,8 @@ FALLBACK_QUALIFICATION
+ FALLBACK_RECHECK
+ GITLAB_PROJECT
+ MODEL_CONFIG_VERSION
++PROGRESS_EVENT
++PROGRESS_EVENT_LOCK
+ ROLE_TARGET
+ RUN_CONTROL
+ SCHEDULER_LOCK
+diff --git a/docs/execution/reports/T15.md b/docs/execution/reports/T15.md
+new file mode 100644
+index 0000000..adcd094
+--- /dev/null
++++ b/docs/execution/reports/T15.md
+@@ -0,0 +1,11 @@
++# T15 report (agent-a)
++Task: T15 / Parent: P3 / Branch task/T15 (local commits, not pushed).
++
++Delivered (`com.smg.events`, `V15__progress_event.sql`, expected-tables +2):
++- `Outbox`: events written inside the state-changing transaction (guard throws outside one). It first locks the single-row `progress_event_lock`, so identity ids become visible in commit order and "id > cursor" polling never skips a late commit. Publish is the last step of each transaction (lock order stays deadlock free).
++- Wired: TaskEngine (claim, start, validate, complete + released dependents, fail, defer, lease recovery), JobService (attach/create initial state, pause/resume/cancel/retry/priority as RUN_CONTROL events, retry task events).
++- `EventStream`: SseEmitter, per-subscriber outbox cursor polled by a scheduler (works across pods), Last-Event-ID replay through the same path, heartbeat comments, per-user bound (429), cleanup on timeout/error/disconnect.
++- REST: `GET /api/v1/events` (paged, `next` cursor), `GET /api/v1/runs/{id}/status`; all `VIEW_ASSESSMENTS`.
++
++Limits: `progress_event.run_id` has no FK until T23; cancel emits no per-task events; V15 may collide with T37 (lead to renumber).
++Gate: see lead's `scripts/gate.sh T15`.
