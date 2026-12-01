@@ -182,13 +182,13 @@ tasks:
     title: Evidence vertical slice
     depends_on: [T05, T07, T08, T09, T10, T38, T39]
     effort: 5
-    status: TESTING
+    status: DONE
     external: false
     owner: agent-a
     branch: task/T11
     base_commit: e03bca12f341f2fd556e458df3df42411039d75f
-    head_commit: null
-    lease_expires_at: '2026-12-01T18:58:27Z'
+    head_commit: 6683cbfa79319f7739492917eededae40c874b6b
+    lease_expires_at: null
     retry_count: 0
   - id: T12
     parent: P3
