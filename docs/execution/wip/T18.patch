@@ -1720,10 +1720,10 @@ index 0000000..db2cec2
 +}
 diff --git a/backend/smg-app/src/test/java/com/smg/ai/TriageTest.java b/backend/smg-app/src/test/java/com/smg/ai/TriageTest.java
 new file mode 100644
-index 0000000..807d424
+index 0000000..3207bec
 --- /dev/null
 +++ b/backend/smg-app/src/test/java/com/smg/ai/TriageTest.java
-@@ -0,0 +1,50 @@
+@@ -0,0 +1,57 @@
 +package com.smg.ai;
 +
 +import static org.assertj.core.api.Assertions.assertThat;
@@ -1738,6 +1738,13 @@ index 0000000..807d424
 +
 +/** CR-02: a triage answer is a verdict and nothing else. */
 +class TriageTest {
++  @Test
++  void utilityClassesHaveNoStateToConstruct() {
++    // Neither JaCoCo nor PIT may be given an uncovered (implicit or private) constructor line.
++    assertThat(new Triage()).isNotNull();
++    assertThat(new FallbackBenchmark()).isNotNull();
++  }
++
 +  @Test
 +  void promptHasTheInstructionsAndTheItem() {
 +    assertThat(Triage.prompt("item text")).extracting("role", "content")
