@@ -79,10 +79,10 @@ index 874b014..3162394 100644
    }
 diff --git a/backend/smg-app/src/main/java/com/smg/ai/FallbackBenchmark.java b/backend/smg-app/src/main/java/com/smg/ai/FallbackBenchmark.java
 new file mode 100644
-index 0000000..8a6addf
+index 0000000..de55f84
 --- /dev/null
 +++ b/backend/smg-app/src/main/java/com/smg/ai/FallbackBenchmark.java
-@@ -0,0 +1,142 @@
+@@ -0,0 +1,139 @@
 +package com.smg.ai;
 +
 +import com.smg.ai.QwenException.Kind;
@@ -220,9 +220,6 @@ index 0000000..8a6addf
 +      m.put(a.substring(2, eq), a.substring(eq + 1));
 +    }
 +    return m;
-+  }
-+
-+  private FallbackBenchmark() {
 +  }
 +}
 diff --git a/backend/smg-app/src/main/java/com/smg/ai/FallbackConfig.java b/backend/smg-app/src/main/java/com/smg/ai/FallbackConfig.java
@@ -734,10 +731,10 @@ index 1c1919e..60ace39 100644
  }
 diff --git a/backend/smg-app/src/main/java/com/smg/ai/Triage.java b/backend/smg-app/src/main/java/com/smg/ai/Triage.java
 new file mode 100644
-index 0000000..02e5d13
+index 0000000..53e170c
 --- /dev/null
 +++ b/backend/smg-app/src/main/java/com/smg/ai/Triage.java
-@@ -0,0 +1,36 @@
+@@ -0,0 +1,33 @@
 +package com.smg.ai;
 +
 +import com.smg.ai.QwenException.Kind;
@@ -769,9 +766,6 @@ index 0000000..02e5d13
 +    } catch (JacksonException | IllegalArgumentException e) {
 +      throw new QwenException(Kind.INVALID_RESPONSE, 200);
 +    }
-+  }
-+
-+  private Triage() {
 +  }
 +}
 diff --git a/backend/smg-app/src/main/java/com/smg/ai/TriageResult.java b/backend/smg-app/src/main/java/com/smg/ai/TriageResult.java
