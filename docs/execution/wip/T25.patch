@@ -1,0 +1,1626 @@
+diff --git a/api/openapi.json b/api/openapi.json
+index 63c6546..30103ba 100644
+--- a/api/openapi.json
++++ b/api/openapi.json
+@@ -1330,6 +1330,80 @@
+         }
+       }
+     },
++    "/api/v1/ratings/{id}/reject" : {
++      "post" : {
++        "tags" : [ "rating-controller" ],
++        "operationId" : "reject_1",
++        "parameters" : [ {
++          "name" : "id",
++          "in" : "path",
++          "required" : true,
++          "schema" : {
++            "type" : "integer",
++            "format" : "int64"
++          }
++        } ],
++        "requestBody" : {
++          "content" : {
++            "application/json" : {
++              "schema" : {
++                "$ref" : "#/components/schemas/Decision"
++              }
++            }
++          },
++          "required" : true
++        },
++        "responses" : {
++          "200" : {
++            "description" : "OK",
++            "content" : {
++              "*/*" : {
++                "schema" : {
++                  "$ref" : "#/components/schemas/Rating"
++                }
++              }
++            }
++          }
++        }
++      }
++    },
++    "/api/v1/ratings/{id}/approve" : {
++      "post" : {
++        "tags" : [ "rating-controller" ],
++        "operationId" : "approve_1",
++        "parameters" : [ {
++          "name" : "id",
++          "in" : "path",
++          "required" : true,
++          "schema" : {
++            "type" : "integer",
++            "format" : "int64"
++          }
++        } ],
++        "requestBody" : {
++          "content" : {
++            "application/json" : {
++              "schema" : {
++                "$ref" : "#/components/schemas/Decision"
++              }
++            }
++          },
++          "required" : true
++        },
++        "responses" : {
++          "200" : {
++            "description" : "OK",
++            "content" : {
++              "*/*" : {
++                "schema" : {
++                  "$ref" : "#/components/schemas/Rating"
++                }
++              }
++            }
++          }
++        }
++      }
++    },
+     "/api/v1/methodologies/{id}/submit" : {
+       "post" : {
+         "tags" : [ "scoring-controller" ],
+@@ -1353,7 +1427,7 @@
+     "/api/v1/methodologies/{id}/reject" : {
+       "post" : {
+         "tags" : [ "scoring-controller" ],
+-        "operationId" : "reject_1",
++        "operationId" : "reject_2",
+         "parameters" : [ {
+           "name" : "id",
+           "in" : "path",
+@@ -1383,7 +1457,7 @@
+     "/api/v1/methodologies/{id}/approve" : {
+       "post" : {
+         "tags" : [ "scoring-controller" ],
+-        "operationId" : "approve_1",
++        "operationId" : "approve_2",
+         "parameters" : [ {
+           "name" : "id",
+           "in" : "path",
+@@ -1624,7 +1698,7 @@
+     "/api/v1/identity/aliases/{id}/reject" : {
+       "post" : {
+         "tags" : [ "identity-controller" ],
+-        "operationId" : "reject_2",
++        "operationId" : "reject_3",
+         "parameters" : [ {
+           "name" : "id",
+           "in" : "path",
+@@ -1681,6 +1755,71 @@
+         }
+       }
+     },
++    "/api/v1/competency-results/{scoreId}/ratings" : {
++      "get" : {
++        "tags" : [ "rating-controller" ],
++        "operationId" : "ratings",
++        "parameters" : [ {
++          "name" : "scoreId",
++          "in" : "path",
++          "required" : true,
++          "schema" : {
++            "type" : "integer",
++            "format" : "int64"
++          }
++        } ],
++        "responses" : {
++          "200" : {
++            "description" : "OK",
++            "content" : {
++              "*/*" : {
++                "schema" : {
++                  "type" : "array",
++                  "items" : {
++                    "$ref" : "#/components/schemas/Rating"
++                  }
++                }
++              }
++            }
++          }
++        }
++      },
++      "post" : {
++        "tags" : [ "rating-controller" ],
++        "operationId" : "rate",
++        "parameters" : [ {
++          "name" : "scoreId",
++          "in" : "path",
++          "required" : true,
++          "schema" : {
++            "type" : "integer",
++            "format" : "int64"
++          }
++        } ],
++        "requestBody" : {
++          "content" : {
++            "application/json" : {
++              "schema" : {
++                "$ref" : "#/components/schemas/NewRating"
++              }
++            }
++          },
++          "required" : true
++        },
++        "responses" : {
++          "201" : {
++            "description" : "Created",
++            "content" : {
++              "*/*" : {
++                "schema" : {
++                  "$ref" : "#/components/schemas/Rating"
++                }
++              }
++            }
++          }
++        }
++      }
++    },
+     "/api/v1/auth/logout" : {
+       "post" : {
+         "tags" : [ "auth-controller" ],
+@@ -2470,6 +2609,64 @@
+         }
+       }
+     },
++    "/api/v1/developers/{id}/progression" : {
++      "get" : {
++        "tags" : [ "progression-controller" ],
++        "operationId" : "progression",
++        "parameters" : [ {
++          "name" : "id",
++          "in" : "path",
++          "required" : true,
++          "schema" : {
++            "type" : "integer",
++            "format" : "int64"
++          }
++        }, {
++          "name" : "competencyId",
++          "in" : "query",
++          "required" : true,
++          "schema" : {
++            "type" : "integer",
++            "format" : "int64",
++            "exclusiveMinimum" : 0
++          }
++        }, {
++          "name" : "page",
++          "in" : "query",
++          "required" : false,
++          "schema" : {
++            "type" : "integer",
++            "format" : "int32",
++            "default" : 0,
++            "maximum" : 1000000,
++            "minimum" : 0
++          }
++        }, {
++          "name" : "size",
++          "in" : "query",
++          "required" : false,
++          "schema" : {
++            "type" : "integer",
++            "format" : "int32",
++            "default" : 50,
++            "maximum" : 200,
++            "minimum" : 1
++          }
++        } ],
++        "responses" : {
++          "200" : {
++            "description" : "OK",
++            "content" : {
++              "*/*" : {
++                "schema" : {
++                  "$ref" : "#/components/schemas/PagePoint"
++                }
++              }
++            }
++          }
++        }
++      }
++    },
+     "/api/v1/competency-results/{scoreId}/explanation" : {
+       "get" : {
+         "tags" : [ "scoring-controller" ],
+@@ -3172,6 +3369,53 @@
+         },
+         "required" : [ "gitlabProjectRef", "sonarProjectKey" ]
+       },
++      "Decision" : {
++        "type" : "object",
++        "properties" : {
++          "rationale" : {
++            "type" : "string",
++            "maxLength" : 2000,
++            "minLength" : 0
++          }
++        },
++        "required" : [ "rationale" ]
++      },
++      "Rating" : {
++        "type" : "object",
++        "properties" : {
++          "id" : {
++            "type" : "integer",
++            "format" : "int64"
++          },
++          "scoreId" : {
++            "type" : "integer",
++            "format" : "int64"
++          },
++          "rater" : {
++            "type" : "string"
++          },
++          "kind" : {
++            "type" : "string"
++          },
++          "rating" : {
++            "type" : "number"
++          },
++          "state" : {
++            "type" : "string"
++          },
++          "rationale" : {
++            "type" : "string"
++          },
++          "decidesId" : {
++            "type" : "integer",
++            "format" : "int64"
++          },
++          "createdAt" : {
++            "type" : "string",
++            "format" : "date-time"
++          }
++        }
++      },
+       "Rejection" : {
+         "type" : "object",
+         "properties" : {
+@@ -3226,6 +3470,26 @@
+           }
+         }
+       },
++      "NewRating" : {
++        "type" : "object",
++        "properties" : {
++          "kind" : {
++            "type" : "string",
++            "pattern" : "SELF|MANAGER|OFFICIAL"
++          },
++          "rating" : {
++            "type" : "number",
++            "maximum" : 10,
++            "minimum" : 0
++          },
++          "rationale" : {
++            "type" : "string",
++            "maxLength" : 2000,
++            "minLength" : 0
++          }
++        },
++        "required" : [ "kind", "rating", "rationale" ]
++      },
+       "LoginRequest" : {
+         "type" : "object",
+         "properties" : {
+@@ -3890,6 +4154,116 @@
+           }
+         }
+       },
++      "Change" : {
++        "type" : "object",
++        "properties" : {
++          "fromScoreId" : {
++            "type" : "integer",
++            "format" : "int64"
++          },
++          "reason" : {
++            "type" : "string"
++          }
++        }
++      },
++      "MethodologyBreak" : {
++        "type" : "object",
++        "properties" : {
++          "oldMethodologyId" : {
++            "type" : "integer",
++            "format" : "int64"
++          },
++          "newMethodologyId" : {
++            "type" : "integer",
++            "format" : "int64"
++          }
++        }
++      },
++      "PagePoint" : {
++        "type" : "object",
++        "properties" : {
++          "items" : {
++            "type" : "array",
++            "items" : {
++              "$ref" : "#/components/schemas/Point"
++            }
++          },
++          "total" : {
++            "type" : "integer",
++            "format" : "int64"
++          },
++          "page" : {
++            "type" : "integer",
++            "format" : "int32"
++          },
++          "size" : {
++            "type" : "integer",
++            "format" : "int32"
++          }
++        }
++      },
++      "Point" : {
++        "type" : "object",
++        "properties" : {
++          "snapshotId" : {
++            "type" : "integer",
++            "format" : "int64"
++          },
++          "runId" : {
++            "type" : "integer",
++            "format" : "int64"
++          },
++          "finalizedAt" : {
++            "type" : "string",
++            "format" : "date-time"
++          },
++          "provisional" : {
++            "type" : "boolean"
++          },
++          "scoreId" : {
++            "type" : "integer",
++            "format" : "int64"
++          },
++          "evidenceState" : {
++            "type" : "string"
++          },
++          "proficiency" : {
++            "type" : "number"
++          },
++          "eci" : {
++            "type" : "number"
++          },
++          "insufficientReason" : {
++            "type" : "string"
++          },
++          "methodologyId" : {
++            "type" : "integer",
++            "format" : "int64"
++          },
++          "scopeKey" : {
++            "type" : "string"
++          },
++          "asOf" : {
++            "type" : "string",
++            "format" : "date-time"
++          },
++          "changes" : {
++            "type" : "array",
++            "items" : {
++              "$ref" : "#/components/schemas/Change"
++            }
++          },
++          "methodologyBreaks" : {
++            "type" : "array",
++            "items" : {
++              "$ref" : "#/components/schemas/MethodologyBreak"
++            }
++          },
++          "evidence" : {
++            "type" : "string"
++          }
++        }
++      },
+       "EciRow" : {
+         "type" : "object",
+         "properties" : {
+diff --git a/backend/smg-app/src/main/java/com/smg/publication/ChangeReason.java b/backend/smg-app/src/main/java/com/smg/publication/ChangeReason.java
+new file mode 100644
+index 0000000..aa767e7
+--- /dev/null
++++ b/backend/smg-app/src/main/java/com/smg/publication/ChangeReason.java
+@@ -0,0 +1,52 @@
++package com.smg.publication;
++
++import java.time.OffsetDateTime;
++import java.util.List;
++import java.util.Map;
++
++/**
++ * Deterministic reason for a canonical score replacement (DRD §8.3, invariant 6). First match wins:
++ * <ol>
++ * <li>METHODOLOGY_CHANGE: the methodology version differs.</li>
++ * <li>SCOPE_CHANGE: the scope key differs.</li>
++ * <li>EVIDENCE_CORRECTION: an added observation supersedes another, or a dropped one has been superseded.</li>
++ * <li>LATE_SONAR_FINDING / HISTORICAL_BACKFILL: an added observation's source event predates the previous source
++ * watermark (Sonar source: late finding; otherwise backfill, PR-F028).</li>
++ * <li>RECENCY_CONFIDENCE_ONLY: nothing was added; only time (decay, window, ECI) moved the result.</li>
++ * <li>NEW_DEMONSTRATION: otherwise.</li>
++ * </ol>
++ * Correction comes before backfill because a correcting observation re-reads an old source event.
++ */
++interface ChangeReason {
++  /** One observation behind a score: whether it supersedes / is superseded, its source event time and system. */
++  record Obs(boolean supersedes, boolean superseded, OffsetDateTime time, boolean sonar) {
++  }
++
++  /** A score's methodology, scope key and observations by id. */
++  record Side(long methodologyId, String scopeKey, Map<Long, Obs> observations) {
++  }
++
++  static String of(Side from, Side to, OffsetDateTime sourceWatermark) {
++    if (from.methodologyId() != to.methodologyId()) {
++      return "METHODOLOGY_CHANGE";
++    }
++    if (!from.scopeKey().equals(to.scopeKey())) {
++      return "SCOPE_CHANGE";
++    }
++    List<Obs> added = to.observations().entrySet().stream()
++        .filter(e -> !from.observations().containsKey(e.getKey())).map(Map.Entry::getValue).toList();
++    boolean dropSuperseded = from.observations().entrySet().stream()
++        .anyMatch(e -> !to.observations().containsKey(e.getKey()) && e.getValue().superseded());
++    if (dropSuperseded || added.stream().anyMatch(Obs::supersedes)) {
++      return "EVIDENCE_CORRECTION";
++    }
++    List<Obs> late = added.stream().filter(o -> o.time().isBefore(sourceWatermark)).toList();
++    if (late.stream().anyMatch(Obs::sonar)) {
++      return "LATE_SONAR_FINDING";
++    }
++    if (!late.isEmpty()) {
++      return "HISTORICAL_BACKFILL";
++    }
++    return added.isEmpty() ? "RECENCY_CONFIDENCE_ONLY" : "NEW_DEMONSTRATION";
++  }
++}
+diff --git a/backend/smg-app/src/main/java/com/smg/publication/ProgressionController.java b/backend/smg-app/src/main/java/com/smg/publication/ProgressionController.java
+new file mode 100644
+index 0000000..a9f9cbf
+--- /dev/null
++++ b/backend/smg-app/src/main/java/com/smg/publication/ProgressionController.java
+@@ -0,0 +1,98 @@
++package com.smg.publication;
++
++import jakarta.validation.constraints.Max;
++import jakarta.validation.constraints.Min;
++import jakarta.validation.constraints.Positive;
++import java.math.BigDecimal;
++import java.time.LocalDateTime;
++import java.time.OffsetDateTime;
++import java.time.ZoneOffset;
++import java.util.List;
++import java.util.Map;
++import java.util.stream.Collectors;
++import org.springframework.http.HttpStatus;
++import org.springframework.jdbc.core.simple.JdbcClient;
++import org.springframework.security.access.prepost.PreAuthorize;
++import org.springframework.web.bind.annotation.GetMapping;
++import org.springframework.web.bind.annotation.PathVariable;
++import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.RequestParam;
++import org.springframework.web.bind.annotation.RestController;
++import org.springframework.web.server.ResponseStatusException;
++import tools.jackson.databind.json.JsonMapper;
++
++/**
++ * Progression of one developer in one competency across finalized snapshots, oldest first (PR-F031): values, change
++ * reasons, methodology breaks and the link to each result's evidence. Three queries per page, no N+1.
++ */
++@RestController
++@RequestMapping("/api/v1")
++@PreAuthorize("hasAuthority('VIEW_ASSESSMENTS')")
++class ProgressionController {
++  private static final JsonMapper JSON = JsonMapper.builder().build();
++
++  record Change(long fromScoreId, String reason) {
++  }
++
++  record MethodologyBreak(long oldMethodologyId, long newMethodologyId) {
++  }
++
++  record Point(long snapshotId, long runId, OffsetDateTime finalizedAt, boolean provisional, long scoreId,
++      String evidenceState, BigDecimal proficiency, BigDecimal eci, String insufficientReason, long methodologyId,
++      String scopeKey, OffsetDateTime asOf, List<Change> changes, List<MethodologyBreak> methodologyBreaks,
++      String evidence) {
++  }
++
++  private record Reason(long toScoreId, long fromScoreId, String reason) {
++  }
++
++  private record Marker(long snapshotId, long oldMethodologyId, long newMethodologyId) {
++  }
++
++  private final JdbcClient jdbc;
++
++  ProgressionController(JdbcClient jdbc) {
++    this.jdbc = jdbc;
++  }
++
++  @GetMapping("/developers/{id}/progression")
++  PublicationController.Page<Point> progression(@PathVariable("id") long id,
++      @RequestParam("competencyId") @Positive long competencyId,
++      @RequestParam(name = "page", defaultValue = "0") @Min(0) @Max(1_000_000) int page,
++      @RequestParam(name = "size", defaultValue = "50") @Min(1) @Max(200) int size) {
++    if (jdbc.sql("SELECT COUNT(*) FROM developer WHERE id = ?").param(id).query(Long.class).single() == 0) {
++      throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown developer");
++    }
++    String from = " FROM snapshot_result x JOIN assessment_snapshot n ON n.id = x.snapshot_id "
++        + "JOIN competency_score s ON s.id = x.score_id WHERE s.developer_id = ? AND s.competency_id = ?";
++    long total = jdbc.sql("SELECT COUNT(*)" + from).params(id, competencyId).query(Long.class).single();
++    List<Point> points = jdbc.sql("SELECT n.id, n.run_id, n.finalized_at, r.publication_state, s.id, s.evidence_state, "
++        + "s.proficiency, s.eci, s.explanation_json, s.methodology_version_id, s.scope_key, s.as_of"
++        + from.replace(" WHERE", " JOIN assessment_run r ON r.id = n.run_id WHERE")
++        + " ORDER BY n.finalized_at, n.id OFFSET ? ROWS FETCH NEXT ? ROWS ONLY")
++        .params(id, competencyId, (long) page * size, size)
++        .query((rs, n) -> new Point(rs.getLong(1), rs.getLong(2), rs.getObject(3, OffsetDateTime.class),
++            !rs.getString(4).equals("FINALIZED"), rs.getLong(5), rs.getString(6), rs.getBigDecimal(7),
++            rs.getBigDecimal(8), JSON.readTree(rs.getString(9)).path("reason").asString(null), rs.getLong(10),
++            rs.getString(11), rs.getObject(12, LocalDateTime.class).atOffset(ZoneOffset.UTC), List.of(), List.of(),
++            "/api/v1/competency-results/" + rs.getLong(5) + "/evidence"))
++        .list();
++    if (points.isEmpty()) {
++      return new PublicationController.Page<>(points, total, page, size);
++    }
++    Map<Long, List<Change>> changes = jdbc.sql("SELECT to_score_id, from_score_id, reason FROM score_change_reason "
++        + "WHERE to_score_id IN (:ids) ORDER BY id").param("ids", points.stream().map(Point::scoreId).toList())
++        .query(Reason.class).list().stream().collect(Collectors.groupingBy(Reason::toScoreId,
++            Collectors.mapping(r -> new Change(r.fromScoreId(), r.reason()), Collectors.toList())));
++    Map<Long, List<MethodologyBreak>> breaks = jdbc.sql("SELECT snapshot_id, old_methodology_id, new_methodology_id "
++        + "FROM method_comparison_marker WHERE snapshot_id IN (:ids) ORDER BY id")
++        .param("ids", points.stream().map(Point::snapshotId).toList()).query(Marker.class).list().stream()
++        .collect(Collectors.groupingBy(Marker::snapshotId, Collectors.mapping(
++            m -> new MethodologyBreak(m.oldMethodologyId(), m.newMethodologyId()), Collectors.toList())));
++    return new PublicationController.Page<>(points.stream().map(p -> new Point(p.snapshotId(), p.runId(),
++        p.finalizedAt(), p.provisional(), p.scoreId(), p.evidenceState(), p.proficiency(), p.eci(),
++        p.insufficientReason(), p.methodologyId(), p.scopeKey(), p.asOf(),
++        changes.getOrDefault(p.scoreId(), List.of()), breaks.getOrDefault(p.snapshotId(), List.of()), p.evidence()))
++        .toList(), total, page, size);
++  }
++}
+diff --git a/backend/smg-app/src/main/java/com/smg/publication/Publication.java b/backend/smg-app/src/main/java/com/smg/publication/Publication.java
+index 96cc085..2698fb4 100644
+--- a/backend/smg-app/src/main/java/com/smg/publication/Publication.java
++++ b/backend/smg-app/src/main/java/com/smg/publication/Publication.java
+@@ -7,14 +7,19 @@ import java.time.Clock;
+ import java.time.LocalDateTime;
+ import java.time.OffsetDateTime;
+ import java.time.ZoneOffset;
++import java.util.HashMap;
+ import java.util.List;
++import java.util.Map;
+ import java.util.Objects;
+ import java.util.Optional;
++import java.util.Set;
++import java.util.TreeSet;
+ import javax.sql.DataSource;
+ import org.springframework.jdbc.core.simple.JdbcClient;
+ import org.springframework.jdbc.support.GeneratedKeyHolder;
+ import org.springframework.jdbc.support.KeyHolder;
+ import org.springframework.stereotype.Service;
++import tools.jackson.databind.JsonNode;
+ import tools.jackson.databind.json.JsonMapper;
+ 
+ /**
+@@ -24,6 +29,8 @@ import tools.jackson.databind.json.JsonMapper;
+  * <li>Every run writes its scores as scoped_result rows.</li>
+  * <li>A complete (SUCCEEDED or SUCCEEDED_WITH_LIMITATIONS) org-wide run also moves the canonical projection to its
+  * newer scores; a narrower scope never touches it (invariant 10).</li>
++ * <li>Each canonical replacement records its {@link ChangeReason} (invariant 6). A METHODOLOGY_CHANGE also marks the
++ * series break on this run's snapshot (method_comparison_marker, PR-F031); old snapshots stay untouched (AT-13).</li>
+  * <li>A complete run gets an insert-only snapshot with its coverage (invariant 5).</li>
+  * <li>Only a SUCCEEDED run is FINALIZED. Any other run is PARTIALLY_PUBLISHED, so it is provisional wherever its
+  * results appear (PR-F029), until a later run replaces them. A FAILED run publishes nothing.</li>
+@@ -44,6 +51,23 @@ public class Publication {
+   private record Score(long id, long developerId, long competencyId) {
+   }
+ 
++  private record Previous(long scoreId, OffsetDateTime sourceWatermark) {
++  }
++
++  private record Head(long methodologyVersionId, String scopeKey, String explanationJson) {
++  }
++
++  /** Bind-list size per IN list (Oracle allows 1000, ORA-01795). */
++  static final int CHUNK = 500;
++  private static final String OBSERVATIONS = "SELECT m.observation_id, "
++      + "CASE WHEN o.supersedes_id IS NULL THEN 0 ELSE 1 END, "
++      + "CASE WHEN EXISTS (SELECT 1 FROM technical_observation n WHERE n.supersedes_id = o.id) THEN 1 ELSE 0 END, "
++      + "sv.event_time, CASE WHEN so.sonar_project_link_id IS NULL THEN 0 ELSE 1 END "
++      + "FROM competency_contribution c JOIN observation_competency_map m ON m.id = c.map_id "
++      + "JOIN technical_observation o ON o.id = m.observation_id "
++      + "JOIN source_object_version sv ON sv.id = o.object_version_id "
++      + "JOIN source_object so ON so.id = sv.source_object_id WHERE c.id IN (:ids)";
++
+   private final JdbcClient jdbc;
+   private final Outbox outbox;
+   private final Clock clock;
+@@ -76,16 +100,21 @@ public class Publication {
+     if (done.complete()) {
+       Optional<Config> config = jdbc.sql("SELECT id, window_months FROM canonical_profile_config "
+           + "WHERE status = 'ACTIVE'").query(Config.class).optional();
++      Set<Long> oldMethods = new TreeSet<>();
+       if (config.isPresent() && orgWide(run, config.get())) {
+-        scores.forEach(s -> project(config.get().id(), s, runId, done, run.sourceCutoff(), asOf, now));
++        scores.forEach(s -> project(config.get().id(), s, runId, done, run.sourceCutoff(), asOf, now)
++            .ifPresent(oldMethods::add));
+       }
+       KeyHolder key = new GeneratedKeyHolder();
+       jdbc.sql("INSERT INTO assessment_snapshot (run_id, methodology_version_id, scope_fingerprint, source_cutoff, "
+           + "coverage_json, finalized_at) VALUES (?, ?, ?, ?, ?, ?)")
+           .params(runId, methodologyId, run.scopeKey(), run.sourceCutoff(), done.coverageJson(), now)
+           .update(key, "id");
++      long snapshot = key.getKey().longValue();
+       jdbc.sql("INSERT INTO snapshot_result (snapshot_id, score_id) SELECT ?, score_id FROM scoped_result "
+-          + "WHERE run_id = ?").params(key.getKey().longValue(), runId).update();
++          + "WHERE run_id = ?").params(snapshot, runId).update();
++      oldMethods.forEach(old -> jdbc.sql("INSERT INTO method_comparison_marker (snapshot_id, old_methodology_id, "
++          + "new_methodology_id) VALUES (?, ?, ?)").params(snapshot, old, methodologyId).update());
+     }
+     String publication = done.state().equals("SUCCEEDED") ? "FINALIZED" : "PARTIALLY_PUBLISHED";
+     jdbc.sql("UPDATE assessment_run SET publication_state = ? WHERE id = ?").params(publication, runId).update();
+@@ -105,22 +134,54 @@ public class Publication {
+         && s.from() == null && Objects.equals(s.months(), config.windowMonths());
+   }
+ 
+-  /** Moves the projection row to {@code s} unless it already holds a newer analysis. */
+-  private void project(long configId, Score s, long runId, RunStates.Completion done, OffsetDateTime cutoff,
++  /**
++   * Moves the projection row to {@code s} unless it already holds a newer analysis, recording the change reason.
++   * Returns the replaced score's methodology when the reason is METHODOLOGY_CHANGE.
++   */
++  private Optional<Long> project(long configId, Score s, long runId, RunStates.Completion done, OffsetDateTime cutoff,
+       OffsetDateTime asOf, OffsetDateTime now) {
+     String coverage = done.coverageJson();
+-    if (jdbc.sql("UPDATE canonical_current_profile SET score_id = ?, run_id = ?, coverage_json = ?, "
+-        + "source_watermark = ?, analysis_watermark = ?, published_watermark = ? WHERE config_id = ? "
+-        + "AND developer_id = ? AND competency_id = ? AND analysis_watermark <= ?")
+-        .params(s.id(), runId, coverage, cutoff, asOf, now, configId, s.developerId(), s.competencyId(), asOf)
+-        .update() == 0) {
++    Optional<Previous> previous = jdbc.sql("SELECT score_id, source_watermark FROM canonical_current_profile "
++        + "WHERE config_id = ? AND developer_id = ? AND competency_id = ? FOR UPDATE") // concurrent runs queue here
++        .params(configId, s.developerId(), s.competencyId()).query(Previous.class).optional();
++    if (previous.isEmpty()) {
+       jdbc.sql("INSERT INTO canonical_current_profile (config_id, developer_id, competency_id, score_id, run_id, "
+           + "coverage_json, source_watermark, analysis_watermark, published_watermark) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ? "
+           + "FROM dual WHERE NOT EXISTS (SELECT 1 FROM canonical_current_profile WHERE config_id = ? "
+-          + "AND developer_id = ? AND competency_id = ?)")
++          + "AND developer_id = ? AND competency_id = ?)") // a concurrent first publication keeps its row
+           .params(configId, s.developerId(), s.competencyId(), s.id(), runId, coverage, cutoff, asOf, now, configId,
+               s.developerId(), s.competencyId())
+           .update();
++      return Optional.empty();
++    }
++    Previous p = previous.get();
++    if (jdbc.sql("UPDATE canonical_current_profile SET score_id = ?, run_id = ?, coverage_json = ?, "
++        + "source_watermark = ?, analysis_watermark = ?, published_watermark = ? WHERE config_id = ? "
++        + "AND developer_id = ? AND competency_id = ? AND analysis_watermark <= ?")
++        .params(s.id(), runId, coverage, cutoff, asOf, now, configId, s.developerId(), s.competencyId(), asOf)
++        .update() == 0) {
++      return Optional.empty();
++    }
++    ChangeReason.Side from = side(p.scoreId());
++    String reason = ChangeReason.of(from, side(s.id()), p.sourceWatermark());
++    jdbc.sql("INSERT INTO score_change_reason (from_score_id, to_score_id, reason, created_at) VALUES (?, ?, ?, ?)")
++        .params(p.scoreId(), s.id(), reason, now).update();
++    return reason.equals("METHODOLOGY_CHANGE") ? Optional.of(from.methodologyId()) : Optional.empty();
++  }
++
++  /** A score's methodology, scope key and the observations behind its contributions. */
++  private ChangeReason.Side side(long scoreId) {
++    Head head = jdbc.sql("SELECT methodology_version_id, scope_key, explanation_json FROM competency_score WHERE id = ?")
++        .param(scoreId).query(Head.class).single();
++    List<Long> ids = JSON.readTree(head.explanationJson()).path("contributions").valueStream().map(JsonNode::asLong)
++        .toList();
++    Map<Long, ChangeReason.Obs> observations = new HashMap<>();
++    for (int i = 0; i < ids.size(); i += CHUNK) {
++      jdbc.sql(OBSERVATIONS).param("ids", ids.subList(i, Math.min(i + CHUNK, ids.size()))).query(rs -> {
++        observations.put(rs.getLong(1), new ChangeReason.Obs(rs.getInt(2) == 1, rs.getInt(3) == 1,
++            rs.getObject(4, OffsetDateTime.class), rs.getInt(5) == 1));
++      });
+     }
++    return new ChangeReason.Side(head.methodologyVersionId(), head.scopeKey(), observations);
+   }
+ }
+diff --git a/backend/smg-app/src/main/java/com/smg/publication/RatingController.java b/backend/smg-app/src/main/java/com/smg/publication/RatingController.java
+new file mode 100644
+index 0000000..a14b447
+--- /dev/null
++++ b/backend/smg-app/src/main/java/com/smg/publication/RatingController.java
+@@ -0,0 +1,159 @@
++package com.smg.publication;
++
++import static com.smg.audit.AuditService.Category.CONFIG;
++import static com.smg.audit.AuditService.Outcome.DENIED;
++import static com.smg.audit.AuditService.Outcome.SUCCESS;
++
++import com.smg.audit.AuditService;
++import jakarta.validation.Valid;
++import jakarta.validation.constraints.DecimalMax;
++import jakarta.validation.constraints.DecimalMin;
++import jakarta.validation.constraints.Digits;
++import jakarta.validation.constraints.NotBlank;
++import jakarta.validation.constraints.NotNull;
++import jakarta.validation.constraints.Pattern;
++import jakarta.validation.constraints.Size;
++import java.math.BigDecimal;
++import java.time.Clock;
++import java.time.OffsetDateTime;
++import java.util.List;
++import org.springframework.http.HttpStatus;
++import org.springframework.jdbc.core.simple.JdbcClient;
++import org.springframework.jdbc.support.GeneratedKeyHolder;
++import org.springframework.jdbc.support.KeyHolder;
++import org.springframework.security.access.prepost.PreAuthorize;
++import org.springframework.security.core.Authentication;
++import org.springframework.transaction.PlatformTransactionManager;
++import org.springframework.transaction.support.TransactionTemplate;
++import org.springframework.web.bind.annotation.GetMapping;
++import org.springframework.web.bind.annotation.PathVariable;
++import org.springframework.web.bind.annotation.PostMapping;
++import org.springframework.web.bind.annotation.RequestBody;
++import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.ResponseStatus;
++import org.springframework.web.bind.annotation.RestController;
++import org.springframework.web.server.ResponseStatusException;
++
++/**
++ * Optional human ratings of a result (PR-F032), insert-only and audited; they never change the automated score.
++ * SELF and MANAGER ratings are ADVISORY. An OFFICIAL rating is OFFICIAL_PENDING until another user with
++ * APPROVE_OFFICIAL_RATING approves or rejects it; the decision is a new row. A refused self-decision is audited.
++ */
++@RestController
++@RequestMapping("/api/v1")
++class RatingController {
++  record NewRating(@NotNull @Pattern(regexp = "SELF|MANAGER|OFFICIAL") String kind,
++      @NotNull @DecimalMin("0") @DecimalMax("10") @Digits(integer = 2, fraction = 2) BigDecimal rating,
++      @NotBlank @Size(max = 2000) String rationale) {
++  }
++
++  record Decision(@NotBlank @Size(max = 2000) String rationale) {
++  }
++
++  record Rating(long id, long scoreId, String rater, String kind, BigDecimal rating, String state, String rationale,
++      Long decidesId, OffsetDateTime createdAt) {
++  }
++
++  private record Pending(long scoreId, long raterId, BigDecimal rating, String ratingState) {
++  }
++
++  private static final String COLUMNS = "SELECT h.id, h.score_id, u.username AS rater, h.kind, h.rating, "
++      + "h.rating_state AS state, h.rationale, h.decides_id, h.created_at FROM human_rating h "
++      + "JOIN app_user u ON u.id = h.rater_id";
++
++  private final JdbcClient jdbc;
++  private final TransactionTemplate tx;
++  private final AuditService audit;
++  private final Clock clock;
++
++  RatingController(JdbcClient jdbc, PlatformTransactionManager txManager, AuditService audit, Clock clock) {
++    this.jdbc = jdbc;
++    this.tx = new TransactionTemplate(txManager);
++    this.audit = audit;
++    this.clock = clock;
++  }
++
++  @GetMapping("/competency-results/{scoreId}/ratings")
++  @PreAuthorize("hasAuthority('VIEW_ASSESSMENTS')")
++  List<Rating> ratings(@PathVariable("scoreId") long scoreId) {
++    requireScore(scoreId);
++    return jdbc.sql(COLUMNS + " WHERE h.score_id = ? ORDER BY h.id").param(scoreId).query(Rating.class).list();
++  }
++
++  @PostMapping("/competency-results/{scoreId}/ratings")
++  @PreAuthorize("hasAuthority('VIEW_ASSESSMENTS')")
++  @ResponseStatus(HttpStatus.CREATED)
++  Rating rate(@PathVariable("scoreId") long scoreId, @Valid @RequestBody NewRating body, Authentication auth) {
++    return tx.execute(s -> {
++      requireScore(scoreId);
++      String state = body.kind().equals("OFFICIAL") ? "OFFICIAL_PENDING" : "ADVISORY";
++      long id = insert(scoreId, auth.getName(), body.kind(), body.rating(), state, body.rationale(), null);
++      audit.record(CONFIG, "RATING_" + state, SUCCESS, auth.getName(), "HUMAN_RATING", String.valueOf(id),
++          body.rationale());
++      return byId(id);
++    });
++  }
++
++  @PostMapping("/ratings/{id}/approve")
++  @PreAuthorize("hasAuthority('APPROVE_OFFICIAL_RATING')")
++  Rating approve(@PathVariable("id") long id, @Valid @RequestBody Decision body, Authentication auth) {
++    return decide(id, auth.getName(), "OFFICIAL_APPROVED", body.rationale());
++  }
++
++  @PostMapping("/ratings/{id}/reject")
++  @PreAuthorize("hasAuthority('APPROVE_OFFICIAL_RATING')")
++  Rating reject(@PathVariable("id") long id, @Valid @RequestBody Decision body, Authentication auth) {
++    return decide(id, auth.getName(), "OFFICIAL_REJECTED", body.rationale());
++  }
++
++  private Rating decide(long id, String actor, String state, String rationale) {
++    try {
++      return tx.execute(s -> {
++        Pending p = jdbc.sql("SELECT score_id, rater_id, rating, rating_state FROM human_rating WHERE id = ? "
++            + "FOR UPDATE").param(id).query(Pending.class).optional()
++            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown rating"));
++        if (!p.ratingState().equals("OFFICIAL_PENDING")
++            || jdbc.sql("SELECT COUNT(*) FROM human_rating WHERE decides_id = ?").param(id).query(Long.class)
++                .single() > 0) {
++          throw new ResponseStatusException(HttpStatus.CONFLICT, "Only an undecided OFFICIAL_PENDING rating can be "
++              + "decided");
++        }
++        if (userId(actor) == p.raterId()) {
++          throw new ResponseStatusException(HttpStatus.FORBIDDEN, "The rater cannot decide on their own rating");
++        }
++        long decision = insert(p.scoreId(), actor, "OFFICIAL", p.rating(), state, rationale, id);
++        audit.record(CONFIG, "RATING_" + state, SUCCESS, actor, "HUMAN_RATING", String.valueOf(id), rationale);
++        return byId(decision);
++      });
++    } catch (ResponseStatusException e) {
++      if (e.getStatusCode().equals(HttpStatus.FORBIDDEN)) {
++        audit.record(CONFIG, "RATING_" + state, DENIED, actor, "HUMAN_RATING", String.valueOf(id), e.getReason());
++      }
++      throw e;
++    }
++  }
++
++  private void requireScore(long scoreId) {
++    if (jdbc.sql("SELECT COUNT(*) FROM competency_score WHERE id = ?").param(scoreId).query(Long.class).single() == 0) {
++      throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown competency result");
++    }
++  }
++
++  private long insert(long scoreId, String actor, String kind, BigDecimal rating, String state, String rationale,
++      Long decides) {
++    KeyHolder key = new GeneratedKeyHolder();
++    jdbc.sql("INSERT INTO human_rating (score_id, rater_id, kind, rating, rating_state, rationale, decides_id, "
++        + "created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
++        .params(scoreId, userId(actor), kind, rating, state, rationale, decides, OffsetDateTime.now(clock))
++        .update(key, "id");
++    return key.getKey().longValue();
++  }
++
++  private Rating byId(long id) {
++    return jdbc.sql(COLUMNS + " WHERE h.id = ?").param(id).query(Rating.class).single();
++  }
++
++  private long userId(String username) {
++    return jdbc.sql("SELECT id FROM app_user WHERE username = ?").param(username).query(Long.class).single();
++  }
++}
+diff --git a/backend/smg-app/src/test/java/com/smg/publication/ChangeReasonTest.java b/backend/smg-app/src/test/java/com/smg/publication/ChangeReasonTest.java
+new file mode 100644
+index 0000000..b537e44
+--- /dev/null
++++ b/backend/smg-app/src/test/java/com/smg/publication/ChangeReasonTest.java
+@@ -0,0 +1,67 @@
++package com.smg.publication;
++
++import static org.assertj.core.api.Assertions.assertThat;
++
++import com.smg.publication.ChangeReason.Obs;
++import com.smg.publication.ChangeReason.Side;
++import java.time.OffsetDateTime;
++import java.time.ZoneOffset;
++import java.util.Map;
++import org.junit.jupiter.api.Test;
++
++/** Each reason rule and the order in which they apply (invariant 6). */
++class ChangeReasonTest {
++  static final OffsetDateTime MARK = OffsetDateTime.of(2026, 5, 1, 0, 0, 0, 0, ZoneOffset.UTC);
++  static final Obs OLD = new Obs(false, false, MARK.minusDays(10), false);
++  static final Obs NEW = new Obs(false, false, MARK, false); // at the watermark: not older, so not late
++  static final Obs LATE = new Obs(false, false, MARK.minusNanos(1000), false);
++  static final Obs LATE_SONAR = new Obs(false, false, MARK.minusDays(1), true);
++  static final Obs NEW_SONAR = new Obs(false, false, MARK.plusDays(1), true);
++  static final Obs CORRECTION = new Obs(true, false, MARK.minusDays(10), false);
++  static final Obs SUPERSEDED = new Obs(false, true, MARK.minusDays(10), false);
++
++  static Side side(long methodology, String scope, Map<Long, Obs> obs) {
++    return new Side(methodology, scope, obs);
++  }
++
++  static String reason(Map<Long, Obs> from, Map<Long, Obs> to) {
++    return ChangeReason.of(side(1, "k", from), side(1, "k", to), MARK);
++  }
++
++  @Test
++  void methodologyThenScopeComeFirst() {
++    Map<Long, Obs> late = Map.of(1L, LATE);
++    assertThat(ChangeReason.of(side(1, "k", Map.of()), side(2, "j", late), MARK)).isEqualTo("METHODOLOGY_CHANGE");
++    assertThat(ChangeReason.of(side(1, "k", Map.of()), side(1, "j", late), MARK)).isEqualTo("SCOPE_CHANGE");
++  }
++
++  @Test
++  void anAddedCorrectionOrADroppedSupersededObservationIsACorrection() {
++    assertThat(reason(Map.of(1L, OLD), Map.of(1L, OLD, 2L, CORRECTION))).isEqualTo("EVIDENCE_CORRECTION");
++    assertThat(reason(Map.of(1L, OLD, 2L, SUPERSEDED), Map.of(1L, OLD))).isEqualTo("EVIDENCE_CORRECTION");
++    assertThat(reason(Map.of(1L, OLD, 2L, LATE), Map.of(1L, OLD, 3L, CORRECTION))).isEqualTo("EVIDENCE_CORRECTION");
++  }
++
++  /** A kept correction or a kept superseded flag is not a new correction; a dropped plain one is recency. */
++  @Test
++  void keptOrPlainDroppedObservationsAreNotCorrections() {
++    assertThat(reason(Map.of(1L, CORRECTION), Map.of(1L, CORRECTION))).isEqualTo("RECENCY_CONFIDENCE_ONLY");
++    assertThat(reason(Map.of(1L, SUPERSEDED), Map.of(1L, SUPERSEDED))).isEqualTo("RECENCY_CONFIDENCE_ONLY");
++    assertThat(reason(Map.of(1L, OLD, 2L, CORRECTION), Map.of(1L, OLD))).isEqualTo("RECENCY_CONFIDENCE_ONLY");
++  }
++
++  @Test
++  void addedEvidenceOlderThanTheWatermarkIsBackfillOrALateSonarFinding() {
++    assertThat(reason(Map.of(1L, OLD), Map.of(1L, OLD, 2L, LATE))).isEqualTo("HISTORICAL_BACKFILL");
++    assertThat(reason(Map.of(1L, OLD), Map.of(1L, OLD, 2L, LATE, 3L, LATE_SONAR))).isEqualTo("LATE_SONAR_FINDING");
++    assertThat(reason(Map.of(1L, OLD), Map.of(1L, OLD, 2L, LATE, 3L, NEW_SONAR))).isEqualTo("HISTORICAL_BACKFILL");
++  }
++
++  @Test
++  void newerEvidenceIsANewDemonstrationAndNoAddedEvidenceIsRecency() {
++    assertThat(reason(Map.of(1L, OLD), Map.of(1L, OLD, 2L, NEW))).isEqualTo("NEW_DEMONSTRATION");
++    assertThat(reason(Map.of(), Map.of(2L, NEW_SONAR))).isEqualTo("NEW_DEMONSTRATION");
++    assertThat(reason(Map.of(1L, OLD), Map.of(1L, OLD))).isEqualTo("RECENCY_CONFIDENCE_ONLY");
++    assertThat(reason(Map.of(), Map.of())).isEqualTo("RECENCY_CONFIDENCE_ONLY");
++  }
++}
+diff --git a/backend/smg-app/src/test/java/com/smg/publication/ProgressionApiTest.java b/backend/smg-app/src/test/java/com/smg/publication/ProgressionApiTest.java
+new file mode 100644
+index 0000000..1346454
+--- /dev/null
++++ b/backend/smg-app/src/test/java/com/smg/publication/ProgressionApiTest.java
+@@ -0,0 +1,66 @@
++package com.smg.publication;
++
++import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
++import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
++import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
++import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
++
++import jakarta.servlet.http.Cookie;
++import org.junit.jupiter.api.Test;
++import org.springframework.beans.factory.annotation.Autowired;
++import org.springframework.boot.test.context.SpringBootTest;
++import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
++import org.springframework.http.MediaType;
++import org.springframework.test.context.ActiveProfiles;
++import org.springframework.test.web.servlet.MockMvc;
++import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
++
++/** HTTP boundary of progression and ratings: permissions, body and parameter validation, unknown ids. Writes nothing. */
++@SpringBootTest(classes = com.smg.app.SmgApplication.class)
++@AutoConfigureMockMvc
++@ActiveProfiles("test")
++class ProgressionApiTest {
++  static final String RATING = "{\"kind\":\"OFFICIAL\",\"rating\":7.5,\"rationale\":\"r\"}";
++  @Autowired MockMvc mvc;
++
++  MockHttpServletRequestBuilder as(MockHttpServletRequestBuilder b, String permission) {
++    return b.with(user("t25-viewer").authorities(() -> permission)).cookie(new Cookie("XSRF-TOKEN", "t"))
++        .header("X-XSRF-TOKEN", "t").contentType(MediaType.APPLICATION_JSON);
++  }
++
++  @Test
++  void eachEndpointNeedsItsPermission() throws Exception {
++    mvc.perform(as(get("/api/v1/developers/1/progression?competencyId=1"), "RUN_ASSESSMENT"))
++        .andExpect(status().isForbidden());
++    mvc.perform(as(get("/api/v1/competency-results/1/ratings"), "RUN_ASSESSMENT")).andExpect(status().isForbidden());
++    mvc.perform(as(post("/api/v1/competency-results/1/ratings").content(RATING), "APPROVE_OFFICIAL_RATING"))
++        .andExpect(status().isForbidden());
++    for (String action : new String[] {"approve", "reject"}) {
++      mvc.perform(as(post("/api/v1/ratings/1/" + action).content("{\"rationale\":\"r\"}"), "VIEW_ASSESSMENTS"))
++          .andExpect(status().isForbidden());
++    }
++  }
++
++  @Test
++  void invalidInputAndUnknownIdsAreRefused() throws Exception {
++    mvc.perform(as(get("/api/v1/developers/1/progression"), "VIEW_ASSESSMENTS")).andExpect(status().isBadRequest());
++    mvc.perform(as(get("/api/v1/developers/1/progression?competencyId=0"), "VIEW_ASSESSMENTS"))
++        .andExpect(status().isBadRequest());
++    mvc.perform(as(get("/api/v1/developers/1/progression?competencyId=1&size=201"), "VIEW_ASSESSMENTS"))
++        .andExpect(status().isBadRequest());
++    mvc.perform(as(get("/api/v1/developers/999999999/progression?competencyId=1"), "VIEW_ASSESSMENTS"))
++        .andExpect(status().isNotFound());
++    mvc.perform(as(get("/api/v1/competency-results/999999999/ratings"), "VIEW_ASSESSMENTS"))
++        .andExpect(status().isNotFound());
++    for (String body : new String[] {"{\"kind\":\"PEER\",\"rating\":5,\"rationale\":\"r\"}",
++        "{\"kind\":\"SELF\",\"rating\":10.5,\"rationale\":\"r\"}", "{\"kind\":\"SELF\",\"rating\":5,\"rationale\":\" \"}",
++        "{\"kind\":\"SELF\",\"rating\":5.555,\"rationale\":\"r\"}", "{\"rating\":5,\"rationale\":\"r\"}"}) {
++      mvc.perform(as(post("/api/v1/competency-results/1/ratings").content(body), "VIEW_ASSESSMENTS"))
++          .andExpect(status().isBadRequest());
++    }
++    mvc.perform(as(post("/api/v1/ratings/1/approve").content("{\"rationale\":\"\"}"), "APPROVE_OFFICIAL_RATING"))
++        .andExpect(status().isBadRequest());
++    mvc.perform(as(post("/api/v1/ratings/999999999/reject").content("{\"rationale\":\"r\"}"),
++        "APPROVE_OFFICIAL_RATING")).andExpect(status().isNotFound());
++  }
++}
+diff --git a/backend/smg-app/src/test/java/com/smg/publication/ProgressionTest.java b/backend/smg-app/src/test/java/com/smg/publication/ProgressionTest.java
+new file mode 100644
+index 0000000..5c3761a
+--- /dev/null
++++ b/backend/smg-app/src/test/java/com/smg/publication/ProgressionTest.java
+@@ -0,0 +1,209 @@
++package com.smg.publication;
++
++import static com.smg.publication.PublicationDb.CUTOFF;
++import static com.smg.publication.PublicationDb.NOW;
++import static org.assertj.core.api.Assertions.assertThat;
++import static org.assertj.core.api.Assertions.assertThatThrownBy;
++
++import com.smg.publication.ProgressionController.Change;
++import com.smg.publication.ProgressionController.MethodologyBreak;
++import com.smg.publication.ProgressionController.Point;
++import com.smg.publication.PublicationController.Page;
++import java.math.BigDecimal;
++import java.time.OffsetDateTime;
++import java.time.ZoneOffset;
++import java.util.List;
++import org.junit.jupiter.api.AfterEach;
++import org.junit.jupiter.api.Test;
++import org.springframework.web.server.ResponseStatusException;
++
++/** Change reasons on canonical replacement (invariant 6), AT-12, AT-13 and the progression read (PR-F031). */
++class ProgressionTest {
++  static final String ORG = "{\"months\":12}";
++  static final OffsetDateTime T1 = OffsetDateTime.of(2026, 6, 1, 1, 0, 0, 0, ZoneOffset.UTC);
++  final PublicationDb db = new PublicationDb();
++  final ProgressionController api = new ProgressionController(db.jdbc);
++  final long[] scores = new long[5];
++  final long[] runs = new long[5];
++
++  @AfterEach
++  void close() {
++    db.close();
++  }
++
++  static OffsetDateTime t(int hour) {
++    return T1.plusHours(hour);
++  }
++
++  long publish(int hour, long methodology, String scopeKey, String... tasks) {
++    long run = db.run(ORG, "BASELINE", scopeKey, tasks.length == 0 ? new String[] {"SUCCEEDED"} : tasks);
++    db.publish(run, methodology, t(hour));
++    return run;
++  }
++
++  List<String> reasons() {
++    return db.jdbc.sql("SELECT from_score_id || '>' || to_score_id || ' ' || reason FROM score_change_reason "
++        + "ORDER BY id").query(String.class).list();
++  }
++
++  List<Long> snapshotScores(long run) {
++    return db.jdbc.sql("SELECT x.score_id FROM snapshot_result x JOIN assessment_snapshot n ON n.id = x.snapshot_id "
++        + "WHERE n.run_id = ? ORDER BY x.score_id").param(run).query(Long.class).list();
++  }
++
++  long snapshot(long run) {
++    return db.count("SELECT id FROM assessment_snapshot WHERE run_id = ?", run);
++  }
++
++  /**
++   * ann / competency A under the pilot methodology: a first score, a historical backfill (provisional run), a
++   * correction, a new demonstration and a recency-only rescore.
++   */
++  void history() {
++    long c1 = db.contribution(db.observation(CUTOFF.minusDays(30), null), db.ann, db.competencyA, db.pilot);
++    long o1 = db.jdbc.sql("SELECT m.observation_id FROM competency_contribution c JOIN observation_competency_map m "
++        + "ON m.id = c.map_id WHERE c.id = ?").param(c1).query(Long.class).single();
++    scores[0] = db.scoreWith(db.ann, db.competencyA, "k", db.pilot, t(0), c1);
++    runs[0] = publish(0, db.pilot, "k");
++    long c2 = db.contribution(db.observation(CUTOFF.minusDays(60), null), db.ann, db.competencyA, db.pilot);
++    scores[1] = db.scoreWith(db.ann, db.competencyA, "k", db.pilot, t(1), c1, c2);
++    runs[1] = publish(1, db.pilot, "k", "SUCCEEDED", "FAILED_TERMINAL");
++    long c3 = db.contribution(db.observation(CUTOFF.minusDays(30), o1), db.ann, db.competencyA, db.pilot);
++    scores[2] = db.scoreWith(db.ann, db.competencyA, "k", db.pilot, t(2), c2, c3);
++    runs[2] = publish(2, db.pilot, "k");
++    long c4 = db.contribution(db.observation(CUTOFF, null), db.ann, db.competencyA, db.pilot);
++    scores[3] = db.scoreWith(db.ann, db.competencyA, "k", db.pilot, t(3), c2, c3, c4);
++    runs[3] = publish(3, db.pilot, "k");
++    scores[4] = db.scoreWith(db.ann, db.competencyA, "k", db.pilot, t(4), c2, c3, c4);
++    runs[4] = publish(4, db.pilot, "k");
++  }
++
++  @Test
++  void eachReplacementRecordsItsReasonAndTheFirstPublicationNone() {
++    history();
++    assertThat(reasons()).containsExactly(
++        scores[0] + ">" + scores[1] + " HISTORICAL_BACKFILL",
++        scores[1] + ">" + scores[2] + " EVIDENCE_CORRECTION",
++        scores[2] + ">" + scores[3] + " NEW_DEMONSTRATION",
++        scores[3] + ">" + scores[4] + " RECENCY_CONFIDENCE_ONLY");
++    assertThat(db.count("SELECT COUNT(*) FROM score_change_reason WHERE created_at = ?", NOW)).isEqualTo(4);
++    assertThat(db.count("SELECT COUNT(*) FROM method_comparison_marker")).isZero();
++  }
++
++  /** AT-12: the backfill refreshes the current profile, labels the change, and leaves the first snapshot intact. */
++  @Test
++  void aBackfillLeavesTheOriginalSnapshotUnchanged() {
++    history();
++    assertThat(snapshotScores(runs[0])).containsExactly(scores[0]);
++    assertThat(snapshotScores(runs[1])).containsExactly(scores[1]);
++    assertThat(db.jdbc.sql("SELECT explanation_json FROM competency_score WHERE id = ?").param(scores[0])
++        .query(String.class).single()).isEqualTo("{\"contributions\":["
++            + db.count("SELECT MIN(id) FROM competency_contribution") + "]}");
++    assertThat(db.count("SELECT score_id FROM canonical_current_profile")).isEqualTo(scores[4]);
++  }
++
++  /** An older analysis does not move the projection, so it records no reason. */
++  @Test
++  void anOlderPublicationRecordsNothing() {
++    history();
++    long older = db.scoreWith(db.ann, db.competencyA, "k", db.pilot, t(-1));
++    publish(-1, db.pilot, "k");
++    assertThat(reasons()).hasSize(4);
++    assertThat(db.count("SELECT score_id FROM canonical_current_profile")).isEqualTo(scores[4]);
++  }
++
++  @Test
++  void aLateSonarFindingIsLabelled() {
++    long first = db.scoreWith(db.ann, db.competencyA, "k", db.pilot, t(0));
++    publish(0, db.pilot, "k");
++    long sonar = db.contribution(db.sonarObservation(CUTOFF.minusDays(1)), db.ann, db.competencyA, db.pilot);
++    long second = db.scoreWith(db.ann, db.competencyA, "k", db.pilot, t(1), sonar);
++    publish(1, db.pilot, "k");
++    assertThat(reasons()).containsExactly(first + ">" + second + " LATE_SONAR_FINDING");
++  }
++
++  @Test
++  void aDifferentScopeKeyIsAScopeChange() {
++    long first = db.scoreWith(db.ann, db.competencyA, "k", db.pilot, t(0));
++    publish(0, db.pilot, "k");
++    long second = db.scoreWith(db.ann, db.competencyA, "k2", db.pilot, t(1));
++    publish(1, db.pilot, "k2");
++    assertThat(reasons()).containsExactly(first + ">" + second + " SCOPE_CHANGE");
++  }
++
++  /**
++   * AT-13: moving to a new methodology labels each change and marks the new snapshot once per old methodology;
++   * earlier snapshots keep their results and get no marker.
++   */
++  @Test
++  void aMethodologyChangeMarksTheNewSnapshotAndLeavesHistoryUnchanged() {
++    long m2 = db.methodology("m2", false);
++    long m3 = db.methodology("m3", false);
++    long annA = db.scoreWith(db.ann, db.competencyA, "k", db.pilot, t(0));
++    long annB = db.scoreWith(db.ann, db.competencyB, "k", db.pilot, t(0));
++    long first = publish(0, db.pilot, "k");
++    long bobA = db.scoreWith(db.bob, db.competencyA, "k", m2, t(1));
++    long second = publish(1, m2, "k");
++    long[] next = {db.scoreWith(db.ann, db.competencyA, "k", m3, t(2)),
++        db.scoreWith(db.ann, db.competencyB, "k", m3, t(2)), db.scoreWith(db.bob, db.competencyA, "k", m3, t(2))};
++    long third = publish(2, m3, "k");
++    assertThat(reasons()).containsExactlyInAnyOrder(annA + ">" + next[0] + " METHODOLOGY_CHANGE",
++        annB + ">" + next[1] + " METHODOLOGY_CHANGE", bobA + ">" + next[2] + " METHODOLOGY_CHANGE");
++    assertThat(db.jdbc.sql("SELECT snapshot_id || ' ' || old_methodology_id || ' ' || new_methodology_id FROM "
++        + "method_comparison_marker ORDER BY old_methodology_id").query(String.class).list())
++        .containsExactly(snapshot(third) + " " + db.pilot + " " + m3, snapshot(third) + " " + m2 + " " + m3);
++    assertThat(snapshotScores(first)).containsExactly(annA, annB);
++    assertThat(snapshotScores(second)).containsExactly(bobA);
++  }
++
++  @Test
++  void progressionShowsValuesReasonsBreaksAndEvidenceLinks() {
++    history();
++    long m2 = db.methodology("m2", false);
++    long insufficient = db.score(db.ann, db.competencyA, "k", m2, t(5), "INSUFFICIENT");
++    long last = publish(5, m2, "k");
++    db.scoreWith(db.ann, db.competencyB, "k", db.pilot, t(6)); // other competency: not in the series
++    publish(6, db.pilot, "k");
++    Page<Point> page = api.progression(db.ann, db.competencyA, 0, 50);
++    assertThat(page.total()).isEqualTo(6);
++    assertThat(page.items()).extracting(Point::scoreId).containsExactly(scores[0], scores[1], scores[2], scores[3],
++        scores[4], insufficient);
++    assertThat(page.items()).extracting(Point::provisional).containsExactly(false, true, false, false, false, false);
++    Point first = page.items().get(0);
++    assertThat(first.snapshotId()).isEqualTo(snapshot(runs[0]));
++    assertThat(first.runId()).isEqualTo(runs[0]);
++    assertThat(first.finalizedAt().toInstant()).isEqualTo(NOW.toInstant());
++    assertThat(first.evidenceState()).isEqualTo("VERIFIED");
++    assertThat(first.proficiency()).isEqualByComparingTo(new BigDecimal("5"));
++    assertThat(first.eci()).isEqualByComparingTo(new BigDecimal("50"));
++    assertThat(first.insufficientReason()).isNull();
++    assertThat(first.methodologyId()).isEqualTo(db.pilot);
++    assertThat(first.scopeKey()).isEqualTo("k");
++    assertThat(first.asOf()).isEqualTo(t(0));
++    assertThat(first.changes()).isEmpty();
++    assertThat(first.methodologyBreaks()).isEmpty();
++    assertThat(first.evidence()).isEqualTo("/api/v1/competency-results/" + scores[0] + "/evidence");
++    assertThat(page.items().get(1).changes()).containsExactly(new Change(scores[0], "HISTORICAL_BACKFILL"));
++    assertThat(page.items().get(4).changes()).containsExactly(new Change(scores[3], "RECENCY_CONFIDENCE_ONLY"));
++    Point broken = page.items().get(5);
++    assertThat(broken.snapshotId()).isEqualTo(snapshot(last));
++    assertThat(broken.proficiency()).isNull();
++    assertThat(broken.insufficientReason()).isEqualTo("INSUFFICIENT_EVIDENCE");
++    assertThat(broken.changes()).containsExactly(new Change(scores[4], "METHODOLOGY_CHANGE"));
++    assertThat(broken.methodologyBreaks()).containsExactly(new MethodologyBreak(db.pilot, m2));
++    Page<Point> second = api.progression(db.ann, db.competencyA, 1, 4);
++    assertThat(second.items()).extracting(Point::scoreId).containsExactly(scores[4], insufficient);
++    assertThat(second.total()).isEqualTo(6);
++    assertThat(second.page()).isEqualTo(1);
++    assertThat(second.size()).isEqualTo(4);
++  }
++
++  @Test
++  void anEmptySeriesAndAnUnknownDeveloper() {
++    Page<Point> empty = api.progression(db.bob, db.competencyA, 0, 10);
++    assertThat(empty.items()).isEmpty();
++    assertThat(empty.total()).isZero();
++    assertThatThrownBy(() -> api.progression(-1, db.competencyA, 0, 10)).isInstanceOf(ResponseStatusException.class)
++        .hasMessageContaining("404");
++  }
++}
+diff --git a/backend/smg-app/src/test/java/com/smg/publication/PublicationDb.java b/backend/smg-app/src/test/java/com/smg/publication/PublicationDb.java
+index fbd779e..e152a52 100644
+--- a/backend/smg-app/src/test/java/com/smg/publication/PublicationDb.java
++++ b/backend/smg-app/src/test/java/com/smg/publication/PublicationDb.java
+@@ -35,6 +35,9 @@ final class PublicationDb implements AutoCloseable {
+   final long competencyA;
+   final long competencyB;
+   private long taskSeq;
++  private long endpoint;
++  private long modelConfig;
++  private long sourceSeq;
+ 
+   PublicationDb() {
+     ds.setJdbcUrl("jdbc:h2:mem:pub" + UUID.randomUUID() + ";MODE=Oracle;LOCK_TIMEOUT=10000");
+@@ -43,7 +46,7 @@ final class PublicationDb implements AutoCloseable {
+     jdbc = JdbcClient.create(ds);
+     tx = new TransactionTemplate(new DataSourceTransactionManager(ds));
+     publication = new Publication(ds, Clock.fixed(NOW.toInstant(), ZoneOffset.UTC));
+-    long endpoint = insert("INSERT INTO source_endpoint (kind, name, base_url) VALUES ('GITLAB', 'gl', "
++    endpoint = insert("INSERT INTO source_endpoint (kind, name, base_url) VALUES ('GITLAB', 'gl', "
+         + "'https://gl.example.internal')");
+     project = insert("INSERT INTO gitlab_project (endpoint_id, gitlab_project_id, path_with_namespace, status) "
+         + "VALUES (?, 1, 'g/a', 'ACTIVE')", endpoint);
+@@ -99,6 +102,66 @@ final class PublicationDb implements AutoCloseable {
+         insufficient ? "{\"reason\":\"INSUFFICIENT_EVIDENCE\",\"failed\":[\"minSources\"]}" : "{}");
+   }
+ 
++  /** A score whose explanation lists {@code contributions} (as the scorer writes it). */
++  long scoreWith(long developer, long competency, String scopeKey, long methodology, OffsetDateTime asOf,
++      long... contributions) {
++    return insert("INSERT INTO competency_score (developer_id, competency_id, scope_key, methodology_version_id, "
++        + "as_of, proficiency, eci, evidence_state, explanation_json) VALUES (?, ?, ?, ?, ?, 5, 50, 'VERIFIED', ?)",
++        developer, competency, scopeKey, methodology, LocalDateTime.ofInstant(asOf.toInstant(), ZoneOffset.UTC),
++        "{\"contributions\":" + Arrays.toString(contributions).replace(" ", "") + "}");
++  }
++
++  /** An observation on a new GitLab merge request whose source event is at {@code eventTime}. */
++  long observation(OffsetDateTime eventTime, Long supersedes) {
++    long n = ++sourceSeq;
++    long object = insert("INSERT INTO source_object (endpoint_id, project_id, object_type, external_id) "
++        + "VALUES (?, ?, 'MERGE_REQUEST', ?)", endpoint, project, "mr-" + n);
++    long cursor = jdbc.sql("SELECT id FROM source_sync_cursor WHERE project_id = ?").param(project).query(Long.class)
++        .optional().orElseGet(() -> insert("INSERT INTO source_sync_cursor (endpoint_id, project_id, cursor_type) "
++            + "VALUES (?, ?, 'MERGE_REQUEST')", endpoint, project));
++    long batch = insert("INSERT INTO collection_batch (cursor_id, object_count, started_at, finished_at) "
++        + "VALUES (?, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)", cursor);
++    return observe(object, batch, eventTime, supersedes);
++  }
++
++  /** Once per database (one link per project): an observation on a new Sonar issue of the project's link, whose source event is at {@code eventTime}. */
++  long sonarObservation(OffsetDateTime eventTime) {
++    long n = ++sourceSeq;
++    long user = insert("INSERT INTO app_user (username, display_name, password_hash) VALUES (?, 'S', 'x')", "s" + n);
++    long link = insert("INSERT INTO sonar_project_link (endpoint_id, project_id, gitlab_project_ref, "
++        + "sonar_project_key, created_by) VALUES (?, ?, ?, ?, ?)", endpoint, project, "g/s" + n, "s" + n, user);
++    long cursor = insert("INSERT INTO sonar_cursor (endpoint_id, project_key) VALUES (?, ?)", endpoint, "s" + n);
++    long batch = insert("INSERT INTO collection_batch (sonar_cursor_id, object_count, started_at, finished_at) "
++        + "VALUES (?, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)", cursor);
++    long object = insert("INSERT INTO source_object (endpoint_id, sonar_project_link_id, object_type, external_id) "
++        + "VALUES (?, ?, 'SONAR_ISSUE', ?)", endpoint, link, "issue-" + n);
++    return observe(object, batch, eventTime, null);
++  }
++
++  private long observe(long object, long batch, OffsetDateTime eventTime, Long supersedes) {
++    if (modelConfig == 0) {
++      modelConfig = insert("INSERT INTO model_config_version (model_identifier, endpoint_ref, prompt_version, "
++          + "schema_version, transport) VALUES ('qwen', 'https://q', 'evidence-1', 'finding-1', 'HTTPS')");
++    }
++    String fingerprint = String.format("%064d", ++sourceSeq);
++    long version = insert("INSERT INTO source_object_version (source_object_id, revision, content_fingerprint, "
++        + "event_time, updated_time, batch_id, payload_json, diff_complete) VALUES (?, 1, ?, ?, CURRENT_TIMESTAMP, ?, "
++        + "'{}', 1)", object, fingerprint, eventTime, batch);
++    return insert("INSERT INTO technical_observation (object_version_id, claim_type, facts_json, extractor_version, "
++        + "model_config_id, prompt_version, validator_version, input_fingerprint, supersedes_id) "
++        + "VALUES (?, 'C', '{}', 'x1', ?, 'p', 'v1', ?, ?)", version, modelConfig, fingerprint, supersedes);
++  }
++
++  /** {@code developer}'s contribution from {@code observation} to the first indicator of {@code competency}. */
++  long contribution(long observation, long developer, long competency, long methodology) {
++    long indicator = jdbc.sql("SELECT MIN(id) FROM competency_indicator WHERE competency_id = ?").param(competency)
++        .query(Long.class).single();
++    long map = insert("INSERT INTO observation_competency_map (observation_id, indicator_id, mapping_rule_version) "
++        + "VALUES (?, ?, ?)", observation, indicator, "r" + methodology);
++    return insert("INSERT INTO competency_contribution (map_id, methodology_version_id, developer_id, competency_id, "
++        + "contribution_value) VALUES (?, ?, ?, ?, 1)", map, methodology, developer, competency);
++  }
++
+   void publish(long run, long methodology, OffsetDateTime asOf) {
+     tx.executeWithoutResult(s -> publication.publish(run, methodology, asOf));
+   }
+diff --git a/backend/smg-app/src/test/java/com/smg/publication/RatingControllerTest.java b/backend/smg-app/src/test/java/com/smg/publication/RatingControllerTest.java
+new file mode 100644
+index 0000000..a7b27d8
+--- /dev/null
++++ b/backend/smg-app/src/test/java/com/smg/publication/RatingControllerTest.java
+@@ -0,0 +1,134 @@
++package com.smg.publication;
++
++import static com.smg.audit.AuditService.Category.CONFIG;
++import static com.smg.audit.AuditService.Outcome.DENIED;
++import static com.smg.audit.AuditService.Outcome.SUCCESS;
++import static com.smg.publication.PublicationDb.NOW;
++import static org.assertj.core.api.Assertions.assertThat;
++import static org.assertj.core.api.Assertions.assertThatThrownBy;
++import static org.mockito.ArgumentMatchers.any;
++import static org.mockito.Mockito.mock;
++import static org.mockito.Mockito.verify;
++import static org.mockito.Mockito.verifyNoInteractions;
++
++import com.smg.audit.AuditService;
++import com.smg.publication.RatingController.Decision;
++import com.smg.publication.RatingController.NewRating;
++import com.smg.publication.RatingController.Rating;
++import java.math.BigDecimal;
++import java.time.Clock;
++import java.time.ZoneOffset;
++import java.util.List;
++import org.junit.jupiter.api.AfterEach;
++import org.junit.jupiter.api.Test;
++import org.springframework.jdbc.datasource.DataSourceTransactionManager;
++import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
++import org.springframework.security.core.Authentication;
++import org.springframework.web.server.ResponseStatusException;
++
++/** PR-F032 lifecycle: advisory and official ratings, decision by another user, audit, and no effect on the score. */
++class RatingControllerTest {
++  final PublicationDb db = new PublicationDb();
++  final AuditService audit = mock(AuditService.class);
++  final RatingController api = new RatingController(db.jdbc, new DataSourceTransactionManager(db.ds), audit,
++      Clock.fixed(NOW.toInstant(), ZoneOffset.UTC));
++  final long score = db.score(db.ann, db.competencyA, "k", db.pilot, NOW, "VERIFIED");
++
++  RatingControllerTest() {
++    for (String user : new String[] {"mgr", "boss"}) {
++      db.insert("INSERT INTO app_user (username, display_name, password_hash) VALUES (?, ?, 'x')", user, user);
++    }
++  }
++
++  @AfterEach
++  void close() {
++    db.close();
++  }
++
++  static Authentication as(String user) {
++    return new UsernamePasswordAuthenticationToken(user, "x");
++  }
++
++  static NewRating rating(String kind) {
++    return new NewRating(kind, new BigDecimal("7.50"), "why " + kind);
++  }
++
++  static String status(Runnable call) {
++    try {
++      call.run();
++      return "none";
++    } catch (ResponseStatusException e) {
++      return e.getStatusCode().toString();
++    }
++  }
++
++  @Test
++  void selfAndManagerRatingsAreAdvisoryAndLeaveTheScoreAlone() {
++    Rating self = api.rate(score, rating("SELF"), as("mgr"));
++    assertThat(self).isEqualTo(new Rating(self.id(), score, "mgr", "SELF", new BigDecimal("7.50"), "ADVISORY",
++        "why SELF", null, self.createdAt()));
++    assertThat(self.createdAt().toInstant()).isEqualTo(NOW.toInstant());
++    Rating manager = api.rate(score, rating("MANAGER"), as("mgr"));
++    assertThat(manager.state()).isEqualTo("ADVISORY");
++    assertThat(api.ratings(score)).extracting(Rating::id).containsExactly(self.id(), manager.id());
++    verify(audit).record(CONFIG, "RATING_ADVISORY", SUCCESS, "mgr", "HUMAN_RATING", String.valueOf(self.id()),
++        "why SELF");
++    assertThat(db.jdbc.sql("SELECT proficiency FROM competency_score WHERE id = ?").param(score)
++        .query(BigDecimal.class).single()).isEqualByComparingTo("3.75");
++  }
++
++  @Test
++  void anOfficialRatingIsApprovedByAnotherUserAsANewRow() {
++    Rating pending = api.rate(score, rating("OFFICIAL"), as("mgr"));
++    assertThat(pending.state()).isEqualTo("OFFICIAL_PENDING");
++    verify(audit).record(CONFIG, "RATING_OFFICIAL_PENDING", SUCCESS, "mgr", "HUMAN_RATING",
++        String.valueOf(pending.id()), "why OFFICIAL");
++    Rating approved = api.approve(pending.id(), new Decision("agreed"), as("boss"));
++    assertThat(approved).isEqualTo(new Rating(approved.id(), score, "boss", "OFFICIAL", new BigDecimal("7.50"),
++        "OFFICIAL_APPROVED", "agreed", pending.id(), approved.createdAt()));
++    verify(audit).record(CONFIG, "RATING_OFFICIAL_APPROVED", SUCCESS, "boss", "HUMAN_RATING",
++        String.valueOf(pending.id()), "agreed");
++    assertThat(api.ratings(score)).extracting(Rating::state).containsExactly("OFFICIAL_PENDING", "OFFICIAL_APPROVED");
++    assertThat(status(() -> api.reject(pending.id(), new Decision("late"), as("boss")))).isEqualTo("409 CONFLICT");
++  }
++
++  @Test
++  void aRejectionIsRecordedAndOnlyPendingOfficialRatingsCanBeDecided() {
++    Rating pending = api.rate(score, rating("OFFICIAL"), as("mgr"));
++    Rating rejected = api.reject(pending.id(), new Decision("no"), as("boss"));
++    assertThat(rejected.state()).isEqualTo("OFFICIAL_REJECTED");
++    assertThat(rejected.decidesId()).isEqualTo(pending.id());
++    Rating advisory = api.rate(score, rating("MANAGER"), as("mgr"));
++    assertThat(status(() -> api.approve(advisory.id(), new Decision("x"), as("boss")))).isEqualTo("409 CONFLICT");
++    assertThat(status(() -> api.approve(rejected.id(), new Decision("x"), as("mgr")))).isEqualTo("409 CONFLICT");
++    assertThat(status(() -> api.approve(-1, new Decision("x"), as("boss")))).isEqualTo("404 NOT_FOUND");
++  }
++
++  @Test
++  void theRaterCannotDecideTheirOwnRatingAndTheRefusalIsAudited() {
++    Rating pending = api.rate(score, rating("OFFICIAL"), as("mgr"));
++    assertThat(status(() -> api.approve(pending.id(), new Decision("me"), as("mgr")))).isEqualTo("403 FORBIDDEN");
++    verify(audit).record(CONFIG, "RATING_OFFICIAL_APPROVED", DENIED, "mgr", "HUMAN_RATING",
++        String.valueOf(pending.id()), "The rater cannot decide on their own rating");
++    assertThat(status(() -> api.reject(pending.id(), new Decision("me"), as("mgr")))).isEqualTo("403 FORBIDDEN");
++    assertThat(api.ratings(score)).extracting(Rating::state).containsExactly("OFFICIAL_PENDING");
++  }
++
++  @Test
++  void unknownScoresAreRefusedAndNoRatingsIsAnEmptyList() {
++    assertThat(api.ratings(score)).isEqualTo(List.of());
++    assertThat(status(() -> api.ratings(-1))).isEqualTo("404 NOT_FOUND");
++    assertThat(status(() -> api.rate(-1, rating("SELF"), as("mgr")))).isEqualTo("404 NOT_FOUND");
++    assertThatThrownBy(() -> api.approve(-1, new Decision("x"), as("boss")))
++        .isInstanceOf(ResponseStatusException.class);
++    verifyNoInteractions(audit);
++    assertThat(db.count("SELECT COUNT(*) FROM human_rating")).isZero();
++  }
++
++  /** The audit after a refused decision is recorded only for 403, not for other refusals. */
++  @Test
++  void otherRefusalsAreNotAuditedAsDenied() {
++    assertThat(status(() -> api.reject(-1, new Decision("x"), as("boss")))).isEqualTo("404 NOT_FOUND");
++    verify(audit, org.mockito.Mockito.never()).record(any(), any(), any(), any(), any(), any(), any());
++  }
++}
+diff --git a/backend/smg-db/src/main/resources/db/migration/V26__progression_ratings.sql b/backend/smg-db/src/main/resources/db/migration/V26__progression_ratings.sql
+new file mode 100644
+index 0000000..b08013c
+--- /dev/null
++++ b/backend/smg-db/src/main/resources/db/migration/V26__progression_ratings.sql
+@@ -0,0 +1,59 @@
++-- T25 (PR-F028, PR-F031, PR-F032, PR-F042; DRD §8.3; invariants 5, 6): change reasons, methodology series breaks and
++-- optional human ratings. All three tables are insert-only.
++
++-- Why the canonical projection moved from one score to another (invariant 6). Written in the publication transaction.
++CREATE TABLE score_change_reason (
++  id            NUMBER(19) GENERATED BY DEFAULT AS IDENTITY,
++  from_score_id NUMBER(19) NOT NULL,
++  to_score_id   NUMBER(19) NOT NULL,
++  reason        VARCHAR2(32 CHAR) NOT NULL,
++  created_at    TIMESTAMP WITH TIME ZONE NOT NULL,
++  CONSTRAINT pk_score_change_reason PRIMARY KEY (id),
++  CONSTRAINT uq_score_change_reason UNIQUE (from_score_id, to_score_id),
++  CONSTRAINT fk_change_from_score FOREIGN KEY (from_score_id) REFERENCES competency_score (id),
++  CONSTRAINT fk_change_to_score FOREIGN KEY (to_score_id) REFERENCES competency_score (id),
++  CONSTRAINT ck_change_reason CHECK (reason IN ('NEW_DEMONSTRATION', 'EVIDENCE_CORRECTION', 'HISTORICAL_BACKFILL',
++    'SCOPE_CHANGE', 'METHODOLOGY_CHANGE', 'RECENCY_CONFIDENCE_ONLY', 'LATE_SONAR_FINDING'))
++);
++CREATE INDEX ix_change_to_score ON score_change_reason (to_score_id);
++
++-- Series break: the snapshot whose publication moved canonical scores from old_methodology_id to its own methodology.
++CREATE TABLE method_comparison_marker (
++  id                 NUMBER(19) GENERATED BY DEFAULT AS IDENTITY,
++  snapshot_id        NUMBER(19) NOT NULL,
++  old_methodology_id NUMBER(19) NOT NULL,
++  new_methodology_id NUMBER(19) NOT NULL,
++  CONSTRAINT pk_method_comparison_marker PRIMARY KEY (id),
++  CONSTRAINT uq_method_marker UNIQUE (snapshot_id, old_methodology_id),
++  CONSTRAINT fk_marker_snapshot FOREIGN KEY (snapshot_id) REFERENCES assessment_snapshot (id),
++  CONSTRAINT fk_marker_old_method FOREIGN KEY (old_methodology_id) REFERENCES methodology_version (id),
++  CONSTRAINT fk_marker_new_method FOREIGN KEY (new_methodology_id) REFERENCES methodology_version (id),
++  CONSTRAINT ck_marker_methods CHECK (old_methodology_id <> new_methodology_id)
++);
++
++-- Optional human rating of a result; never changes the automated score. SELF and MANAGER ratings are ADVISORY. An
++-- OFFICIAL rating starts OFFICIAL_PENDING; its decision is a new row (decides_id = the pending row, at most one) by
++-- another user holding APPROVE_OFFICIAL_RATING (seeded in V3 for OFFICIAL_RATING_APPROVER).
++CREATE TABLE human_rating (
++  id           NUMBER(19) GENERATED BY DEFAULT AS IDENTITY,
++  score_id     NUMBER(19) NOT NULL,
++  rater_id     NUMBER(19) NOT NULL,
++  kind         VARCHAR2(16 CHAR) NOT NULL,
++  rating       NUMBER(4, 2) NOT NULL,
++  rating_state VARCHAR2(20 CHAR) NOT NULL,
++  rationale    VARCHAR2(2000 CHAR) NOT NULL,
++  decides_id   NUMBER(19),
++  created_at   TIMESTAMP WITH TIME ZONE NOT NULL,
++  CONSTRAINT pk_human_rating PRIMARY KEY (id),
++  CONSTRAINT uq_human_rating_decides UNIQUE (decides_id),
++  CONSTRAINT fk_rating_score FOREIGN KEY (score_id) REFERENCES competency_score (id),
++  CONSTRAINT fk_rating_rater FOREIGN KEY (rater_id) REFERENCES app_user (id),
++  CONSTRAINT fk_rating_decides FOREIGN KEY (decides_id) REFERENCES human_rating (id),
++  CONSTRAINT ck_rating_kind CHECK (kind IN ('SELF', 'MANAGER', 'OFFICIAL')),
++  CONSTRAINT ck_rating_value CHECK (rating BETWEEN 0 AND 10),
++  CONSTRAINT ck_rating_state CHECK ((kind <> 'OFFICIAL' AND rating_state = 'ADVISORY' AND decides_id IS NULL)
++    OR (kind = 'OFFICIAL' AND rating_state = 'OFFICIAL_PENDING' AND decides_id IS NULL)
++    OR (kind = 'OFFICIAL' AND rating_state IN ('OFFICIAL_APPROVED', 'OFFICIAL_REJECTED') AND decides_id IS NOT NULL))
++);
++CREATE INDEX ix_rating_score ON human_rating (score_id);
++CREATE INDEX ix_rating_rater ON human_rating (rater_id);
+diff --git a/backend/smg-db/src/test/resources/expected-tables.txt b/backend/smg-db/src/test/resources/expected-tables.txt
+index 3036b1f..9b1a420 100644
+--- a/backend/smg-db/src/test/resources/expected-tables.txt
++++ b/backend/smg-db/src/test/resources/expected-tables.txt
+@@ -31,8 +31,10 @@ EXTRACTION_RESULT
+ FALLBACK_QUALIFICATION
+ FALLBACK_RECHECK
+ GITLAB_PROJECT
++HUMAN_RATING
+ METHODOLOGY_VERSION
+ METHOD_APPROVAL
++METHOD_COMPARISON_MARKER
+ MODEL_CONFIG_VERSION
+ OBSERVATION_ATTRIBUTION
+ OBSERVATION_COMPETENCY_MAP
+@@ -46,6 +48,7 @@ RUN_SCOPE_DEVELOPER
+ RUN_SCOPE_PROJECT
+ SCHEDULER_LOCK
+ SCOPED_RESULT
++SCORE_CHANGE_REASON
+ SKILL_CANDIDATE
+ SNAPSHOT_RESULT
+ SONAR_CAPABILITY
+diff --git a/docs/execution/reports/T25.md b/docs/execution/reports/T25.md
+new file mode 100644
+index 0000000..f334c68
+--- /dev/null
++++ b/docs/execution/reports/T25.md
+@@ -0,0 +1,24 @@
++# T25 report (agent-c)
++- **Task**: T25 progression, backfill, corrections, human ratings
++- **Parent**: P6
++- **Status**: TESTING
++- **Progress %**: 95
++- **Commit**: 7fe32bd on `task/T25` (base b97ce71), not pushed
++- **Tests**:
++  - `mvn -q -B test -pl backend/smg-app -am` exits 0: smg-db 81 tests, smg-app 1025 tests, 0 failures.
++  - JaCoCo: smg-app has 0 missed lines and 0 missed branches.
++  - PIT on `com.smg.publication`: 109/109 killed, line coverage 234/234, test strength 100%.
++  - New DB tests use private H2. `ProgressionApiTest` writes nothing, so test order does not matter.
++- **Acceptance**: 5/5.
++  - V26 adds `score_change_reason`, `method_comparison_marker` and `human_rating`, all insert-only.
++  - Every canonical replacement records from, to and a reason (invariant 6). A METHODOLOGY_CHANGE also marks the new snapshot once per old methodology.
++  - AT-12 and AT-13 are tested: old snapshots keep their results.
++  - `GET /developers/{id}/progression?competencyId=` returns values, provisional flag, reasons, methodology breaks and evidence links.
++  - Ratings: SELF and MANAGER ratings are ADVISORY. OFFICIAL ratings go from PENDING to APPROVED or REJECTED as a new row, decided by another user with the existing `APPROVE_OFFICIAL_RATING` permission. Self-decision returns 403 and is audited DENIED. The score never changes. `api/openapi.json` is regenerated.
++- **Deviations**:
++  - Rule order is METHODOLOGY, SCOPE, CORRECTION, LATE_SONAR/BACKFILL, RECENCY, NEW. Correction comes before backfill because a correcting observation re-reads an old source event. RECENCY_CONFIDENCE_ONLY means no observation was added.
++  - The SCORE input joins on GitLab projects only, so Sonar observations never feed scores yet. LATE_SONAR_FINDING can therefore only trigger in tests today.
++- **Blockers**: none
++- **New task requests**: none
++- **Next action**: lead runs `scripts/gate.sh T25`
++- **Last update**: 2026-12-01

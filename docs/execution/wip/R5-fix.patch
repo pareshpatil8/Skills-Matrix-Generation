@@ -1,0 +1,1223 @@
+diff --git a/api/openapi.json b/api/openapi.json
+index d467102..adc6ab6 100644
+--- a/api/openapi.json
++++ b/api/openapi.json
+@@ -1393,6 +1393,16 @@
+             "format" : "int64"
+           }
+         } ],
++        "requestBody" : {
++          "content" : {
++            "application/json" : {
++              "schema" : {
++                "$ref" : "#/components/schemas/Approval"
++              }
++            }
++          },
++          "required" : true
++        },
+         "responses" : {
+           "200" : {
+             "description" : "OK",
+diff --git a/backend/smg-app/src/main/java/com/smg/scoring/Methodology.java b/backend/smg-app/src/main/java/com/smg/scoring/Methodology.java
+index 18116b1..7c3eeea 100644
+--- a/backend/smg-app/src/main/java/com/smg/scoring/Methodology.java
++++ b/backend/smg-app/src/main/java/com/smg/scoring/Methodology.java
+@@ -37,6 +37,12 @@ record Methodology(long id, long taxonomyVersionId, String mappingRuleVersion, P
+   /** Sufficiency thresholds (DRD §8.3); strongValue lets one substantial verified contribution qualify alone. */
+   record Gate(int minIndicators, double minDepth, double minAttribution, int minSources, double minVerifiedShare,
+       double strongValue) {
++    Gate {
++      if (minIndicators < 1 || minDepth < 0 || !in(minAttribution, 1) || minSources < 1 || !in(minVerifiedShare, 1)
++          || strongValue <= 0) {
++        throw new IllegalArgumentException("invalid sufficiency gate");
++      }
++    }
+   }
+ 
+   /**
+@@ -54,10 +60,10 @@ record Methodology(long id, long taxonomyVersionId, String mappingRuleVersion, P
+         throw new IllegalArgumentException("invalid ECI policy");
+       }
+     }
++  }
+ 
+-    private static boolean in(double x, double max) {
+-      return x >= 0 && x <= max;
+-    }
++  private static boolean in(double x, double max) {
++    return x >= 0 && x <= max;
+   }
+ 
+   private static boolean invalid(Map<?, Double> weights) {
+diff --git a/backend/smg-app/src/main/java/com/smg/scoring/MethodologyService.java b/backend/smg-app/src/main/java/com/smg/scoring/MethodologyService.java
+index 7881003..26a7f0e 100644
+--- a/backend/smg-app/src/main/java/com/smg/scoring/MethodologyService.java
++++ b/backend/smg-app/src/main/java/com/smg/scoring/MethodologyService.java
+@@ -9,6 +9,7 @@ import com.smg.audit.AuditService;
+ import java.time.Clock;
+ import java.time.OffsetDateTime;
+ import java.util.List;
++import java.util.Set;
+ import java.util.function.ToIntBiFunction;
+ import org.springframework.http.HttpStatus;
+ import org.springframework.jdbc.core.simple.JdbcClient;
+@@ -46,16 +47,23 @@ class MethodologyService {
+     this.clock = clock;
+   }
+ 
++  /**
++   * DRAFT to PENDING. The bound taxonomy must be ACTIVE or RETIRED (immutable, so indicators cannot drift after approval),
++   * and params, gate bounds and every rule indicator must be valid against it (400 with the reasons).
++   */
+   void submit(long id, String actor) {
+     tx.executeWithoutResult(s -> {
+       Version v = lock(id);
+       if (!v.status().equals("DRAFT")) {
+         throw new ResponseStatusException(HttpStatus.CONFLICT, "Only a DRAFT methodology can be submitted");
+       }
+-      try {
+-        Methodology.load(jdbc, id);
+-      } catch (JacksonException e) {
+-        throw new ResponseStatusException(HttpStatus.CONFLICT, "Methodology params are invalid");
++      if (jdbc.sql("SELECT t.status FROM taxonomy_version t JOIN methodology_version m ON m.taxonomy_version_id = t.id "
++          + "WHERE m.id = ?").param(id).query(String.class).single().equals("DRAFT")) {
++        throw new ResponseStatusException(HttpStatus.CONFLICT, "The methodology's taxonomy must be ACTIVE or RETIRED");
++      }
++      List<String> problems = problems(id);
++      if (!problems.isEmpty()) {
++        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, String.join("; ", problems));
+       }
+       jdbc.sql("UPDATE methodology_version SET status = 'PENDING', submitted_by = ? WHERE id = ?")
+           .params(userId(actor), id).update();
+@@ -63,13 +71,32 @@ class MethodologyService {
+     });
+   }
+ 
+-  /** Approves and activates; returns the number of re-scoring tasks enqueued in the same transaction. */
+-  int approve(long id, String actor) {
+-    return decide(id, actor, "APPROVED", null, (v, now) -> {
++  private List<String> problems(long id) {
++    Methodology m;
++    try {
++      m = Methodology.load(jdbc, id);
++    } catch (JacksonException e) {
++      return List.of(e.getCause() instanceof IllegalArgumentException bad ? bad.getMessage()
++          : "Methodology params are invalid");
++    }
++    Set<String> known = Set.copyOf(jdbc.sql("SELECT c.code || '/' || i.code FROM competency_indicator i "
++        + "JOIN competency c ON c.id = i.competency_id WHERE c.taxonomy_version_id = ?").param(m.taxonomyVersionId())
++        .query(String.class).list());
++    return m.params().mapping().stream().flatMap(r -> r.indicators().stream()).filter(c -> !known.contains(c))
++        .distinct().map(c -> "Unknown indicator " + c).toList();
++  }
++
++  /**
++   * Approves on recorded sampled-validation evidence (PR-F041) and activates; returns the number of re-scoring tasks
++   * enqueued in the same transaction.
++   */
++  int approve(long id, String actor, String sampleReviewRef) {
++    return decide(id, actor, "APPROVED", null, sampleReviewRef, (v, now) -> {
+       jdbc.sql("UPDATE methodology_version SET status = 'RETIRED', active_slot = NULL WHERE status = 'ACTIVE'")
+           .update();
+       jdbc.sql("UPDATE methodology_version SET status = 'ACTIVE', active_slot = 1, activated_at = ? WHERE id = ?")
+           .params(now, id).update();
++      audit.record(CONFIG, "METHODOLOGY_APPROVED", SUCCESS, actor, "METHODOLOGY", String.valueOf(id), sampleReviewRef);
+       audit.record(CONFIG, "METHODOLOGY_ACTIVATED", SUCCESS, actor, "METHODOLOGY", String.valueOf(id), v.name());
+       return rescore(id);
+     });
+@@ -77,7 +104,7 @@ class MethodologyService {
+ 
+   /** PENDING back to DRAFT with a recorded rationale. */
+   void reject(long id, String actor, String rationale) {
+-    decide(id, actor, "REJECTED", rationale, (v, now) -> {
++    decide(id, actor, "REJECTED", rationale, null, (v, now) -> {
+       jdbc.sql("UPDATE methodology_version SET status = 'DRAFT' WHERE id = ?").param(id).update();
+       audit.record(CONFIG, "METHODOLOGY_REJECTED", SUCCESS, actor, "METHODOLOGY", String.valueOf(id), rationale);
+       return 0;
+@@ -88,7 +115,7 @@ class MethodologyService {
+    * Records a decision on a PENDING version by someone other than its submitter, then applies {@code outcome}, all in
+    * one transaction. A refused self-decision is audited after the rollback.
+    */
+-  private int decide(long id, String actor, String decision, String rationale,
++  private int decide(long id, String actor, String decision, String rationale, String sampleReviewRef,
+       ToIntBiFunction<Version, OffsetDateTime> outcome) {
+     try {
+       return tx.execute(s -> {
+@@ -104,8 +131,9 @@ class MethodologyService {
+               "The submitter cannot decide on their own methodology");
+         }
+         OffsetDateTime now = OffsetDateTime.now(clock);
+-        jdbc.sql("INSERT INTO method_approval (methodology_version_id, approver, decision, decided_at, rationale) "
+-            + "VALUES (?, ?, ?, ?, ?)").params(id, approver, decision, now, rationale).update();
++        jdbc.sql("INSERT INTO method_approval (methodology_version_id, approver, decision, decided_at, rationale, "
++            + "sample_review_ref) VALUES (?, ?, ?, ?, ?, ?)").params(id, approver, decision, now, rationale,
++            sampleReviewRef).update();
+         return outcome.applyAsInt(v, now);
+       });
+     } catch (ResponseStatusException e) {
+diff --git a/backend/smg-app/src/main/java/com/smg/scoring/ScoringController.java b/backend/smg-app/src/main/java/com/smg/scoring/ScoringController.java
+index 327b835..20b71b5 100644
+--- a/backend/smg-app/src/main/java/com/smg/scoring/ScoringController.java
++++ b/backend/smg-app/src/main/java/com/smg/scoring/ScoringController.java
+@@ -4,7 +4,9 @@ import jakarta.validation.Valid;
+ import jakarta.validation.constraints.NotBlank;
+ import jakarta.validation.constraints.Size;
+ import java.math.BigDecimal;
++import java.time.LocalDateTime;
+ import java.time.OffsetDateTime;
++import java.time.ZoneOffset;
+ import java.util.List;
+ import java.util.Map;
+ import org.springframework.http.HttpStatus;
+@@ -28,6 +30,10 @@ class ScoringController {
+   record EciRow(String dimension, BigDecimal observedValue, double weight, String capReason) {
+   }
+ 
++  /** PR-F041: reference to the sampled-validation evidence reviewed before approval. */
++  record Approval(@NotBlank @Size(max = 500) String sampleReviewRef) {
++  }
++
+   record Rejection(@NotBlank @Size(max = 1000) String rationale) {
+   }
+ 
+@@ -44,7 +50,7 @@ class ScoringController {
+       BigDecimal eci, List<EciRow> eciBreakdown, Method methodology, List<EvidenceRef> evidence) {
+   }
+ 
+-  private record Score(long id, long developerId, String competency, String scopeKey, OffsetDateTime asOf,
++  private record Score(long id, long developerId, String competency, String scopeKey, LocalDateTime asOf,
+       String evidenceState, BigDecimal proficiency, BigDecimal eci, String explanationJson, long methodologyId,
+       String methodologyName, String methodologyStatus) {
+   }
+@@ -81,7 +87,7 @@ class ScoringController {
+         + "JOIN evidence_reference r ON r.observation_id = m.observation_id WHERE c.id IN (:ids) "
+         + "ORDER BY r.observation_id, r.path, r.line_from").param("ids", contributions).query(EvidenceRef.class)
+         .list();
+-    return new Explanation(s.id(), s.developerId(), s.competency(), s.scopeKey(), s.asOf(), s.evidenceState(),
++    return new Explanation(s.id(), s.developerId(), s.competency(), s.scopeKey(), s.asOf().atOffset(ZoneOffset.UTC), s.evidenceState(),
+         s.proficiency(), breakdown.path("reason").asString(null), breakdown, s.eci(), eci,
+         new Method(s.methodologyId(), s.methodologyName(), s.methodologyStatus(), params.experimental()), evidence);
+   }
+@@ -95,8 +101,8 @@ class ScoringController {
+ 
+   @PostMapping("/methodologies/{id}/approve")
+   @PreAuthorize("hasAuthority('APPROVE_METHODOLOGY')")
+-  Map<String, Integer> approve(@PathVariable("id") long id, Authentication auth) {
+-    return Map.of("rescoreTasks", methodologies.approve(id, auth.getName()));
++  Map<String, Integer> approve(@PathVariable("id") long id, @Valid @RequestBody Approval body, Authentication auth) {
++    return Map.of("rescoreTasks", methodologies.approve(id, auth.getName(), body.sampleReviewRef()));
+   }
+ 
+   @PostMapping("/methodologies/{id}/reject")
+diff --git a/backend/smg-app/src/main/java/com/smg/scoring/ScoringTask.java b/backend/smg-app/src/main/java/com/smg/scoring/ScoringTask.java
+index b4366c7..d38e5e9 100644
+--- a/backend/smg-app/src/main/java/com/smg/scoring/ScoringTask.java
++++ b/backend/smg-app/src/main/java/com/smg/scoring/ScoringTask.java
+@@ -12,7 +12,9 @@ import java.math.BigDecimal;
+ import java.math.RoundingMode;
+ import java.time.Clock;
+ import java.time.Duration;
++import java.time.LocalDateTime;
+ import java.time.OffsetDateTime;
++import java.time.ZoneOffset;
+ import java.util.ArrayList;
+ import java.util.LinkedHashMap;
+ import java.util.List;
+@@ -39,7 +41,8 @@ public class ScoringTask implements TaskHandler {
+   private static final JsonMapper JSON = JsonMapper.builder().build();
+   // Scoring input (T19): latest validation VERIFIED/PARTIALLY_SUPPORTED, accepted attribution, not superseded; only
+   // the run's frozen projects and developers, with the source event inside its window and cutoff.
+-  private static final String INPUT = "SELECT o.id, o.claim_type, o.facts_json, o.object_version_id, a.developer_id, "
++  // The source id is the source object (so.id): revisions of one merge request are one source, not several.
++  private static final String INPUT = "SELECT o.id, o.claim_type, o.facts_json, so.id, a.developer_id, "
+       + "a.confidence, v.outcome, sv.event_time FROM technical_observation o "
+       + "JOIN observation_attribution a ON a.observation_id = o.id "
+       + "JOIN claim_validation v ON v.id = (SELECT MAX(l.id) FROM claim_validation l WHERE l.observation_id = o.id) "
+@@ -158,6 +161,7 @@ public class ScoringTask implements TaskHandler {
+     jdbc.sql("SELECT code, id FROM eci_dimension").query(rs -> {
+       eciDimensions.put(rs.getString(1), rs.getLong(2));
+     });
++    LocalDateTime asOfUtc = LocalDateTime.ofInstant(asOf.toInstant(), ZoneOffset.UTC); // key column: TIMESTAMP, UTC
+     int insufficient = 0;
+     for (Map.Entry<Key, List<Contribution>> g : groups.entrySet()) {
+       Key k = g.getKey();
+@@ -166,12 +170,12 @@ public class ScoringTask implements TaskHandler {
+       Eci.Result eci = Eci.score(g.getValue(), total, m.params().eci(technologies.get(k)), asOf);
+       jdbc.sql("INSERT INTO sufficiency_result (scope_key, developer_id, competency_id, methodology_version_id, as_of, "
+           + "met, explanation_json) VALUES (?, ?, ?, ?, ?, ?, ?)")
+-          .params(scope, k.developerId(), k.competencyId(), m.id(), asOf, res.met() ? 1 : 0, res.sufficiencyJson())
++          .params(scope, k.developerId(), k.competencyId(), m.id(), asOfUtc, res.met() ? 1 : 0, res.sufficiencyJson())
+           .update();
+       KeyHolder scoreId = new GeneratedKeyHolder();
+       jdbc.sql("INSERT INTO competency_score (developer_id, competency_id, scope_key, methodology_version_id, as_of, "
+           + "proficiency, eci, evidence_state, explanation_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+-          .params(k.developerId(), k.competencyId(), scope, m.id(), asOf, res.proficiency(), eci.eci(), res.state(),
++          .params(k.developerId(), k.competencyId(), scope, m.id(), asOfUtc, res.proficiency(), eci.eci(), res.state(),
+               res.scoreJson())
+           .update(scoreId, "id");
+       eci.observed().forEach((d, v) -> jdbc.sql("INSERT INTO eci_breakdown (score_id, dimension_id, observed_value, "
+diff --git a/backend/smg-app/src/main/java/com/smg/taxonomy/CandidateService.java b/backend/smg-app/src/main/java/com/smg/taxonomy/CandidateService.java
+index d96025c..2b65b40 100644
+--- a/backend/smg-app/src/main/java/com/smg/taxonomy/CandidateService.java
++++ b/backend/smg-app/src/main/java/com/smg/taxonomy/CandidateService.java
+@@ -1,6 +1,7 @@
+ package com.smg.taxonomy;
+ 
+ import static com.smg.audit.AuditService.Category.CONFIG;
++import static com.smg.audit.AuditService.Outcome.DENIED;
+ import static com.smg.audit.AuditService.Outcome.SUCCESS;
+ 
+ import com.smg.audit.AuditService;
+@@ -56,9 +57,15 @@ class CandidateService {
+         : jdbc.sql(SELECT + " WHERE status = ? ORDER BY id DESC").param(status.name()).query(Candidate.class).list();
+   }
+ 
+-  @Transactional
++  /** The proposer cannot approve their own candidate (four-eyes). */
++  @Transactional(noRollbackFor = SelfDecision.class)
+   void approve(long id, long draftVersionId, String actor) {
+     Candidate c = get(id);
++    if (c.proposedBy().equals(actor)) {
++      String reason = "The proposer of a candidate cannot approve it";
++      audit.record(CONFIG, "CANDIDATE_APPROVED", DENIED, actor, "CANDIDATE", String.valueOf(id), reason);
++      throw new SelfDecision(reason);
++    }
+     // The draft is checked and changed first; if the candidate turns out to be decided already, everything rolls back.
+     taxonomy.addCompetency(draftVersionId, new Comp(c.technologyCode(), c.code(), c.name()), actor);
+     decide(id, Status.APPROVED, draftVersionId, actor);
+diff --git a/backend/smg-app/src/main/java/com/smg/taxonomy/SelfDecision.java b/backend/smg-app/src/main/java/com/smg/taxonomy/SelfDecision.java
+new file mode 100644
+index 0000000..e314837
+--- /dev/null
++++ b/backend/smg-app/src/main/java/com/smg/taxonomy/SelfDecision.java
+@@ -0,0 +1,11 @@
++package com.smg.taxonomy;
++
++import org.springframework.http.HttpStatus;
++import org.springframework.web.server.ResponseStatusException;
++
++/** Four-eyes refusal (403). Thrown before any write, so its DENIED audit row is committed (noRollbackFor). */
++final class SelfDecision extends ResponseStatusException {
++  SelfDecision(String reason) {
++    super(HttpStatus.FORBIDDEN, reason);
++  }
++}
+diff --git a/backend/smg-app/src/main/java/com/smg/taxonomy/TaxonomyExcel.java b/backend/smg-app/src/main/java/com/smg/taxonomy/TaxonomyExcel.java
+index 1d38953..40ec6ab 100644
+--- a/backend/smg-app/src/main/java/com/smg/taxonomy/TaxonomyExcel.java
++++ b/backend/smg-app/src/main/java/com/smg/taxonomy/TaxonomyExcel.java
+@@ -17,6 +17,7 @@ import java.util.Objects;
+ import java.util.Set;
+ import java.util.function.Consumer;
+ import java.util.regex.Pattern;
++import org.apache.poi.openxml4j.util.ZipSecureFile;
+ import org.apache.poi.ss.usermodel.Cell;
+ import org.apache.poi.ss.usermodel.CellType;
+ import org.apache.poi.ss.usermodel.DataFormatter;
+@@ -31,7 +32,7 @@ import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+  * = + - @ tab or CR, or a real formula) are rejected on import and escaped with a leading apostrophe on export
+  * (threat row 25).
+  */
+-final class TaxonomyExcel {
++interface TaxonomyExcel {
+   enum Kind {
+     UNREADABLE_FILE, MISSING_SHEET, BAD_HEADER, TOO_MANY_ROWS, MISSING_FIELD, INVALID_CODE, TOO_LONG, FORMULA_INJECTION,
+     DUPLICATE, UNKNOWN_PARENT, CONFLICTING_PARENT, INVALID_LEVEL
+@@ -42,21 +43,22 @@ final class TaxonomyExcel {
+ 
+   record Parsed(Model model, List<RowError> errors) {}
+ 
+-  static final String TECHNOLOGIES = "Technologies";
+-  static final String COMPETENCIES = "Competencies";
+-  static final String INDICATORS = "Indicators";
+-  static final String ROLE_TARGETS = "RoleTargets";
+-  static final int MAX_ROWS = 5000;
++  String TECHNOLOGIES = "Technologies";
++  String COMPETENCIES = "Competencies";
++  String INDICATORS = "Indicators";
++  String ROLE_TARGETS = "RoleTargets";
++  int MAX_ROWS = 5000;
++  /** Zip-bomb limits (R5 #4): at most 50x expansion per entry and 20 MB per inflated entry (POI: 100x, 4 GB). */
++  double MIN_INFLATE_RATIO = 0.02;
++  long MAX_ENTRY_BYTES = 20L * 1024 * 1024;
+ 
+-  private static final Map<String, List<String>> HEADERS = Map.of(TECHNOLOGIES, List.of("code", "name"),
++  Map<String, List<String>> HEADERS = Map.of(TECHNOLOGIES, List.of("code", "name"),
+       COMPETENCIES, List.of("technology_code", "code", "name"),
+       INDICATORS, List.of("competency_code", "code", "name", "description"),
+       ROLE_TARGETS, List.of("role_code", "competency_code", "target_level"));
+-  private static final Pattern TRIGGER = Pattern.compile("^[=+\\-@\\t\\r]");
+-  private static final Pattern CODE = Pattern.compile(Taxonomy.CODE);
+-  private static final Pattern LEVEL = Pattern.compile("10|[0-9]");
+-
+-  private TaxonomyExcel() {}
++  Pattern TRIGGER = Pattern.compile("^[=+\\-@\\t\\r]");
++  Pattern CODE = Pattern.compile(Taxonomy.CODE);
++  Pattern LEVEL = Pattern.compile("10|[0-9]");
+ 
+   // ---- export --------------------------------------------------------------------------------------------------
+ 
+@@ -98,6 +100,8 @@ final class TaxonomyExcel {
+ 
+   static Parsed parse(InputStream in) throws IOException {
+     XSSFWorkbook wb;
++    ZipSecureFile.setMinInflateRatio(MIN_INFLATE_RATIO);
++    ZipSecureFile.setMaxEntrySize(MAX_ENTRY_BYTES);
+     try {
+       wb = new XSSFWorkbook(in);
+     } catch (IOException | RuntimeException e) { // not an xlsx, corrupt, or refused by POI's zip-bomb limits
+@@ -214,7 +218,7 @@ final class TaxonomyExcel {
+   }
+ 
+   /** The row being validated; every check records its error here. */
+-  private static final class Ctx {
++  final class Ctx {
+     private final List<RowError> errors;
+     private final String sheet;
+     private final List<String> cols;
+diff --git a/backend/smg-app/src/main/java/com/smg/taxonomy/TaxonomyService.java b/backend/smg-app/src/main/java/com/smg/taxonomy/TaxonomyService.java
+index 46ba55c..5957c3f 100644
+--- a/backend/smg-app/src/main/java/com/smg/taxonomy/TaxonomyService.java
++++ b/backend/smg-app/src/main/java/com/smg/taxonomy/TaxonomyService.java
+@@ -1,6 +1,7 @@
+ package com.smg.taxonomy;
+ 
+ import static com.smg.audit.AuditService.Category.CONFIG;
++import static com.smg.audit.AuditService.Outcome.DENIED;
+ import static com.smg.audit.AuditService.Outcome.SUCCESS;
+ 
+ import com.github.benmanes.caffeine.cache.Cache;
+@@ -100,7 +101,7 @@ public class TaxonomyService {
+     if (n.isEmpty() || n.length() > 100) {
+       throw bad("A name of 1 to 100 characters is required");
+     }
+-    write("INSERT INTO taxonomy_version (name, status) VALUES (?, 'DRAFT')", n);
++    write("INSERT INTO taxonomy_version (name, status, created_by) VALUES (?, 'DRAFT', ?)", n, actor);
+     long id = jdbc.sql("SELECT id FROM taxonomy_version WHERE name = ?").param(n).query(Long.class).single();
+     model.technologies().forEach(t -> insert(id, t));
+     model.competencies().forEach(c -> insert(id, c));
+@@ -112,9 +113,10 @@ public class TaxonomyService {
+ 
+   /**
+    * DRAFT to ACTIVE, retiring the previous ACTIVE one; records approver and time (PR-F041). All version rows are locked
+-   * in id order, so concurrent activations queue up instead of deadlocking.
++   * in id order, so concurrent activations queue up instead of deadlocking. The user who created the draft (import or
++   * clone) cannot activate it.
+    */
+-  @Transactional
++  @Transactional(noRollbackFor = SelfDecision.class)
+   public void activate(long id, String actor) {
+     jdbc.sql("SELECT id FROM taxonomy_version ORDER BY id FOR UPDATE").query(Long.class).list();
+     Version v = version(id);
+@@ -126,6 +128,12 @@ public class TaxonomyService {
+     if (indicators == 0) {
+       throw new ResponseStatusException(HttpStatus.CONFLICT, "A taxonomy without indicators cannot be activated");
+     }
++    if (jdbc.sql("SELECT COUNT(*) FROM taxonomy_version WHERE id = ? AND created_by = ?").params(id, actor)
++        .query(Long.class).single() > 0) {
++      String reason = "The creator of a taxonomy version cannot activate it";
++      audit.record(CONFIG, "TAXONOMY_ACTIVATED", DENIED, actor, "TAXONOMY", String.valueOf(id), reason);
++      throw new SelfDecision(reason);
++    }
+     jdbc.sql("UPDATE taxonomy_version SET status = 'RETIRED', active_slot = NULL WHERE status = 'ACTIVE'").update();
+     jdbc.sql("UPDATE taxonomy_version SET status = 'ACTIVE', active_slot = 1, activated_at = CURRENT_TIMESTAMP, "
+         + "approved_by = (SELECT id FROM app_user WHERE username = ?) WHERE id = ?").params(actor, id).update();
+diff --git a/backend/smg-app/src/main/resources/application.yml b/backend/smg-app/src/main/resources/application.yml
+index 31aef09..f0d5360 100644
+--- a/backend/smg-app/src/main/resources/application.yml
++++ b/backend/smg-app/src/main/resources/application.yml
+@@ -6,6 +6,9 @@ spring:
+   session.jdbc.initialize-schema: never
+   # Idle timeout of server-side sessions; cookie flags are set in SecurityConfig.cookieSerializer.
+   session.timeout: ${SMG_SESSION_TIMEOUT:30m}
++  # Taxonomy workbook upload (R5 #4); larger requests are refused with 413 before parsing.
++  servlet.multipart.max-file-size: 5MB
++  servlet.multipart.max-request-size: 5MB
+ smg.security.max-failed-logins: ${SMG_MAX_FAILED_LOGINS:5}
+ smg.security.lockout-duration: ${SMG_LOCKOUT_DURATION:PT15M}
+ # Login attempts and anonymous 403s per client IP per minute (token bucket). Behind a reverse proxy set
+diff --git a/backend/smg-app/src/test/java/com/smg/scoring/ExplanationTest.java b/backend/smg-app/src/test/java/com/smg/scoring/ExplanationTest.java
+index 9175b1a..7379e22 100644
+--- a/backend/smg-app/src/test/java/com/smg/scoring/ExplanationTest.java
++++ b/backend/smg-app/src/test/java/com/smg/scoring/ExplanationTest.java
+@@ -44,8 +44,11 @@ class ExplanationTest {
+     reference(o1, "src/A.java", 10);
+     reference(o2, "src/ATest.java", 3);
+     reference(other, "src/Other.java", 1);
++    // DEC-013: as_of is a zone-less key column holding UTC, whatever offset the caller's instant carries.
+     new ScoringTask(db.jdbc, db.txm, null, null, ScoringTaskTest.CLOCK).score(Methodology.load(db.jdbc, m), TestRuns.create(db.jdbc, 7),
+-        ScoringTaskTest.T1);
++        ScoringTaskTest.T1.withOffsetSameInstant(java.time.ZoneOffset.ofHours(5)));
++    assertThat(db.jdbc.sql("SELECT DISTINCT as_of FROM sufficiency_result").query(java.time.LocalDateTime.class)
++        .single()).isEqualTo(ScoringTaskTest.T1.toLocalDateTime());
+ 
+     Explanation c = controller.explanation(score(db.competencyC));
+     assertThat(c.scoreId()).isEqualTo(score(db.competencyC));
+diff --git a/backend/smg-app/src/test/java/com/smg/scoring/MethodologyServiceTest.java b/backend/smg-app/src/test/java/com/smg/scoring/MethodologyServiceTest.java
+index 05f5854..730fc1c 100644
+--- a/backend/smg-app/src/test/java/com/smg/scoring/MethodologyServiceTest.java
++++ b/backend/smg-app/src/test/java/com/smg/scoring/MethodologyServiceTest.java
+@@ -14,9 +14,7 @@ import static org.mockito.Mockito.mock;
+ import static org.mockito.Mockito.never;
+ import static org.mockito.Mockito.spy;
+ import static org.mockito.Mockito.verify;
+-import static org.mockito.Mockito.verifyNoInteractions;
+ 
+-import com.smg.ai.QwenService;
+ import com.smg.assessment.RunService;
+ import com.smg.assessment.TestRuns;
+ import com.smg.audit.AuditService;
+@@ -76,18 +74,50 @@ class MethodologyServiceTest {
+   @Test
+   void aDraftWithInvalidParamsCannotBeSubmitted() {
+     long m = db.methodology("bad", "{}");
+-    assertStatus(() -> service.submit(m, "author"), HttpStatus.CONFLICT);
++    assertReason(() -> service.submit(m, "author"), "Methodology params are invalid");
+     assertThat(status(m)).isEqualTo("DRAFT");
+   }
+ 
++  static void assertReason(Runnable call, String reason) {
++    assertThatThrownBy(call::run).isInstanceOfSatisfying(ResponseStatusException.class, e -> {
++      assertThat(e.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
++      assertThat(e.getReason()).isEqualTo(reason);
++    });
++  }
++
++  /** R5 #7: rule indicators must exist in the bound taxonomy, and gate values must be within bounds. */
++  @Test
++  void submitRejectsUnknownIndicatorsAndOutOfBoundsGatesWithReasons() {
++    long unknown = db.methodology("unknown", ScoringDb.params(ScoringDb.RULES.replace("\"C/B\"", "\"C/Z\",\"Q/A\",\"C/Z\""),
++        ScoringDb.GATE, ScoringDb.WEIGHTS));
++    assertReason(() -> service.submit(unknown, "author"), "Unknown indicator C/Z; Unknown indicator Q/A");
++    long gate = db.methodology("gate", ScoringDb.params(ScoringDb.RULES,
++        ScoringDb.GATE.replace("\"minSources\":2", "\"minSources\":0"), ScoringDb.WEIGHTS));
++    assertReason(() -> service.submit(gate, "author"), "invalid sufficiency gate");
++    assertThat(List.of(status(unknown), status(gate))).containsExactly("DRAFT", "DRAFT");
++  }
++
++  /** R5 #2: a DRAFT taxonomy is still editable, so a methodology bound to it cannot be submitted. */
++  @Test
++  void submitNeedsAnActiveOrRetiredTaxonomy() {
++    long m = db.methodology();
++    db.jdbc.sql("UPDATE taxonomy_version SET status = 'DRAFT', approved_by = NULL, activated_at = NULL WHERE id = ?")
++        .param(db.taxonomy).update();
++    assertStatus(() -> service.submit(m, "author"), HttpStatus.CONFLICT);
++    db.jdbc.sql("UPDATE taxonomy_version SET status = 'ACTIVE', active_slot = 1, approved_by = ?, "
++        + "activated_at = CURRENT_TIMESTAMP WHERE id = ?").params(approver, db.taxonomy).update();
++    service.submit(m, "author");
++    assertThat(status(m)).isEqualTo("PENDING");
++  }
++
+   @Test
+   void onlyAPendingVersionCanBeApproved() {
+     long m = db.methodology();
+-    assertStatus(() -> service.approve(m, "approver"), HttpStatus.CONFLICT);
+-    assertStatus(() -> service.approve(999_999, "approver"), HttpStatus.NOT_FOUND);
++    assertStatus(() -> service.approve(m, "approver", "sample-1"), HttpStatus.CONFLICT);
++    assertStatus(() -> service.approve(999_999, "approver", "sample-1"), HttpStatus.NOT_FOUND);
+     service.submit(m, "author");
+-    service.approve(m, "approver");
+-    assertStatus(() -> service.approve(m, "approver"), HttpStatus.CONFLICT);
++    service.approve(m, "approver", "sample-1");
++    assertStatus(() -> service.approve(m, "approver", "sample-1"), HttpStatus.CONFLICT);
+     verify(audit, never()).record(eq(CONFIG), anyString(), eq(DENIED), any(), any(), any(), any());
+   }
+ 
+@@ -95,7 +125,7 @@ class MethodologyServiceTest {
+   void theSubmitterCannotApproveTheirOwnVersion() {
+     long m = db.methodology();
+     service.submit(m, "author");
+-    assertStatus(() -> service.approve(m, "author"), HttpStatus.FORBIDDEN);
++    assertStatus(() -> service.approve(m, "author", "sample-1"), HttpStatus.FORBIDDEN);
+     assertThat(status(m)).isEqualTo("PENDING");
+     assertThat(db.count("method_approval")).isZero();
+     verify(audit).record(CONFIG, "METHODOLOGY_APPROVED", DENIED, "author", "METHODOLOGY", String.valueOf(m),
+@@ -124,6 +154,9 @@ class MethodologyServiceTest {
+     assertThatThrownBy(() -> db.jdbc.sql("INSERT INTO method_approval (methodology_version_id, approver, decision, "
+         + "decided_at) VALUES (?, ?, 'REJECTED', CURRENT_TIMESTAMP)").params(m, approver).update())
+         .isInstanceOf(DataIntegrityViolationException.class);
++    assertThatThrownBy(() -> db.jdbc.sql("INSERT INTO method_approval (methodology_version_id, approver, decision, "
++        + "decided_at) VALUES (?, ?, 'APPROVED', CURRENT_TIMESTAMP)").params(m, approver).update())
++        .isInstanceOf(DataIntegrityViolationException.class);
+   }
+ 
+   /** The re-score enqueue is part of the activation: if it fails, nothing of the activation remains. */
+@@ -135,11 +168,11 @@ class MethodologyServiceTest {
+     long m1 = db.methodology();
+     long m2 = db.methodology("m2", ScoringDb.params(ScoringDb.RULES, ScoringDb.GATE, ScoringDb.WEIGHTS));
+     atomic.submit(m1, "author");
+-    atomic.approve(m1, "approver");
++    atomic.approve(m1, "approver", "sample-1");
+     db.observation(db.source(db.project1), "PARAMETERIZED_SQL", db.ann, 1, "VERIFIED");
+     scoring.score(Methodology.load(db.jdbc, m1), TestRuns.create(db.jdbc, 7), ScoringTaskTest.T1);
+     atomic.submit(m2, "author");
+-    assertThatThrownBy(() -> atomic.approve(m2, "approver")).hasMessage("enqueue failed");
++    assertThatThrownBy(() -> atomic.approve(m2, "approver", "sample-1")).hasMessage("enqueue failed");
+     assertThat(List.of(status(m1), status(m2))).containsExactly("ACTIVE", "PENDING");
+     assertThat(db.count("method_approval")).isOne();
+     assertThat(db.count("analysis_task")).isZero();
+@@ -151,30 +184,29 @@ class MethodologyServiceTest {
+     long m1 = db.methodology();
+     long m2 = db.methodology("m2", ScoringDb.params(ScoringDb.RULES, ScoringDb.GATE, ScoringDb.WEIGHTS));
+     service.submit(m1, "author");
+-    assertThat(service.approve(m1, "approver")).isZero();
++    assertThat(service.approve(m1, "approver", "sample-1")).isZero();
+     service.submit(m2, "approver");
+-    service.approve(m2, "author");
++    service.approve(m2, "author", "sample-1");
+     assertThat(status(m1)).isEqualTo("RETIRED");
+     assertThat(status(m2)).isEqualTo("ACTIVE");
+     assertThat(db.jdbc.sql("SELECT COUNT(*) FROM methodology_version WHERE status = 'ACTIVE'").query(Long.class)
+         .single()).isOne();
+     assertThat(db.jdbc.sql("SELECT activated_at FROM methodology_version WHERE id = ?").param(m2)
+         .query(OffsetDateTime.class).single()).isEqualTo(ScoringTaskTest.T1);
+-    assertThat(db.jdbc.sql("SELECT methodology_version_id || ' ' || approver || ' ' || decision FROM method_approval "
+-        + "ORDER BY id").query(String.class).list())
+-        .containsExactly(m1 + " " + approver + " APPROVED", m2 + " " + author + " APPROVED");
++    assertThat(db.jdbc.sql("SELECT methodology_version_id || ' ' || approver || ' ' || decision || ' ' "
++        + "|| sample_review_ref FROM method_approval ORDER BY id").query(String.class).list())
++        .containsExactly(m1 + " " + approver + " APPROVED sample-1", m2 + " " + author + " APPROVED sample-1");
++    verify(audit).record(CONFIG, "METHODOLOGY_APPROVED", SUCCESS, "author", "METHODOLOGY", String.valueOf(m2),
++        "sample-1");
+     verify(audit).record(CONFIG, "METHODOLOGY_ACTIVATED", SUCCESS, "author", "METHODOLOGY", String.valueOf(m2), "m2");
+   }
+ 
+   /**
+    * PR-F042, invariant 17: activation opens one RESCORE run per scored scope, a copy of that scope's latest run, and
+-   * re-scores from stored observations; Qwen is never called.
++   * re-scores from stored observations; Qwen cannot be called (ScoringIsolationTest).
+    */
+   @Test
+   void activationOpensAReScoreRunPerScoredScopeWithZeroQwenCalls() {
+-    QwenService qwen = mock(QwenService.class, i -> {
+-      throw new AssertionError("Qwen must not be called");
+-    });
+     long m1 = db.methodology();
+     long m2 = db.methodology("m2", ScoringDb.params(ScoringDb.RULES, ScoringDb.GATE, "{\"BREADTH\":1}"));
+     db.observation(db.source(db.project1), "PARAMETERIZED_SQL", db.ann, 1, "VERIFIED");
+@@ -190,7 +222,7 @@ class MethodologyServiceTest {
+     TestRuns.create(db.jdbc, 10); // never scored: no re-score
+     long observations = db.count("technical_observation");
+     service.submit(m2, "author");
+-    assertThat(service.approve(m2, "approver")).isEqualTo(2);
++    assertThat(service.approve(m2, "approver", "sample-1")).isEqualTo(2);
+     assertThat(db.jdbc.sql("SELECT scope_key || ' ' || run_type || ' ' || methodology_version_id || ' ' "
+         + "|| COALESCE(TO_CHAR(window_from, 'YYYY-MM-DD'), '-') || ' ' || (SELECT COUNT(*) FROM run_scope_developer d "
+         + "WHERE d.run_id = r.id) || ' ' || (SELECT COUNT(*) FROM run_scope_project p WHERE p.run_id = r.id) "
+@@ -202,7 +234,6 @@ class MethodologyServiceTest {
+     for (Lease lease; (lease = engine.claimNext("w", Duration.ofMinutes(5)).orElse(null)) != null; ) {
+       scoring.run(lease);
+     }
+-    verifyNoInteractions(qwen);
+     assertThat(db.count("technical_observation")).isEqualTo(observations);
+     assertThat(db.jdbc.sql("SELECT DISTINCT scope_key FROM competency_score WHERE methodology_version_id = ? "
+         + "ORDER BY 1").param(m2).query(String.class).list()).containsExactly("test-7", "test-8");
+diff --git a/backend/smg-app/src/test/java/com/smg/scoring/MethodologyTest.java b/backend/smg-app/src/test/java/com/smg/scoring/MethodologyTest.java
+index af3c797..0baa42e 100644
+--- a/backend/smg-app/src/test/java/com/smg/scoring/MethodologyTest.java
++++ b/backend/smg-app/src/test/java/com/smg/scoring/MethodologyTest.java
+@@ -49,7 +49,13 @@ class MethodologyTest {
+       "\"minSources\":2,\"targetSources\":3=>\"minSources\":0,\"targetSources\":3",
+       "\"targetSources\":3=>\"targetSources\":0",
+       "\"horizonDays\":1000=>\"horizonDays\":0",
+-      "\"staleDays\":730=>\"staleDays\":0"})
++      "\"staleDays\":730=>\"staleDays\":0",
++      "\"minIndicators\":2=>\"minIndicators\":0",
++      "\"minDepth\":1.5=>\"minDepth\":-0.1",
++      "\"minAttribution\":0.7,\"minSources\"=>\"minAttribution\":1.1,\"minSources\"",
++      "\"minSources\":2,\"minVerifiedShare\"=>\"minSources\":0,\"minVerifiedShare\"",
++      "\"minVerifiedShare\":0.5,\"strongValue\"=>\"minVerifiedShare\":-0.1,\"strongValue\"",
++      "\"strongValue\":1.8=>\"strongValue\":0"})
+   void invalidParamsAreRejected(String edit) {
+     String[] e = edit.split("=>", -1);
+     assertThat(BASE).contains(e[0]);
+@@ -64,7 +70,10 @@ class MethodologyTest {
+       "\"attributionCap\":50=>\"attributionCap\":0", "\"attributionCap\":50=>\"attributionCap\":100",
+       "\"minSources\":2,\"targetSources\":3=>\"minSources\":1,\"targetSources\":1",
+       "\"horizonDays\":1000=>\"horizonDays\":1", "\"staleDays\":730=>\"staleDays\":1",
+-      "\"RECENCY\":1=>\"RECENCY\":0"})
++      "\"RECENCY\":1=>\"RECENCY\":0",
++      "\"minIndicators\":2=>\"minIndicators\":1", "\"minDepth\":1.5=>\"minDepth\":0",
++      "\"minSources\":2,\"minVerifiedShare\"=>\"minSources\":1,\"minVerifiedShare\"",
++      "\"strongValue\":1.8=>\"strongValue\":0.001"})
+   void boundaryParamsAreAccepted(String edit) {
+     String[] e = edit.split("=>", -1);
+     assertThat(Params.parse(BASE.replace(e[0], e[1])).experimental()).isTrue();
+diff --git a/backend/smg-app/src/test/java/com/smg/scoring/ScoringApiTest.java b/backend/smg-app/src/test/java/com/smg/scoring/ScoringApiTest.java
+index 10cd44a..bb506b2 100644
+--- a/backend/smg-app/src/test/java/com/smg/scoring/ScoringApiTest.java
++++ b/backend/smg-app/src/test/java/com/smg/scoring/ScoringApiTest.java
+@@ -43,9 +43,22 @@ class ScoringApiTest {
+             .update();
+       }
+     }
+-    jdbc.sql("INSERT INTO taxonomy_version (name, status) VALUES (?, 'DRAFT')").param("t22-" + tag).update();
++    // A RETIRED (immutable) taxonomy holding every indicator MethodologyTest.BASE names: C/A, C/B, D/X.
++    jdbc.sql("INSERT INTO taxonomy_version (name, status, approved_by, activated_at) VALUES (?, 'RETIRED', "
++        + "(SELECT id FROM app_user WHERE username = 't22-approver'), CURRENT_TIMESTAMP)").param("t22-" + tag).update();
+     taxonomy = jdbc.sql("SELECT id FROM taxonomy_version WHERE name = ?").param("t22-" + tag).query(Long.class)
+         .single();
++    for (String[] n : new String[][] {{"JAVA", "C", "A"}, {"JAVA", "C", "B"}, {"SQL", "D", "X"}}) {
++      jdbc.sql("INSERT INTO technology (taxonomy_version_id, code, name) SELECT ?, ?, ? FROM dual WHERE NOT EXISTS "
++          + "(SELECT 1 FROM technology WHERE taxonomy_version_id = ? AND code = ?)")
++          .params(taxonomy, n[0], n[0], taxonomy, n[0]).update();
++      jdbc.sql("INSERT INTO competency (taxonomy_version_id, technology_id, code, name) SELECT ?, t.id, ?, ? "
++          + "FROM technology t WHERE t.taxonomy_version_id = ? AND t.code = ? AND NOT EXISTS "
++          + "(SELECT 1 FROM competency WHERE taxonomy_version_id = ? AND code = ?)")
++          .params(taxonomy, n[1], n[1], taxonomy, n[0], taxonomy, n[1]).update();
++      jdbc.sql("INSERT INTO competency_indicator (competency_id, code, name) SELECT id, ?, ? FROM competency "
++          + "WHERE taxonomy_version_id = ? AND code = ?").params(n[2], n[2], taxonomy, n[1]).update();
++    }
+     jdbc.sql("INSERT INTO methodology_version (name, taxonomy_version_id, mapping_rule_version, params_json, status) "
+         + "VALUES (?, ?, 'map-1', ?, 'DRAFT')").params("t22-" + tag, taxonomy, MethodologyTest.BASE).update();
+     methodology = jdbc.sql("SELECT id FROM methodology_version WHERE name = ?").param("t22-" + tag)
+@@ -56,6 +69,10 @@ class ScoringApiTest {
+   void clean() {
+     jdbc.sql("DELETE FROM method_approval WHERE methodology_version_id = ?").param(methodology).update();
+     jdbc.sql("DELETE FROM methodology_version WHERE id = ?").param(methodology).update();
++    jdbc.sql("DELETE FROM competency_indicator WHERE competency_id IN (SELECT id FROM competency "
++        + "WHERE taxonomy_version_id = ?)").param(taxonomy).update();
++    jdbc.sql("DELETE FROM competency WHERE taxonomy_version_id = ?").param(taxonomy).update();
++    jdbc.sql("DELETE FROM technology WHERE taxonomy_version_id = ?").param(taxonomy).update();
+     jdbc.sql("DELETE FROM taxonomy_version WHERE id = ?").param(taxonomy).update();
+   }
+ 
+@@ -84,14 +101,20 @@ class ScoringApiTest {
+   void lifecycleOverHttpIsPermissionCheckedFourEyesAndAudited() throws Exception {
+     send("/submit", "t22-author", "APPROVE_METHODOLOGY").andExpect(status().isForbidden());
+     send("/submit", "t22-author", "MANAGE_METHODOLOGY").andExpect(status().isNoContent());
+-    send("/approve", "t22-approver", "MANAGE_METHODOLOGY").andExpect(status().isForbidden());
+-    send("/approve", "t22-author", "APPROVE_METHODOLOGY").andExpect(status().isForbidden());
+-    send("/approve", "t22-approver", "APPROVE_METHODOLOGY").andExpect(status().isOk()).andExpect(jsonPath("$.rescoreTasks").isNumber());
+-    send("/approve", "t22-approver", "APPROVE_METHODOLOGY").andExpect(status().isConflict());
++    String sample = "{\"sampleReviewRef\":\"SR-1\"}";
++    send("/approve", "t22-approver", "MANAGE_METHODOLOGY", sample).andExpect(status().isForbidden());
++    send("/approve", "t22-author", "APPROVE_METHODOLOGY", sample).andExpect(status().isForbidden());
++    for (String noSample : List.of("{}", "{\"sampleReviewRef\":\" \"}", "{\"sampleReviewRef\":\"" + "x".repeat(501) + "\"}")) {
++      send("/approve", "t22-approver", "APPROVE_METHODOLOGY", noSample).andExpect(status().isBadRequest());
++    }
++    send("/approve", "t22-approver", "APPROVE_METHODOLOGY", "{\"sampleReviewRef\":\"" + "x".repeat(500) + "\"}")
++        .andExpect(status().isOk()).andExpect(jsonPath("$.rescoreTasks").isNumber());
++    send("/approve", "t22-approver", "APPROVE_METHODOLOGY", sample).andExpect(status().isConflict());
+     assertThat(jdbc.sql("SELECT status FROM methodology_version WHERE id = ?").param(methodology).query(String.class)
+         .single()).isEqualTo("ACTIVE");
+     assertThat(audits("METHODOLOGY_SUBMITTED", "SUCCESS")).isOne();
+     assertThat(audits("METHODOLOGY_APPROVED", "DENIED")).isOne();
++    assertThat(audits("METHODOLOGY_APPROVED", "SUCCESS")).isOne();
+     assertThat(audits("METHODOLOGY_ACTIVATED", "SUCCESS")).isOne();
+   }
+ 
+diff --git a/backend/smg-app/src/test/java/com/smg/scoring/ScoringDb.java b/backend/smg-app/src/test/java/com/smg/scoring/ScoringDb.java
+index e74c46e..1f698b3 100644
+--- a/backend/smg-app/src/test/java/com/smg/scoring/ScoringDb.java
++++ b/backend/smg-app/src/test/java/com/smg/scoring/ScoringDb.java
+@@ -12,7 +12,7 @@ import org.springframework.jdbc.support.GeneratedKeyHolder;
+ import org.springframework.jdbc.support.KeyHolder;
+ 
+ /**
+- * Fresh migrated H2 (MODE=Oracle): two GitLab projects, two developers, a model config and a DRAFT taxonomy with
++ * Fresh migrated H2 (MODE=Oracle): two GitLab projects, two developers, a model config and a RETIRED taxonomy with
+  * competency C (technology JAVA, indicators A and B) and competency D (technology SQL, indicator X).
+  */
+ final class ScoringDb implements AutoCloseable {
+@@ -62,7 +62,9 @@ final class ScoringDb implements AutoCloseable {
+         endpoint);
+     config = insert("INSERT INTO model_config_version (model_identifier, endpoint_ref, prompt_version, schema_version, "
+         + "transport) VALUES ('qwen', 'https://q', 'evidence-1', 'finding-1', 'HTTPS')");
+-    taxonomy = insert("INSERT INTO taxonomy_version (name, status) VALUES ('test', 'DRAFT')");
++    // RETIRED (immutable): a methodology can only be submitted against an ACTIVE or RETIRED taxonomy.
++    taxonomy = insert("INSERT INTO taxonomy_version (name, status, approved_by, activated_at) "
++        + "VALUES ('test', 'RETIRED', ?, CURRENT_TIMESTAMP)", user("taxonomy-approver"));
+     long java = insert("INSERT INTO technology (taxonomy_version_id, code, name) VALUES (?, 'JAVA', 'Java')", taxonomy);
+     long sql = insert("INSERT INTO technology (taxonomy_version_id, code, name) VALUES (?, 'SQL', 'SQL')", taxonomy);
+     competencyC = insert("INSERT INTO competency (taxonomy_version_id, technology_id, code, name) VALUES (?, ?, 'C', 'C')",
+@@ -109,6 +111,14 @@ final class ScoringDb implements AutoCloseable {
+         object, String.format("%064d", n), EVENT_TIME, batch);
+   }
+ 
++  /** The next revision of the source object behind {@code version} (same merge request, same event time). */
++  long revision(long version) {
++    return insert("INSERT INTO source_object_version (source_object_id, revision, content_fingerprint, event_time, "
++        + "updated_time, batch_id, payload_json, diff_complete) SELECT source_object_id, revision + 1, ?, event_time, "
++        + "CURRENT_TIMESTAMP, batch_id, '{}', 1 FROM source_object_version WHERE id = ?",
++        String.format("%064d", ++seq), version);
++  }
++
+   /** Accepted observation: attribution to {@code developer} and one validation with {@code outcome}. */
+   long observation(long source, String claimType, long developer, double confidence, String outcome) {
+     long id = insert("INSERT INTO technical_observation (object_version_id, claim_type, facts_json, extractor_version, "
+diff --git a/backend/smg-app/src/test/java/com/smg/scoring/ScoringIsolationTest.java b/backend/smg-app/src/test/java/com/smg/scoring/ScoringIsolationTest.java
+new file mode 100644
+index 0000000..abaaee1
+--- /dev/null
++++ b/backend/smg-app/src/test/java/com/smg/scoring/ScoringIsolationTest.java
+@@ -0,0 +1,38 @@
++package com.smg.scoring;
++
++import static java.nio.charset.StandardCharsets.ISO_8859_1;
++import static org.assertj.core.api.Assertions.assertThat;
++
++import java.nio.file.Files;
++import java.nio.file.Path;
++import java.util.List;
++import java.util.stream.Stream;
++import org.junit.jupiter.api.Test;
++
++/** Invariant 17: scoring never calls Qwen, so no scoring class may reference anything in com.smg.ai. */
++class ScoringIsolationTest {
++  static final String AI = "com/smg/ai/";
++
++  /** Classes in {@code pkg} whose constant pool names a com.smg.ai type. */
++  static List<String> referencingAi(String pkg) throws Exception {
++    Path root = Path.of(ScoringTask.class.getProtectionDomain().getCodeSource().getLocation().toURI());
++    try (Stream<Path> files = Files.walk(root.resolve(pkg))) {
++      return files.filter(f -> f.toString().endsWith(".class"))
++          .filter(f -> new String(read(f), ISO_8859_1).contains(AI)).map(f -> f.getFileName().toString()).toList();
++    }
++  }
++
++  static byte[] read(Path f) {
++    try {
++      return Files.readAllBytes(f);
++    } catch (java.io.IOException e) {
++      throw new java.io.UncheckedIOException(e);
++    }
++  }
++
++  @Test
++  void noScoringClassDependsOnTheAiPackage() throws Exception {
++    assertThat(referencingAi("com/smg/scoring")).isEmpty();
++    assertThat(referencingAi("com/smg/ai")).isNotEmpty(); // the scan does see references
++  }
++}
+diff --git a/backend/smg-app/src/test/java/com/smg/scoring/ScoringTaskTest.java b/backend/smg-app/src/test/java/com/smg/scoring/ScoringTaskTest.java
+index 162eb2b..4aafed8 100644
+--- a/backend/smg-app/src/test/java/com/smg/scoring/ScoringTaskTest.java
++++ b/backend/smg-app/src/test/java/com/smg/scoring/ScoringTaskTest.java
+@@ -7,9 +7,7 @@ import static org.mockito.ArgumentMatchers.anyString;
+ import static org.mockito.Mockito.doThrow;
+ import static org.mockito.Mockito.mock;
+ import static org.mockito.Mockito.spy;
+-import static org.mockito.Mockito.verifyNoInteractions;
+ 
+-import com.smg.ai.QwenService;
+ import com.smg.assessment.TestRuns;
+ import com.smg.audit.AuditService;
+ import com.smg.orchestration.EngineFixture;
+@@ -19,6 +17,7 @@ import com.smg.orchestration.TaskEngine;
+ import com.smg.orchestration.TaskSpec;
+ import java.time.Clock;
+ import java.time.Duration;
++import java.time.LocalDateTime;
+ import java.time.OffsetDateTime;
+ import java.time.ZoneOffset;
+ import java.util.List;
+@@ -98,8 +97,8 @@ class ScoringTaskTest {
+     evidence();
+     task.submit(TestRuns.create(db.jdbc, 7), m, Set.of());
+     task.run(engine.claimNext("w", Duration.ofMinutes(5)).orElseThrow());
+-    assertThat(db.jdbc.sql("SELECT DISTINCT as_of FROM competency_score").query(OffsetDateTime.class).single())
+-        .isEqualTo(T1);
++    assertThat(db.jdbc.sql("SELECT DISTINCT as_of FROM competency_score").query(LocalDateTime.class).single())
++        .isEqualTo(T1.toLocalDateTime());
+     // Ann C: (1 + 1 + 2/3 + 0.969 + 1) / 5; the others have one source each and are capped at 60.
+     assertThat(ecis()).containsExactly("ann C 2026 3.75 92.71", "ann D 2026 NULL 60.00", "bob C 2026 NULL 60.00",
+         "bob D 2026 NULL 60.00");
+@@ -127,7 +126,7 @@ class ScoringTaskTest {
+         "ann C 2030 3.75 40.00");
+     assertThat(db.jdbc.sql("SELECT b.cap_reason FROM eci_breakdown b JOIN competency_score s ON s.id = b.score_id "
+         + "WHERE s.as_of > ? AND s.competency_id = ? AND s.developer_id = ? AND b.cap_reason IS NOT NULL")
+-        .params(T1, db.competencyC, db.ann).query(String.class).list()).containsExactly("STALE_EVIDENCE");
++        .params(T1.toLocalDateTime(), db.competencyC, db.ann).query(String.class).list()).containsExactly("STALE_EVIDENCE");
+   }
+ 
+   @Test
+@@ -182,19 +181,27 @@ class ScoringTaskTest {
+         .containsExactly(current);
+   }
+ 
+-  /** Invariant 17: a methodology-only change re-scores from stored observations; Qwen is never called. */
++  /** R5 #5: revisions of one merge request are one source for CORROBORATION and ECI, not one per version. */
++  @Test
++  void revisionsOfOneSourceObjectCountAsOneSource() {
++    long m = db.methodology();
++    long s1 = db.source(db.project1);
++    db.observation(s1, "PARAMETERIZED_SQL", db.ann, 1, "VERIFIED");
++    db.observation(db.revision(s1), "UNIT_TEST_ADDED", db.ann, 1, "VERIFIED");
++    task.score(Methodology.load(db.jdbc, m), TestRuns.create(db.jdbc, 7), T1);
++    assertThat(db.jdbc.sql("SELECT explanation_json FROM sufficiency_result WHERE developer_id = ? AND competency_id = ?")
++        .params(db.ann, db.competencyC).query(String.class).single()).contains("\"sources\":1");
++  }
++
++  /** Invariant 17: a methodology-only change re-scores from stored observations (Qwen: ScoringIsolationTest). */
+   @Test
+   void aMethodologyChangeReScoresWithZeroQwenCalls() {
+-    QwenService qwen = mock(QwenService.class, i -> {
+-      throw new AssertionError("Qwen must not be called");
+-    });
+     long m1 = db.methodology();
+     long m2 = db.methodology("m2", ScoringDb.params(ScoringDb.RULES, ScoringDb.GATE, "{\"BREADTH\":1}"));
+     evidence();
+     long run = TestRuns.create(db.jdbc, 7);
+     task.score(Methodology.load(db.jdbc, m1), run, T1);
+     task.score(Methodology.load(db.jdbc, m2), run, T2);
+-    verifyNoInteractions(qwen);
+     assertThat(db.count("task_attempt")).isZero();
+     assertThat(db.count("observation_competency_map")).isEqualTo(3);
+     assertThat(scores()).contains("ann C test-7 " + m1 + " 3.75 VERIFIED", "ann C test-7 " + m2 + " 10.00 VERIFIED");
+diff --git a/backend/smg-app/src/test/java/com/smg/taxonomy/TaxonomyApiTest.java b/backend/smg-app/src/test/java/com/smg/taxonomy/TaxonomyApiTest.java
+index c1fa79f..3dd1ff5 100644
+--- a/backend/smg-app/src/test/java/com/smg/taxonomy/TaxonomyApiTest.java
++++ b/backend/smg-app/src/test/java/com/smg/taxonomy/TaxonomyApiTest.java
+@@ -59,6 +59,7 @@ class TaxonomyApiTest {
+   @Autowired MockMvc mvc;
+   @Autowired JdbcClient jdbc;
+   @Autowired TaxonomyService taxonomy;
++  @Autowired org.springframework.core.env.Environment env;
+ 
+   @BeforeEach
+   void wipe() {
+@@ -87,7 +88,7 @@ class TaxonomyApiTest {
+   }
+ 
+   long draft(Model m) {
+-    return taxonomy.createDraft(n("tax"), m, "TEST", null, "admin");
++    return taxonomy.createDraft(n("tax"), m, "TEST", null, "author");
+   }
+ 
+   long active() {
+@@ -143,6 +144,16 @@ class TaxonomyApiTest {
+     assertThat(audits("TAXONOMY_ACTIVATED", b)).isOne();
+   }
+ 
++  /** R5 #2: four-eyes; the creator (import or clone) cannot activate, the refusal is audited and changes nothing. */
++  @Test
++  void theCreatorCannotActivateTheirOwnDraft() throws Exception {
++    long id = idOf(upload("Mine", export(draft(SAMPLE)), MANAGE).andExpect(status().isCreated()));
++    as(post(API + "/versions/" + id + "/activate"), APPROVE).andExpect(status().isForbidden());
++    assertThat(taxonomy.version(id).status()).isEqualTo(Status.DRAFT);
++    assertThat(jdbc.sql("SELECT COUNT(*) FROM audit_event WHERE action = 'TAXONOMY_ACTIVATED' AND target_id = ? "
++        + "AND actor_name = 'admin' AND outcome = 'DENIED'").param(String.valueOf(id)).query(Long.class).single()).isOne();
++  }
++
+   @Test
+   void aTaxonomyWithoutIndicatorsCannotBeActivated() throws Exception {
+     long empty = draft(EMPTY);
+@@ -415,6 +426,13 @@ class TaxonomyApiTest {
+     as(get(API + "/versions/999999/export"), MANAGE).andExpect(status().isNotFound());
+   }
+ 
++  /** R5 #4: explicit upload limits (Spring's implicit 1 MB default is not relied on); larger uploads get 413. */
++  @Test
++  void uploadsAreLimitedToFiveMegabytes() {
++    assertThat(env.getProperty("spring.servlet.multipart.max-file-size")).isEqualTo("5MB");
++    assertThat(env.getProperty("spring.servlet.multipart.max-request-size")).isEqualTo("5MB");
++  }
++
+   @Test
+   void importNeedsAValidUniqueNameAndAFile() throws Exception {
+     byte[] bytes = export(draft(SAMPLE));
+diff --git a/backend/smg-app/src/test/java/com/smg/taxonomy/TaxonomyCandidateTest.java b/backend/smg-app/src/test/java/com/smg/taxonomy/TaxonomyCandidateTest.java
+index afdd9b7..457d296 100644
+--- a/backend/smg-app/src/test/java/com/smg/taxonomy/TaxonomyCandidateTest.java
++++ b/backend/smg-app/src/test/java/com/smg/taxonomy/TaxonomyCandidateTest.java
+@@ -52,7 +52,12 @@ class TaxonomyCandidateTest {
+   }
+ 
+   ResultActions send(MockHttpServletRequestBuilder b, String json, String... permissions) throws Exception {
+-    return mvc.perform(b.with(user("admin").authorities(java.util.Arrays.stream(permissions)
++    return sendAs("admin", b, json, permissions);
++  }
++
++  ResultActions sendAs(String username, MockHttpServletRequestBuilder b, String json, String... permissions)
++      throws Exception {
++    return mvc.perform(b.with(user(username).authorities(java.util.Arrays.stream(permissions)
+         .map(p -> (org.springframework.security.core.GrantedAuthority) () -> p).toList()))
+         .cookie(new Cookie("XSRF-TOKEN", "t")).header("X-XSRF-TOKEN", "t").contentType(MediaType.APPLICATION_JSON)
+         .content(json));
+@@ -64,13 +69,13 @@ class TaxonomyCandidateTest {
+   }
+ 
+   long propose(String tech, String code) throws Exception {
+-    String loc = send(post(API), proposal(tech, code), MANAGE).andExpect(status().isCreated()).andReturn().getResponse()
++    String loc = sendAs("proposer", post(API), proposal(tech, code), MANAGE).andExpect(status().isCreated()).andReturn().getResponse()
+         .getHeader("Location");
+     return Long.parseLong(loc.substring(loc.lastIndexOf('/') + 1));
+   }
+ 
+   long draft() {
+-    return taxonomy.createDraft("draft" + SEQ.incrementAndGet(), BASE, "TEST", null, "admin");
++    return taxonomy.createDraft("draft" + SEQ.incrementAndGet(), BASE, "TEST", null, "author");
+   }
+ 
+   String statusOf(long id) {
+@@ -78,9 +83,13 @@ class TaxonomyCandidateTest {
+   }
+ 
+   long audits(String action, long id) {
++    return audits(action, id, "admin", "SUCCESS");
++  }
++
++  long audits(String action, long id, String actor, String outcome) {
+     return jdbc.sql("SELECT COUNT(*) FROM audit_event WHERE action = ? AND target_id = ? AND target_type = 'CANDIDATE' "
+-        + "AND category = 'CONFIG' AND actor_name = 'admin' AND outcome = 'SUCCESS'")
+-        .params(action, String.valueOf(id)).query(Long.class).single();
++        + "AND category = 'CONFIG' AND actor_name = ? AND outcome = ?")
++        .params(action, String.valueOf(id), actor, outcome).query(Long.class).single();
+   }
+ 
+   @Test
+@@ -89,12 +98,12 @@ class TaxonomyCandidateTest {
+     taxonomy.activate(active, "admin");
+     long id = propose("JAVA", "KAFKA_STREAMS");
+     assertThat(statusOf(id)).isEqualTo("PROPOSED");
+-    assertThat(audits("CANDIDATE_PROPOSED", id)).isOne();
++    assertThat(audits("CANDIDATE_PROPOSED", id, "proposer", "SUCCESS")).isOne();
+     assertThat(jdbc.sql("SELECT COUNT(*) FROM competency WHERE code = 'KAFKA_STREAMS'").query(Long.class).single()).isZero();
+     assertThat(taxonomy.active().model().competencies()).extracting(Comp::code).containsExactly("SPRING");
+     send(get(API), "", MANAGE).andExpect(status().isOk()).andExpect(jsonPath("$[0].id").value(id))
+         .andExpect(jsonPath("$[0].status").value("PROPOSED")).andExpect(jsonPath("$[0].evidenceCount").value(14))
+-        .andExpect(jsonPath("$[0].proposedBy").value("admin")).andExpect(jsonPath("$[0].technologyCode").value("JAVA"))
++        .andExpect(jsonPath("$[0].proposedBy").value("proposer")).andExpect(jsonPath("$[0].technologyCode").value("JAVA"))
+         .andExpect(jsonPath("$[0].rationale").value("seen in 14 repos"))
+         .andExpect(jsonPath("$[0].decidedBy").doesNotExist());
+   }
+@@ -127,6 +136,19 @@ class TaxonomyCandidateTest {
+     assertThat(audits("CANDIDATE_APPROVED", id)).isOne();
+   }
+ 
++  /** R5 #2: four-eyes; the proposer's own approval is refused, audited as DENIED and changes nothing. */
++  @Test
++  void theProposerCannotApproveTheirOwnCandidate() throws Exception {
++    long draft = draft();
++    long id = propose("JAVA", "KAFKA_STREAMS");
++    sendAs("proposer", post(API + "/" + id + "/approve"), "{\"draftVersionId\":" + draft + "}", APPROVE)
++        .andExpect(status().isForbidden());
++    assertThat(statusOf(id)).isEqualTo("PROPOSED");
++    assertThat(taxonomy.tree(draft).model().competencies()).hasSize(1);
++    assertThat(audits("CANDIDATE_APPROVED", id, "proposer", "DENIED")).isOne();
++    send(post(API + "/" + id + "/approve"), "{\"draftVersionId\":" + draft + "}", APPROVE).andExpect(status().isNoContent());
++  }
++
+   @Test
+   void aFailedApprovalLeavesTheCandidateProposed() throws Exception {
+     long active = draft();
+diff --git a/backend/smg-app/src/test/java/com/smg/taxonomy/TaxonomyExcelTest.java b/backend/smg-app/src/test/java/com/smg/taxonomy/TaxonomyExcelTest.java
+index d092b50..9702ca6 100644
+--- a/backend/smg-app/src/test/java/com/smg/taxonomy/TaxonomyExcelTest.java
++++ b/backend/smg-app/src/test/java/com/smg/taxonomy/TaxonomyExcelTest.java
+@@ -22,6 +22,7 @@ import org.apache.poi.ss.usermodel.Sheet;
+ import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+ import org.junit.jupiter.api.Test;
+ import org.junit.jupiter.params.ParameterizedTest;
++import org.junit.jupiter.params.provider.CsvSource;
+ import org.junit.jupiter.params.provider.ValueSource;
+ 
+ /** PR-F005 / threat row 25: workbook parsing, row-level errors, formula-injection handling. No Spring, no database. */
+@@ -310,10 +311,40 @@ class TaxonomyExcelTest {
+             err("RoleTargets", 3, "competency_code", Kind.MISSING_FIELD));
+   }
+ 
+-  @Test
+-  void theUtilityClassConstructorIsInaccessibleButExecutable() throws Exception {
+-    var c = TaxonomyExcel.class.getDeclaredConstructor();
+-    c.setAccessible(true);
+-    assertThat(c.newInstance()).isNotNull();
++  /** A valid workbook plus one extra zip entry: {@code random} incompressible bytes, then {@code zeros} zero bytes. */
++  static byte[] padded(int random, int zeros) throws IOException {
++    ByteArrayOutputStream out = new ByteArrayOutputStream();
++    try (java.util.zip.ZipInputStream in = new java.util.zip.ZipInputStream(
++            new java.io.ByteArrayInputStream(book(TECH, COMP, IND, TARGET)));
++        java.util.zip.ZipOutputStream zip = new java.util.zip.ZipOutputStream(out)) {
++      for (java.util.zip.ZipEntry e; (e = in.getNextEntry()) != null; ) {
++        zip.putNextEntry(new java.util.zip.ZipEntry(e.getName()));
++        in.transferTo(zip);
++      }
++      zip.putNextEntry(new java.util.zip.ZipEntry("xl/pad.xml"));
++      byte[] noise = new byte[random];
++      new java.util.Random(1).nextBytes(noise);
++      zip.write(noise);
++      zip.write(new byte[zeros]);
++      zip.closeEntry();
++    }
++    return out.toByteArray();
++  }
++
++  /**
++   * R5 #4: POI's defaults (100x, 4 GB) would accept both files; ours (50x, 20 MB) refuse a ~70x entry and a 21 MB one.
++   * Defaults are restored first because the limits are JVM-global.
++   */
++  @ParameterizedTest
++  @CsvSource({"30000, 2000000", "22020096, 0"})
++  void zipBombsAreRefusedByTheExplicitLimits(int random, int zeros) throws IOException {
++    byte[] bomb = padded(random, zeros);
++    org.apache.poi.openxml4j.util.ZipSecureFile.setMinInflateRatio(0.01);
++    org.apache.poi.openxml4j.util.ZipSecureFile.setMaxEntrySize(0xFFFFFFFFL);
++    try (XSSFWorkbook accepted = new XSSFWorkbook(new java.io.ByteArrayInputStream(bomb))) {
++      assertThat(accepted.getNumberOfSheets()).isEqualTo(4);
++    }
++    assertThat(parse(bomb).errors()).containsExactly(err("", 0, "", Kind.UNREADABLE_FILE));
++    assertThat(parse(padded(30000, 1000000)).errors()).isEmpty(); // ~35x is a normal workbook
+   }
+ }
+diff --git a/backend/smg-db/src/main/resources/db/migration/V18__scoring.sql b/backend/smg-db/src/main/resources/db/migration/V18__scoring.sql
+index 8710f1e..03e2a83 100644
+--- a/backend/smg-db/src/main/resources/db/migration/V18__scoring.sql
++++ b/backend/smg-db/src/main/resources/db/migration/V18__scoring.sql
+@@ -59,7 +59,7 @@ CREATE TABLE sufficiency_result (
+   developer_id           NUMBER(19) NOT NULL,
+   competency_id          NUMBER(19) NOT NULL,
+   methodology_version_id NUMBER(19) NOT NULL,
+-  as_of                  TIMESTAMP WITH TIME ZONE NOT NULL,
++  as_of                  TIMESTAMP NOT NULL, -- UTC; no zone: Oracle forbids TSTZ in a UNIQUE key (DEC-013)
+   met                    NUMBER(1) NOT NULL,
+   explanation_json       CLOB NOT NULL,
+   CONSTRAINT pk_sufficiency_result PRIMARY KEY (id),
+@@ -77,7 +77,7 @@ CREATE TABLE competency_score (
+   competency_id          NUMBER(19) NOT NULL,
+   scope_key              VARCHAR2(100 CHAR) NOT NULL,
+   methodology_version_id NUMBER(19) NOT NULL,
+-  as_of                  TIMESTAMP WITH TIME ZONE NOT NULL,
++  as_of                  TIMESTAMP NOT NULL, -- UTC; no zone: Oracle forbids TSTZ in a UNIQUE key (DEC-013)
+   proficiency            NUMBER(4, 2),
+   eci                    NUMBER(5, 2),
+   evidence_state         VARCHAR2(16 CHAR) NOT NULL,
+diff --git a/backend/smg-db/src/main/resources/db/migration/V24__approval_evidence.sql b/backend/smg-db/src/main/resources/db/migration/V24__approval_evidence.sql
+new file mode 100644
+index 0000000..4981567
+--- /dev/null
++++ b/backend/smg-db/src/main/resources/db/migration/V24__approval_evidence.sql
+@@ -0,0 +1,5 @@
++-- R5-fix (PR-F041): an approval names its sampled-validation evidence; a taxonomy draft records who created it
++-- (import or clone), so that user cannot activate it (four-eyes, as for methodologies).
++ALTER TABLE method_approval ADD sample_review_ref VARCHAR2(500 CHAR);
++ALTER TABLE method_approval ADD CONSTRAINT ck_approval_sample CHECK (decision <> 'APPROVED' OR sample_review_ref IS NOT NULL);
++ALTER TABLE taxonomy_version ADD created_by VARCHAR2(100 CHAR);
+diff --git a/backend/smg-db/src/test/java/com/smg/db/KeyTimeZoneTest.java b/backend/smg-db/src/test/java/com/smg/db/KeyTimeZoneTest.java
+new file mode 100644
+index 0000000..8d73c54
+--- /dev/null
++++ b/backend/smg-db/src/test/java/com/smg/db/KeyTimeZoneTest.java
+@@ -0,0 +1,100 @@
++package com.smg.db;
++
++import static org.junit.jupiter.api.Assertions.assertEquals;
++
++import java.io.IOException;
++import java.nio.file.Files;
++import java.nio.file.Path;
++import java.util.ArrayList;
++import java.util.HashSet;
++import java.util.List;
++import java.util.Locale;
++import java.util.Set;
++import java.util.regex.Matcher;
++import java.util.regex.Pattern;
++import java.util.stream.Stream;
++import org.junit.jupiter.api.Test;
++
++/** DEC-013: Oracle rejects TIMESTAMP WITH TIME ZONE in a PK/UNIQUE key (ORA-02329); H2 accepts it. */
++class KeyTimeZoneTest {
++
++  static final Pattern TABLE = Pattern.compile("^(?:CREATE|ALTER)\\s+TABLE\\s+(\\w+)");
++  static final Pattern TSTZ = Pattern.compile("(\\w+)\\s+TIMESTAMP\\s+WITH\\s+TIME\\s+ZONE");
++  static final Pattern INLINE_KEY =
++      Pattern.compile("(\\w+)\\s+TIMESTAMP\\s+WITH\\s+TIME\\s+ZONE[^,]*?\\b(?:PRIMARY\\s+KEY|UNIQUE)\\b(?!\\s*\\()");
++  static final Pattern KEY = Pattern.compile("(?:PRIMARY\\s+KEY|UNIQUE)\\s*\\(([^)]*)\\)");
++  static final Pattern UNIQUE_INDEX = Pattern.compile("^CREATE\\s+UNIQUE\\s+INDEX\\s+\\w+\\s+ON\\s+(\\w+)\\s*\\((.*)\\)$");
++  static final Pattern IDENT = Pattern.compile("\\w+");
++
++  /** Returns "table.column" for every TSTZ column used in a PK, UNIQUE constraint or unique index. */
++  static List<String> violations(String sql) {
++    List<String> statements = new ArrayList<>();
++    for (String s : sql.replaceAll("--[^\\n]*", "").split(";")) {
++      statements.add(s.trim().replaceAll("\\s+", " ").toUpperCase(Locale.ROOT));
++    }
++    Set<String> tstz = new HashSet<>();
++    for (String s : statements) {
++      Matcher t = TABLE.matcher(s);
++      if (t.find()) {
++        Matcher c = TSTZ.matcher(s);
++        while (c.find()) {
++          tstz.add(t.group(1) + "." + c.group(1));
++        }
++      }
++    }
++    List<String> keyed = new ArrayList<>();
++    for (String s : statements) {
++      Matcher t = TABLE.matcher(s);
++      Matcher u = UNIQUE_INDEX.matcher(s);
++      if (t.find()) {
++        Matcher k = KEY.matcher(s);
++        while (k.find()) {
++          addColumns(keyed, t.group(1), k.group(1));
++        }
++        Matcher i = INLINE_KEY.matcher(s);
++        while (i.find()) {
++          keyed.add(t.group(1) + "." + i.group(1));
++        }
++      } else if (u.find()) {
++        addColumns(keyed, u.group(1), u.group(2));
++      }
++    }
++    return keyed.stream().filter(tstz::contains).distinct().toList();
++  }
++
++  static void addColumns(List<String> keyed, String table, String columns) {
++    Matcher m = IDENT.matcher(columns);
++    while (m.find()) {
++      keyed.add(table + "." + m.group());
++    }
++  }
++
++  @Test
++  void noMigrationPutsTstzInAKey() throws IOException {
++    StringBuilder all = new StringBuilder();
++    try (Stream<Path> files = Files.list(Path.of("src/main/resources/db/migration"))) {
++      for (Path p : files.filter(f -> f.toString().endsWith(".sql")).sorted().toList()) {
++        all.append(Files.readString(p)).append(";\n");
++      }
++    }
++    assertEquals(List.of(), violations(all.toString()));
++  }
++
++  @Test
++  void detectsEveryKeyForm() {
++    String oldV18 = """
++        CREATE TABLE sufficiency_result (
++          id NUMBER(19) GENERATED BY DEFAULT AS IDENTITY,
++          as_of TIMESTAMP WITH TIME ZONE NOT NULL, -- comment; with semicolon
++          CONSTRAINT pk_sufficiency_result PRIMARY KEY (id),
++          CONSTRAINT uq_sufficiency_result UNIQUE (id, as_of));
++        CREATE TABLE a (t TIMESTAMP WITH TIME ZONE PRIMARY KEY, u TIMESTAMP WITH TIME ZONE UNIQUE, v NUMBER(1));
++        CREATE TABLE b (id NUMBER(19), w TIMESTAMP WITH LOCAL TIME ZONE, x TIMESTAMP, CONSTRAINT uq_b UNIQUE (w, x));
++        ALTER TABLE b ADD (y TIMESTAMP WITH TIME ZONE, z TIMESTAMP WITH TIME ZONE);
++        ALTER TABLE b ADD CONSTRAINT pk_b PRIMARY KEY (id, y);
++        CREATE UNIQUE INDEX ux_b ON b (id, SYS_EXTRACT_UTC(z));
++        CREATE INDEX ix_b ON b (y);
++        """;
++    assertEquals(List.of("SUFFICIENCY_RESULT.AS_OF", "A.T", "A.U", "B.Y", "B.Z"), violations(oldV18));
++  }
++}
+diff --git a/docs/execution/reports/R5-fix.md b/docs/execution/reports/R5-fix.md
+new file mode 100644
+index 0000000..caf09cc
+--- /dev/null
++++ b/docs/execution/reports/R5-fix.md
+@@ -0,0 +1,15 @@
++# R5-fix report (agent-b)
++Task R5-fix / Parent R5 / Status: ready for gate / Branch `task/R5-fix` on 9fec598, commits 10fbe05..HEAD.
++
++1. Sev1 fixed: V18 `as_of` is now `TIMESTAMP` (UTC). Scoring writes UTC `LocalDateTime` and the API returns it at UTC. New smg-db `KeyTimeZoneTest` scans every migration for TSTZ in keys; it failed on the old V18.
++2. Fixed: submit returns 409 unless the taxonomy is ACTIVE or RETIRED (both already immutable through `draft()`). Self-activation of a taxonomy (by `created_by`) and self-approval of a candidate return 403 and leave a committed DENIED audit row.
++3. Fixed: approve requires `sampleReviewRef` (non-blank, max 500 chars). It is stored by V24, which has a CHECK and also adds `taxonomy_version.created_by`. openapi regenerated.
++4. Fixed: multipart limit is 5MB (413 from Spring; asserted through config, since MockMvc bypasses the limit). POI limits are 50x inflate ratio and 20MB per entry. Crafted ratio and size bombs are refused with the existing 422 UNREADABLE_FILE, not 400.
++5. Fixed: source = `so.id`.
++6. Fixed: mocks removed. `ScoringIsolationTest` scans the bytecode for `com/smg/ai/`.
++7. Fixed: unknown indicators and gate bounds return 400 with reasons. Invalid params changed from 409 to 400.
++8. Fixed: `TaxonomyExcel` is an interface; the reflection test is gone.
++9. Fixed: `METHODOLOGY_APPROVED` is audited with the ref.
++
++Results: smg-app with `-am`: 1022 tests, 0 failures. JaCoCo: 0 missed lines or branches. PIT: scoring 190/190, taxonomy 100%.
++Notes: data-model.md is not updated for V24. I installed smg-db to ~/.m2 once, with the amended V18 but without V24.

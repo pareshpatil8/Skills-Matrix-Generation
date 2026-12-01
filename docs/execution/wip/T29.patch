@@ -1,0 +1,829 @@
+diff --git a/backend/smg-app/pom.xml b/backend/smg-app/pom.xml
+index e21281b..9785bbb 100644
+--- a/backend/smg-app/pom.xml
++++ b/backend/smg-app/pom.xml
+@@ -52,4 +52,54 @@
+       </plugin>
+     </plugins>
+   </build>
++  <!-- One deployable jar (PR-F045): -Pwith-frontend builds the Angular app and packs it as static assets.
++       Off by default so the backend gate stays fast. Needs Node 22 + npm on PATH. -->
++  <profiles>
++    <profile>
++      <id>with-frontend</id>
++      <properties>
++        <npm.executable>npm</npm.executable>
++        <frontend.dir>${project.basedir}/../../frontend</frontend.dir>
++      </properties>
++      <build>
++        <plugins>
++          <plugin>
++            <groupId>org.codehaus.mojo</groupId>
++            <artifactId>exec-maven-plugin</artifactId>
++            <version>3.5.0</version>
++            <executions>
++              <execution>
++                <id>npm-ci</id><phase>generate-resources</phase><goals><goal>exec</goal></goals>
++                <configuration><executable>${npm.executable}</executable><workingDirectory>${frontend.dir}</workingDirectory>
++                  <arguments><argument>ci</argument></arguments></configuration>
++              </execution>
++              <execution>
++                <id>npm-build</id><phase>generate-resources</phase><goals><goal>exec</goal></goals>
++                <configuration><executable>${npm.executable}</executable><workingDirectory>${frontend.dir}</workingDirectory>
++                  <arguments><argument>run</argument><argument>build</argument></arguments></configuration>
++              </execution>
++            </executions>
++          </plugin>
++          <plugin>
++            <groupId>org.apache.maven.plugins</groupId>
++            <artifactId>maven-resources-plugin</artifactId>
++            <executions>
++              <execution>
++                <id>copy-spa</id><phase>process-resources</phase><goals><goal>copy-resources</goal></goals>
++                <configuration>
++                  <outputDirectory>${project.build.outputDirectory}/static</outputDirectory>
++                  <resources><resource><directory>${frontend.dir}/dist/frontend/browser</directory></resource></resources>
++                </configuration>
++              </execution>
++            </executions>
++          </plugin>
++        </plugins>
++      </build>
++    </profile>
++    <profile>
++      <id>windows-npm</id>
++      <activation><os><family>windows</family></os></activation>
++      <properties><npm.executable>npm.cmd</npm.executable></properties>
++    </profile>
++  </profiles>
+ </project>
+diff --git a/backend/smg-app/src/main/java/com/smg/app/SpaController.java b/backend/smg-app/src/main/java/com/smg/app/SpaController.java
+new file mode 100644
+index 0000000..72a4d1e
+--- /dev/null
++++ b/backend/smg-app/src/main/java/com/smg/app/SpaController.java
+@@ -0,0 +1,22 @@
++package com.smg.app;
++
++import io.swagger.v3.oas.annotations.Hidden;
++import org.springframework.stereotype.Controller;
++import org.springframework.web.bind.annotation.GetMapping;
++
++/**
++ * SPA fallback (PR-F045): client-side routes are served index.html. Server prefixes keep their own 401/404 behavior.
++ * The same patterns are anonymous in SecurityConfig (the login page must load before a session exists).
++ */
++@Hidden
++@Controller
++public class SpaController {
++  private static final String SEGMENT = "{p:^(?!api$|actuator$|v3$|swagger-ui$)[^.]*}";
++  /** Client routes (GET only). */
++  public static final String[] ROUTES = {"/", "/" + SEGMENT, "/" + SEGMENT + "/**"};
++
++  @GetMapping({"/", "/" + SEGMENT, "/" + SEGMENT + "/**"})
++  String route() {
++    return "forward:/index.html";
++  }
++}
+diff --git a/backend/smg-app/src/main/java/com/smg/security/SecurityConfig.java b/backend/smg-app/src/main/java/com/smg/security/SecurityConfig.java
+index 628e4c6..2258627 100644
+--- a/backend/smg-app/src/main/java/com/smg/security/SecurityConfig.java
++++ b/backend/smg-app/src/main/java/com/smg/security/SecurityConfig.java
+@@ -1,5 +1,6 @@
+ package com.smg.security;
+ 
++import com.smg.app.SpaController;
+ import io.swagger.v3.oas.annotations.OpenAPIDefinition;
+ import io.swagger.v3.oas.annotations.enums.SecuritySchemeIn;
+ import io.swagger.v3.oas.annotations.enums.SecuritySchemeType;
+@@ -111,6 +112,8 @@ class SecurityConfig {
+             .requestMatchers(HttpMethod.POST, LOGIN).permitAll()
+             .requestMatchers(HttpMethod.POST, WEBHOOK).permitAll()
+             .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
++            .requestMatchers(HttpMethod.GET, SpaController.ROUTES).permitAll() // SPA shell and routes
++            .requestMatchers(HttpMethod.GET, "/*.*", "/media/**").permitAll() // hashed SPA assets
+             .anyRequest().authenticated())
+         .csrf(c -> c.spa().csrfTokenRepository(csrf).ignoringRequestMatchers(WEBHOOK))
+         .addFilterAfter(LOAD_CSRF_TOKEN, CsrfFilter.class)
+diff --git a/backend/smg-app/src/main/resources/application-prod.yml b/backend/smg-app/src/main/resources/application-prod.yml
+index 77eea04..6128735 100644
+--- a/backend/smg-app/src/main/resources/application-prod.yml
++++ b/backend/smg-app/src/main/resources/application-prod.yml
+@@ -16,3 +16,20 @@ smg.bootstrap.admin.required: true
+ # Egress allowlist for source endpoints (comma-separated hosts); empty refuses to start (R1 Sev2).
+ smg.sources.allowed-hosts: ${SMG_SOURCES_ALLOWED_HOSTS}
+ logging.structured.format.console: ecs
++# Primary Qwen (D-06): https by default; the flag stays false. Set only under the documented risk exception.
++smg.ai.qwen:
++  base-url: ${SMG_QWEN_BASE_URL}
++  model: ${SMG_QWEN_MODEL}
++  allow-plaintext-http: false
++# Behind a reverse proxy / OpenShift router: honour X-Forwarded-* so the client IP (throttle, audit) and https scheme
++# (webhook TLS check) are the caller's (DEC-011). The proxy must overwrite these headers.
++server.forward-headers-strategy: framework
++# Health only, with liveness/readiness groups for probes; details never exposed. Secure/HttpOnly/SameSite session
++# cookie is fixed in SecurityConfig (needs https at the browser: terminate TLS at the proxy or use server.ssl.*).
++management:
++  endpoints.web.exposure.include: health
++  endpoint.health:
++    probes.enabled: true
++    show-details: never
++    show-components: never
++# SMG_SECRET_KEY (base64, 32 bytes) or SMG_SECRET_KEY_FILE is required: SecretCipher fails startup without it here.
+diff --git a/backend/smg-app/src/test/java/com/smg/app/AppTest.java b/backend/smg-app/src/test/java/com/smg/app/AppTest.java
+index 23486e4..f686afb 100644
+--- a/backend/smg-app/src/test/java/com/smg/app/AppTest.java
++++ b/backend/smg-app/src/test/java/com/smg/app/AppTest.java
+@@ -49,7 +49,7 @@ class AppTest {
+ 
+   @Test
+   void notFoundIsProblemDetail() throws Exception {
+-    mvc.perform(get("/nope"))
++    mvc.perform(get("/api/nope"))
+         .andExpect(status().isNotFound())
+         .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+         .andExpect(jsonPath("$.status").value(404));
+diff --git a/backend/smg-app/src/test/java/com/smg/app/ProdProfileConfigTest.java b/backend/smg-app/src/test/java/com/smg/app/ProdProfileConfigTest.java
+new file mode 100644
+index 0000000..2c3fbec
+--- /dev/null
++++ b/backend/smg-app/src/test/java/com/smg/app/ProdProfileConfigTest.java
+@@ -0,0 +1,33 @@
++package com.smg.app;
++
++import static org.assertj.core.api.Assertions.assertThat;
++
++import java.io.IOException;
++import org.junit.jupiter.api.Test;
++import org.springframework.boot.env.YamlPropertySourceLoader;
++import org.springframework.core.env.PropertySource;
++import org.springframework.core.io.ClassPathResource;
++
++/** Guards the deployment-critical settings of application-prod.yml (DEC-011, D-06, PR-F045). */
++class ProdProfileConfigTest {
++  private final PropertySource<?> prod = load();
++
++  private static PropertySource<?> load() {
++    try {
++      return new YamlPropertySourceLoader().load("prod", new ClassPathResource("application-prod.yml")).get(0);
++    } catch (IOException e) {
++      throw new IllegalStateException(e);
++    }
++  }
++
++  @Test
++  void deploymentSettings() {
++    assertThat(prod.getProperty("server.forward-headers-strategy")).isEqualTo("framework");
++    assertThat(prod.getProperty("smg.ai.qwen.allow-plaintext-http")).isEqualTo(false);
++    assertThat(prod.getProperty("smg.ai.qwen.base-url")).isEqualTo("${SMG_QWEN_BASE_URL}");
++    assertThat(prod.getProperty("management.endpoints.web.exposure.include")).isEqualTo("health");
++    assertThat(prod.getProperty("management.endpoint.health.probes.enabled")).isEqualTo(true);
++    assertThat(prod.getProperty("management.endpoint.health.show-details")).isEqualTo("never");
++    assertThat(prod.getProperty("logging.structured.format.console")).isEqualTo("ecs");
++  }
++}
+diff --git a/backend/smg-app/src/test/java/com/smg/app/SpaTest.java b/backend/smg-app/src/test/java/com/smg/app/SpaTest.java
+new file mode 100644
+index 0000000..25b7d13
+--- /dev/null
++++ b/backend/smg-app/src/test/java/com/smg/app/SpaTest.java
+@@ -0,0 +1,53 @@
++package com.smg.app;
++
++import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
++import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
++import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.forwardedUrl;
++import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
++
++import org.junit.jupiter.api.Test;
++import org.springframework.beans.factory.annotation.Autowired;
++import org.springframework.boot.test.context.SpringBootTest;
++import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
++import org.springframework.security.test.context.support.WithMockUser;
++import org.springframework.test.context.ActiveProfiles;
++import org.springframework.test.web.servlet.MockMvc;
++
++/** PR-F045: one jar serves the SPA. Anonymous users get the shell and assets; server prefixes stay protected. */
++@SpringBootTest(properties = "spring.web.resources.static-locations=classpath:/spa-test/")
++@AutoConfigureMockMvc
++@ActiveProfiles("test")
++class SpaTest {
++  @Autowired MockMvc mvc;
++
++  @Test
++  void clientRoutesForwardToIndexForAnonymousUsers() throws Exception {
++    for (String path : new String[] {"/", "/login", "/matrix/team/12", "/apix", "/apix/y"}) {
++      mvc.perform(get(path)).andExpect(status().isOk()).andExpect(forwardedUrl("/index.html"));
++    }
++  }
++
++  @Test
++  void shellAndHashedAssetsAreAnonymous() throws Exception {
++    mvc.perform(get("/index.html")).andExpect(status().isOk());
++    mvc.perform(get("/main-ABC123.js")).andExpect(status().isOk());
++  }
++
++  @Test
++  void serverPrefixesAreNotRoutes() throws Exception {
++    for (String path : new String[] {"/api", "/api/v1/nope", "/actuator", "/actuator/env", "/v3/api-docs", "/swagger-ui/x"}) {
++      mvc.perform(get(path)).andExpect(status().isUnauthorized());
++    }
++  }
++
++  @Test
++  @WithMockUser
++  void unknownApiPathIsStill404ForSessions() throws Exception {
++    mvc.perform(get("/api/v1/nope")).andExpect(status().isNotFound());
++  }
++
++  @Test
++  void onlyGetIsAnonymous() throws Exception {
++    mvc.perform(post("/login")).andExpect(status().isForbidden());
++  }
++}
+diff --git a/backend/smg-app/src/test/resources/spa-test/index.html b/backend/smg-app/src/test/resources/spa-test/index.html
+new file mode 100644
+index 0000000..132620b
+--- /dev/null
++++ b/backend/smg-app/src/test/resources/spa-test/index.html
+@@ -0,0 +1 @@
++<!doctype html><title>spa</title>
+diff --git a/backend/smg-app/src/test/resources/spa-test/main-ABC123.js b/backend/smg-app/src/test/resources/spa-test/main-ABC123.js
+new file mode 100644
+index 0000000..587be6b
+--- /dev/null
++++ b/backend/smg-app/src/test/resources/spa-test/main-ABC123.js
+@@ -0,0 +1 @@
++x
+diff --git a/deploy/openshift/Containerfile b/deploy/openshift/Containerfile
+new file mode 100644
+index 0000000..3dff848
+--- /dev/null
++++ b/deploy/openshift/Containerfile
+@@ -0,0 +1,10 @@
++# Build the jar first: mvn -Pwith-frontend -DskipTests package  (the SPA is inside the jar).
++#   podman build -f deploy/openshift/Containerfile -t smg:<tag> backend/smg-app/target
++# UBI 9 OpenJDK 21 runtime (JRE only, non-root uid 185). Root filesystem can be read-only: the app writes only to /tmp.
++FROM registry.access.redhat.com/ubi9/openjdk-21-runtime:latest
++COPY --chown=185:0 smg-app-*.jar /deployments/smg-app.jar
++USER 185
++ENV SPRING_PROFILES_ACTIVE=prod \
++    JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=70 -XX:+ExitOnOutOfMemoryError -Djava.io.tmpdir=/tmp"
++EXPOSE 8080
++ENTRYPOINT ["java", "-jar", "/deployments/smg-app.jar"]
+diff --git a/deploy/openshift/configmap.yaml b/deploy/openshift/configmap.yaml
+new file mode 100644
+index 0000000..14f683a
+--- /dev/null
++++ b/deploy/openshift/configmap.yaml
+@@ -0,0 +1,12 @@
++apiVersion: v1
++kind: ConfigMap
++metadata:
++  name: smg-config
++data:
++  SPRING_PROFILES_ACTIVE: prod
++  SMG_EXECUTION_DOMAIN_ID: smg-ocp-01
++  SMG_DB_URL: jdbc:oracle:thin:@//oracle.example.internal:1521/SMGPDB
++  SMG_DB_SCHEMA: SMG_OWNER
++  SMG_SOURCES_ALLOWED_HOSTS: gitlab.example.internal,sonar.example.internal
++  SMG_QWEN_BASE_URL: https://qwen.example.internal/v1
++  SMG_QWEN_MODEL: qwen
+diff --git a/deploy/openshift/deployment.yaml b/deploy/openshift/deployment.yaml
+new file mode 100644
+index 0000000..65d52a9
+--- /dev/null
++++ b/deploy/openshift/deployment.yaml
+@@ -0,0 +1,49 @@
++apiVersion: apps/v1
++kind: Deployment
++metadata:
++  name: smg
++spec:
++  replicas: 2   # sessions are in Oracle (no stickiness); tasks are claimed via DB leases
++  selector:
++    matchLabels: {app.kubernetes.io/name: smg}
++  template:
++    metadata:
++      labels: {app.kubernetes.io/name: smg}
++    spec:
++      automountServiceAccountToken: false
++      securityContext:
++        runAsNonRoot: true
++        seccompProfile: {type: RuntimeDefault}
++      containers:
++        - name: smg
++          image: smg:latest   # replaced by kustomize images
++          ports:
++            - {name: http, containerPort: 8080}
++          envFrom:
++            - configMapRef: {name: smg-config}
++            - secretRef: {name: smg-secrets}
++          env:
++            - {name: SERVER_PORT, value: "8080"}
++          securityContext:
++            allowPrivilegeEscalation: false
++            readOnlyRootFilesystem: true
++            capabilities: {drop: [ALL]}
++          # Placeholders until capacity tests (PRD): heap is 70 percent of the limit.
++          resources:
++            requests: {cpu: 500m, memory: 1Gi}
++            limits: {cpu: "2", memory: 2Gi}
++          startupProbe:
++            httpGet: {path: /actuator/health/liveness, port: http}
++            periodSeconds: 5
++            failureThreshold: 36   # up to 3 minutes: Flyway migrates on start
++          livenessProbe:
++            httpGet: {path: /actuator/health/liveness, port: http}
++            periodSeconds: 10
++          readinessProbe:
++            httpGet: {path: /actuator/health/readiness, port: http}
++            periodSeconds: 10
++          volumeMounts:
++            - {name: tmp, mountPath: /tmp}
++      volumes:
++        - name: tmp
++          emptyDir: {sizeLimit: 512Mi}
+diff --git a/deploy/openshift/kustomization.yaml b/deploy/openshift/kustomization.yaml
+new file mode 100644
+index 0000000..20f4a83
+--- /dev/null
++++ b/deploy/openshift/kustomization.yaml
+@@ -0,0 +1,19 @@
++apiVersion: kustomize.config.k8s.io/v1beta1
++kind: Kustomization
++# secret.template.yaml is deliberately NOT listed: create the Secret smg-secrets out of band.
++resources:
++  - configmap.yaml
++  - deployment.yaml
++  - service.yaml
++  - route.yaml
++  - networkpolicy.yaml
++  - pdb.yaml
++labels:
++  - pairs:
++      app.kubernetes.io/name: smg
++      app.kubernetes.io/part-of: skill-matrix-generator
++    includeSelectors: false
++images:
++  - name: smg
++    newName: image-registry.example.internal/smg/smg
++    newTag: latest
+diff --git a/deploy/openshift/networkpolicy.yaml b/deploy/openshift/networkpolicy.yaml
+new file mode 100644
+index 0000000..30b4972
+--- /dev/null
++++ b/deploy/openshift/networkpolicy.yaml
+@@ -0,0 +1,25 @@
++apiVersion: networking.k8s.io/v1
++kind: NetworkPolicy
++metadata:
++  name: smg
++spec:
++  podSelector:
++    matchLabels: {app.kubernetes.io/name: smg}
++  policyTypes: [Ingress, Egress]
++  ingress:
++    - from:   # the OpenShift router only
++        - namespaceSelector:
++            matchLabels: {network.openshift.io/policy-group: ingress}
++      ports:
++        - {protocol: TCP, port: 8080}
++  egress:
++    - to:     # DNS
++        - namespaceSelector:
++            matchLabels: {kubernetes.io/metadata.name: openshift-dns}
++      ports:
++        - {protocol: UDP, port: 5353}
++        - {protocol: TCP, port: 5353}
++    # TODO(deployer): destinations are open on these ports; narrow with ipBlock CIDRs of Oracle, GitLab, SonarQube, Qwen.
++    - ports:
++        - {protocol: TCP, port: 443}
++        - {protocol: TCP, port: 1521}
+diff --git a/deploy/openshift/pdb.yaml b/deploy/openshift/pdb.yaml
+new file mode 100644
+index 0000000..1b014c2
+--- /dev/null
++++ b/deploy/openshift/pdb.yaml
+@@ -0,0 +1,8 @@
++apiVersion: policy/v1
++kind: PodDisruptionBudget
++metadata:
++  name: smg
++spec:
++  minAvailable: 1
++  selector:
++    matchLabels: {app.kubernetes.io/name: smg}
+diff --git a/deploy/openshift/route.yaml b/deploy/openshift/route.yaml
+new file mode 100644
+index 0000000..095a87e
+--- /dev/null
++++ b/deploy/openshift/route.yaml
+@@ -0,0 +1,12 @@
++apiVersion: route.openshift.io/v1
++kind: Route
++metadata:
++  name: smg
++  annotations:
++    haproxy.router.openshift.io/set-forwarded-headers: replace   # client cannot forge X-Forwarded-* (DEC-011)
++spec:
++  to: {kind: Service, name: smg}
++  port: {targetPort: http}
++  tls:
++    termination: edge
++    insecureEdgeTerminationPolicy: Redirect
+diff --git a/deploy/openshift/secret.template.yaml b/deploy/openshift/secret.template.yaml
+new file mode 100644
+index 0000000..ee10105
+--- /dev/null
++++ b/deploy/openshift/secret.template.yaml
+@@ -0,0 +1,16 @@
++# TEMPLATE, no values. Create the real Secret out of band (oc create secret generic smg-secrets --from-env-file=...,
++# or your secret manager) and never commit it. Not part of the kustomization.
++apiVersion: v1
++kind: Secret
++metadata:
++  name: smg-secrets
++type: Opaque
++stringData:
++  SMG_DB_USER: ""
++  SMG_DB_PASSWORD: ""
++  SMG_FLYWAY_USER: ""
++  SMG_FLYWAY_PASSWORD: ""
++  SMG_SECRET_KEY: ""            # base64 of 32 random bytes
++  SMG_QWEN_API_KEY: ""
++  SMG_BOOTSTRAP_ADMIN_USERNAME: ""   # first start only, then remove
++  SMG_BOOTSTRAP_ADMIN_PASSWORD: ""
+diff --git a/deploy/openshift/service.yaml b/deploy/openshift/service.yaml
+new file mode 100644
+index 0000000..59c6e5c
+--- /dev/null
++++ b/deploy/openshift/service.yaml
+@@ -0,0 +1,8 @@
++apiVersion: v1
++kind: Service
++metadata:
++  name: smg
++spec:
++  selector: {app.kubernetes.io/name: smg}
++  ports:
++    - {name: http, port: 8080, targetPort: http}
+diff --git a/deploy/windows/install.ps1 b/deploy/windows/install.ps1
+new file mode 100644
+index 0000000..b1833d2
+--- /dev/null
++++ b/deploy/windows/install.ps1
+@@ -0,0 +1,49 @@
++<#
++.SYNOPSIS  Installs or upgrades SMG as a Windows service (WinSW). Run in an elevated PowerShell.
++.PARAMETER JarPath    Built smg-app jar (mvn -Pwith-frontend package).
++.PARAMETER WinSwPath  WinSW v2 x64 executable that you downloaded and checked against the published SHA-256.
++.PARAMETER Root       Install root (default C:\SMG).
++.PARAMETER Upgrade    Stop the service, replace the jar (previous kept as smg-app.jar.prev), start again. Flyway migrates on start.
++#>
++param(
++  [Parameter(Mandatory)][string]$JarPath,
++  [Parameter(Mandatory)][string]$WinSwPath,
++  [string]$Root = 'C:\SMG',
++  [switch]$Upgrade
++)
++$ErrorActionPreference = 'Stop'
++$here = $PSScriptRoot
++$id = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
++if (-not $id.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw 'Run as Administrator.' }
++
++# Java 21 check (JAVA_HOME first, then PATH).
++$java = if ($env:JAVA_HOME) { Join-Path $env:JAVA_HOME 'bin\java.exe' } else { 'java.exe' }
++$ver = (& cmd /c "`"$java`" -version 2>&1" | Select-Object -First 1)
++if ($ver -notmatch '"(\d+)') { throw "Java not found ($ver). Install a JRE/JDK 21 and set JAVA_HOME." }
++if ([int]$Matches[1] -lt 21) { throw "Java 21 or newer required, found: $ver" }
++
++$svc = Join-Path $Root 'bin\smg-service.exe'
++if ($Upgrade) {
++  if (-not (Test-Path $svc)) { throw 'Not installed; run without -Upgrade.' }
++  & $svc stop | Out-Null
++  Copy-Item (Join-Path $Root 'app\smg-app.jar') (Join-Path $Root 'app\smg-app.jar.prev') -Force
++  Copy-Item $JarPath (Join-Path $Root 'app\smg-app.jar') -Force
++  & $svc start
++  Write-Host 'Upgraded. Check logs\ for the Flyway migration and run scripts\smoke\smoke.ps1.'
++  return
++}
++
++foreach ($d in 'app', 'bin', 'config', 'logs', 'tmp') { New-Item -ItemType Directory -Force (Join-Path $Root $d) | Out-Null }
++Copy-Item $JarPath (Join-Path $Root 'app\smg-app.jar') -Force
++Copy-Item $WinSwPath $svc -Force
++Copy-Item (Join-Path $here 'smg-service.xml') (Join-Path $Root 'bin\smg-service.xml') -Force   # WinSW pairs exe and xml by name
++Copy-Item (Join-Path $here 'run.ps1') (Join-Path $Root 'bin\run.ps1') -Force
++foreach ($s in 'start.ps1', 'stop.ps1', 'uninstall.ps1') { Copy-Item (Join-Path $here $s) (Join-Path $Root "bin\$s") -Force }
++
++$envFile = Join-Path $Root 'config\smg.env'
++if (-not (Test-Path $envFile)) { Copy-Item (Join-Path $here 'smg.env.example') $envFile }
++# Secrets file: SYSTEM and Administrators only.
++& icacls $envFile /inheritance:r /grant:r 'SYSTEM:(F)' 'BUILTIN\Administrators:(F)' | Out-Null
++
++& $svc install
++Write-Host "Installed. Edit $envFile (replace every CHANGE_ME), then run $Root\bin\start.ps1."
+diff --git a/deploy/windows/run.ps1 b/deploy/windows/run.ps1
+new file mode 100644
+index 0000000..5a89c23
+--- /dev/null
++++ b/deploy/windows/run.ps1
+@@ -0,0 +1,18 @@
++# Launched by the WinSW service (or by hand for diagnosis). Loads smg.env, then runs the jar with the prod profile.
++$ErrorActionPreference = 'Stop'
++$root = Split-Path -Parent $PSScriptRoot
++$envFile = Join-Path $root 'config\smg.env'
++if (-not (Test-Path $envFile)) { throw "Missing $envFile" }
++foreach ($line in Get-Content $envFile) {
++  if ($line -match '^\s*#' -or $line -notmatch '=') { continue }
++  $k, $v = $line -split '=', 2
++  [Environment]::SetEnvironmentVariable($k.Trim(), $v.Trim(), 'Process')
++}
++$env:SPRING_PROFILES_ACTIVE = 'prod'
++$java = if ($env:JAVA_HOME) { Join-Path $env:JAVA_HOME 'bin\java.exe' } else { 'java.exe' }
++$xms = if ($env:SMG_JVM_XMS) { $env:SMG_JVM_XMS } else { '512m' }
++$xmx = if ($env:SMG_JVM_XMX) { $env:SMG_JVM_XMX } else { '2g' }
++$jvm = @("-Xms$xms", "-Xmx$xmx", '-XX:+ExitOnOutOfMemoryError', "-Djava.io.tmpdir=$(Join-Path $root 'tmp')",
++         '-Dfile.encoding=UTF-8')
++& $java @jvm -jar (Join-Path $root 'app\smg-app.jar')
++exit $LASTEXITCODE
+diff --git a/deploy/windows/smg-service.xml b/deploy/windows/smg-service.xml
+new file mode 100644
+index 0000000..2494579
+--- /dev/null
++++ b/deploy/windows/smg-service.xml
+@@ -0,0 +1,22 @@
++<!-- WinSW v2 service definition. No secrets here: run.ps1 loads C:\SMG\config\smg.env into the process. -->
++<service>
++  <id>SMG</id>
++  <name>Skill Matrix Generator</name>
++  <description>SMG Spring Boot application (management-only competency assessment).</description>
++  <executable>powershell.exe</executable>
++  <arguments>-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%BASE%\run.ps1"</arguments>
++  <workingdirectory>%BASE%\..</workingdirectory>
++  <startmode>Automatic</startmode>
++  <delayedAutoStart>true</delayedAutoStart>
++  <onfailure action="restart" delay="30 sec"/>
++  <onfailure action="restart" delay="2 min"/>
++  <onfailure action="none"/>
++  <resetfailure>1 hour</resetfailure>
++  <stopparentprocessfirst>false</stopparentprocessfirst>
++  <stoptimeout>45 sec</stoptimeout>
++  <logpath>%BASE%\..\logs</logpath>
++  <log mode="roll-by-size">
++    <sizeThreshold>10240</sizeThreshold>
++    <keepFiles>10</keepFiles>
++  </log>
++</service>
+diff --git a/deploy/windows/smg.env.example b/deploy/windows/smg.env.example
+new file mode 100644
+index 0000000..1323ec7
+--- /dev/null
++++ b/deploy/windows/smg.env.example
+@@ -0,0 +1,43 @@
++# SMG environment file. Copy to C:\SMG\config\smg.env (install.ps1 does this) and fill in.
++# KEY=VALUE per line, no quotes, no spaces around '='. Lines starting with # are ignored.
++# This file holds secrets: install.ps1 restricts it to SYSTEM and Administrators. Never commit the filled file.
++
++# --- Oracle 19c (external server) ---
++SMG_DB_URL=jdbc:oracle:thin:@//oracle.example.internal:1521/SMGPDB
++SMG_DB_USER=smg_app
++SMG_DB_PASSWORD=CHANGE_ME
++SMG_DB_SCHEMA=SMG_OWNER
++# Flyway needs DDL rights on the owner schema; the runtime user has none.
++SMG_FLYWAY_USER=smg_owner
++SMG_FLYWAY_PASSWORD=CHANGE_ME
++
++# --- Application ---
++SMG_EXECUTION_DOMAIN_ID=smg-win-01
++# Comma-separated GitLab/SonarQube hosts the app may call (empty refuses to start).
++SMG_SOURCES_ALLOWED_HOSTS=gitlab.example.internal,sonar.example.internal
++# Master key for stored source credentials: base64 of exactly 32 random bytes. Required in prod.
++# Generate: [Convert]::ToBase64String((1..32 | % { Get-Random -Maximum 256 }) -as [byte[]])  (or openssl rand -base64 32)
++SMG_SECRET_KEY=CHANGE_ME
++# First start only (empty user table): creates the first administrator, then remove these two lines.
++SMG_BOOTSTRAP_ADMIN_USERNAME=CHANGE_ME
++SMG_BOOTSTRAP_ADMIN_PASSWORD=CHANGE_ME
++
++# --- Primary Qwen (https by default; plaintext is refused unless smg.ai.qwen.allow-plaintext-http, risk exception D-06) ---
++SMG_QWEN_BASE_URL=https://qwen.example.internal/v1
++SMG_QWEN_MODEL=qwen
++SMG_QWEN_API_KEY=
++# Local CPU fallback runtime on this machine (optional; loopback http is accepted).
++#SMG_AI_FALLBACK_BASEURL=http://127.0.0.1:8081/v1
++#SMG_AI_FALLBACK_MODEL=fallback-q4
++
++# --- HTTPS for browsers (the session cookie is Secure, so plain http cannot log in) ---
++# Without a reverse proxy, terminate TLS in the app with a PKCS12 keystore:
++SERVER_PORT=8443
++SERVER_SSL_KEY_STORE=C:\SMG\config\smg.p12
++SERVER_SSL_KEY_STORE_TYPE=PKCS12
++SERVER_SSL_KEY_STORE_PASSWORD=CHANGE_ME
++# Behind a TLS-terminating proxy instead: drop the three SERVER_SSL_* lines (forwarded headers are on by default in prod; the proxy must overwrite X-Forwarded-*).
++
++# --- JVM (16 GB workstation, local fallback model resident: see docs/runbooks/windows.md) ---
++SMG_JVM_XMS=512m
++SMG_JVM_XMX=2g
+diff --git a/deploy/windows/start.ps1 b/deploy/windows/start.ps1
+new file mode 100644
+index 0000000..065a20b
+--- /dev/null
++++ b/deploy/windows/start.ps1
+@@ -0,0 +1,3 @@
++# Start the SMG service. Run elevated.
++$ErrorActionPreference = 'Stop'
++& (Join-Path $PSScriptRoot 'smg-service.exe') start
+diff --git a/deploy/windows/stop.ps1 b/deploy/windows/stop.ps1
+new file mode 100644
+index 0000000..f843dd5
+--- /dev/null
++++ b/deploy/windows/stop.ps1
+@@ -0,0 +1,3 @@
++# Stop the SMG service. Run elevated.
++$ErrorActionPreference = 'Stop'
++& (Join-Path $PSScriptRoot 'smg-service.exe') stop
+diff --git a/deploy/windows/uninstall.ps1 b/deploy/windows/uninstall.ps1
+new file mode 100644
+index 0000000..8221bc7
+--- /dev/null
++++ b/deploy/windows/uninstall.ps1
+@@ -0,0 +1,5 @@
++# Removes the service registration. Keeps config\, logs\ and app\ (delete C:\SMG by hand if the data is no longer needed).
++$ErrorActionPreference = 'Stop'
++$svc = Join-Path $PSScriptRoot 'smg-service.exe'
++& $svc stop 2>$null | Out-Null
++& $svc uninstall
+diff --git a/docs/execution/reports/T29.md b/docs/execution/reports/T29.md
+new file mode 100644
+index 0000000..7d6c551
+--- /dev/null
++++ b/docs/execution/reports/T29.md
+@@ -0,0 +1,20 @@
++# T29 report: Windows and OpenShift packaging, runbooks
++Status: implemented, awaiting lead gate (`scripts/gate.sh T29` NOT run by me).
++
++## Validated in this sandbox
++- `mvn -q -B test -pl backend/smg-app -am`: exit 0 (includes new SpaTest, ProdProfileConfigTest).
++- `mvn -Pwith-frontend package -DskipTests`: Angular built, jar holds `static/index.html`, `main-*.js`.
++- That jar run with the dev profile: `scripts/smoke/smoke.sh` passed 5/5 (health, readiness, SPA login shell, system info 401, webhook refused over http).
++- YAML under `deploy/openshift` parses (yq); WinSW XML and pom well-formed (xmllint).
++- SMG_SECRET_KEY fail-fast already existed (SecretCipher, tested in SecretCipherTest with prod profile).
++
++## Not validated
++- `kustomize build` / `kubectl kustomize` (tool absent), container build (docker client, no daemon), any PowerShell script (`pwsh` absent: install/run/start/stop/uninstall/smoke.ps1 unexecuted), the prod profile against real Oracle, smoke with a session cookie, multi-replica behavior.
++
++## Java changes (gate needed)
++`SpaController` (new, forwards client routes to index.html), `SecurityConfig` (GET shell/assets anonymous). AppTest 404 case now uses `/api/nope`. JaCoCo/PIT not run.
++
++## Notes
++Worker-only Deployment documented as future (web tier cannot be disabled). NetworkPolicy egress is port-only; narrow to CIDRs. Heap and resources are unbenchmarked assumptions.
++
++Commit: <sha>
+diff --git a/docs/runbooks/openshift.md b/docs/runbooks/openshift.md
+new file mode 100644
+index 0000000..572a05a
+--- /dev/null
++++ b/docs/runbooks/openshift.md
+@@ -0,0 +1,26 @@
++# Runbook: OpenShift / x86 Linux CPU-only (PR-F045)
++
++One image serves the API and the Angular UI. Oracle 19c, GitLab, SonarQube and primary Qwen are external. No GPU.
++
++## Build
++`mvn -Pwith-frontend -DskipTests package`, then `podman build -f deploy/openshift/Containerfile -t <registry>/smg/smg:<tag> backend/smg-app/target` and push. The image is UBI 9 OpenJDK 21 runtime, uid 185, no root. The root filesystem may be read-only: the app writes only to `/tmp` (emptyDir).
++
++## Deploy
++1. Edit `deploy/openshift/configmap.yaml` (DB URL, schema, allowed source hosts, Qwen URL, execution domain id) and the `images` entry in `kustomization.yaml`.
++2. Create the Secret `smg-secrets` out of band from `secret.template.yaml` (DB users, Flyway user, `SMG_SECRET_KEY` base64 of 32 bytes, Qwen key, first-start admin). The template has no values and is not in the kustomization. Remove the bootstrap admin keys after first login.
++3. `oc apply -k deploy/openshift`. The Route is edge TLS with http redirected, and `set-forwarded-headers: replace`, so the client IP and https scheme reach the app (`server.forward-headers-strategy=framework`, DEC-011).
++4. `scripts/smoke/smoke.sh https://<route-host>` (PR-F045 evidence for T30).
++
++## What is in the base
++Deployment (2 replicas, restricted securityContext, startup, liveness and readiness probes on `/actuator/health/*`, requests 500m/1Gi, limits 2 CPU/2Gi, heap 70 percent of the limit), Service, Route, ConfigMap, NetworkPolicy (ingress from the router only; egress DNS plus TCP 443 and 1521), PodDisruptionBudget (minAvailable 1). CPU and memory are placeholders until the capacity tests.
++
++## Upgrade, rollback, backup
++Push a new tag and `oc rollout restart deploy/smg` (or change `newTag`). Flyway migrates on the first pod start (startupProbe allows 3 minutes); migrations are forward only, so rolling back across a migration needs the DBA's Oracle restore first. Oracle backup is the DBA's. Losing `SMG_SECRET_KEY` makes stored source credentials unreadable.
++
++## Logs and troubleshooting
++`oc logs deploy/smg` (ECS JSON, `requestId` per request). Pod not ready: look for fail-fast messages (missing variable, `SMG_SECRET_KEY`, empty allowed hosts, http Qwen URL). Webhook 403 "HTTPS is required": GitLab must call the https route URL.
++
++## Not done here
++- **Worker deployment**: the code can switch workers off (`smg.worker.enabled=false`) but cannot switch the web tier off, so a worker-only Deployment is future work. Both replicas run web and workers.
++- Multi-replica behavior (scheduler ownership guard, DB task leases) is not load-tested in this sandbox.
++- NetworkPolicy egress destinations must be narrowed to the real server CIDRs.
+diff --git a/docs/runbooks/windows.md b/docs/runbooks/windows.md
+new file mode 100644
+index 0000000..b09af62
+--- /dev/null
++++ b/docs/runbooks/windows.md
+@@ -0,0 +1,29 @@
++# Runbook: Windows workstation (PR-F045, PR-N007)
++
++Target: Windows 11, Core i5, 16 GB RAM, no GPU. Oracle 19c, GitLab, SonarQube and primary Qwen are external. The Angular UI is served by the same jar. Scheduling is best effort while the machine runs.
++
++## Sizing assumption (not benchmarked)
++16 GB total: about 2 GB JVM heap (`SMG_JVM_XMX=2g`, about 3 GB RSS with metaspace and threads), about 6 GB for the local quantized fallback runtime and its model, about 4 GB for Windows and the browser. Raise `SMG_JVM_XMX` only after the fallback benchmark shows headroom. Workers already pause above 85 percent CPU or heap (`smg.worker.cpu-max` and `heap-max`, AT-19).
++
++## Prerequisites
++Java 21 (JAVA_HOME set), the jar (`mvn -Pwith-frontend package` gives `backend/smg-app/target/smg-app-*.jar`), WinSW v2 x64 (download it and verify the published SHA-256), a PKCS12 keystore for HTTPS (the session cookie is Secure, so http cannot log in), and Oracle users from `backend/smg-db` README (owner and runtime).
++
++## Install
++Elevated PowerShell: `deploy\windows\install.ps1 -JarPath <jar> -WinSwPath <WinSW.exe>`. It checks Java 21, creates `C:\SMG\{app,bin,config,logs,tmp}`, writes `config\smg.env` from `smg.env.example` (readable by SYSTEM and Administrators only), registers the service `SMG`. Edit `smg.env` (replace every CHANGE_ME, never commit it), then `C:\SMG\bin\start.ps1`. The service XML holds no secrets. After the first login, delete the two `SMG_BOOTSTRAP_ADMIN_*` lines. Run `scripts\smoke\smoke.ps1 https://localhost:8443`.
++
++## Upgrade
++`install.ps1 -JarPath <new jar> -WinSwPath <WinSW.exe> -Upgrade` stops the service, keeps `smg-app.jar.prev`, starts the new jar. Flyway migrates on start (runtime user has no DDL, so `SMG_FLYWAY_*` must be set). Migrations are forward only: to roll back, restore the Oracle backup first, then the `.prev` jar.
++
++## Backup
++Oracle is external: the DBA backs up the schema (RPO and RTO are theirs). Locally keep `config\smg.env` and `smg.p12` in the team secret store. Losing `SMG_SECRET_KEY` makes stored source credentials unreadable (re-enter them).
++
++## Logs
++`C:\SMG\logs\smg-service.out.log` and `.err.log` (WinSW, rolled at 10 MB, 10 files). Output is ECS JSON with a `requestId` per request; quote it in tickets. Health: `/actuator/health/liveness` and `/readiness`.
++
++## Troubleshooting
++- Service stops at once: run `powershell -File C:\SMG\bin\run.ps1` in a console; startup fails fast on a missing variable, missing `SMG_SECRET_KEY`, empty `SMG_SOURCES_ALLOWED_HOSTS` or an `http://` Qwen URL.
++- Login loops: the browser is on http, or a proxy is not sending `X-Forwarded-Proto`.
++- Webhook delivery 403 "HTTPS is required": GitLab calls the http URL.
++- Heavy swapping: lower `SMG_JVM_XMX` or the fallback model size.
++- Stop is a process kill after 45 s: in-flight tasks are lease based and are re-claimed on start.
++- Remove: `C:\SMG\bin\uninstall.ps1`.
+diff --git a/scripts/smoke/smoke.ps1 b/scripts/smoke/smoke.ps1
+new file mode 100644
+index 0000000..e5fe25a
+--- /dev/null
++++ b/scripts/smoke/smoke.ps1
+@@ -0,0 +1,37 @@
++# Read-only smoke check (PR-F045). Usage: smoke.ps1 -BaseUrl https://smg.example.internal
++# Optional: -Session <SESSION cookie value> also checks /api/v1/system/info = 200. The server certificate must be trusted.
++param([Parameter(Mandatory)][string]$BaseUrl, [string]$Session = $env:SMG_SMOKE_SESSION)
++$ErrorActionPreference = 'Stop'
++$base = $BaseUrl.TrimEnd('/')
++$script:fail = 0
++
++function Invoke-Status([string]$Url, [string]$Method = 'GET', [hashtable]$Headers = @{}) {
++  try {
++    $p = @{ Uri = $Url; Method = $Method; Headers = $Headers; UseBasicParsing = $true; TimeoutSec = 15; MaximumRedirection = 0 }
++    if ($Method -eq 'POST') { $p.Body = '{}'; $p.ContentType = 'application/json' }
++    $r = Invoke-WebRequest @p
++    return @{ Code = [int]$r.StatusCode; Body = [string]$r.Content }
++  } catch {
++    $resp = $_.Exception.Response
++    if ($resp) { return @{ Code = [int]$resp.StatusCode; Body = '' } }
++    return @{ Code = 0; Body = '' }   # no listener
++  }
++}
++function Check([string]$Name, [bool]$Ok, $Code) {
++  if ($Ok) { Write-Host "PASS $Name" } else { Write-Host "FAIL $Name (status $Code)"; $script:fail = 1 }
++}
++
++$r = Invoke-Status "$base/actuator/health";           Check 'health' ($r.Code -eq 200 -and $r.Body -match '"UP"') $r.Code
++$r = Invoke-Status "$base/actuator/health/readiness"; Check 'readiness' ($r.Code -eq 200) $r.Code
++$r = Invoke-Status "$base/login";                     Check 'login page (SPA shell)' ($r.Code -eq 200 -and $r.Body -match '<app-root') $r.Code
++if ($Session) {
++  $r = Invoke-Status "$base/api/v1/system/info" 'GET' @{ Cookie = "SESSION=$Session" }
++  Check 'system info (session)' ($r.Code -eq 200 -and $r.Body -match '"version"') $r.Code
++} else {
++  $r = Invoke-Status "$base/api/v1/system/info";      Check 'system info is protected (401 without session)' ($r.Code -eq 401) $r.Code
++}
++# Webhook over plain http must be refused (403, a redirect, or no http listener at all).
++$hook = ($base -replace '^https:', 'http:') + '/api/v1/webhooks/gitlab/1'
++$r = Invoke-Status $hook 'POST'
++Check 'webhook refused over http' (@(0, 301, 302, 307, 308, 403) -contains $r.Code) $r.Code
++exit $script:fail
+diff --git a/scripts/smoke/smoke.sh b/scripts/smoke/smoke.sh
+new file mode 100755
+index 0000000..2647522
+--- /dev/null
++++ b/scripts/smoke/smoke.sh
+@@ -0,0 +1,32 @@
++#!/usr/bin/env bash
++# Read-only smoke check (PR-F045). Usage: smoke.sh <base-url>   e.g. https://smg.example.internal
++# Optional: SMG_SMOKE_SESSION=<SESSION cookie value of an existing login> to also check /api/v1/system/info = 200;
++#           SMOKE_INSECURE=1 to accept a self-signed certificate (diagnosis only).
++set -u
++base="${1:?usage: smoke.sh <base-url>}"; base="${base%/}"
++curl_opts=(-sS -o /tmp/smg-smoke.$$ -w '%{http_code}' --max-time 15)
++[ "${SMOKE_INSECURE:-}" = 1 ] && curl_opts+=(-k)
++fail=0
++trap 'rm -f /tmp/smg-smoke.$$' EXIT
++check() { # name ok(0/1) detail
++  if [ "$2" = 0 ]; then echo "PASS $1"; else echo "FAIL $1 ($3)"; fail=1; fi
++}
++code=$(curl "${curl_opts[@]}" "$base/actuator/health" 2>/dev/null); body=$(cat /tmp/smg-smoke.$$ 2>/dev/null)
++[ "$code" = 200 ] && [[ "$body" == *'"UP"'* ]]; check "health" $? "status $code"
++code=$(curl "${curl_opts[@]}" "$base/actuator/health/readiness" 2>/dev/null)
++[ "$code" = 200 ]; check "readiness" $? "status $code"
++code=$(curl "${curl_opts[@]}" "$base/login" 2>/dev/null); body=$(cat /tmp/smg-smoke.$$ 2>/dev/null)
++[ "$code" = 200 ] && [[ "$body" == *'<app-root'* ]]; check "login page (SPA shell)" $? "status $code"
++code=$(curl "${curl_opts[@]}" "$base/api/v1/system/info" 2>/dev/null)
++if [ -n "${SMG_SMOKE_SESSION:-}" ]; then
++  code=$(curl "${curl_opts[@]}" -H "Cookie: SESSION=${SMG_SMOKE_SESSION}" "$base/api/v1/system/info" 2>/dev/null)
++  body=$(cat /tmp/smg-smoke.$$ 2>/dev/null)
++  [ "$code" = 200 ] && [[ "$body" == *'"version"'* ]]; check "system info (session)" $? "status $code"
++else
++  [ "$code" = 401 ]; check "system info is protected (401 without session)" $? "status $code"
++fi
++# Webhook over plain http must be refused (403, a redirect, or no http listener at all).
++hook="${base/#https:/http:}/api/v1/webhooks/gitlab/1"
++code=$(curl "${curl_opts[@]}" -X POST -H 'Content-Type: application/json' -d '{}' "$hook" 2>/dev/null)
++case "$code" in 403|301|302|307|308|000) r=0;; *) r=1;; esac; check "webhook refused over http" $r "status $code"
++exit $fail

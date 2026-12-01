@@ -1,0 +1,1803 @@
+diff --git a/api/openapi.json b/api/openapi.json
+index ba6b754..0c9fdfb 100644
+--- a/api/openapi.json
++++ b/api/openapi.json
+@@ -1330,6 +1330,87 @@
+         }
+       }
+     },
++    "/api/v1/methodologies/{id}/submit" : {
++      "post" : {
++        "tags" : [ "scoring-controller" ],
++        "operationId" : "submit",
++        "parameters" : [ {
++          "name" : "id",
++          "in" : "path",
++          "required" : true,
++          "schema" : {
++            "type" : "integer",
++            "format" : "int64"
++          }
++        } ],
++        "responses" : {
++          "200" : {
++            "description" : "OK"
++          }
++        }
++      }
++    },
++    "/api/v1/methodologies/{id}/reject" : {
++      "post" : {
++        "tags" : [ "scoring-controller" ],
++        "operationId" : "reject_1",
++        "parameters" : [ {
++          "name" : "id",
++          "in" : "path",
++          "required" : true,
++          "schema" : {
++            "type" : "integer",
++            "format" : "int64"
++          }
++        } ],
++        "requestBody" : {
++          "content" : {
++            "application/json" : {
++              "schema" : {
++                "$ref" : "#/components/schemas/Rejection"
++              }
++            }
++          },
++          "required" : true
++        },
++        "responses" : {
++          "200" : {
++            "description" : "OK"
++          }
++        }
++      }
++    },
++    "/api/v1/methodologies/{id}/approve" : {
++      "post" : {
++        "tags" : [ "scoring-controller" ],
++        "operationId" : "approve_1",
++        "parameters" : [ {
++          "name" : "id",
++          "in" : "path",
++          "required" : true,
++          "schema" : {
++            "type" : "integer",
++            "format" : "int64"
++          }
++        } ],
++        "responses" : {
++          "200" : {
++            "description" : "OK",
++            "content" : {
++              "*/*" : {
++                "schema" : {
++                  "type" : "object",
++                  "additionalProperties" : {
++                    "type" : "integer",
++                    "format" : "int32"
++                  }
++                }
++              }
++            }
++          }
++        }
++      }
++    },
+     "/api/v1/jobs/runs/{runId}/retry" : {
+       "post" : {
+         "tags" : [ "job-controller" ],
+@@ -1533,7 +1614,7 @@
+     "/api/v1/identity/aliases/{id}/reject" : {
+       "post" : {
+         "tags" : [ "identity-controller" ],
+-        "operationId" : "reject_1",
++        "operationId" : "reject_2",
+         "parameters" : [ {
+           "name" : "id",
+           "in" : "path",
+@@ -2088,6 +2169,33 @@
+         }
+       }
+     },
++    "/api/v1/competency-results/{scoreId}/explanation" : {
++      "get" : {
++        "tags" : [ "scoring-controller" ],
++        "operationId" : "explanation",
++        "parameters" : [ {
++          "name" : "scoreId",
++          "in" : "path",
++          "required" : true,
++          "schema" : {
++            "type" : "integer",
++            "format" : "int64"
++          }
++        } ],
++        "responses" : {
++          "200" : {
++            "description" : "OK",
++            "content" : {
++              "*/*" : {
++                "schema" : {
++                  "$ref" : "#/components/schemas/Explanation"
++                }
++              }
++            }
++          }
++        }
++      }
++    },
+     "/api/v1/auth/me" : {
+       "get" : {
+         "tags" : [ "auth-controller" ],
+@@ -2688,6 +2796,17 @@
+         },
+         "required" : [ "gitlabProjectRef", "sonarProjectKey" ]
+       },
++      "Rejection" : {
++        "type" : "object",
++        "properties" : {
++          "rationale" : {
++            "type" : "string",
++            "maxLength" : 1000,
++            "minLength" : 0
++          }
++        },
++        "required" : [ "rationale" ]
++      },
+       "Request" : {
+         "type" : "object",
+         "properties" : {
+@@ -3153,6 +3272,126 @@
+           }
+         }
+       },
++      "EciRow" : {
++        "type" : "object",
++        "properties" : {
++          "dimension" : {
++            "type" : "string"
++          },
++          "observedValue" : {
++            "type" : "number"
++          },
++          "weight" : {
++            "type" : "number",
++            "format" : "double"
++          },
++          "capReason" : {
++            "type" : "string"
++          }
++        }
++      },
++      "EvidenceRef" : {
++        "type" : "object",
++        "properties" : {
++          "observationId" : {
++            "type" : "integer",
++            "format" : "int64"
++          },
++          "projectRef" : {
++            "type" : "string"
++          },
++          "objectExternalId" : {
++            "type" : "string"
++          },
++          "revision" : {
++            "type" : "integer",
++            "format" : "int32"
++          },
++          "path" : {
++            "type" : "string"
++          },
++          "lineFrom" : {
++            "type" : "integer",
++            "format" : "int32"
++          },
++          "lineTo" : {
++            "type" : "integer",
++            "format" : "int32"
++          }
++        }
++      },
++      "Explanation" : {
++        "type" : "object",
++        "properties" : {
++          "scoreId" : {
++            "type" : "integer",
++            "format" : "int64"
++          },
++          "developerId" : {
++            "type" : "integer",
++            "format" : "int64"
++          },
++          "competency" : {
++            "type" : "string"
++          },
++          "scopeKey" : {
++            "type" : "string"
++          },
++          "asOf" : {
++            "type" : "string",
++            "format" : "date-time"
++          },
++          "evidenceState" : {
++            "type" : "string"
++          },
++          "proficiency" : {
++            "type" : "number"
++          },
++          "insufficientReason" : {
++            "type" : "string"
++          },
++          "proficiencyBreakdown" : {
++            "$ref" : "#/components/schemas/JsonNode"
++          },
++          "eci" : {
++            "type" : "number"
++          },
++          "eciBreakdown" : {
++            "type" : "array",
++            "items" : {
++              "$ref" : "#/components/schemas/EciRow"
++            }
++          },
++          "methodology" : {
++            "$ref" : "#/components/schemas/Method"
++          },
++          "evidence" : {
++            "type" : "array",
++            "items" : {
++              "$ref" : "#/components/schemas/EvidenceRef"
++            }
++          }
++        }
++      },
++      "JsonNode" : { },
++      "Method" : {
++        "type" : "object",
++        "properties" : {
++          "id" : {
++            "type" : "integer",
++            "format" : "int64"
++          },
++          "name" : {
++            "type" : "string"
++          },
++          "status" : {
++            "type" : "string"
++          },
++          "experimental" : {
++            "type" : "boolean"
++          }
++        }
++      },
+       "Me" : {
+         "type" : "object",
+         "properties" : {
+diff --git a/backend/smg-app/src/main/java/com/smg/orchestration/JobService.java b/backend/smg-app/src/main/java/com/smg/orchestration/JobService.java
+index 8973fc2..884f5f1 100644
+--- a/backend/smg-app/src/main/java/com/smg/orchestration/JobService.java
++++ b/backend/smg-app/src/main/java/com/smg/orchestration/JobService.java
+@@ -20,6 +20,7 @@ import org.springframework.dao.DuplicateKeyException;
+ import org.springframework.jdbc.core.simple.JdbcClient;
+ import org.springframework.stereotype.Service;
+ import org.springframework.transaction.PlatformTransactionManager;
++import org.springframework.transaction.support.TransactionSynchronizationManager;
+ import org.springframework.transaction.support.TransactionTemplate;
+ 
+ /**
+@@ -77,6 +78,17 @@ public class JobService {
+     }
+   }
+ 
++  /**
++   * Same as {@link #submitOrAttach} for a run that already exists, but inside the caller's transaction, so the
++   * subscription commits or rolls back with the caller's change.
++   */
++  public Attachment attachInTransaction(long runId, TaskSpec spec) {
++    if (!TransactionSynchronizationManager.isActualTransactionActive()) {
++      throw new IllegalStateException("attachInTransaction must run in the caller's transaction");
++    }
++    return attachOrCreate(runId, spec);
++  }
++
+   public int pause(long runId, String actor) {
+     return control("PAUSE", runId, actor, now -> {
+       jdbc.sql("UPDATE run_control SET paused = 1 WHERE run_id = ?").param(runId).update();
+diff --git a/backend/smg-app/src/main/java/com/smg/scoring/Eci.java b/backend/smg-app/src/main/java/com/smg/scoring/Eci.java
+new file mode 100644
+index 0000000..25bb28c
+--- /dev/null
++++ b/backend/smg-app/src/main/java/com/smg/scoring/Eci.java
+@@ -0,0 +1,67 @@
++package com.smg.scoring;
++
++import com.smg.scoring.Methodology.EciDimension;
++import com.smg.scoring.Methodology.EciPolicy;
++import com.smg.scoring.Scorer.Contribution;
++import java.math.BigDecimal;
++import java.math.RoundingMode;
++import java.time.Duration;
++import java.time.OffsetDateTime;
++import java.util.EnumMap;
++import java.util.List;
++import java.util.Map;
++
++/**
++ * Evidence Confidence Index 0..100 for one (developer, competency), separate from proficiency (DRD §9). Only accepted
++ * observations reach it. Recency lowers ECI only; proficiency never ages (DRD §9.2, AT-11).
++ */
++interface Eci {
++  /** observed: normalized 0..1 value per dimension; caps: the cap or failure each dimension applied. */
++  record Result(BigDecimal eci, Map<EciDimension, Double> observed, Map<EciDimension, String> caps) {
++  }
++
++  static Result score(List<Contribution> cs, int totalIndicators, EciPolicy p, OffsetDateTime asOf) {
++    long indicators = cs.stream().mapToLong(Contribution::indicatorId).distinct().count();
++    long sources = cs.stream().mapToLong(Contribution::sourceId).distinct().count();
++    double attribution = cs.stream().mapToDouble(Contribution::attribution).average().orElseThrow();
++    double verifiedShare = (double) cs.stream().filter(Contribution::verified).count() / cs.size();
++    OffsetDateTime newest = cs.stream().map(Contribution::time).max(OffsetDateTime::compareTo).orElseThrow();
++    long ageDays = Duration.between(newest, asOf).toDays();
++    Map<EciDimension, Double> observed = new EnumMap<>(EciDimension.class);
++    observed.put(EciDimension.EVIDENCE_COVERAGE, (double) indicators / totalIndicators);
++    observed.put(EciDimension.ATTRIBUTION_RELIABILITY, attribution);
++    observed.put(EciDimension.INDEPENDENT_CORROBORATION, Math.min(1, (double) sources / p.targetSources()));
++    // Evidence stamped after asOf (clock skew) counts as current, never above 1.
++    observed.put(EciDimension.RECENCY, Math.min(1, Math.max(0, 1 - (double) ageDays / p.horizonDays())));
++    observed.put(EciDimension.VALIDATION_QUALITY, verifiedShare);
++    Map<EciDimension, String> caps = new EnumMap<>(EciDimension.class);
++    double eci = 0;
++    if (verifiedShare < p.minVerifiedShare()) {
++      // Mandatory validation failure first: good scores in other dimensions cannot rescue disallowed evidence.
++      caps.put(EciDimension.VALIDATION_QUALITY, "MANDATORY_VALIDATION_FAILED");
++    } else {
++      double weighted = 0;
++      double total = 0;
++      for (Map.Entry<EciDimension, Double> w : p.weights().entrySet()) {
++        weighted += w.getValue() * observed.get(w.getKey());
++        total += w.getValue();
++      }
++      eci = 100 * weighted / total;
++      eci = cap(eci, caps, attribution < p.minAttribution(), EciDimension.ATTRIBUTION_RELIABILITY, p.attributionCap(),
++          "UNRESOLVED_ATTRIBUTION");
++      eci = cap(eci, caps, sources < p.minSources(), EciDimension.INDEPENDENT_CORROBORATION, p.corroborationCap(),
++          "LIMITED_CORROBORATION");
++      eci = cap(eci, caps, ageDays > p.staleDays(), EciDimension.RECENCY, p.recencyCap(), "STALE_EVIDENCE");
++    }
++    return new Result(BigDecimal.valueOf(eci).setScale(2, RoundingMode.HALF_UP), observed, caps);
++  }
++
++  private static double cap(double eci, Map<EciDimension, String> caps, boolean applies, EciDimension d, double cap,
++      String reason) {
++    if (!applies) {
++      return eci;
++    }
++    caps.put(d, reason);
++    return Math.min(eci, cap);
++  }
++}
+diff --git a/backend/smg-app/src/main/java/com/smg/scoring/Methodology.java b/backend/smg-app/src/main/java/com/smg/scoring/Methodology.java
+index fd5889e..18116b1 100644
+--- a/backend/smg-app/src/main/java/com/smg/scoring/Methodology.java
++++ b/backend/smg-app/src/main/java/com/smg/scoring/Methodology.java
+@@ -18,6 +18,11 @@ record Methodology(long id, long taxonomyVersionId, String mappingRuleVersion, P
+ 
+   enum Dimension { IMPLEMENTATION_DEPTH, QUALITY, VERIFICATION, RESILIENCE_SECURITY, BREADTH }
+ 
++  /** ECI dimensions, as seeded in eci_dimension (DRD §9). */
++  enum EciDimension {
++    EVIDENCE_COVERAGE, ATTRIBUTION_RELIABILITY, INDEPENDENT_CORROBORATION, RECENCY, VALIDATION_QUALITY
++  }
++
+   /** claimType + observation technology map to indicators ("COMPETENCY/INDICATOR") with a base weight. */
+   record Rule(String claimType, String technology, Dimension dimension, double weight, List<String> indicators) {
+     Rule {
+@@ -34,12 +39,38 @@ record Methodology(long id, long taxonomyVersionId, String mappingRuleVersion, P
+       double strongValue) {
+   }
+ 
+-  /** Gate and weights are keyed by technology code with "*" as the default. */
++  /**
++   * ECI policy (DRD §9.1): dimension weights; verified share below minVerifiedShare is a mandatory failure (ECI 0);
++   * otherwise ECI is capped for attribution below minAttribution, fewer than minSources sources, or newest evidence
++   * older than staleDays. Corroboration is full at targetSources; recency falls linearly to 0 at horizonDays.
++   */
++  record EciPolicy(Map<EciDimension, Double> weights, double minVerifiedShare, double minAttribution,
++      double attributionCap, int minSources, int targetSources, double corroborationCap, int horizonDays,
++      int staleDays, double recencyCap) {
++    EciPolicy {
++      if (invalid(weights) || !in(minVerifiedShare, 1) || !in(minAttribution, 1) || !in(attributionCap, 100)
++          || !in(corroborationCap, 100) || !in(recencyCap, 100) || minSources < 1 || targetSources < 1
++          || horizonDays < 1 || staleDays < 1) {
++        throw new IllegalArgumentException("invalid ECI policy");
++      }
++    }
++
++    private static boolean in(double x, double max) {
++      return x >= 0 && x <= max;
++    }
++  }
++
++  private static boolean invalid(Map<?, Double> weights) {
++    return weights.values().stream().anyMatch(x -> x < 0) || weights.values().stream().mapToDouble(x -> x).sum() <= 0;
++  }
++
++  /** Gate, weights and ECI policy are keyed by technology code with "*" as the default. */
+   record Params(boolean experimental, List<Rule> mapping, Map<String, Gate> sufficiency,
+-      Map<String, Map<Dimension, Double>> weights, double partialFactor, double decay, double pointsPerUnit) {
++      Map<String, Map<Dimension, Double>> weights, double partialFactor, double decay, double pointsPerUnit,
++      Map<String, EciPolicy> eci) {
+     Params {
+-      if (!sufficiency.containsKey("*") || !weights.containsKey("*") || weights.values().stream().anyMatch(w ->
+-          w.values().stream().anyMatch(x -> x < 0) || w.values().stream().mapToDouble(x -> x).sum() <= 0)
++      if (!sufficiency.containsKey("*") || !weights.containsKey("*") || !eci.containsKey("*")
++          || weights.values().stream().anyMatch(Methodology::invalid)
+           || partialFactor < 0 || partialFactor > 1 || decay < 0 || decay >= 1 || pointsPerUnit <= 0) {
+         throw new IllegalArgumentException("invalid methodology params");
+       }
+@@ -61,6 +92,10 @@ record Methodology(long id, long taxonomyVersionId, String mappingRuleVersion, P
+     Map<Dimension, Double> weights(String technology) {
+       return weights.getOrDefault(technology, weights.get("*"));
+     }
++
++    EciPolicy eci(String technology) {
++      return eci.getOrDefault(technology, eci.get("*"));
++    }
+   }
+ 
+   static final JsonMapper STRICT = JsonMapper.builder()
+diff --git a/backend/smg-app/src/main/java/com/smg/scoring/MethodologyService.java b/backend/smg-app/src/main/java/com/smg/scoring/MethodologyService.java
+new file mode 100644
+index 0000000..f874088
+--- /dev/null
++++ b/backend/smg-app/src/main/java/com/smg/scoring/MethodologyService.java
+@@ -0,0 +1,142 @@
++package com.smg.scoring;
++
++import static com.smg.audit.AuditService.Category.CONFIG;
++import static com.smg.audit.AuditService.Outcome.DENIED;
++import static com.smg.audit.AuditService.Outcome.SUCCESS;
++
++import com.smg.audit.AuditService;
++import java.time.Clock;
++import java.time.OffsetDateTime;
++import java.util.Map;
++import java.util.TreeMap;
++import java.util.function.ToIntBiFunction;
++import org.springframework.http.HttpStatus;
++import org.springframework.jdbc.core.simple.JdbcClient;
++import org.springframework.stereotype.Service;
++import org.springframework.transaction.PlatformTransactionManager;
++import org.springframework.transaction.support.TransactionTemplate;
++import org.springframework.web.server.ResponseStatusException;
++import tools.jackson.core.JacksonException;
++
++/**
++ * Methodology lifecycle (PR-F041): DRAFT -> PENDING (submit); PENDING -> ACTIVE (approve) or DRAFT (reject), each
++ * with a recorded decision by a user other than the submitter. Activation is prospective, retires the previous ACTIVE
++ * version, is audited and enqueues re-scoring from stored observations (PR-F042; SCORE never calls Qwen), all in one
++ * transaction.
++ */
++@Service
++class MethodologyService {
++  private record Version(String name, String status, Long submittedBy) {
++  }
++
++  private final JdbcClient jdbc;
++  private final TransactionTemplate tx;
++  private final AuditService audit;
++  private final ScoringTask scoring;
++  private final Clock clock;
++
++  MethodologyService(JdbcClient jdbc, PlatformTransactionManager txManager, AuditService audit, ScoringTask scoring,
++      Clock clock) {
++    this.jdbc = jdbc;
++    this.tx = new TransactionTemplate(txManager);
++    this.audit = audit;
++    this.scoring = scoring;
++    this.clock = clock;
++  }
++
++  void submit(long id, String actor) {
++    tx.executeWithoutResult(s -> {
++      Version v = lock(id);
++      if (!v.status().equals("DRAFT")) {
++        throw new ResponseStatusException(HttpStatus.CONFLICT, "Only a DRAFT methodology can be submitted");
++      }
++      try {
++        Methodology.load(jdbc, id);
++      } catch (JacksonException e) {
++        throw new ResponseStatusException(HttpStatus.CONFLICT, "Methodology params are invalid");
++      }
++      jdbc.sql("UPDATE methodology_version SET status = 'PENDING', submitted_by = ? WHERE id = ?")
++          .params(userId(actor), id).update();
++      audit.record(CONFIG, "METHODOLOGY_SUBMITTED", SUCCESS, actor, "METHODOLOGY", String.valueOf(id), v.name());
++    });
++  }
++
++  /** Approves and activates; returns the number of re-scoring tasks enqueued in the same transaction. */
++  int approve(long id, String actor) {
++    return decide(id, actor, "APPROVED", null, (v, now) -> {
++      jdbc.sql("UPDATE methodology_version SET status = 'RETIRED', active_slot = NULL WHERE status = 'ACTIVE'")
++          .update();
++      jdbc.sql("UPDATE methodology_version SET status = 'ACTIVE', active_slot = 1, activated_at = ? WHERE id = ?")
++          .params(now, id).update();
++      audit.record(CONFIG, "METHODOLOGY_ACTIVATED", SUCCESS, actor, "METHODOLOGY", String.valueOf(id), v.name());
++      return rescore(id);
++    });
++  }
++
++  /** PENDING back to DRAFT with a recorded rationale. */
++  void reject(long id, String actor, String rationale) {
++    decide(id, actor, "REJECTED", rationale, (v, now) -> {
++      jdbc.sql("UPDATE methodology_version SET status = 'DRAFT' WHERE id = ?").param(id).update();
++      audit.record(CONFIG, "METHODOLOGY_REJECTED", SUCCESS, actor, "METHODOLOGY", String.valueOf(id), rationale);
++      return 0;
++    });
++  }
++
++  /**
++   * Records a decision on a PENDING version by someone other than its submitter, then applies {@code outcome}, all in
++   * one transaction. A refused self-decision is audited after the rollback.
++   */
++  private int decide(long id, String actor, String decision, String rationale,
++      ToIntBiFunction<Version, OffsetDateTime> outcome) {
++    try {
++      return tx.execute(s -> {
++        // All version rows are locked in id order, so concurrent decisions queue up instead of deadlocking.
++        jdbc.sql("SELECT id FROM methodology_version ORDER BY id FOR UPDATE").query(Long.class).list();
++        Version v = lock(id);
++        if (!v.status().equals("PENDING")) {
++          throw new ResponseStatusException(HttpStatus.CONFLICT, "Only a PENDING methodology can be decided");
++        }
++        long approver = userId(actor);
++        if (Long.valueOf(approver).equals(v.submittedBy())) {
++          throw new ResponseStatusException(HttpStatus.FORBIDDEN,
++              "The submitter cannot decide on their own methodology");
++        }
++        OffsetDateTime now = OffsetDateTime.now(clock);
++        jdbc.sql("INSERT INTO method_approval (methodology_version_id, approver, decision, decided_at, rationale) "
++            + "VALUES (?, ?, ?, ?, ?)").params(id, approver, decision, now, rationale).update();
++        return outcome.applyAsInt(v, now);
++      });
++    } catch (ResponseStatusException e) {
++      if (e.getStatusCode().equals(HttpStatus.FORBIDDEN)) {
++        audit.record(CONFIG, "METHODOLOGY_" + decision, DENIED, actor, "METHODOLOGY", String.valueOf(id),
++            e.getReason());
++      }
++      throw e;
++    }
++  }
++
++  /**
++   * One SCORE task per scope already scored, attached to that scope's latest run, in the activation transaction.
++   * shortcut: reuses the latest run until T23 adds assessment_run; then activation should open its own re-score run.
++   */
++  private int rescore(long id) {
++    Map<String, Long> latestRun = new TreeMap<>();
++    jdbc.sql("SELECT s.run_id, t.compatibility_fingerprint FROM analysis_task t "
++        + "JOIN task_subscriber s ON s.task_id = t.id WHERE t.task_type = ?").param(ScoringTask.TASK_TYPE)
++        .query(rs -> {
++          latestRun.merge(rs.getString(2).split(":", 4)[3], rs.getLong(1), Math::max);
++        });
++    latestRun.forEach((scope, run) -> scoring.enqueue(run, id, scope));
++    return latestRun.size();
++  }
++
++  private Version lock(long id) {
++    return jdbc.sql("SELECT name, status, submitted_by FROM methodology_version WHERE id = ? FOR UPDATE").param(id)
++        .query(Version.class).optional()
++        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown methodology version"));
++  }
++
++  private long userId(String username) {
++    return jdbc.sql("SELECT id FROM app_user WHERE username = ?").param(username).query(Long.class).single();
++  }
++}
+diff --git a/backend/smg-app/src/main/java/com/smg/scoring/Scorer.java b/backend/smg-app/src/main/java/com/smg/scoring/Scorer.java
+index 5f2ba31..534f22c 100644
+--- a/backend/smg-app/src/main/java/com/smg/scoring/Scorer.java
++++ b/backend/smg-app/src/main/java/com/smg/scoring/Scorer.java
+@@ -5,6 +5,7 @@ import com.smg.scoring.Methodology.Gate;
+ import com.smg.scoring.Methodology.Params;
+ import java.math.BigDecimal;
+ import java.math.RoundingMode;
++import java.time.OffsetDateTime;
+ import java.util.ArrayList;
+ import java.util.Comparator;
+ import java.util.EnumMap;
+@@ -18,9 +19,9 @@ import tools.jackson.databind.node.ObjectNode;
+ interface Scorer {
+   JsonMapper JSON = JsonMapper.builder().build();
+ 
+-  /** One mapped contribution: base value (rule weight x attribution), its source version and validation outcome. */
++  /** One mapped contribution: base value (rule weight x attribution), source version, event time and outcome. */
+   record Contribution(long id, String claimType, Dimension dimension, double value, long indicatorId, long sourceId,
+-      boolean verified, double attribution) {
++      boolean verified, double attribution, OffsetDateTime time) {
+   }
+ 
+   /** proficiency is null unless the gate was met; never 0 for missing evidence. */
+diff --git a/backend/smg-app/src/main/java/com/smg/scoring/ScoringController.java b/backend/smg-app/src/main/java/com/smg/scoring/ScoringController.java
+new file mode 100644
+index 0000000..327b835
+--- /dev/null
++++ b/backend/smg-app/src/main/java/com/smg/scoring/ScoringController.java
+@@ -0,0 +1,108 @@
++package com.smg.scoring;
++
++import jakarta.validation.Valid;
++import jakarta.validation.constraints.NotBlank;
++import jakarta.validation.constraints.Size;
++import java.math.BigDecimal;
++import java.time.OffsetDateTime;
++import java.util.List;
++import java.util.Map;
++import org.springframework.http.HttpStatus;
++import org.springframework.http.ResponseEntity;
++import org.springframework.jdbc.core.simple.JdbcClient;
++import org.springframework.security.access.prepost.PreAuthorize;
++import org.springframework.security.core.Authentication;
++import org.springframework.web.bind.annotation.GetMapping;
++import org.springframework.web.bind.annotation.PathVariable;
++import org.springframework.web.bind.annotation.PostMapping;
++import org.springframework.web.bind.annotation.RequestBody;
++import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.RestController;
++import org.springframework.web.server.ResponseStatusException;
++import tools.jackson.databind.JsonNode;
++
++/** Score explanations (PR-F024, PR-F026) and the methodology lifecycle (PR-F041). */
++@RestController
++@RequestMapping("/api/v1")
++class ScoringController {
++  record EciRow(String dimension, BigDecimal observedValue, double weight, String capReason) {
++  }
++
++  record Rejection(@NotBlank @Size(max = 1000) String rationale) {
++  }
++
++  record Method(long id, String name, String status, boolean experimental) {
++  }
++
++  /** Path, lines and revision only: source text is never returned. */
++  record EvidenceRef(long observationId, String projectRef, String objectExternalId, int revision, String path,
++      int lineFrom, int lineTo) {
++  }
++
++  record Explanation(long scoreId, long developerId, String competency, String scopeKey, OffsetDateTime asOf,
++      String evidenceState, BigDecimal proficiency, String insufficientReason, JsonNode proficiencyBreakdown,
++      BigDecimal eci, List<EciRow> eciBreakdown, Method methodology, List<EvidenceRef> evidence) {
++  }
++
++  private record Score(long id, long developerId, String competency, String scopeKey, OffsetDateTime asOf,
++      String evidenceState, BigDecimal proficiency, BigDecimal eci, String explanationJson, long methodologyId,
++      String methodologyName, String methodologyStatus) {
++  }
++
++  private final JdbcClient jdbc;
++  private final MethodologyService methodologies;
++
++  ScoringController(JdbcClient jdbc, MethodologyService methodologies) {
++    this.jdbc = jdbc;
++    this.methodologies = methodologies;
++  }
++
++  @GetMapping("/competency-results/{scoreId}/explanation")
++  @PreAuthorize("hasAuthority('VIEW_ASSESSMENTS')")
++  Explanation explanation(@PathVariable("scoreId") long scoreId) {
++    Score s = jdbc.sql("SELECT s.id, s.developer_id, c.code AS competency, s.scope_key, s.as_of, s.evidence_state, "
++        + "s.proficiency, s.eci, s.explanation_json, m.id AS methodology_id, m.name AS methodology_name, "
++        + "m.status AS methodology_status FROM competency_score s JOIN competency c ON c.id = s.competency_id "
++        + "JOIN methodology_version m ON m.id = s.methodology_version_id WHERE s.id = ?").param(scoreId)
++        .query(Score.class).optional()
++        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown competency result"));
++    JsonNode breakdown = Scorer.JSON.readTree(s.explanationJson());
++    Methodology.Params params = Methodology.load(jdbc, s.methodologyId()).params();
++    Map<Methodology.EciDimension, Double> weights = params.eci(breakdown.path("technology").asString()).weights();
++    List<EciRow> eci = jdbc.sql("SELECT d.code, b.observed_value, b.cap_reason FROM eci_breakdown b "
++        + "JOIN eci_dimension d ON d.id = b.dimension_id WHERE b.score_id = ? ORDER BY d.id").param(scoreId)
++        .query((rs, n) -> new EciRow(rs.getString(1), rs.getBigDecimal(2),
++            weights.getOrDefault(Methodology.EciDimension.valueOf(rs.getString(1)), 0.0), rs.getString(3)))
++        .list();
++    List<Long> contributions = breakdown.path("contributions").valueStream().map(JsonNode::asLong).toList();
++    List<EvidenceRef> evidence = jdbc.sql("SELECT DISTINCT r.observation_id, r.project_ref, r.object_external_id, "
++        + "r.revision, r.path, r.line_from, r.line_to FROM competency_contribution c "
++        + "JOIN observation_competency_map m ON m.id = c.map_id "
++        + "JOIN evidence_reference r ON r.observation_id = m.observation_id WHERE c.id IN (:ids) "
++        + "ORDER BY r.observation_id, r.path, r.line_from").param("ids", contributions).query(EvidenceRef.class)
++        .list();
++    return new Explanation(s.id(), s.developerId(), s.competency(), s.scopeKey(), s.asOf(), s.evidenceState(),
++        s.proficiency(), breakdown.path("reason").asString(null), breakdown, s.eci(), eci,
++        new Method(s.methodologyId(), s.methodologyName(), s.methodologyStatus(), params.experimental()), evidence);
++  }
++
++  @PostMapping("/methodologies/{id}/submit")
++  @PreAuthorize("hasAuthority('MANAGE_METHODOLOGY')")
++  ResponseEntity<Void> submit(@PathVariable("id") long id, Authentication auth) {
++    methodologies.submit(id, auth.getName());
++    return ResponseEntity.noContent().build();
++  }
++
++  @PostMapping("/methodologies/{id}/approve")
++  @PreAuthorize("hasAuthority('APPROVE_METHODOLOGY')")
++  Map<String, Integer> approve(@PathVariable("id") long id, Authentication auth) {
++    return Map.of("rescoreTasks", methodologies.approve(id, auth.getName()));
++  }
++
++  @PostMapping("/methodologies/{id}/reject")
++  @PreAuthorize("hasAuthority('APPROVE_METHODOLOGY')")
++  ResponseEntity<Void> reject(@PathVariable("id") long id, @Valid @RequestBody Rejection body, Authentication auth) {
++    methodologies.reject(id, auth.getName(), body.rationale());
++    return ResponseEntity.noContent().build();
++  }
++}
+diff --git a/backend/smg-app/src/main/java/com/smg/scoring/ScoringTask.java b/backend/smg-app/src/main/java/com/smg/scoring/ScoringTask.java
+index 0ea906f..127bac0 100644
+--- a/backend/smg-app/src/main/java/com/smg/scoring/ScoringTask.java
++++ b/backend/smg-app/src/main/java/com/smg/scoring/ScoringTask.java
+@@ -10,8 +10,8 @@ import com.smg.scoring.Scorer.Contribution;
+ import com.smg.scoring.Scorer.Result;
+ import java.math.BigDecimal;
+ import java.math.RoundingMode;
++import java.time.Clock;
+ import java.time.OffsetDateTime;
+-import java.time.ZoneOffset;
+ import java.util.ArrayList;
+ import java.util.LinkedHashMap;
+ import java.util.List;
+@@ -19,6 +19,8 @@ import java.util.Map;
+ import java.util.Set;
+ import java.util.regex.Pattern;
+ import org.springframework.jdbc.core.simple.JdbcClient;
++import org.springframework.jdbc.support.GeneratedKeyHolder;
++import org.springframework.jdbc.support.KeyHolder;
+ import org.springframework.stereotype.Component;
+ import org.springframework.transaction.PlatformTransactionManager;
+ import org.springframework.transaction.support.TransactionTemplate;
+@@ -37,7 +39,7 @@ public class ScoringTask implements TaskHandler {
+   private static final JsonMapper JSON = JsonMapper.builder().build();
+   // Scoring input (T19): latest validation VERIFIED/PARTIALLY_SUPPORTED, accepted attribution, not superseded.
+   private static final String INPUT = "SELECT o.id, o.claim_type, o.facts_json, o.object_version_id, a.developer_id, "
+-      + "a.confidence, v.outcome FROM technical_observation o "
++      + "a.confidence, v.outcome, sv.event_time FROM technical_observation o "
+       + "JOIN observation_attribution a ON a.observation_id = o.id "
+       + "JOIN claim_validation v ON v.id = (SELECT MAX(l.id) FROM claim_validation l WHERE l.observation_id = o.id) "
+       + "JOIN source_object_version sv ON sv.id = o.object_version_id "
+@@ -53,19 +55,21 @@ public class ScoringTask implements TaskHandler {
+   }
+ 
+   private record Row(long observationId, String claimType, String technology, long sourceId, long developerId,
+-      double confidence, boolean verified) {
++      double confidence, boolean verified, OffsetDateTime time) {
+   }
+ 
+   private final JdbcClient jdbc;
+   private final TransactionTemplate tx;
+   private final TaskEngine engine;
+   private final JobService jobs;
++  private final Clock clock;
+ 
+-  ScoringTask(JdbcClient jdbc, PlatformTransactionManager txManager, TaskEngine engine, JobService jobs) {
++  ScoringTask(JdbcClient jdbc, PlatformTransactionManager txManager, TaskEngine engine, JobService jobs, Clock clock) {
+     this.jdbc = jdbc;
+     this.tx = new TransactionTemplate(txManager);
+     this.engine = engine;
+     this.jobs = jobs;
++    this.clock = clock;
+   }
+ 
+   /** Subscribes the run to its SCORE task for this methodology and scope. */
+@@ -73,8 +77,16 @@ public class ScoringTask implements TaskHandler {
+     if (!SCOPE.matcher(scopeKey).matches()) {
+       throw new IllegalArgumentException("scope must be ORG or PROJECT:<id>");
+     }
+-    jobs.submitOrAttach(runId, new TaskSpec(TASK_TYPE, "score:" + runId + ":" + methodologyId + ":" + scopeKey, 0,
+-        Set.of()));
++    jobs.submitOrAttach(runId, spec(runId, methodologyId, scopeKey));
++  }
++
++  /** Re-score enqueue for an existing run, in the caller's transaction (methodology activation). */
++  void enqueue(long runId, long methodologyId, String scopeKey) {
++    jobs.attachInTransaction(runId, spec(runId, methodologyId, scopeKey));
++  }
++
++  private static TaskSpec spec(long runId, long methodologyId, String scopeKey) {
++    return new TaskSpec(TASK_TYPE, "score:" + runId + ":" + methodologyId + ":" + scopeKey, 0, Set.of());
+   }
+ 
+   @Override
+@@ -90,7 +102,7 @@ public class ScoringTask implements TaskHandler {
+     engine.start(lease);
+     engine.beginValidation(lease);
+     tx.executeWithoutResult(s -> {
+-      int[] counts = score(m, scope, OffsetDateTime.now(ZoneOffset.UTC));
++      int[] counts = score(m, scope, OffsetDateTime.now(clock));
+       engine.complete(lease, "{\"scores\":" + counts[0] + ",\"insufficient\":" + counts[1] + "}");
+     });
+   }
+@@ -108,7 +120,7 @@ public class ScoringTask implements TaskHandler {
+     long project = scope.equals("ORG") ? 0 : Long.parseLong(scope.substring("PROJECT:".length()));
+     List<Row> rows = jdbc.sql(INPUT).params(project, project).query((rs, n) -> new Row(rs.getLong(1),
+         rs.getString(2), JSON.readTree(rs.getString(3)).path("technology").asString(), rs.getLong(4), rs.getLong(5),
+-        rs.getDouble(6), rs.getString(7).equals("VERIFIED"))).list();
++        rs.getDouble(6), rs.getString(7).equals("VERIFIED"), rs.getObject(8, OffsetDateTime.class))).list();
+     Map<Key, List<Contribution>> groups = new LinkedHashMap<>();
+     Map<Key, String> technologies = new LinkedHashMap<>();
+     for (Row r : rows) {
+@@ -133,22 +145,32 @@ public class ScoringTask implements TaskHandler {
+         Key k = new Key(r.developerId(), ind.competencyId());
+         technologies.put(k, ind.technology());
+         groups.computeIfAbsent(k, x -> new ArrayList<>()).add(new Contribution(id, r.claimType(), rule.dimension(),
+-            value.doubleValue(), ind.id(), r.sourceId(), r.verified(), r.confidence()));
++            value.doubleValue(), ind.id(), r.sourceId(), r.verified(), r.confidence(), r.time()));
+       }
+     }
++    Map<String, Long> eciDimensions = new LinkedHashMap<>();
++    jdbc.sql("SELECT code, id FROM eci_dimension").query(rs -> {
++      eciDimensions.put(rs.getString(1), rs.getLong(2));
++    });
+     int insufficient = 0;
+     for (Map.Entry<Key, List<Contribution>> g : groups.entrySet()) {
+       Key k = g.getKey();
+-      Result res = Scorer.score(g.getValue(), perCompetency.get(k.competencyId()), technologies.get(k), m.params());
++      int total = perCompetency.get(k.competencyId());
++      Result res = Scorer.score(g.getValue(), total, technologies.get(k), m.params());
++      Eci.Result eci = Eci.score(g.getValue(), total, m.params().eci(technologies.get(k)), asOf);
+       jdbc.sql("INSERT INTO sufficiency_result (scope_key, developer_id, competency_id, methodology_version_id, as_of, "
+           + "met, explanation_json) VALUES (?, ?, ?, ?, ?, ?, ?)")
+           .params(scope, k.developerId(), k.competencyId(), m.id(), asOf, res.met() ? 1 : 0, res.sufficiencyJson())
+           .update();
++      KeyHolder scoreId = new GeneratedKeyHolder();
+       jdbc.sql("INSERT INTO competency_score (developer_id, competency_id, scope_key, methodology_version_id, as_of, "
+-          + "proficiency, evidence_state, explanation_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+-          .params(k.developerId(), k.competencyId(), scope, m.id(), asOf, res.proficiency(), res.state(),
++          + "proficiency, eci, evidence_state, explanation_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
++          .params(k.developerId(), k.competencyId(), scope, m.id(), asOf, res.proficiency(), eci.eci(), res.state(),
+               res.scoreJson())
+-          .update();
++          .update(scoreId, "id");
++      eci.observed().forEach((d, v) -> jdbc.sql("INSERT INTO eci_breakdown (score_id, dimension_id, observed_value, "
++          + "cap_reason) VALUES (?, ?, ?, ?)").params(scoreId.getKey().longValue(), eciDimensions.get(d.name()),
++              BigDecimal.valueOf(v).setScale(4, RoundingMode.HALF_UP), eci.caps().get(d)).update());
+       insufficient += res.met() ? 0 : 1;
+     }
+     return new int[] {groups.size(), insufficient};
+diff --git a/backend/smg-app/src/test/java/com/smg/orchestration/JobServiceTest.java b/backend/smg-app/src/test/java/com/smg/orchestration/JobServiceTest.java
+index bef58ff..d2d0015 100644
+--- a/backend/smg-app/src/test/java/com/smg/orchestration/JobServiceTest.java
++++ b/backend/smg-app/src/test/java/com/smg/orchestration/JobServiceTest.java
+@@ -76,6 +76,24 @@ class JobServiceTest {
+ 
+   // ---- spec ------------------------------------------------------------------------------------------------
+ 
++  /** The attachment joins the caller's transaction: it commits or rolls back with it, and needs one. */
++  @Test
++  void attachInTransactionJoinsTheCallersTransaction() {
++    submit(1, "seed");
++    TransactionTemplate tx = new TransactionTemplate(new DataSourceTransactionManager(db.ds));
++    tx.executeWithoutResult(s -> {
++      jobs.attachInTransaction(1, spec("rolled-back"));
++      s.setRollbackOnly();
++    });
++    assertThat(count("SELECT COUNT(*) FROM analysis_task WHERE compatibility_fingerprint = 'rolled-back'")).isZero();
++    JobService.Attachment a = tx.execute(s -> jobs.attachInTransaction(1, spec("kept")));
++    assertThat(a.created()).isTrue();
++    assertThat(count("SELECT COUNT(*) FROM task_subscriber s JOIN analysis_task t ON t.id = s.task_id "
++        + "WHERE s.run_id = 1 AND t.compatibility_fingerprint = 'kept' AND t.id = " + a.taskId())).isOne();
++    assertThatThrownBy(() -> jobs.attachInTransaction(1, spec("no-tx"))).isInstanceOf(IllegalStateException.class);
++    assertThat(count("SELECT COUNT(*) FROM analysis_task WHERE compatibility_fingerprint = 'no-tx'")).isZero();
++  }
++
+   @Test
+   void specValidatesAndCopiesDependencies() {
+     assertThatThrownBy(() -> new TaskSpec(" ", "fp", 0, Set.of())).isInstanceOf(IllegalArgumentException.class);
+diff --git a/backend/smg-app/src/test/java/com/smg/scoring/EciTest.java b/backend/smg-app/src/test/java/com/smg/scoring/EciTest.java
+new file mode 100644
+index 0000000..01f178e
+--- /dev/null
++++ b/backend/smg-app/src/test/java/com/smg/scoring/EciTest.java
+@@ -0,0 +1,132 @@
++package com.smg.scoring;
++
++import static com.smg.scoring.Methodology.EciDimension.ATTRIBUTION_RELIABILITY;
++import static com.smg.scoring.Methodology.EciDimension.EVIDENCE_COVERAGE;
++import static com.smg.scoring.Methodology.EciDimension.INDEPENDENT_CORROBORATION;
++import static com.smg.scoring.Methodology.EciDimension.RECENCY;
++import static com.smg.scoring.Methodology.EciDimension.VALIDATION_QUALITY;
++import static org.assertj.core.api.Assertions.assertThat;
++import static org.assertj.core.api.Assertions.entry;
++import static org.assertj.core.api.Assertions.within;
++
++import com.smg.scoring.Methodology.Dimension;
++import com.smg.scoring.Methodology.EciPolicy;
++import com.smg.scoring.Scorer.Contribution;
++import java.time.OffsetDateTime;
++import java.util.List;
++import org.junit.jupiter.api.Test;
++
++/**
++ * ECI arithmetic (DRD §9.1). Policy: equal weights; verified share < 0.5 fails; attribution < 0.7 caps at 50; fewer
++ * than 2 sources caps at 60; newest evidence older than 730 days caps at 40; corroboration full at 3 sources,
++ * recency 0 at 1000 days.
++ */
++class EciTest {
++  static final OffsetDateTime NOW = ScoringTaskTest.T1;
++  static final EciPolicy P = ScorerTest.P.eci("*");
++
++  static Contribution c(long indicator, long source, boolean verified, double attribution, OffsetDateTime time) {
++    return new Contribution(source, "UNIT_TEST_ADDED", Dimension.VERIFICATION, 1, indicator, source, verified,
++        attribution, time);
++  }
++
++  /** Two indicators of two, three sources, full attribution, all verified, current. */
++  static List<Contribution> full(double attribution, OffsetDateTime time) {
++    return List.of(c(1, 1, true, attribution, time), c(2, 2, true, attribution, time), c(2, 3, true, attribution, time));
++  }
++
++  static Eci.Result eci(List<Contribution> cs) {
++    return Eci.score(cs, 2, P, NOW);
++  }
++
++  @Test
++  void fullEvidenceIsOneHundredWithoutCaps() {
++    Eci.Result r = eci(full(1, NOW));
++    assertThat(r.eci()).hasToString("100.00");
++    assertThat(r.observed()).containsOnlyKeys(Methodology.EciDimension.values()).allSatisfy((d, v) -> assertThat(v)
++        .isEqualTo(1.0));
++    assertThat(r.caps()).isEmpty();
++  }
++
++  @Test
++  void dimensionsAreNormalizedAndWeighted() {
++    Eci.Result r = eci(List.of(c(1, 1, true, 0.9, NOW.minusDays(100)), c(1, 2, false, 0.7, NOW.minusDays(500)),
++        c(1, 2, true, 0.8, NOW.minusDays(400))));
++    assertThat(r.observed().get(EVIDENCE_COVERAGE)).isEqualTo(0.5);
++    assertThat(r.observed().get(ATTRIBUTION_RELIABILITY)).isCloseTo(0.8, within(1e-9));
++    assertThat(r.observed().get(INDEPENDENT_CORROBORATION)).isCloseTo(2.0 / 3, within(1e-9));
++    assertThat(r.observed().get(RECENCY)).isCloseTo(0.9, within(1e-9));
++    assertThat(r.observed().get(VALIDATION_QUALITY)).isCloseTo(2.0 / 3, within(1e-9));
++    // (0.5 + 0.8 + 0.6667 + 0.9 + 0.6667) / 5
++    assertThat(r.eci()).hasToString("70.67");
++    assertThat(r.caps()).isEmpty();
++  }
++
++  @Test
++  void onlyConfiguredWeightsCount() {
++    Methodology.Params p = Methodology.Params.parse(MethodologyTest.BASE.replace(ScoringDb.ECI,
++        ScoringDb.ECI.replaceFirst("\\{\"EVIDENCE_COVERAGE\".*?}", "{\"RECENCY\":3,\"EVIDENCE_COVERAGE\":1}")));
++    Eci.Result r = Eci.score(List.of(c(1, 1, true, 1, NOW.minusDays(500)), c(1, 2, true, 1, NOW)), 2, p.eci("*"),
++        NOW);
++    // (3 x 1.0 + 1 x 0.5) / 4
++    assertThat(r.eci()).hasToString("87.50");
++  }
++
++  @Test
++  void unresolvedAttributionCapsAtItsThreshold() {
++    // 0.75 averages exactly; 0.7 does not in binary floating point.
++    EciPolicy p = Methodology.Params.parse(MethodologyTest.BASE.replace("\"minAttribution\":0.7,\"attributionCap\"",
++        "\"minAttribution\":0.75,\"attributionCap\"")).eci("*");
++    assertThat(Eci.score(full(0.75, NOW), 2, p, NOW).caps()).isEmpty();
++    Eci.Result r = Eci.score(full(0.74, NOW), 2, p, NOW);
++    assertThat(r.eci()).hasToString("50.00");
++    assertThat(r.caps()).containsOnly(entry(ATTRIBUTION_RELIABILITY,
++        "UNRESOLVED_ATTRIBUTION"));
++  }
++
++  @Test
++  void limitedCorroborationCapsBelowMinSources() {
++    assertThat(eci(List.of(c(1, 1, true, 1, NOW), c(2, 2, true, 1, NOW))).caps()).isEmpty();
++    Eci.Result r = eci(List.of(c(1, 1, true, 1, NOW), c(2, 1, true, 1, NOW)));
++    assertThat(r.eci()).hasToString("60.00");
++    assertThat(r.caps()).containsOnly(entry(INDEPENDENT_CORROBORATION,
++        "LIMITED_CORROBORATION"));
++  }
++
++  @Test
++  void staleEvidenceCapsAfterStaleDays() {
++    Eci.Result fresh = eci(full(1, NOW.minusDays(730)));
++    assertThat(fresh.caps()).isEmpty();
++    assertThat(fresh.eci()).hasToString("85.40");
++    Eci.Result r = eci(full(1, NOW.minusDays(731)));
++    assertThat(r.eci()).hasToString("40.00");
++    assertThat(r.caps()).containsOnly(entry(RECENCY, "STALE_EVIDENCE"));
++  }
++
++  @Test
++  void aCapNeverRaisesALowerEci() {
++    Eci.Result r = Eci.score(List.of(c(1, 1, true, 0.1, NOW.minusDays(5000))), 9, P, NOW);
++    assertThat(r.caps()).containsOnlyKeys(ATTRIBUTION_RELIABILITY, INDEPENDENT_CORROBORATION, RECENCY);
++    // (1/9 + 0.1 + 1/3 + 0 + 1) / 5
++    assertThat(r.eci()).hasToString("30.89");
++  }
++
++  @Test
++  void recencyIsClampedToZeroAndOne() {
++    assertThat(eci(full(1, NOW.minusDays(5000))).observed().get(RECENCY)).isZero();
++    assertThat(eci(full(1, NOW.plusDays(10))).observed().get(RECENCY)).isEqualTo(1.0);
++  }
++
++  /** Mandatory failure first: perfect other dimensions cannot rescue it, and no later cap is reported. */
++  @Test
++  void mandatoryValidationFailureWinsOverEverything() {
++    List<Contribution> half = List.of(c(1, 1, true, 1, NOW), c(2, 2, false, 1, NOW));
++    assertThat(eci(half).caps()).isEmpty();
++    Eci.Result r = eci(List.of(c(1, 1, true, 0.1, NOW.minusDays(5000)), c(2, 1, false, 0.1, NOW),
++        c(2, 1, false, 0.1, NOW)));
++    assertThat(r.eci()).hasToString("0.00");
++    assertThat(r.caps()).containsOnly(entry(VALIDATION_QUALITY,
++        "MANDATORY_VALIDATION_FAILED"));
++    assertThat(r.observed()).hasSize(5);
++  }
++}
+diff --git a/backend/smg-app/src/test/java/com/smg/scoring/ExplanationTest.java b/backend/smg-app/src/test/java/com/smg/scoring/ExplanationTest.java
+new file mode 100644
+index 0000000..e4ccea7
+--- /dev/null
++++ b/backend/smg-app/src/test/java/com/smg/scoring/ExplanationTest.java
+@@ -0,0 +1,93 @@
++package com.smg.scoring;
++
++import static org.assertj.core.api.Assertions.assertThat;
++import static org.assertj.core.api.Assertions.assertThatThrownBy;
++import static org.mockito.Mockito.mock;
++
++import com.smg.scoring.ScoringController.EciRow;
++import com.smg.scoring.ScoringController.EvidenceRef;
++import com.smg.scoring.ScoringController.Explanation;
++import com.smg.scoring.ScoringController.Method;
++import java.math.BigDecimal;
++import org.junit.jupiter.api.AfterEach;
++import org.junit.jupiter.api.Test;
++import org.springframework.web.server.ResponseStatusException;
++
++/** The explanation shows proficiency or INSUFFICIENT, both breakdowns, the methodology and evidence references. */
++class ExplanationTest {
++  final ScoringDb db = new ScoringDb();
++  final ScoringController controller = new ScoringController(db.jdbc, mock(MethodologyService.class));
++
++  @AfterEach
++  void close() {
++    db.close();
++  }
++
++  long score(long competency) {
++    return db.jdbc.sql("SELECT id FROM competency_score WHERE developer_id = ? AND competency_id = ?")
++        .params(db.ann, competency).query(Long.class).single();
++  }
++
++  void reference(long observation, String path, int from) {
++    db.insert("INSERT INTO evidence_reference (observation_id, source_system, project_ref, object_external_id, "
++        + "revision, path, line_from, line_to) VALUES (?, 'GITLAB', 'g/a', 'mr', 1, ?, ?, ?)", observation, path, from,
++        from + 4);
++  }
++
++  @Test
++  void explainsAScoredAndAnInsufficientResult() {
++    long m = db.methodology();
++    long o1 = db.observation(db.source(db.project1), "PARAMETERIZED_SQL", db.ann, 1, "VERIFIED");
++    long o2 = db.observation(db.source(db.project1), "UNIT_TEST_ADDED", db.ann, 1, "VERIFIED");
++    long other = db.observation(db.source(db.project1), "LIBRARY_IMPORT", db.ann, 1, "VERIFIED");
++    reference(o1, "src/A.java", 10);
++    reference(o2, "src/ATest.java", 3);
++    reference(other, "src/Other.java", 1);
++    new ScoringTask(db.jdbc, db.txm, null, null, ScoringTaskTest.CLOCK).score(Methodology.load(db.jdbc, m), "ORG",
++        ScoringTaskTest.T1);
++
++    Explanation c = controller.explanation(score(db.competencyC));
++    assertThat(c.scoreId()).isEqualTo(score(db.competencyC));
++    assertThat(c.developerId()).isEqualTo(db.ann);
++    assertThat(c.competency()).isEqualTo("C");
++    assertThat(c.scopeKey()).isEqualTo("ORG");
++    assertThat(c.asOf()).isEqualTo(ScoringTaskTest.T1);
++    assertThat(c.evidenceState()).isEqualTo("VERIFIED");
++    assertThat(c.proficiency()).isEqualByComparingTo("3.75");
++    assertThat(c.insufficientReason()).isNull();
++    assertThat(c.proficiencyBreakdown().path("dimensions").path("BREADTH").asDouble()).isEqualTo(10.0);
++    assertThat(c.eci()).isEqualByComparingTo("92.71");
++    assertThat(c.eciBreakdown()).hasSize(5).first().isEqualTo(new EciRow("EVIDENCE_COVERAGE",
++        new BigDecimal("1.0000"), 1.0, null));
++    assertThat(c.methodology()).isEqualTo(new Method(m, "m1", "DRAFT", true));
++    assertThat(c.evidence()).containsExactly(new EvidenceRef(o1, "g/a", "mr", 1, "src/A.java", 10, 14),
++        new EvidenceRef(o2, "g/a", "mr", 1, "src/ATest.java", 3, 7));
++
++    Explanation d = controller.explanation(score(db.competencyD));
++    assertThat(d.evidenceState()).isEqualTo("INSUFFICIENT");
++    assertThat(d.proficiency()).isNull();
++    assertThat(d.insufficientReason()).isEqualTo("INSUFFICIENT_EVIDENCE");
++    assertThat(d.eci()).isEqualByComparingTo("60");
++    assertThat(d.eciBreakdown()).filteredOn(r -> r.capReason() != null)
++        .containsExactly(new EciRow("INDEPENDENT_CORROBORATION", new BigDecimal("0.3333"), 1.0,
++            "LIMITED_CORROBORATION"));
++    assertThat(d.evidence()).extracting(EvidenceRef::path).containsExactly("src/A.java");
++  }
++
++  @Test
++  void weightsComeFromTheTechnologyPolicyAndUnweightedDimensionsShowZero() {
++    long m = db.methodology("tech", MethodologyTest.BASE.replace("\"eci\":{", "\"eci\":{\"SQL\":"
++        + ScoringDb.ECI.replaceFirst("\\{\"EVIDENCE_COVERAGE\".*?}", "{\"RECENCY\":2}") + ","));
++    db.observation(db.source(db.project1), "PARAMETERIZED_SQL", db.ann, 1, "VERIFIED");
++    new ScoringTask(db.jdbc, db.txm, null, null, ScoringTaskTest.CLOCK).score(Methodology.load(db.jdbc, m), "ORG",
++        ScoringTaskTest.T1);
++    assertThat(controller.explanation(score(db.competencyD)).eciBreakdown()).extracting(EciRow::weight)
++        .containsExactly(0.0, 0.0, 0.0, 2.0, 0.0);
++  }
++
++  @Test
++  void anUnknownResultIsNotFound() {
++    assertThatThrownBy(() -> controller.explanation(999_999)).isInstanceOf(ResponseStatusException.class)
++        .hasMessageContaining("404");
++  }
++}
+diff --git a/backend/smg-app/src/test/java/com/smg/scoring/MethodologyServiceTest.java b/backend/smg-app/src/test/java/com/smg/scoring/MethodologyServiceTest.java
+new file mode 100644
+index 0000000..11cefd4
+--- /dev/null
++++ b/backend/smg-app/src/test/java/com/smg/scoring/MethodologyServiceTest.java
+@@ -0,0 +1,194 @@
++package com.smg.scoring;
++
++import static com.smg.audit.AuditService.Category.CONFIG;
++import static com.smg.audit.AuditService.Outcome.DENIED;
++import static com.smg.audit.AuditService.Outcome.SUCCESS;
++import static org.assertj.core.api.Assertions.assertThat;
++import static org.assertj.core.api.Assertions.assertThatThrownBy;
++import static org.mockito.ArgumentMatchers.any;
++import static org.mockito.ArgumentMatchers.anyLong;
++import static org.mockito.ArgumentMatchers.anyString;
++import static org.mockito.ArgumentMatchers.eq;
++import static org.mockito.Mockito.doThrow;
++import static org.mockito.Mockito.mock;
++import static org.mockito.Mockito.never;
++import static org.mockito.Mockito.spy;
++import static org.mockito.Mockito.verify;
++import static org.mockito.Mockito.verifyNoInteractions;
++
++import com.smg.ai.QwenService;
++import com.smg.audit.AuditService;
++import com.smg.orchestration.EngineFixture;
++import com.smg.orchestration.JobService;
++import com.smg.orchestration.Lease;
++import com.smg.orchestration.TaskEngine;
++import java.time.Clock;
++import java.time.Duration;
++import java.time.OffsetDateTime;
++import java.util.List;
++import org.junit.jupiter.api.AfterEach;
++import org.junit.jupiter.api.Test;
++import org.springframework.dao.DataIntegrityViolationException;
++import org.springframework.http.HttpStatus;
++import org.springframework.web.server.ResponseStatusException;
++
++/** PR-F041/F042: DRAFT -> PENDING -> ACTIVE with a four-eyes approval, one ACTIVE, audit, re-score without Qwen. */
++class MethodologyServiceTest {
++  final ScoringDb db = new ScoringDb();
++  final TaskEngine engine = EngineFixture.engine(db.ds, Clock.systemUTC());
++  final AuditService audit = mock(AuditService.class);
++  final JobService jobs = new JobService(db.ds, db.txm, engine, mock(AuditService.class));
++  final ScoringTask scoring = new ScoringTask(db.jdbc, db.txm, engine, jobs, ScoringTaskTest.CLOCK);
++  final MethodologyService service = new MethodologyService(db.jdbc, db.txm, audit, scoring, ScoringTaskTest.CLOCK);
++  final long author = db.user("author");
++  final long approver = db.user("approver");
++
++  @AfterEach
++  void close() {
++    db.close();
++  }
++
++  String status(long id) {
++    return db.jdbc.sql("SELECT status FROM methodology_version WHERE id = ?").param(id).query(String.class).single();
++  }
++
++  static void assertStatus(Runnable call, HttpStatus status) {
++    assertThatThrownBy(call::run).isInstanceOfSatisfying(ResponseStatusException.class,
++        e -> assertThat(e.getStatusCode()).isEqualTo(status));
++  }
++
++  @Test
++  void submitMovesADraftToPendingAndRecordsTheSubmitter() {
++    long m = db.methodology();
++    service.submit(m, "author");
++    assertThat(status(m)).isEqualTo("PENDING");
++    assertThat(db.jdbc.sql("SELECT submitted_by FROM methodology_version WHERE id = ?").param(m).query(Long.class)
++        .single()).isEqualTo(author);
++    verify(audit).record(CONFIG, "METHODOLOGY_SUBMITTED", SUCCESS, "author", "METHODOLOGY", String.valueOf(m), "m1");
++    assertStatus(() -> service.submit(m, "author"), HttpStatus.CONFLICT);
++    assertStatus(() -> service.submit(999_999, "author"), HttpStatus.NOT_FOUND);
++  }
++
++  @Test
++  void aDraftWithInvalidParamsCannotBeSubmitted() {
++    long m = db.methodology("bad", "{}");
++    assertStatus(() -> service.submit(m, "author"), HttpStatus.CONFLICT);
++    assertThat(status(m)).isEqualTo("DRAFT");
++  }
++
++  @Test
++  void onlyAPendingVersionCanBeApproved() {
++    long m = db.methodology();
++    assertStatus(() -> service.approve(m, "approver"), HttpStatus.CONFLICT);
++    assertStatus(() -> service.approve(999_999, "approver"), HttpStatus.NOT_FOUND);
++    service.submit(m, "author");
++    service.approve(m, "approver");
++    assertStatus(() -> service.approve(m, "approver"), HttpStatus.CONFLICT);
++    verify(audit, never()).record(eq(CONFIG), anyString(), eq(DENIED), any(), any(), any(), any());
++  }
++
++  @Test
++  void theSubmitterCannotApproveTheirOwnVersion() {
++    long m = db.methodology();
++    service.submit(m, "author");
++    assertStatus(() -> service.approve(m, "author"), HttpStatus.FORBIDDEN);
++    assertThat(status(m)).isEqualTo("PENDING");
++    assertThat(db.count("method_approval")).isZero();
++    verify(audit).record(CONFIG, "METHODOLOGY_APPROVED", DENIED, "author", "METHODOLOGY", String.valueOf(m),
++        "The submitter cannot decide on their own methodology");
++    assertStatus(() -> service.reject(m, "author", "no"), HttpStatus.FORBIDDEN);
++    verify(audit).record(CONFIG, "METHODOLOGY_REJECTED", DENIED, "author", "METHODOLOGY", String.valueOf(m),
++        "The submitter cannot decide on their own methodology");
++    assertThat(status(m)).isEqualTo("PENDING");
++    assertThat(db.count("method_approval")).isZero();
++  }
++
++  @Test
++  void rejectionReturnsTheVersionToDraftWithARecordedRationale() {
++    long m = db.methodology();
++    assertStatus(() -> service.reject(m, "approver", "why"), HttpStatus.CONFLICT);
++    service.submit(m, "author");
++    service.reject(m, "approver", "weights not calibrated");
++    assertThat(status(m)).isEqualTo("DRAFT");
++    assertThat(db.jdbc.sql("SELECT approver || ' ' || decision || ' ' || rationale || ' ' || TO_CHAR(decided_at, "
++        + "'YYYY-MM-DD') FROM method_approval").query(String.class).single())
++        .isEqualTo(approver + " REJECTED weights not calibrated 2026-01-01");
++    verify(audit).record(CONFIG, "METHODOLOGY_REJECTED", SUCCESS, "approver", "METHODOLOGY", String.valueOf(m),
++        "weights not calibrated");
++    service.submit(m, "author");
++    assertThat(status(m)).isEqualTo("PENDING");
++    assertThatThrownBy(() -> db.jdbc.sql("INSERT INTO method_approval (methodology_version_id, approver, decision, "
++        + "decided_at) VALUES (?, ?, 'REJECTED', CURRENT_TIMESTAMP)").params(m, approver).update())
++        .isInstanceOf(DataIntegrityViolationException.class);
++  }
++
++  /** The re-score enqueue is part of the activation: if it fails, nothing of the activation remains. */
++  @Test
++  void aFailingReScoreEnqueueRollsBackTheActivation() {
++    ScoringTask failing = spy(scoring);
++    doThrow(new IllegalStateException("enqueue failed")).when(failing).enqueue(anyLong(), anyLong(), anyString());
++    MethodologyService atomic = new MethodologyService(db.jdbc, db.txm, audit, failing, ScoringTaskTest.CLOCK);
++    long m1 = db.methodology();
++    long m2 = db.methodology("m2", ScoringDb.params(ScoringDb.RULES, ScoringDb.GATE, ScoringDb.WEIGHTS));
++    atomic.submit(m1, "author");
++    atomic.approve(m1, "approver");
++    scoring.submit(7, m1, "ORG");
++    atomic.submit(m2, "author");
++    assertThatThrownBy(() -> atomic.approve(m2, "approver")).hasMessage("enqueue failed");
++    assertThat(List.of(status(m1), status(m2))).containsExactly("ACTIVE", "PENDING");
++    assertThat(db.count("method_approval")).isOne();
++    assertThat(db.jdbc.sql("SELECT COUNT(*) FROM analysis_task WHERE compatibility_fingerprint LIKE ?")
++        .param("%:" + m2 + ":%").query(Long.class).single()).isZero();
++  }
++
++  @Test
++  void approvalActivatesProspectivelyRetiresThePreviousActiveAndIsRecorded() {
++    long m1 = db.methodology();
++    long m2 = db.methodology("m2", ScoringDb.params(ScoringDb.RULES, ScoringDb.GATE, ScoringDb.WEIGHTS));
++    service.submit(m1, "author");
++    assertThat(service.approve(m1, "approver")).isZero();
++    service.submit(m2, "approver");
++    service.approve(m2, "author");
++    assertThat(status(m1)).isEqualTo("RETIRED");
++    assertThat(status(m2)).isEqualTo("ACTIVE");
++    assertThat(db.jdbc.sql("SELECT COUNT(*) FROM methodology_version WHERE status = 'ACTIVE'").query(Long.class)
++        .single()).isOne();
++    assertThat(db.jdbc.sql("SELECT activated_at FROM methodology_version WHERE id = ?").param(m2)
++        .query(OffsetDateTime.class).single()).isEqualTo(ScoringTaskTest.T1);
++    assertThat(db.jdbc.sql("SELECT methodology_version_id || ' ' || approver || ' ' || decision FROM method_approval "
++        + "ORDER BY id").query(String.class).list())
++        .containsExactly(m1 + " " + approver + " APPROVED", m2 + " " + author + " APPROVED");
++    verify(audit).record(CONFIG, "METHODOLOGY_ACTIVATED", SUCCESS, "author", "METHODOLOGY", String.valueOf(m2), "m2");
++  }
++
++  /** PR-F042, invariant 17: activation re-scores each scored scope from stored observations; Qwen is never called. */
++  @Test
++  void activationEnqueuesReScoringOfEachScopeOnItsLatestRunWithZeroQwenCalls() {
++    QwenService qwen = mock(QwenService.class, i -> {
++      throw new AssertionError("Qwen must not be called");
++    });
++    long m1 = db.methodology();
++    long m2 = db.methodology("m2", ScoringDb.params(ScoringDb.RULES, ScoringDb.GATE, "{\"BREADTH\":1}"));
++    db.observation(db.source(db.project1), "PARAMETERIZED_SQL", db.ann, 1, "VERIFIED");
++    scoring.submit(9, m1, "ORG");
++    scoring.submit(7, m1, "ORG");
++    scoring.submit(8, m1, "PROJECT:" + db.project1);
++    long observations = db.count("technical_observation");
++    service.submit(m2, "author");
++    assertThat(service.approve(m2, "approver")).isEqualTo(2);
++    assertThat(db.jdbc.sql("SELECT t.compatibility_fingerprint FROM analysis_task t JOIN task_subscriber s "
++        + "ON s.task_id = t.id WHERE t.compatibility_fingerprint LIKE ? ORDER BY 1").param("score:%:" + m2 + ":%")
++        .query(String.class).list())
++        .containsExactly("score:8:" + m2 + ":PROJECT:" + db.project1, "score:9:" + m2 + ":ORG");
++    // A ticking clock: the two old ORG tasks for m1 also run and must not share an as_of.
++    ScoringTask worker = new ScoringTask(db.jdbc, db.txm, engine, jobs, Clock.systemUTC());
++    for (Lease lease; (lease = engine.claimNext("w", Duration.ofMinutes(5)).orElse(null)) != null; ) {
++      worker.run(lease);
++    }
++    verifyNoInteractions(qwen);
++    assertThat(db.count("technical_observation")).isEqualTo(observations);
++    assertThat(db.jdbc.sql("SELECT DISTINCT scope_key FROM competency_score WHERE methodology_version_id = ? "
++        + "ORDER BY 1").param(m2).query(String.class).list()).containsExactly("ORG", "PROJECT:" + db.project1);
++    assertThat(List.of(status(m1), status(m2))).containsExactly("DRAFT", "ACTIVE");
++  }
++}
+diff --git a/backend/smg-app/src/test/java/com/smg/scoring/MethodologyTest.java b/backend/smg-app/src/test/java/com/smg/scoring/MethodologyTest.java
+index 1ca430e..af3c797 100644
+--- a/backend/smg-app/src/test/java/com/smg/scoring/MethodologyTest.java
++++ b/backend/smg-app/src/test/java/com/smg/scoring/MethodologyTest.java
+@@ -32,7 +32,24 @@ class MethodologyTest {
+       "\"dimension\":\"VERIFICATION\"=>\"dimension\":\"STYLE\"",
+       "\"decay\":0.5=>\"decay\":0.5,\"x\":1",
+       "\"decay\":0.5,=>",
+-      "\"experimental\":true=>\"experimental\":null"})
++      "\"experimental\":true=>\"experimental\":null",
++      "\"eci\":{\"*\":=>\"eci\":{\"J\":",
++      "\"EVIDENCE_COVERAGE\":1=>\"EVIDENCE_COVERAGE\":-1",
++      "\"EVIDENCE_COVERAGE\":1=>\"STYLE\":1",
++      "\"minVerifiedShare\":0.5,\"minAttribution\"=>\"minVerifiedShare\":-0.1,\"minAttribution\"",
++      "\"minVerifiedShare\":0.5,\"minAttribution\"=>\"minVerifiedShare\":1.1,\"minAttribution\"",
++      "\"minAttribution\":0.7,\"attributionCap\"=>\"minAttribution\":-0.1,\"attributionCap\"",
++      "\"minAttribution\":0.7,\"attributionCap\"=>\"minAttribution\":1.1,\"attributionCap\"",
++      "\"attributionCap\":50=>\"attributionCap\":-1",
++      "\"attributionCap\":50=>\"attributionCap\":100.1",
++      "\"corroborationCap\":60=>\"corroborationCap\":-1",
++      "\"corroborationCap\":60=>\"corroborationCap\":100.1",
++      "\"recencyCap\":40=>\"recencyCap\":-1",
++      "\"recencyCap\":40=>\"recencyCap\":100.1",
++      "\"minSources\":2,\"targetSources\":3=>\"minSources\":0,\"targetSources\":3",
++      "\"targetSources\":3=>\"targetSources\":0",
++      "\"horizonDays\":1000=>\"horizonDays\":0",
++      "\"staleDays\":730=>\"staleDays\":0"})
+   void invalidParamsAreRejected(String edit) {
+     String[] e = edit.split("=>", -1);
+     assertThat(BASE).contains(e[0]);
+@@ -41,7 +58,13 @@ class MethodologyTest {
+ 
+   @ParameterizedTest
+   @ValueSource(strings = {"\"BREADTH\":0.25=>\"BREADTH\":0", "\"partialFactor\":0.5=>\"partialFactor\":0",
+-      "\"partialFactor\":0.5=>\"partialFactor\":1", "\"decay\":0.5=>\"decay\":0"})
++      "\"partialFactor\":0.5=>\"partialFactor\":1", "\"decay\":0.5=>\"decay\":0",
++      "\"minVerifiedShare\":0.5,\"minAttribution\"=>\"minVerifiedShare\":0,\"minAttribution\"",
++      "\"minVerifiedShare\":0.5,\"minAttribution\"=>\"minVerifiedShare\":1,\"minAttribution\"",
++      "\"attributionCap\":50=>\"attributionCap\":0", "\"attributionCap\":50=>\"attributionCap\":100",
++      "\"minSources\":2,\"targetSources\":3=>\"minSources\":1,\"targetSources\":1",
++      "\"horizonDays\":1000=>\"horizonDays\":1", "\"staleDays\":730=>\"staleDays\":1",
++      "\"RECENCY\":1=>\"RECENCY\":0"})
+   void boundaryParamsAreAccepted(String edit) {
+     String[] e = edit.split("=>", -1);
+     assertThat(Params.parse(BASE.replace(e[0], e[1])).experimental()).isTrue();
+@@ -51,13 +74,29 @@ class MethodologyTest {
+   void gateAndWeightsAreTechnologySpecificWithADefault() {
+     Params p = Params.parse(BASE.replace("\"sufficiency\":{", "\"sufficiency\":{\"SQL\":"
+         + ScoringDb.GATE.replace("\"minSources\":2", "\"minSources\":1") + ",")
+-        .replace("\"weights\":{", "\"weights\":{\"SQL\":{\"QUALITY\":1},"));
++        .replace("\"weights\":{\"*\":", "\"weights\":{\"SQL\":{\"QUALITY\":1},\"*\":"));
+     assertThat(p.gate("SQL").minSources()).isOne();
+     assertThat(p.gate("JAVA").minSources()).isEqualTo(2);
+     assertThat(p.weights("SQL")).containsOnlyKeys(Dimension.QUALITY);
+     assertThat(p.weights("JAVA")).hasSize(4);
+   }
+ 
++  @Test
++  void eciPolicyIsTechnologySpecificWithADefault() {
++    Params p = Params.parse(BASE.replace("\"eci\":{", "\"eci\":{\"SQL\":" + ScoringDb.ECI.replace("\"staleDays\":730",
++        "\"staleDays\":9") + ","));
++    assertThat(p.eci("SQL").staleDays()).isEqualTo(9);
++    assertThat(p.eci("JAVA").staleDays()).isEqualTo(730);
++  }
++
++  @Test
++  void allWeightsZeroIsRejected() {
++    String zero = BASE.replace(ScoringDb.ECI, ScoringDb.ECI.replaceFirst("\\{\"EVIDENCE_COVERAGE\".*?}",
++        "{\"RECENCY\":0}"));
++    assertThat(zero).isNotEqualTo(BASE);
++    assertThatThrownBy(() -> Params.parse(zero)).isInstanceOf(JacksonException.class);
++  }
++
+   @Test
+   void rulesMatchOnClaimTypeAndTechnology() {
+     Params p = Params.parse(BASE);
+@@ -74,6 +113,7 @@ class MethodologyTest {
+           + "'Pilot methodology (EXPERIMENTAL)'").query(Long.class).single();
+       Methodology m = Methodology.load(db.jdbc, id);
+       assertThat(m.params().experimental()).isTrue();
++      assertThat(m.params().eci("*").weights()).hasSize(5);
+       assertThat(m.mappingRuleVersion()).isEqualTo("pilot-map-1");
+       assertThat(db.jdbc.sql("SELECT name FROM taxonomy_version WHERE id = ?").param(m.taxonomyVersionId())
+           .query(String.class).single()).isEqualTo("Pilot taxonomy (EXPERIMENTAL)");
+diff --git a/backend/smg-app/src/test/java/com/smg/scoring/ScorerTest.java b/backend/smg-app/src/test/java/com/smg/scoring/ScorerTest.java
+index 131949c..18b1629 100644
+--- a/backend/smg-app/src/test/java/com/smg/scoring/ScorerTest.java
++++ b/backend/smg-app/src/test/java/com/smg/scoring/ScorerTest.java
+@@ -17,7 +17,7 @@ class ScorerTest {
+ 
+   static Contribution c(long id, String type, Dimension d, double value, long indicator, long source, boolean verified,
+       double attribution) {
+-    return new Contribution(id, type, d, value, indicator, source, verified, attribution);
++    return new Contribution(id, type, d, value, indicator, source, verified, attribution, ScoringTaskTest.T1);
+   }
+ 
+   static Params weights(String weights) {
+diff --git a/backend/smg-app/src/test/java/com/smg/scoring/ScoringApiTest.java b/backend/smg-app/src/test/java/com/smg/scoring/ScoringApiTest.java
+new file mode 100644
+index 0000000..10cd44a
+--- /dev/null
++++ b/backend/smg-app/src/test/java/com/smg/scoring/ScoringApiTest.java
+@@ -0,0 +1,111 @@
++package com.smg.scoring;
++
++import static org.assertj.core.api.Assertions.assertThat;
++import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
++import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
++import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
++import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
++import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
++
++import jakarta.servlet.http.Cookie;
++import java.util.List;
++import java.util.UUID;
++import org.junit.jupiter.api.AfterEach;
++import org.junit.jupiter.api.BeforeEach;
++import org.junit.jupiter.api.Test;
++import org.springframework.beans.factory.annotation.Autowired;
++import org.springframework.boot.test.context.SpringBootTest;
++import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
++import org.springframework.http.MediaType;
++import org.springframework.jdbc.core.simple.JdbcClient;
++import org.springframework.test.context.ActiveProfiles;
++import org.springframework.test.web.servlet.MockMvc;
++import org.springframework.test.web.servlet.ResultActions;
++
++/** HTTP boundary: RBAC on explanation and lifecycle, four-eyes approval and audit rows. */
++@SpringBootTest(classes = com.smg.app.SmgApplication.class)
++@AutoConfigureMockMvc
++@ActiveProfiles("test")
++class ScoringApiTest {
++  // Cookie + header CSRF like the SPA; csrf() would swap the shared context's token repository for later tests.
++  static final Cookie XSRF = new Cookie("XSRF-TOKEN", "t");
++  @Autowired MockMvc mvc;
++  @Autowired JdbcClient jdbc;
++  final String tag = UUID.randomUUID().toString().substring(0, 8);
++  long taxonomy;
++  long methodology;
++
++  @BeforeEach
++  void seed() {
++    for (String u : List.of("t22-author", "t22-approver")) {
++      if (jdbc.sql("SELECT COUNT(*) FROM app_user WHERE username = ?").param(u).query(Long.class).single() == 0) {
++        jdbc.sql("INSERT INTO app_user (username, display_name, password_hash) VALUES (?, ?, 'x')").params(u, u)
++            .update();
++      }
++    }
++    jdbc.sql("INSERT INTO taxonomy_version (name, status) VALUES (?, 'DRAFT')").param("t22-" + tag).update();
++    taxonomy = jdbc.sql("SELECT id FROM taxonomy_version WHERE name = ?").param("t22-" + tag).query(Long.class)
++        .single();
++    jdbc.sql("INSERT INTO methodology_version (name, taxonomy_version_id, mapping_rule_version, params_json, status) "
++        + "VALUES (?, ?, 'map-1', ?, 'DRAFT')").params("t22-" + tag, taxonomy, MethodologyTest.BASE).update();
++    methodology = jdbc.sql("SELECT id FROM methodology_version WHERE name = ?").param("t22-" + tag)
++        .query(Long.class).single();
++  }
++
++  @AfterEach
++  void clean() {
++    jdbc.sql("DELETE FROM method_approval WHERE methodology_version_id = ?").param(methodology).update();
++    jdbc.sql("DELETE FROM methodology_version WHERE id = ?").param(methodology).update();
++    jdbc.sql("DELETE FROM taxonomy_version WHERE id = ?").param(taxonomy).update();
++  }
++
++  ResultActions send(String action, String username, String permission) throws Exception {
++    return send(action, username, permission, "{}");
++  }
++
++  ResultActions send(String action, String username, String permission, String json) throws Exception {
++    return mvc.perform(post("/api/v1/methodologies/" + methodology + action).cookie(XSRF).header("X-XSRF-TOKEN", "t")
++        .contentType(MediaType.APPLICATION_JSON).content(json).with(user(username).authorities(() -> permission)));
++  }
++
++  long audits(String action, String outcome) {
++    return jdbc.sql("SELECT COUNT(*) FROM audit_event WHERE action = ? AND outcome = ? AND target_id = ?")
++        .params(action, outcome, String.valueOf(methodology)).query(Long.class).single();
++  }
++
++  @Test
++  void explanationNeedsViewAssessments() throws Exception {
++    mvc.perform(get("/api/v1/competency-results/1/explanation").with(user("x").authorities(() -> "RUN_ASSESSMENT"))).andExpect(status().isForbidden());
++    mvc.perform(get("/api/v1/competency-results/999999999/explanation")
++        .with(user("x").authorities(() -> "VIEW_ASSESSMENTS"))).andExpect(status().isNotFound());
++  }
++
++  @Test
++  void lifecycleOverHttpIsPermissionCheckedFourEyesAndAudited() throws Exception {
++    send("/submit", "t22-author", "APPROVE_METHODOLOGY").andExpect(status().isForbidden());
++    send("/submit", "t22-author", "MANAGE_METHODOLOGY").andExpect(status().isNoContent());
++    send("/approve", "t22-approver", "MANAGE_METHODOLOGY").andExpect(status().isForbidden());
++    send("/approve", "t22-author", "APPROVE_METHODOLOGY").andExpect(status().isForbidden());
++    send("/approve", "t22-approver", "APPROVE_METHODOLOGY").andExpect(status().isOk()).andExpect(jsonPath("$.rescoreTasks").isNumber());
++    send("/approve", "t22-approver", "APPROVE_METHODOLOGY").andExpect(status().isConflict());
++    assertThat(jdbc.sql("SELECT status FROM methodology_version WHERE id = ?").param(methodology).query(String.class)
++        .single()).isEqualTo("ACTIVE");
++    assertThat(audits("METHODOLOGY_SUBMITTED", "SUCCESS")).isOne();
++    assertThat(audits("METHODOLOGY_APPROVED", "DENIED")).isOne();
++    assertThat(audits("METHODOLOGY_ACTIVATED", "SUCCESS")).isOne();
++  }
++
++  @Test
++  void rejectionNeedsApprovePermissionAndARationale() throws Exception {
++    send("/submit", "t22-author", "MANAGE_METHODOLOGY").andExpect(status().isNoContent());
++    String why = "{\"rationale\":\"weights not calibrated\"}";
++    send("/reject", "t22-approver", "MANAGE_METHODOLOGY", why).andExpect(status().isForbidden());
++    send("/reject", "t22-approver", "APPROVE_METHODOLOGY", "{\"rationale\":\" \"}").andExpect(status().isBadRequest());
++    send("/reject", "t22-approver", "APPROVE_METHODOLOGY", "{\"rationale\":\"" + "x".repeat(1001) + "\"}")
++        .andExpect(status().isBadRequest());
++    send("/reject", "t22-approver", "APPROVE_METHODOLOGY", why).andExpect(status().isNoContent());
++    assertThat(jdbc.sql("SELECT status FROM methodology_version WHERE id = ?").param(methodology).query(String.class)
++        .single()).isEqualTo("DRAFT");
++    assertThat(audits("METHODOLOGY_REJECTED", "SUCCESS")).isOne();
++  }
++}
+diff --git a/backend/smg-app/src/test/java/com/smg/scoring/ScoringDb.java b/backend/smg-app/src/test/java/com/smg/scoring/ScoringDb.java
+index 2471620..e74c46e 100644
+--- a/backend/smg-app/src/test/java/com/smg/scoring/ScoringDb.java
++++ b/backend/smg-app/src/test/java/com/smg/scoring/ScoringDb.java
+@@ -1,6 +1,8 @@
+ package com.smg.scoring;
+ 
+ import com.zaxxer.hikari.HikariDataSource;
++import java.time.OffsetDateTime;
++import java.time.ZoneOffset;
+ import java.util.List;
+ import java.util.UUID;
+ import org.flywaydb.core.Flyway;
+@@ -26,6 +28,9 @@ final class ScoringDb implements AutoCloseable {
+   static final String WEIGHTS = "{\"RESILIENCE_SECURITY\":0.25,\"VERIFICATION\":0.25,\"IMPLEMENTATION_DEPTH\":0.25,"
+       + "\"BREADTH\":0.25}";
+ 
++  /** Event time of every source() version: 31 days before ScoringTaskTest.T1. */
++  static final OffsetDateTime EVENT_TIME = OffsetDateTime.of(2025, 12, 1, 0, 0, 0, 0, ZoneOffset.UTC);
++
+   final HikariDataSource ds = new HikariDataSource();
+   final DataSourceTransactionManager txm;
+   final JdbcClient jdbc;
+@@ -69,9 +74,15 @@ final class ScoringDb implements AutoCloseable {
+     insert("INSERT INTO competency_indicator (competency_id, code, name) VALUES (?, 'X', 'X')", competencyD);
+   }
+ 
++  /** Equal ECI weights; caps: attribution < 0.7 -> 50, sources < 2 -> 60, older than 730 days -> 40. */
++  static final String ECI = "{\"weights\":{\"EVIDENCE_COVERAGE\":1,\"ATTRIBUTION_RELIABILITY\":1,"
++      + "\"INDEPENDENT_CORROBORATION\":1,\"RECENCY\":1,\"VALIDATION_QUALITY\":1},\"minVerifiedShare\":0.5,"
++      + "\"minAttribution\":0.7,\"attributionCap\":50,\"minSources\":2,\"targetSources\":3,\"corroborationCap\":60,"
++      + "\"horizonDays\":1000,\"staleDays\":730,\"recencyCap\":40}";
++
+   static String params(String rules, String gate, String weights) {
+     return "{\"experimental\":true,\"mapping\":" + rules + ",\"sufficiency\":{\"*\":" + gate + "},\"weights\":{\"*\":"
+-        + weights + "},\"partialFactor\":0.5,\"decay\":0.5,\"pointsPerUnit\":2.5}";
++        + weights + "},\"partialFactor\":0.5,\"decay\":0.5,\"pointsPerUnit\":2.5,\"eci\":{\"*\":" + ECI + "}}";
+   }
+ 
+   long methodology(String name, String params) {
+@@ -94,8 +105,8 @@ final class ScoringDb implements AutoCloseable {
+     long batch = insert("INSERT INTO collection_batch (cursor_id, object_count, started_at, finished_at) "
+         + "VALUES (?, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)", cursor);
+     return insert("INSERT INTO source_object_version (source_object_id, revision, content_fingerprint, event_time, "
+-        + "updated_time, batch_id, payload_json, diff_complete) VALUES (?, 1, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, "
+-        + "?, '{}', 1)", object, String.format("%064d", n), batch);
++        + "updated_time, batch_id, payload_json, diff_complete) VALUES (?, 1, ?, ?, CURRENT_TIMESTAMP, ?, '{}', 1)",
++        object, String.format("%064d", n), EVENT_TIME, batch);
+   }
+ 
+   /** Accepted observation: attribution to {@code developer} and one validation with {@code outcome}. */
+@@ -122,6 +133,10 @@ final class ScoringDb implements AutoCloseable {
+         + "VALUES (?, ?, '[]', 'v1')", observation, outcome);
+   }
+ 
++  long user(String username) {
++    return insert("INSERT INTO app_user (username, display_name, password_hash) VALUES (?, ?, 'x')", username, username);
++  }
++
+   long count(String table) {
+     return jdbc.sql("SELECT COUNT(*) FROM " + table).query(Long.class).single();
+   }
+diff --git a/backend/smg-app/src/test/java/com/smg/scoring/ScoringTaskTest.java b/backend/smg-app/src/test/java/com/smg/scoring/ScoringTaskTest.java
+index 3a52571..44c21b0 100644
+--- a/backend/smg-app/src/test/java/com/smg/scoring/ScoringTaskTest.java
++++ b/backend/smg-app/src/test/java/com/smg/scoring/ScoringTaskTest.java
+@@ -28,11 +28,12 @@ import org.springframework.dao.DataIntegrityViolationException;
+ class ScoringTaskTest {
+   static final OffsetDateTime T1 = OffsetDateTime.of(2026, 1, 1, 0, 0, 0, 0, ZoneOffset.UTC);
+   static final OffsetDateTime T2 = T1.plusDays(1);
++  static final Clock CLOCK = Clock.fixed(T1.toInstant(), ZoneOffset.UTC);
+ 
+   final ScoringDb db = new ScoringDb();
+   final TaskEngine engine = EngineFixture.engine(db.ds, Clock.systemUTC());
+   final JobService jobs = new JobService(db.ds, db.txm, engine, mock(AuditService.class));
+-  final ScoringTask task = new ScoringTask(db.jdbc, db.txm, engine, jobs);
++  final ScoringTask task = new ScoringTask(db.jdbc, db.txm, engine, jobs, CLOCK);
+ 
+   @AfterEach
+   void close() {
+@@ -80,6 +81,52 @@ class ScoringTaskTest {
+         .query(String.class).single()).contains("\"experimental\":true", "\"dimensions\":");
+   }
+ 
++  List<String> ecis() {
++    return db.jdbc.sql("SELECT d.username || ' ' || c.code || ' ' || TO_CHAR(s.as_of, 'YYYY') || ' ' "
++        + "|| COALESCE(TO_CHAR(s.proficiency), 'NULL') || ' ' || TO_CHAR(s.eci) FROM competency_score s "
++        + "JOIN developer d ON d.id = s.developer_id JOIN competency c ON c.id = s.competency_id "
++        + "ORDER BY s.as_of, d.username, c.code").query(String.class).list();
++  }
++
++  /** ECI and its five-dimension breakdown are written with each score; the run stamps as_of from the clock. */
++  @Test
++  void eciAndItsBreakdownArePersistedWithEachScore() {
++    long m = db.methodology();
++    evidence();
++    task.submit(7, m, "ORG");
++    task.run(engine.claimNext("w", Duration.ofMinutes(5)).orElseThrow());
++    assertThat(db.jdbc.sql("SELECT DISTINCT as_of FROM competency_score").query(OffsetDateTime.class).single())
++        .isEqualTo(T1);
++    // Ann C: (1 + 1 + 2/3 + 0.969 + 1) / 5; the others have one source each and are capped at 60.
++    assertThat(ecis()).containsExactly("ann C 2026 3.75 92.71", "ann D 2026 NULL 60.00", "bob C 2026 NULL 60.00",
++        "bob D 2026 NULL 60.00");
++    assertThat(db.count("eci_breakdown")).isEqualTo(20);
++    assertThat(db.jdbc.sql("SELECT e.code || ' ' || TO_CHAR(b.observed_value) || ' ' || COALESCE(b.cap_reason, '-') "
++        + "FROM eci_breakdown b JOIN eci_dimension e ON e.id = b.dimension_id JOIN competency_score s "
++        + "ON s.id = b.score_id JOIN developer d ON d.id = s.developer_id WHERE d.username = 'bob' "
++        + "AND s.competency_id = ? ORDER BY e.id").param(db.competencyC).query(String.class).list())
++        .containsExactly("EVIDENCE_COVERAGE .5000 -", "ATTRIBUTION_RELIABILITY .8000 -",
++            "INDEPENDENT_CORROBORATION .3333 LIMITED_CORROBORATION", "RECENCY .9690 -", "VALIDATION_QUALITY 1.0000 -");
++  }
++
++  /** AT-11, FAT-12: years later the same evidence keeps its proficiency; only ECI (recency) drops. */
++  @Test
++  void agingLowersOnlyEciNeverProficiency() {
++    long m = db.methodology();
++    evidence();
++    Clock later = Clock.offset(CLOCK, Duration.ofDays(5 * 365));
++    ScoringTask agedTask = new ScoringTask(db.jdbc, db.txm, engine, jobs, later);
++    task.submit(7, m, "ORG");
++    task.run(engine.claimNext("w", Duration.ofMinutes(5)).orElseThrow());
++    agedTask.submit(8, m, "ORG");
++    agedTask.run(engine.claimNext("w", Duration.ofMinutes(5)).orElseThrow());
++    assertThat(ecis()).filteredOn(s -> s.startsWith("ann C")).containsExactly("ann C 2026 3.75 92.71",
++        "ann C 2030 3.75 40.00");
++    assertThat(db.jdbc.sql("SELECT b.cap_reason FROM eci_breakdown b JOIN competency_score s ON s.id = b.score_id "
++        + "WHERE s.as_of > ? AND s.competency_id = ? AND s.developer_id = ? AND b.cap_reason IS NOT NULL")
++        .params(T1, db.competencyC, db.ann).query(String.class).list()).containsExactly("STALE_EVIDENCE");
++  }
++
+   @Test
+   void reScoringReusesMapsAndContributionsAndAppendsScores() {
+     long m = db.methodology();
+@@ -165,7 +212,7 @@ class ScoringTaskTest {
+   void aFailureBeforeCommitLeavesNoScoringRows() {
+     TaskEngine failing = spy(engine);
+     doThrow(new IllegalStateException("boom")).when(failing).complete(any(), anyString());
+-    ScoringTask t = new ScoringTask(db.jdbc, db.txm, failing, jobs);
++    ScoringTask t = new ScoringTask(db.jdbc, db.txm, failing, jobs, CLOCK);
+     long m = db.methodology();
+     evidence();
+     t.submit(7, m, "ORG");
+diff --git a/backend/smg-db/src/main/resources/db/migration/V20__eci_activation.sql b/backend/smg-db/src/main/resources/db/migration/V20__eci_activation.sql
+new file mode 100644
+index 0000000..62fd3c4
+--- /dev/null
++++ b/backend/smg-db/src/main/resources/db/migration/V20__eci_activation.sql
+@@ -0,0 +1,57 @@
++-- T22 ECI breakdown and methodology approval (data-model.md "Methodology and scoring"; DRD §9; PR-F026, PR-F041).
++-- method_approval and eci_breakdown are insert-only. APPROVE_METHODOLOGY already exists (V3).
++
++-- The submitter is the author for the four-eyes rule: an approver may not approve their own submission.
++ALTER TABLE methodology_version ADD submitted_by NUMBER(19);
++ALTER TABLE methodology_version ADD CONSTRAINT fk_methodology_submitter FOREIGN KEY (submitted_by) REFERENCES app_user (id);
++
++CREATE TABLE method_approval (
++  id                     NUMBER(19) GENERATED BY DEFAULT AS IDENTITY,
++  methodology_version_id NUMBER(19) NOT NULL,
++  approver               NUMBER(19) NOT NULL,
++  decision               VARCHAR2(16 CHAR) NOT NULL,
++  decided_at             TIMESTAMP WITH TIME ZONE NOT NULL,
++  rationale              VARCHAR2(1000 CHAR),
++  CONSTRAINT pk_method_approval PRIMARY KEY (id),
++  CONSTRAINT fk_approval_method FOREIGN KEY (methodology_version_id) REFERENCES methodology_version (id),
++  CONSTRAINT fk_approval_approver FOREIGN KEY (approver) REFERENCES app_user (id),
++  CONSTRAINT ck_approval_decision CHECK (decision IN ('APPROVED', 'REJECTED')),
++  CONSTRAINT ck_approval_rationale CHECK (decision <> 'REJECTED' OR rationale IS NOT NULL)
++);
++CREATE INDEX ix_approval_method ON method_approval (methodology_version_id);
++
++CREATE TABLE eci_dimension (
++  id   NUMBER(19) GENERATED BY DEFAULT AS IDENTITY,
++  code VARCHAR2(40 CHAR) NOT NULL,
++  name VARCHAR2(100 CHAR) NOT NULL,
++  CONSTRAINT pk_eci_dimension PRIMARY KEY (id),
++  CONSTRAINT uq_eci_dimension_code UNIQUE (code)
++);
++INSERT INTO eci_dimension (code, name) VALUES ('EVIDENCE_COVERAGE', 'Evidence coverage');
++INSERT INTO eci_dimension (code, name) VALUES ('ATTRIBUTION_RELIABILITY', 'Attribution reliability');
++INSERT INTO eci_dimension (code, name) VALUES ('INDEPENDENT_CORROBORATION', 'Independent corroboration');
++INSERT INTO eci_dimension (code, name) VALUES ('RECENCY', 'Recency');
++INSERT INTO eci_dimension (code, name) VALUES ('VALIDATION_QUALITY', 'Validation quality');
++
++-- observed_value is the normalized 0..1 dimension value; cap_reason names the cap or failure this dimension applied.
++CREATE TABLE eci_breakdown (
++  id             NUMBER(19) GENERATED BY DEFAULT AS IDENTITY,
++  score_id       NUMBER(19) NOT NULL,
++  dimension_id   NUMBER(19) NOT NULL,
++  observed_value NUMBER(5, 4) NOT NULL,
++  cap_reason     VARCHAR2(40 CHAR),
++  CONSTRAINT pk_eci_breakdown PRIMARY KEY (id),
++  CONSTRAINT uq_eci_breakdown UNIQUE (score_id, dimension_id),
++  CONSTRAINT fk_eci_breakdown_score FOREIGN KEY (score_id) REFERENCES competency_score (id),
++  CONSTRAINT fk_eci_breakdown_dimension FOREIGN KEY (dimension_id) REFERENCES eci_dimension (id),
++  CONSTRAINT ck_eci_observed CHECK (observed_value BETWEEN 0 AND 1),
++  CONSTRAINT ck_eci_cap_reason CHECK (cap_reason IN ('MANDATORY_VALIDATION_FAILED', 'UNRESOLVED_ATTRIBUTION',
++    'LIMITED_CORROBORATION', 'STALE_EVIDENCE'))
++);
++
++-- F11: the pilot DRAFT gains EXPERIMENTAL ECI parameters (still never activated, so editing its params is allowed).
++UPDATE methodology_version SET params_json = REPLACE(params_json, '"pointsPerUnit":2.5}', '"pointsPerUnit":2.5,'
++  || '"eci":{"*":{"weights":{"EVIDENCE_COVERAGE":0.2,"ATTRIBUTION_RELIABILITY":0.2,"INDEPENDENT_CORROBORATION":0.2,'
++  || '"RECENCY":0.2,"VALIDATION_QUALITY":0.2},"minVerifiedShare":0.5,"minAttribution":0.7,"attributionCap":50,'
++  || '"minSources":2,"targetSources":3,"corroborationCap":60,"horizonDays":1095,"staleDays":730,"recencyCap":40}}}')
++WHERE name = 'Pilot methodology (EXPERIMENTAL)' AND status = 'DRAFT';
+diff --git a/backend/smg-db/src/test/resources/expected-tables.txt b/backend/smg-db/src/test/resources/expected-tables.txt
+index 58f6bc4..3a390a6 100644
+--- a/backend/smg-db/src/test/resources/expected-tables.txt
++++ b/backend/smg-db/src/test/resources/expected-tables.txt
+@@ -18,6 +18,8 @@ CONTRIBUTION_LINK
+ CREDENTIAL_ALIAS
+ DEVELOPER
+ DEVELOPER_ALIAS
++ECI_BREAKDOWN
++ECI_DIMENSION
+ EVIDENCE_REFERENCE
+ EXECUTION_DOMAIN
+ EXTRACTION_RESULT
+@@ -25,6 +27,7 @@ FALLBACK_QUALIFICATION
+ FALLBACK_RECHECK
+ GITLAB_PROJECT
+ METHODOLOGY_VERSION
++METHOD_APPROVAL
+ MODEL_CONFIG_VERSION
+ OBSERVATION_ATTRIBUTION
+ OBSERVATION_COMPETENCY_MAP
+diff --git a/docs/execution/reports/T22.md b/docs/execution/reports/T22.md
+new file mode 100644
+index 0000000..705acce
+--- /dev/null
++++ b/docs/execution/reports/T22.md
+@@ -0,0 +1,21 @@
++# T22 report (agent-c)
++- **Task**: T22 ECI, explanations, methodology activation
++- **Parent**: P5
++- **Status**: TESTING
++- **Progress %**: 95 (full `mvn verify` left to the lead)
++- **Commit**: implementation 32c035a on `task/T22`, not pushed.
++- **Tests**: `mvn -q -B test -pl backend/smg-app -am` exit 0. smg-db: 79 tests, 0 failures. smg-app: 876 tests, 0 failures. PIT `com.smg.scoring.*`: 171/171 killed, lines 296/296, strength 100%. PIT `JobService`: 54/54 killed. JaCoCo for scoring and JobService: 0 missed lines and 0 missed branches.
++- **Acceptance**: 5/5 deliverables.
++  - V20 adds `method_approval`, `eci_dimension` (5 seeded rows) and `eci_breakdown` and `submitted_by`. The rationale is required when rejecting. The pilot gets EXPERIMENTAL ECI params.
++  - ECI is 0–100. A mandatory-validation failure is applied first (ECI 0). Attribution, corroboration and recency caps follow. Persisted in the SCORE transaction. Aging test: 5 years later, proficiency stays 3.75 and ECI drops from 92.71 to 40.
++  - `GET /api/v1/competency-results/{id}/explanation` requires `VIEW_ASSESSMENTS`. Returns references, never source text.
++  - Submit, approve and reject (to DRAFT). A self-decision gets 403 and a DENIED audit. One ACTIVE. Activation is audited, and its re-score enqueue (zero Qwen) shares the transaction, so a failing enqueue rolls it back.
++- **Deviations**:
++  - The author is the submitter.
++  - Re-scoring is attached to each scope's latest SCORE run (shortcut until T23).
++  - New `JobService.attachInTransaction`. `submitOrAttach`'s `ensureRun` would poison the outer transaction.
++  - The OpenAPI file is regenerated.
++- **Blockers**: none
++- **New task requests**: none
++- **Next action**: lead runs `scripts/gate.sh T22`
++- **Last update**: 2026-12-01

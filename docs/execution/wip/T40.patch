@@ -1,0 +1,921 @@
+diff --git a/backend/smg-app/src/main/java/com/smg/ai/FallbackConfig.java b/backend/smg-app/src/main/java/com/smg/ai/FallbackConfig.java
+index 780bc3a..324def0 100644
+--- a/backend/smg-app/src/main/java/com/smg/ai/FallbackConfig.java
++++ b/backend/smg-app/src/main/java/com/smg/ai/FallbackConfig.java
+@@ -1,5 +1,9 @@
+ package com.smg.ai;
+ 
++import com.smg.evidence.EvidenceAnalysisTask;
++import com.smg.evidence.ReassessProperties;
++import com.smg.evidence.Reassessment;
++import com.smg.evidence.TriageRecheckTask;
+ import com.smg.orchestration.TaskEngine;
+ import java.time.Clock;
+ import javax.sql.DataSource;
+@@ -10,10 +14,10 @@ import org.springframework.context.annotation.Bean;
+ import org.springframework.context.annotation.Configuration;
+ import org.springframework.jdbc.core.simple.JdbcClient;
+ 
+-/** Wires the CPU fallback and its router when both smg.ai.fallback.base-url and smg.ai.qwen.base-url are set. */
++/** Wires the CPU fallback, its router, the TRIAGE_RECHECK handler and the reassessment when both base urls are set. */
+ @Configuration(proxyBeanMethods = false)
+ @ConditionalOnProperty(prefix = "smg.ai", name = {"fallback.base-url", "qwen.base-url"})
+-@EnableConfigurationProperties(FallbackProperties.class)
++@EnableConfigurationProperties({FallbackProperties.class, ReassessProperties.class})
+ class FallbackConfig {
+   @Bean
+   FallbackService fallbackService(FallbackProperties props,
+@@ -29,4 +33,16 @@ class FallbackConfig {
+     return new FallbackRouter(primary, fallback, engine, new FallbackRecheck(JdbcClient.create(ds)), props,
+         Clock.systemUTC());
+   }
++
++  @Bean
++  TriageRecheckTask triageRecheckTask(DataSource ds, TaskEngine engine, QwenService primary, FallbackRouter router,
++      EvidenceAnalysisTask analysis) {
++    return new TriageRecheckTask(JdbcClient.create(ds), engine, primary, router, analysis);
++  }
++
++  @Bean
++  Reassessment reassessment(DataSource ds, QwenService primary, EvidenceAnalysisTask analysis,
++      ReassessProperties rule) {
++    return new Reassessment(JdbcClient.create(ds), primary, analysis, rule);
++  }
+ }
+diff --git a/backend/smg-app/src/main/java/com/smg/ai/FallbackRecheck.java b/backend/smg-app/src/main/java/com/smg/ai/FallbackRecheck.java
+index 1416018..a4d3359 100644
+--- a/backend/smg-app/src/main/java/com/smg/ai/FallbackRecheck.java
++++ b/backend/smg-app/src/main/java/com/smg/ai/FallbackRecheck.java
+@@ -39,6 +39,12 @@ class FallbackRecheck {
+         .params(recheckTaskId, at.withOffsetSameInstant(ZoneOffset.UTC), taskId).update();
+   }
+ 
++  /** The primary's verdict on a flagged item; a repeated recheck overwrites it. */
++  void recordOutcome(long taskId, TriageVerdict verdict, OffsetDateTime at) {
++    jdbc.sql("UPDATE fallback_recheck SET primary_verdict = ?, rechecked_at = ? WHERE task_id = ?")
++        .params(verdict.name(), at.withOffsetSameInstant(ZoneOffset.UTC), taskId).update();
++  }
++
+   long taskByFingerprint(String fingerprint) {
+     return jdbc.sql("SELECT id FROM analysis_task WHERE compatibility_fingerprint = ?").param(fingerprint)
+         .query(Long.class).single();
+diff --git a/backend/smg-app/src/main/java/com/smg/ai/FallbackRouter.java b/backend/smg-app/src/main/java/com/smg/ai/FallbackRouter.java
+index 8b6b64f..7b57cae 100644
+--- a/backend/smg-app/src/main/java/com/smg/ai/FallbackRouter.java
++++ b/backend/smg-app/src/main/java/com/smg/ai/FallbackRouter.java
+@@ -21,7 +21,7 @@ import org.springframework.scheduling.annotation.Scheduled;
+  * deferred: the handler must stop. Slot contention (NO_SLOT) only waits, it never reaches the fallback. Other primary failures (rejected, truncated, TLS) are not outages and propagate.
+  */
+ public class FallbackRouter {
+-  static final String RECHECK_TYPE = "TRIAGE_RECHECK";
++  public static final String RECHECK_TYPE = "TRIAGE_RECHECK";
+ 
+   private final QwenService primary;
+   private final FallbackService fallback;
+@@ -60,6 +60,22 @@ public class FallbackRouter {
+     }
+   }
+ 
++  /**
++   * Re-runs the triage of a flagged fallback verdict on the primary only and records the answer on fallback_recheck.
++   * Empty when the primary is down or busy: the re-check task waits (never fails). Other failures propagate.
++   */
++  public Optional<TriageVerdict> recheck(Lease lease, long flaggedTaskId, long primaryConfigId, String item) {
++    try {
++      TriageVerdict verdict = Triage.parse(primary.chat(lease.taskId(), primaryConfigId, Triage.prompt(item))
++          .content());
++      rechecks.recordOutcome(flaggedTaskId, verdict, OffsetDateTime.now(clock));
++      return Optional.of(verdict);
++    } catch (PrimaryUnavailable | QwenException e) {
++      engine.defer(lease, waitReason(e), props.deferFor());
++      return Optional.empty();
++    }
++  }
++
+   /**
+    * Semantic work on the primary. On outage the checkpoint is stored and the task waits, unless the fallback is
+    * qualified for semantic work. Empty when the task was deferred.
+diff --git a/backend/smg-app/src/main/java/com/smg/evidence/EvidenceAnalysisTask.java b/backend/smg-app/src/main/java/com/smg/evidence/EvidenceAnalysisTask.java
+index d59e75b..1bebad8 100644
+--- a/backend/smg-app/src/main/java/com/smg/evidence/EvidenceAnalysisTask.java
++++ b/backend/smg-app/src/main/java/com/smg/evidence/EvidenceAnalysisTask.java
+@@ -7,6 +7,8 @@ import com.smg.ai.QwenException;
+ import com.smg.ai.QwenService;
+ import com.smg.ai.QwenService.ChatResult;
+ import com.smg.ai.QwenService.Message;
++import com.smg.ai.TriageResult;
++import com.smg.ai.TriageVerdict;
+ import com.smg.evidence.Validator.Accept;
+ import com.smg.evidence.Validator.Reject;
+ import com.smg.evidence.Validator.Verdict;
+@@ -23,6 +25,7 @@ import java.util.Optional;
+ import java.util.Set;
+ import java.util.TreeSet;
+ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
++import org.springframework.dao.DuplicateKeyException;
+ import org.springframework.jdbc.core.simple.JdbcClient;
+ import org.springframework.stereotype.Component;
+ import tools.jackson.databind.JsonNode;
+@@ -32,7 +35,10 @@ import tools.jackson.databind.JsonNode;
+  * validates every finding and records it as an accepted observation or a quarantined finding before completing. The
+  * task fingerprint holds the part and the model, prompt and validator versions, so an analysed input is attached to,
+  * never re-sent. On a primary outage semantic work waits unless the fallback is SEMANTIC_QUALIFIED: a TRIAGE_ONLY
+- * fallback only yields a {@code TriageResult}, which this task never consumes, so it cannot produce a claim.
++ * fallback only yields a {@code TriageResult}, which this task never consumes, so it cannot produce a claim. With a
++ * router configured and the primary unavailable the part is triaged first, by the fallback (PR-F020): SKIP and LOW_VALUE end the task without a claim, and a
++ * fallback verdict is re-checked by the primary later ({@link TriageRecheckTask}). A {@code reassess:} task skips
++ * triage and uses the primary only.
+  */
+ @Component
+ @ConditionalOnProperty(prefix = "smg.ai.qwen", name = "base-url")
+@@ -41,6 +47,12 @@ public class EvidenceAnalysisTask implements TaskHandler {
+   static final String PROMPT_VERSION = "evidence-1";
+   static final Duration DEFER_FOR = Duration.ofMinutes(1);
+   static final String SCHEMA_VERSION = "finding-1";
++  /** Triage calls are logged under their own model config, not the analysis one. */
++  static final String TRIAGE_PROMPT_VERSION = "triage-1";
++  static final String TRIAGE_SCHEMA_VERSION = "verdict-1";
++  static final int TRIAGE_ITEM_CHARS = 8000;
++  /** Fingerprint prefix of a primary-only re-analysis (fallback reassessment or a disagreeing triage recheck). */
++  static final String REASSESS = "reassess";
+   static final String SYSTEM = "You review one GitLab merge request part for a developer competency assessment. Reply "
+       + "with JSON only: {\"findings\":[...]} (an empty array when nothing qualifies). Each finding has exactly these "
+       + "fields: objectVersionId, path, lineFrom, lineTo (new-file line numbers as listed), developerId and "
+@@ -85,6 +97,20 @@ public class EvidenceAnalysisTask implements TaskHandler {
+     }
+   }
+ 
++  /**
++   * Queues a primary-only ANALYZE of one part again, bypassing triage (PR-F020, DRD §7.3). The result supersedes any
++   * fallback observation of the same input. False when that re-analysis was already queued.
++   */
++  public boolean reanalyse(long resultId) {
++    long config = primary.modelConfigId(PROMPT_VERSION, SCHEMA_VERSION);
++    try {
++      engine.create(REASSESS + ":" + resultId + ":" + config + ":" + Validator.VERSION, TASK_TYPE, 0, Set.of());
++      return true;
++    } catch (DuplicateKeyException e) {
++      return false;
++    }
++  }
++
+   @Override
+   public String taskType() {
+     return TASK_TYPE;
+@@ -95,10 +121,25 @@ public class EvidenceAnalysisTask implements TaskHandler {
+     String[] key = lease.fingerprint().split(":");
+     long resultId = Long.parseLong(key[1]);
+     long config = Long.parseLong(key[2]);
++    boolean reassess = key[0].equals(REASSESS); // primary only, triage already agreed or the fallback answered
+     engine.start(lease);
+     Part part = Part.load(jdbc, resultId);
++    if (router.isPresent() && !reassess && !primary.available()) { // healthy primary: no extra Qwen call
++      Optional<TriageResult> triage = router.get().triage(lease,
++          primary.modelConfigId(TRIAGE_PROMPT_VERSION, TRIAGE_SCHEMA_VERSION),
++          fallback.orElseThrow().modelConfigId(TRIAGE_PROMPT_VERSION, TRIAGE_SCHEMA_VERSION), triageItem(part));
++      if (triage.isEmpty()) {
++        return; // deferred by the router
++      }
++      TriageVerdict verdict = triage.get().verdict();
++      if (verdict != TriageVerdict.ANALYSE_WITH_PRIMARY) {
++        engine.beginValidation(lease);
++        engine.complete(lease, "{\"triage\":\"" + verdict + "\",\"source\":\"" + triage.get().source() + "\"}");
++        return;
++      }
++    }
+     List<Message> prompt = prompt(part);
+-    Optional<ChatResult> reply = router.isPresent()
++    Optional<ChatResult> reply = router.isPresent() && !reassess
+         ? router.get().semantic(lease, config, fallback.orElseThrow().modelConfigId(PROMPT_VERSION, SCHEMA_VERSION),
+             prompt, checkpoint(resultId))
+         : unrouted(lease, config, prompt, resultId);
+@@ -146,6 +187,16 @@ public class EvidenceAnalysisTask implements TaskHandler {
+     }
+   }
+ 
++  /** What triage sees: the part's facts and its new-side lines, bounded for a small model. */
++  static String triageItem(Part part) {
++    StringBuilder item = new StringBuilder("facts ").append(part.factsJson());
++    part.files().forEach((path, file) -> {
++      item.append("\nfile ").append(path);
++      file.lines().values().forEach(line -> item.append('\n').append(line));
++    });
++    return item.substring(0, Math.min(item.length(), TRIAGE_ITEM_CHARS));
++  }
++
+   private static String checkpoint(long resultId) {
+     return "{\"extractionResult\":" + resultId + "}";
+   }
+diff --git a/backend/smg-app/src/main/java/com/smg/evidence/ReassessProperties.java b/backend/smg-app/src/main/java/com/smg/evidence/ReassessProperties.java
+new file mode 100644
+index 0000000..7af26b9
+--- /dev/null
++++ b/backend/smg-app/src/main/java/com/smg/evidence/ReassessProperties.java
+@@ -0,0 +1,15 @@
++package com.smg.evidence;
++
++import java.util.Set;
++import org.springframework.boot.context.properties.ConfigurationProperties;
++import org.springframework.boot.context.properties.bind.DefaultValue;
++
++/**
++ * Which fallback-produced observations the primary reassesses when it returns (DRD §7.3): uncertain (confidence below
++ * the threshold), complex (the cited span is at least {@code minSpanLines} long) or high-impact (listed claim type).
++ */
++@ConfigurationProperties("smg.ai.reassess")
++public record ReassessProperties(
++    @DefaultValue("0.7") double confidenceBelow,
++    @DefaultValue("40") int minSpanLines,
++    @DefaultValue Set<String> claimTypes) {}
+diff --git a/backend/smg-app/src/main/java/com/smg/evidence/Reassessment.java b/backend/smg-app/src/main/java/com/smg/evidence/Reassessment.java
+new file mode 100644
+index 0000000..1770c80
+--- /dev/null
++++ b/backend/smg-app/src/main/java/com/smg/evidence/Reassessment.java
+@@ -0,0 +1,64 @@
++package com.smg.evidence;
++
++import com.smg.ai.QwenService;
++import java.util.Set;
++import java.util.TreeSet;
++import java.util.stream.Collectors;
++import org.springframework.jdbc.core.simple.JdbcClient;
++import org.springframework.scheduling.annotation.Scheduled;
++import tools.jackson.databind.json.JsonMapper;
++
++/**
++ * When the primary is available again, queues a primary-only re-analysis of the parts behind current observations the
++ * fallback produced that are uncertain, complex or high-impact (selective; DRD §7.3 [C], FAT-08). Nothing is updated in
++ * place: an accepted new finding is appended and supersedes the old one (supersedes_id), both rows and their model
++ * configs stay. A part is queued once; parts of a flagged version are re-run together.
++ */
++public class Reassessment {
++  private static final JsonMapper JSON = JsonMapper.builder().build();
++
++  private final JdbcClient jdbc;
++  private final QwenService primary;
++  private final EvidenceAnalysisTask analysis;
++  private final ReassessProperties rule;
++
++  public Reassessment(JdbcClient jdbc, QwenService primary, EvidenceAnalysisTask analysis, ReassessProperties rule) {
++    this.jdbc = jdbc;
++    this.primary = primary;
++    this.analysis = analysis;
++    this.rule = rule;
++  }
++
++  /** Number of re-analyses newly queued. */
++  @Scheduled(fixedDelayString = "${smg.ai.reassess.interval:PT1M}")
++  public int enqueue() {
++    if (!primary.available()) {
++      return 0;
++    }
++    int queued = 0;
++    for (long resultId : flagged()) {
++      if (analysis.reanalyse(resultId)) {
++        queued++;
++      }
++    }
++    return queued;
++  }
++
++  private record Row(long resultId, String claimType, String factsJson, int spanLines) {}
++
++  private Set<Long> flagged() {
++    return jdbc.sql("SELECT r.id, o.claim_type, o.facts_json, e.line_to - e.line_from + 1 FROM technical_observation o "
++        + "JOIN evidence_reference e ON e.observation_id = o.id "
++        + "JOIN extraction_result r ON r.object_version_id = o.object_version_id "
++        + "AND r.extractor_version = o.extractor_version AND r.decision = 'AI_ELIGIBLE' "
++        + "WHERE o.model_config_id IN (SELECT model_config_id FROM task_attempt WHERE attempt_mode = 'FALLBACK') "
++        + "AND NOT EXISTS (SELECT 1 FROM technical_observation n WHERE n.supersedes_id = o.id)")
++        .query((rs, n) -> new Row(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getInt(4))).list().stream()
++        .filter(this::uncertainComplexOrHighImpact).map(Row::resultId).collect(Collectors.toCollection(TreeSet::new));
++  }
++
++  private boolean uncertainComplexOrHighImpact(Row row) {
++    return JSON.readTree(row.factsJson()).path("confidence").asDouble() < rule.confidenceBelow()
++        || row.spanLines() >= rule.minSpanLines() || rule.claimTypes().contains(row.claimType());
++  }
++}
+diff --git a/backend/smg-app/src/main/java/com/smg/evidence/TriageRecheckTask.java b/backend/smg-app/src/main/java/com/smg/evidence/TriageRecheckTask.java
+new file mode 100644
+index 0000000..263be6e
+--- /dev/null
++++ b/backend/smg-app/src/main/java/com/smg/evidence/TriageRecheckTask.java
+@@ -0,0 +1,59 @@
++package com.smg.evidence;
++
++import com.smg.ai.FallbackRouter;
++import com.smg.ai.QwenService;
++import com.smg.ai.TriageVerdict;
++import com.smg.orchestration.Lease;
++import com.smg.orchestration.TaskEngine;
++import com.smg.orchestration.TaskHandler;
++import java.util.Optional;
++import org.springframework.jdbc.core.simple.JdbcClient;
++
++/**
++ * TRIAGE_RECHECK (PR-F020): once the primary is back, re-runs the triage the fallback made for an ANALYZE task that
++ * dropped its part (SKIP or LOW_VALUE). If the primary disagrees the part re-enters the pipeline as a primary-only
++ * ANALYZE. The primary's verdict is recorded on fallback_recheck; while the primary is down the task waits.
++ */
++public class TriageRecheckTask implements TaskHandler {
++  private static final String PREFIX = "fallback-recheck:";
++
++  private final JdbcClient jdbc;
++  private final TaskEngine engine;
++  private final QwenService primary;
++  private final FallbackRouter router;
++  private final EvidenceAnalysisTask analysis;
++
++  public TriageRecheckTask(JdbcClient jdbc, TaskEngine engine, QwenService primary, FallbackRouter router,
++      EvidenceAnalysisTask analysis) {
++    this.jdbc = jdbc;
++    this.engine = engine;
++    this.primary = primary;
++    this.router = router;
++    this.analysis = analysis;
++  }
++
++  @Override
++  public String taskType() {
++    return FallbackRouter.RECHECK_TYPE;
++  }
++
++  @Override
++  public void run(Lease lease) {
++    long flagged = Long.parseLong(lease.fingerprint().substring(PREFIX.length()));
++    engine.start(lease);
++    long resultId = Long.parseLong(jdbc.sql("SELECT compatibility_fingerprint FROM analysis_task WHERE id = ?")
++        .param(flagged).query(String.class).single().split(":")[1]);
++    Optional<TriageVerdict> verdict = router.recheck(lease, flagged,
++        primary.modelConfigId(EvidenceAnalysisTask.TRIAGE_PROMPT_VERSION, EvidenceAnalysisTask.TRIAGE_SCHEMA_VERSION),
++        EvidenceAnalysisTask.triageItem(Part.load(jdbc, resultId)));
++    if (verdict.isEmpty()) {
++      return; // the primary is down again: waiting, not failed
++    }
++    boolean reenters = verdict.get() == TriageVerdict.ANALYSE_WITH_PRIMARY;
++    if (reenters) {
++      analysis.reanalyse(resultId);
++    }
++    engine.beginValidation(lease);
++    engine.complete(lease, "{\"primary\":\"" + verdict.get() + "\",\"reentered\":" + reenters + "}");
++  }
++}
+diff --git a/backend/smg-app/src/test/java/com/smg/ai/FallbackConfigTest.java b/backend/smg-app/src/test/java/com/smg/ai/FallbackConfigTest.java
+index 365abf0..f371436 100644
+--- a/backend/smg-app/src/test/java/com/smg/ai/FallbackConfigTest.java
++++ b/backend/smg-app/src/test/java/com/smg/ai/FallbackConfigTest.java
+@@ -4,6 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
+ import static org.mockito.Mockito.mock;
+ 
+ import com.smg.audit.AuditService;
++import com.smg.evidence.EvidenceAnalysisTask;
++import com.smg.evidence.Reassessment;
++import com.smg.evidence.TriageRecheckTask;
+ import com.smg.orchestration.TaskEngine;
+ import javax.sql.DataSource;
+ import org.junit.jupiter.api.Test;
+@@ -17,6 +20,7 @@ class FallbackConfigTest {
+   ApplicationContextRunner runner() {
+     return new ApplicationContextRunner().withUserConfiguration(AiConfig.class, FallbackConfig.class)
+         .withBean(AuditService.class, () -> mock(AuditService.class)).withBean(DataSource.class, () -> db.ds)
++        .withBean(EvidenceAnalysisTask.class, () -> mock(EvidenceAnalysisTask.class))
+         .withBean(PlatformTransactionManager.class, () -> db.tx)
+         .withBean(TaskEngine.class, () -> com.smg.orchestration.EngineFixture.engine(db.ds, java.time.Clock.systemUTC()));
+   }
+@@ -30,6 +34,8 @@ class FallbackConfigTest {
+           assertThat(ctx.getBean(FallbackService.class).authority())
+               .isEqualTo(FallbackProperties.Authority.TRIAGE_ONLY);
+           assertThat(ctx.getBean(FallbackRouter.class).requeueRechecks()).isZero();
++          assertThat(ctx.getBean(TriageRecheckTask.class).taskType()).isEqualTo("TRIAGE_RECHECK");
++          assertThat(ctx.getBean(Reassessment.class).enqueue()).isZero();
+         });
+     db.close();
+   }
+diff --git a/backend/smg-app/src/test/java/com/smg/ai/FallbackRouterTest.java b/backend/smg-app/src/test/java/com/smg/ai/FallbackRouterTest.java
+index 0b1a224..102aa51 100644
+--- a/backend/smg-app/src/test/java/com/smg/ai/FallbackRouterTest.java
++++ b/backend/smg-app/src/test/java/com/smg/ai/FallbackRouterTest.java
+@@ -276,4 +276,56 @@ class FallbackRouterTest {
+     assertThat(jdbc.sql("SELECT recheck_task_id FROM fallback_recheck").query(Long.class).single())
+         .isEqualTo(existing);
+   }
++
++  String outcome(long flaggedTask) {
++    return jdbc.sql("SELECT COALESCE(primary_verdict, '-') || ' ' || (CASE WHEN rechecked_at IS NULL THEN 'unset' "
++        + "ELSE 'set' END) FROM fallback_recheck WHERE task_id = ?").param(flaggedTask).query(String.class).single();
++  }
++
++  @Test
++  void recheckRunsTheTriageOnThePrimaryAndRecordsItsVerdict() throws Exception {
++    setup(QwenStub.http(verdict("ANALYSE_WITH_PRIMARY")), QwenStub.http(verdict("SKIP")), List.of());
++    Lease flagged = lease();
++    fallback.triage(flagged.taskId(), fallbackCfg, "a");
++    assertThat(outcome(flagged.taskId())).isEqualTo("- unset");
++    Lease re = lease();
++    assertThat(router.recheck(re, flagged.taskId(), primaryCfg, "a")).contains(TriageVerdict.ANALYSE_WITH_PRIMARY);
++    assertThat(outcome(flagged.taskId())).isEqualTo("ANALYSE_WITH_PRIMARY set");
++    assertThat(modes(re.taskId())).containsExactly("PRIMARY");
++    assertThat(fallbackStub.requests).hasValue(1); // only the original triage
++  }
++
++  @Test
++  void recheckWaitsWhileThePrimaryIsDownAndRecordsNothing() throws Exception {
++    setup(QwenStub.http(body(503, "{}")), QwenStub.http(verdict("SKIP")), List.of("retry-max-attempts=1"));
++    Lease flagged = lease();
++    fallback.triage(flagged.taskId(), fallbackCfg, "a");
++    Lease re = lease();
++    assertThat(router.recheck(re, flagged.taskId(), primaryCfg, "a")).isEmpty();
++    assertThat(state(re.taskId())).isEqualTo("RETRY_WAIT");
++    assertThat(column(re.taskId(), "deferred_reason").orElseThrow()).startsWith("PRIMARY_UNAVAILABLE");
++    assertThat(outcome(flagged.taskId())).isEqualTo("- unset");
++  }
++
++  @Test
++  void recheckWaitsWhenTheBreakerIsOpen() throws Exception {
++    setup(QwenStub.http(body(503, "{}")), QwenStub.http(verdict("SKIP")),
++        List.of("retry-max-attempts=1", "breaker-failure-threshold=1"));
++    Lease flagged = lease();
++    fallback.triage(flagged.taskId(), fallbackCfg, "a");
++    router.recheck(lease(), flagged.taskId(), primaryCfg, "a"); // opens the breaker
++    Lease re = lease();
++    assertThat(router.recheck(re, flagged.taskId(), primaryCfg, "a")).isEmpty();
++    assertThat(column(re.taskId(), "deferred_reason")).contains("PRIMARY_UNAVAILABLE BREAKER_OPEN");
++  }
++
++  @Test
++  void recheckPropagatesANonRetryableFailure() throws Exception {
++    setup(QwenStub.http(body(400, "{}")), QwenStub.http(verdict("SKIP")), List.of());
++    Lease flagged = lease();
++    fallback.triage(flagged.taskId(), fallbackCfg, "a");
++    assertThatThrownBy(() -> router.recheck(lease(), flagged.taskId(), primaryCfg, "a"))
++        .isInstanceOfSatisfying(QwenException.class, e -> assertThat(e.kind()).isEqualTo(Kind.REJECTED));
++    assertThat(outcome(flagged.taskId())).isEqualTo("- unset");
++  }
+ }
+diff --git a/backend/smg-app/src/test/java/com/smg/evidence/EvidenceAnalysisTaskTest.java b/backend/smg-app/src/test/java/com/smg/evidence/EvidenceAnalysisTaskTest.java
+index f9d8e13..ca2f346 100644
+--- a/backend/smg-app/src/test/java/com/smg/evidence/EvidenceAnalysisTaskTest.java
++++ b/backend/smg-app/src/test/java/com/smg/evidence/EvidenceAnalysisTaskTest.java
+@@ -1,8 +1,10 @@
+ package com.smg.evidence;
+ 
+ import static org.assertj.core.api.Assertions.assertThat;
++import static org.mockito.ArgumentMatchers.any;
+ import static org.mockito.ArgumentMatchers.anyList;
+ import static org.mockito.ArgumentMatchers.anyLong;
++import static org.mockito.ArgumentMatchers.anyString;
+ import static org.mockito.ArgumentMatchers.eq;
+ import static org.mockito.Mockito.mock;
+ import static org.mockito.Mockito.never;
+@@ -17,6 +19,8 @@ import com.smg.ai.QwenException;
+ import com.smg.ai.QwenService;
+ import com.smg.ai.QwenService.ChatResult;
+ import com.smg.ai.QwenService.Message;
++import com.smg.ai.TriageResult;
++import com.smg.ai.TriageVerdict;
+ import com.smg.audit.AuditService;
+ import com.smg.orchestration.EngineFixture;
+ import com.smg.orchestration.JobService;
+@@ -43,6 +47,13 @@ class EvidenceAnalysisTaskTest {
+ 
+   EvidenceAnalysisTaskTest() {
+     when(primary.modelConfigId("evidence-1", "finding-1")).thenReturn(db.config);
++    when(primary.modelConfigId("triage-1", "verdict-1")).thenReturn(55L);
++    when(fallback.modelConfigId("triage-1", "verdict-1")).thenReturn(88L);
++  }
++
++  void triage(Lease lease, TriageVerdict verdict, TriageResult.Source source) {
++    when(router.triage(eq(lease), eq(55L), eq(88L), org.mockito.ArgumentMatchers.startsWith("facts {")))
++        .thenReturn(Optional.of(new TriageResult(verdict, source)));
+   }
+ 
+   @AfterEach
+@@ -129,6 +140,7 @@ class EvidenceAnalysisTaskTest {
+     when(fallback.modelConfigId("evidence-1", "finding-1")).thenReturn(77L);
+     routed.submit(7, "x1", db.versions());
+     Lease lease = claim();
++    triage(lease, TriageVerdict.ANALYSE_WITH_PRIMARY, TriageResult.Source.PRIMARY);
+     when(router.semantic(eq(lease), eq(db.config), eq(77L), anyList(), eq("{\"extractionResult\":" + db.result + "}")))
+         .thenReturn(Optional.empty());
+     routed.run(lease);
+@@ -194,8 +206,9 @@ class EvidenceAnalysisTaskTest {
+     when(fallback.modelConfigId("evidence-1", "finding-1")).thenReturn(fallbackConfig);
+     routed.submit(7, "x1", db.versions());
+     Lease lease = claim();
++    triage(lease, TriageVerdict.ANALYSE_WITH_PRIMARY, TriageResult.Source.FALLBACK);
+     when(router.semantic(eq(lease), eq(db.config), eq(fallbackConfig), anyList(), anyStringJson())).thenAnswer(i -> {
+-      db.attempt(lease.taskId(), fallbackConfig);
++      db.attempt(lease.taskId(), fallbackConfig, "FALLBACK");
+       return Optional.of(new ChatResult(findings(db.finding()), "cpu", null, null));
+     });
+     routed.run(lease);
+@@ -204,6 +217,90 @@ class EvidenceAnalysisTaskTest {
+         .isEqualTo(fallbackConfig);
+   }
+ 
++  EvidenceAnalysisTask routed() {
++    return new EvidenceAnalysisTask(db.jdbc, engine, jobs, primary, Optional.of(router), Optional.of(fallback),
++        db.evidence);
++  }
++
++  @Test
++  void aTriagedAwayPartEndsWithoutAnyClaimAndNeverReachesSemanticWork() {
++    EvidenceAnalysisTask routed = routed();
++    routed.submit(7, "x1", db.versions());
++    Lease lease = claim();
++    triage(lease, TriageVerdict.LOW_VALUE, TriageResult.Source.FALLBACK);
++    routed.run(lease);
++    assertThat(result(lease.taskId())).isEqualTo("SUCCEEDED {\"triage\":\"LOW_VALUE\",\"source\":\"FALLBACK\"}");
++    verify(router, never()).semantic(any(), anyLong(), anyLong(), anyList(), any());
++    assertThat(db.count("technical_observation") + db.count("quarantined_finding")).isZero();
++  }
++
++  @Test
++  void aHealthyPrimaryIsNotTriagedSoEachPartCostsOneQwenCall() {
++    when(primary.available()).thenReturn(true);
++    EvidenceAnalysisTask routed = routed();
++    routed.submit(7, "x1", db.versions());
++    Lease lease = claim();
++    when(router.semantic(eq(lease), eq(db.config), eq(77L), anyList(), anyStringJson())).thenAnswer(i -> {
++      db.attempt(lease.taskId(), db.config);
++      return Optional.of(new ChatResult(findings(db.finding()), "qwen", 1, 1));
++    });
++    when(fallback.modelConfigId("evidence-1", "finding-1")).thenReturn(77L);
++    routed.run(lease);
++    assertThat(result(lease.taskId())).startsWith("SUCCEEDED {\"accepted\":1");
++    verify(router, never()).triage(any(), anyLong(), anyLong(), anyString());
++    verify(router, times(1)).semantic(any(), anyLong(), anyLong(), anyList(), any());
++    verify(primary, never()).chat(anyLong(), anyLong(), anyList());
++  }
++
++  @Test
++  void aDeferredTriageStopsTheTask() {
++    EvidenceAnalysisTask routed = routed();
++    routed.submit(7, "x1", db.versions());
++    Lease lease = claim();
++    when(router.triage(eq(lease), eq(55L), eq(88L), anyString())).thenReturn(Optional.empty());
++    routed.run(lease);
++    assertThat(result(lease.taskId())).isEqualTo("RUNNING -");
++    verify(router, never()).semantic(any(), anyLong(), anyLong(), anyList(), any());
++  }
++
++  @Test
++  void aReanalysisUsesThePrimaryOnlyWithoutTriage() {
++    EvidenceAnalysisTask routed = routed();
++    assertThat(routed.reanalyse(db.result)).isTrue();
++    assertThat(routed.reanalyse(db.result)).as("queued once").isFalse();
++    Lease lease = claim();
++    assertThat(lease.fingerprint()).isEqualTo("reassess:" + db.result + ":" + db.config + ":1.1.0");
++    reply(findings(db.finding()));
++    routed.run(lease);
++    assertThat(result(lease.taskId())).startsWith("SUCCEEDED {\"accepted\":1");
++    verify(router, never()).triage(any(), anyLong(), anyLong(), anyString());
++    verify(router, never()).semantic(any(), anyLong(), anyLong(), anyList(), any());
++  }
++
++  @Test
++  void aReanalysisWaitsForAnUnavailablePrimaryEvenWithAFallback() {
++    EvidenceAnalysisTask routed = routed();
++    routed.reanalyse(db.result);
++    Lease lease = claim();
++    when(primary.chat(anyLong(), anyLong(), anyList())).thenThrow(mock(PrimaryUnavailable.class));
++    routed.run(lease);
++    assertThat(db.jdbc.sql("SELECT state || ' ' || deferred_reason FROM analysis_task WHERE id = ?")
++        .param(lease.taskId()).query(String.class).single()).isEqualTo("RETRY_WAIT PRIMARY_UNAVAILABLE BREAKER_OPEN");
++    verify(router, never()).semantic(any(), anyLong(), anyLong(), anyList(), any());
++  }
++
++  @Test
++  void triageSeesTheFactsAndNumberedLinesAndIsBounded() {
++    String item = EvidenceAnalysisTask.triageItem(db.part());
++    assertThat(item).startsWith("facts {\"files\"").contains("\nfile " + EvidenceDb.SOURCE + "\n class Repo {\n+  String q")
++        .hasSizeLessThan(EvidenceAnalysisTask.TRIAGE_ITEM_CHARS);
++    Part p = db.part();
++    Part big = new Part(p.resultId(), p.versionId(), p.extractorVersion(), p.inputFingerprint(), p.factsJson(),
++        java.util.Map.of("a", new Part.FileFacts(java.util.Set.of(), java.util.Map.of(1, "x".repeat(9000)))),
++        p.projectRef(), p.externalId(), p.revision());
++    assertThat(EvidenceAnalysisTask.triageItem(big)).hasSize(EvidenceAnalysisTask.TRIAGE_ITEM_CHARS);
++  }
++
+   static String anyStringJson() {
+     return org.mockito.ArgumentMatchers.startsWith("{\"extractionResult\":");
+   }
+diff --git a/backend/smg-app/src/test/java/com/smg/evidence/EvidenceDb.java b/backend/smg-app/src/test/java/com/smg/evidence/EvidenceDb.java
+index e7f6087..337eba8 100644
+--- a/backend/smg-app/src/test/java/com/smg/evidence/EvidenceDb.java
++++ b/backend/smg-app/src/test/java/com/smg/evidence/EvidenceDb.java
+@@ -100,8 +100,24 @@ final class EvidenceDb implements AutoCloseable {
+   }
+ 
+   long attempt(long task, long modelConfig) {
++    return attempt(task, modelConfig, "PRIMARY");
++  }
++
++  long attempt(long task, long modelConfig, String mode) {
+     return insert("INSERT INTO task_attempt (task_id, model_config_id, attempt_mode, status, latency_ms, started_at) "
+-        + "VALUES (?, ?, 'PRIMARY', 'SUCCEEDED', 1, CURRENT_TIMESTAMP)", task, modelConfig);
++        + "VALUES (?, ?, ?, 'SUCCEEDED', 1, CURRENT_TIMESTAMP)", task, modelConfig, mode);
++  }
++
++  /** The CPU fallback's model config. */
++  long fallbackConfig() {
++    return insert("INSERT INTO model_config_version (model_identifier, endpoint_ref, prompt_version, "
++        + "schema_version, transport) VALUES ('cpu', 'https://f', 'evidence-1', 'finding-1', 'HTTPS')");
++  }
++
++  /** An ANALYZE task row for the part, as the pipeline would have created it. */
++  long analyzeTask(String kind, long modelConfig) {
++    return insert("INSERT INTO analysis_task (compatibility_fingerprint, task_type, state, max_attempts) "
++        + "VALUES (?, 'ANALYZE', 'SUCCEEDED', 3)", kind + ":" + result + ":" + modelConfig + ":1.1.0");
+   }
+ 
+   List<Long> versions() {
+diff --git a/backend/smg-app/src/test/java/com/smg/evidence/ReassessmentTest.java b/backend/smg-app/src/test/java/com/smg/evidence/ReassessmentTest.java
+new file mode 100644
+index 0000000..f383e4a
+--- /dev/null
++++ b/backend/smg-app/src/test/java/com/smg/evidence/ReassessmentTest.java
+@@ -0,0 +1,144 @@
++package com.smg.evidence;
++
++import static org.assertj.core.api.Assertions.assertThat;
++import static org.mockito.ArgumentMatchers.anyList;
++import static org.mockito.ArgumentMatchers.anyLong;
++import static org.mockito.ArgumentMatchers.eq;
++import static org.mockito.Mockito.mock;
++import static org.mockito.Mockito.when;
++
++import com.smg.ai.QwenService;
++import com.smg.ai.QwenService.ChatResult;
++import com.smg.audit.AuditService;
++import com.smg.evidence.Validator.Accept;
++import com.smg.evidence.Validator.Versions;
++import com.smg.orchestration.EngineFixture;
++import com.smg.orchestration.JobService;
++import com.smg.orchestration.Lease;
++import com.smg.orchestration.TaskEngine;
++import java.time.Clock;
++import java.time.Duration;
++import java.util.List;
++import java.util.Optional;
++import java.util.Set;
++import org.junit.jupiter.api.AfterEach;
++import org.junit.jupiter.api.Test;
++import tools.jackson.databind.node.ObjectNode;
++
++/** FAT-08: selective reassessment of fallback observations; supersession keeps both rows and both provenances. */
++class ReassessmentTest {
++  final EvidenceDb db = new EvidenceDb();
++  final TaskEngine engine = EngineFixture.engine(db.ds, Clock.systemUTC());
++  final QwenService primary = mock(QwenService.class);
++  final EvidenceAnalysisTask analysis = new EvidenceAnalysisTask(db.jdbc, engine,
++      new JobService(db.ds, db.txm, engine, mock(AuditService.class)), primary, Optional.empty(), Optional.empty(),
++      db.evidence);
++  final long cpu = db.fallbackConfig();
++
++  ReassessmentTest() {
++    when(primary.available()).thenReturn(true);
++    when(primary.modelConfigId("evidence-1", "finding-1")).thenReturn(db.config);
++  }
++
++  @AfterEach
++  void close() {
++    db.close();
++  }
++
++  Reassessment rule(double below, int lines, String... types) {
++    return new Reassessment(db.jdbc, primary, analysis, new ReassessProperties(below, lines, Set.of(types)));
++  }
++
++  /** An accepted observation of the part under {@code modelConfig}; a FALLBACK attempt exists for the CPU config. */
++  long observe(long modelConfig, ObjectNode finding) {
++    Part part = db.part();
++    Versions v = new Versions(modelConfig, "evidence-1", "1.1.0");
++    return db.evidence.accept(part, (Accept) new Validator(db.jdbc, db.evidence).validate(finding, part, v), v);
++  }
++
++  long fallbackObservation(ObjectNode finding) {
++    db.attempt(db.jdbc.sql("SELECT MIN(id) FROM analysis_task").query(Long.class).single(), cpu, "FALLBACK");
++    return observe(cpu, finding);
++  }
++
++  long reassessTasks() {
++    return db.jdbc.sql("SELECT COUNT(*) FROM analysis_task WHERE compatibility_fingerprint LIKE 'reassess:%'")
++        .query(Long.class).single();
++  }
++
++  @Test
++  void nothingIsQueuedWhileThePrimaryIsDown() {
++    fallbackObservation(db.finding().put("confidence", 0.1));
++    when(primary.available()).thenReturn(false);
++    assertThat(rule(0.7, 40).enqueue()).isZero();
++    assertThat(reassessTasks()).isZero();
++  }
++
++  @Test
++  void anObservationThatIsNotUncertainComplexOrHighImpactIsNotRerun() {
++    fallbackObservation(db.finding()); // confidence 0.8, 2 lines, PARAMETERIZED_SQL
++    assertThat(rule(0.8, 3, "UNIT_TEST_ADDED").enqueue()).isZero(); // exactly at the confidence threshold
++    assertThat(reassessTasks()).isZero();
++  }
++
++  @Test
++  void anUncertainObservationIsQueuedOnce() {
++    fallbackObservation(db.finding().put("confidence", 0.5));
++    assertThat(rule(0.7, 40).enqueue()).isOne();
++    assertThat(rule(0.7, 40).enqueue()).as("already queued").isZero();
++    assertThat(reassessTasks()).isOne();
++  }
++
++  @Test
++  void aComplexObservationIsQueued() {
++    fallbackObservation(db.finding()); // a 2-line span
++    assertThat(rule(0.1, 3).enqueue()).isZero();
++    assertThat(rule(0.1, 2).enqueue()).isOne();
++  }
++
++  @Test
++  void aHighImpactClaimTypeIsQueued() {
++    fallbackObservation(db.finding());
++    assertThat(rule(0.1, 99, "UNIT_TEST_ADDED").enqueue()).isZero();
++    assertThat(rule(0.1, 99, "PARAMETERIZED_SQL").enqueue()).isOne();
++  }
++
++  @Test
++  void anObservationWithoutAConfidenceCountsAsUncertain() {
++    long id = fallbackObservation(db.finding());
++    db.jdbc.sql("UPDATE technical_observation SET facts_json = '{}' WHERE id = ?").param(id).update();
++    assertThat(rule(0.1, 99).enqueue()).isOne();
++  }
++
++  @Test
++  void aPrimaryObservationIsNeverReassessed() {
++    observe(db.config, db.finding().put("confidence", 0.1));
++    assertThat(rule(0.7, 1, "PARAMETERIZED_SQL").enqueue()).isZero();
++  }
++
++  @Test
++  void theReassessmentSupersedesTheFallbackObservationAndKeepsBothRowsAndProvenance() {
++    long fromFallback = fallbackObservation(db.finding().put("confidence", 0.5));
++    assertThat(rule(0.7, 40).enqueue()).isOne();
++    Lease lease = engine.claimNext("w", Duration.ofMinutes(5)).orElseThrow();
++    assertThat(lease.fingerprint()).isEqualTo("reassess:" + db.result + ":" + db.config + ":1.1.0");
++    when(primary.chat(anyLong(), eq(db.config), anyList())).thenAnswer(i -> {
++      db.attempt(i.getArgument(0), db.config);
++      return new ChatResult(EvidenceAnalysisTaskTest.findings(db.finding()), "qwen", 1, 1);
++    });
++    analysis.run(lease);
++
++    assertThat(db.jdbc.sql("SELECT id || ':' || model_config_id || ':' || COALESCE(TO_CHAR(supersedes_id), '-') "
++        + "FROM technical_observation ORDER BY id").query(String.class).list())
++        .hasSize(2).first().isEqualTo(fromFallback + ":" + cpu + ":-");
++    long fromPrimary = db.jdbc.sql("SELECT id FROM technical_observation WHERE supersedes_id = ?")
++        .param(fromFallback).query(Long.class).single();
++    assertThat(db.jdbc.sql("SELECT model_config_id FROM technical_observation WHERE id = ?").param(fromPrimary)
++        .query(Long.class).single()).isEqualTo(db.config);
++    assertThat(db.evidence.accepted(db.developer)).containsExactly(fromPrimary);
++    assertThat(db.jdbc.sql("SELECT facts_json FROM technical_observation WHERE id = ?").param(fromFallback)
++        .query(String.class).single()).contains("\"confidence\":0.5"); // never updated in place
++    assertThat(rule(0.7, 40).enqueue()).as("the superseded row is no longer a candidate").isZero();
++    assertThat(List.of(cpu, db.config)).doesNotHaveDuplicates();
++  }
++}
+diff --git a/backend/smg-app/src/test/java/com/smg/evidence/TriageRecheckTaskTest.java b/backend/smg-app/src/test/java/com/smg/evidence/TriageRecheckTaskTest.java
+new file mode 100644
+index 0000000..ce13076
+--- /dev/null
++++ b/backend/smg-app/src/test/java/com/smg/evidence/TriageRecheckTaskTest.java
+@@ -0,0 +1,93 @@
++package com.smg.evidence;
++
++import static org.assertj.core.api.Assertions.assertThat;
++import static org.mockito.ArgumentMatchers.eq;
++import static org.mockito.ArgumentMatchers.startsWith;
++import static org.mockito.Mockito.mock;
++import static org.mockito.Mockito.when;
++
++import com.smg.ai.FallbackRouter;
++import com.smg.ai.QwenService;
++import com.smg.ai.TriageVerdict;
++import com.smg.audit.AuditService;
++import com.smg.orchestration.EngineFixture;
++import com.smg.orchestration.JobService;
++import com.smg.orchestration.Lease;
++import com.smg.orchestration.TaskEngine;
++import java.time.Clock;
++import java.time.Duration;
++import java.util.Optional;
++import java.util.Set;
++import org.junit.jupiter.api.AfterEach;
++import org.junit.jupiter.api.Test;
++
++/** TRIAGE_RECHECK: agree, disagree (re-enters as a primary-only ANALYZE), primary down (waits). */
++class TriageRecheckTaskTest {
++  final EvidenceDb db = new EvidenceDb();
++  final TaskEngine engine = EngineFixture.engine(db.ds, Clock.systemUTC());
++  final QwenService primary = mock(QwenService.class);
++  final FallbackRouter router = mock(FallbackRouter.class);
++  final EvidenceAnalysisTask analysis = new EvidenceAnalysisTask(db.jdbc, engine,
++      new JobService(db.ds, db.txm, engine, mock(AuditService.class)), primary, Optional.empty(), Optional.empty(),
++      db.evidence);
++  final TriageRecheckTask task = new TriageRecheckTask(db.jdbc, engine, primary, router, analysis);
++  final long flagged = db.analyzeTask("analyze", db.config);
++
++  TriageRecheckTaskTest() {
++    when(primary.modelConfigId("evidence-1", "finding-1")).thenReturn(db.config);
++    when(primary.modelConfigId("triage-1", "verdict-1")).thenReturn(55L);
++  }
++
++  @AfterEach
++  void close() {
++    db.close();
++  }
++
++  Lease lease(Optional<TriageVerdict> primaryVerdict) {
++    engine.create("fallback-recheck:" + flagged, "TRIAGE_RECHECK", 0, Set.of());
++    Lease lease = engine.claimNext("w", Duration.ofMinutes(5)).orElseThrow();
++    when(router.recheck(eq(lease), eq(flagged), eq(55L), startsWith("facts {"))).thenReturn(primaryVerdict);
++    return lease;
++  }
++
++  String state(Lease lease) {
++    return db.jdbc.sql("SELECT state || ' ' || COALESCE(result_json, '-') FROM analysis_task WHERE id = ?")
++        .param(lease.taskId()).query(String.class).single();
++  }
++
++  long reassessTasks() {
++    return db.jdbc.sql("SELECT COUNT(*) FROM analysis_task WHERE compatibility_fingerprint LIKE 'reassess:%'")
++        .query(Long.class).single();
++  }
++
++  @Test
++  void typeIsTriageRecheck() {
++    assertThat(task.taskType()).isEqualTo("TRIAGE_RECHECK");
++  }
++
++  @Test
++  void whenThePrimaryAgreesTheItemStaysDropped() {
++    Lease lease = lease(Optional.of(TriageVerdict.LOW_VALUE));
++    task.run(lease);
++    assertThat(state(lease)).isEqualTo("SUCCEEDED {\"primary\":\"LOW_VALUE\",\"reentered\":false}");
++    assertThat(reassessTasks()).isZero();
++  }
++
++  @Test
++  void whenThePrimaryDisagreesThePartReentersAsAPrimaryOnlyAnalyze() {
++    Lease lease = lease(Optional.of(TriageVerdict.ANALYSE_WITH_PRIMARY));
++    task.run(lease);
++    assertThat(state(lease)).isEqualTo("SUCCEEDED {\"primary\":\"ANALYSE_WITH_PRIMARY\",\"reentered\":true}");
++    assertThat(db.jdbc.sql("SELECT task_type || ' ' || state || ' ' || compatibility_fingerprint FROM analysis_task "
++        + "WHERE compatibility_fingerprint LIKE 'reassess:%'").query(String.class).single())
++        .isEqualTo("ANALYZE READY reassess:" + db.result + ":" + db.config + ":1.1.0");
++  }
++
++  @Test
++  void whenThePrimaryIsDownTheTaskWaitsAndQueuesNothing() {
++    Lease lease = lease(Optional.empty());
++    task.run(lease);
++    assertThat(state(lease)).isEqualTo("RUNNING -");
++    assertThat(reassessTasks()).isZero();
++  }
++}
+diff --git a/backend/smg-db/src/main/resources/db/migration/V22__recheck_outcome.sql b/backend/smg-db/src/main/resources/db/migration/V22__recheck_outcome.sql
+new file mode 100644
+index 0000000..9cabe75
+--- /dev/null
++++ b/backend/smg-db/src/main/resources/db/migration/V22__recheck_outcome.sql
+@@ -0,0 +1,7 @@
++-- T40: the primary's verdict on a fallback SKIP/LOW_VALUE triage (PR-F020). Set once by the TRIAGE_RECHECK task;
++-- the fallback attempt stays in task_attempt (mode FALLBACK), so both verdicts remain visible.
++ALTER TABLE fallback_recheck ADD primary_verdict VARCHAR2(24 CHAR);
++ALTER TABLE fallback_recheck ADD rechecked_at TIMESTAMP WITH TIME ZONE;
++ALTER TABLE fallback_recheck ADD CONSTRAINT ck_fbr_outcome CHECK (
++  (primary_verdict IS NULL AND rechecked_at IS NULL)
++  OR (primary_verdict IN ('SKIP', 'LOW_VALUE', 'ANALYSE_WITH_PRIMARY') AND rechecked_at IS NOT NULL));
+diff --git a/docs/execution/reports/T40.md b/docs/execution/reports/T40.md
+new file mode 100644
+index 0000000..e2069d2
+--- /dev/null
++++ b/docs/execution/reports/T40.md
+@@ -0,0 +1,19 @@
++# T40 report (agent-a)
++
++Task: T40 · Parent: P4 · Status: TESTING · Progress 100% · Commit: 3ccdb39 (task/T40, not pushed)
++Tests: `mvn -q -B test -pl backend/smg-app -am`: 898 run, 0 failures. Package PIT (FallbackRouter/Recheck/Config, EvidenceAnalysisTask, TriageRecheckTask, Reassess*): all mutants killed, strength 100%, line coverage 100%.
++Acceptance: 3/3 (recheck agree / disagree / down; fallback config on observations; selective supersede).
++
++## Delivered
++- **V22**: `fallback_recheck.primary_verdict`, `rechecked_at` (+check).
++- `FallbackRouter.recheck`: primary only, records the verdict, defers (never fails) on outage or contention.
++- `TriageRecheckTask` (`TRIAGE_RECHECK`): a disagreeing primary queues `reassess:<part>:<cfg>:<ver>` (ANALYZE, primary only, no triage).
++- `EvidenceAnalysisTask`: with a router, a part is triaged via `FallbackRouter.triage` only while `primary.available()` is false (PR-F020); a healthy primary goes straight to ANALYZE, one Qwen call per part (tested). SKIP/LOW_VALUE end the task with no claim. Observations already take the config of the attempt that answered (fallback config), now tested with a FALLBACK attempt.
++- `Reassessment` (scheduled) + `ReassessProperties` (`smg.ai.reassess.*`: confidence-below 0.7, min-span-lines 40, claim-types). It queues each flagged fallback observation's part once; the primary result supersedes via `supersedes_id`, old row untouched.
++- Beans wired in `FallbackConfig`.
++
++## Notes
++- Reassessment re-runs every AI_ELIGIBLE part of a flagged object version (observations do not record their part).
++- Outside brief paths: `FallbackConfigTest`, `EvidenceDb`, `EvidenceAnalysisTaskTest` (adapted).
++
++Blockers: none · New task requests: none · Next: lead gate · Last update: 2026-12-01

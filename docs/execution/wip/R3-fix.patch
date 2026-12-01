@@ -717,10 +717,10 @@ index 5518949..787b2f9 100644
      for (int i = 0; i < rest.size(); i++) {
        Matcher m = FRAME.matcher(r.sent.get(i));
 diff --git a/backend/smg-app/src/test/java/com/smg/orchestration/JobServiceTest.java b/backend/smg-app/src/test/java/com/smg/orchestration/JobServiceTest.java
-index cc3bf9e..fab6407 100644
+index cc3bf9e..bef58ff 100644
 --- a/backend/smg-app/src/test/java/com/smg/orchestration/JobServiceTest.java
 +++ b/backend/smg-app/src/test/java/com/smg/orchestration/JobServiceTest.java
-@@ -374,6 +374,80 @@ class JobServiceTest {
+@@ -374,6 +374,89 @@ class JobServiceTest {
      assertThat(db.state(x)).isEqualTo("FAILED_TERMINAL");
    }
  
@@ -757,6 +757,15 @@ index cc3bf9e..fab6407 100644
 +    engine.beginValidation(l);
 +    engine.complete(l, "{}");
 +    assertThat(db.state(x)).isEqualTo("READY");
++  }
++
++  @Test
++  void aRetryableFailurePublishesTheTaskStateWithoutTouchingDependents() {
++    long d = submit(1, "d");
++    long x = jobs.submitOrAttach(1, child("x", d)).taskId();
++    engine.fail(engine.claimNext("w", LEASE).orElseThrow(), "flaky", true);
++    assertThat(events(1)).last().isEqualTo("{\"taskId\":" + d + ",\"state\":\"RETRY_WAIT\"}");
++    assertThat(db.state(x)).isEqualTo("PENDING");
 +  }
 +
 +  @Test
@@ -886,10 +895,10 @@ index 0ecfc4b..ca815f8 100644
    @ValueSource(strings = {" ", ""})
    void deferRejectsBlankReason(String reason) {
 diff --git a/backend/smg-app/src/test/java/com/smg/orchestration/TaskWorkersTest.java b/backend/smg-app/src/test/java/com/smg/orchestration/TaskWorkersTest.java
-index 8af7160..eab3d80 100644
+index 8af7160..99a3fba 100644
 --- a/backend/smg-app/src/test/java/com/smg/orchestration/TaskWorkersTest.java
 +++ b/backend/smg-app/src/test/java/com/smg/orchestration/TaskWorkersTest.java
-@@ -239,22 +239,62 @@ class TaskWorkersTest {
+@@ -239,22 +239,77 @@ class TaskWorkersTest {
    }
  
    @Test
@@ -919,6 +928,21 @@ index 8af7160..eab3d80 100644
 +    assertThat(interrupted.get()).isTrue();
      assertThat(db.state(id)).isEqualTo("FAILED_TERMINAL");
 +    assertThat(lastError(id)).isEqualTo("own failure");
++    assertThat(Thread.currentThread().isInterrupted()).isFalse();
++  }
++
++  @Test
++  void theInterruptIsClearedWhenTheHandlerReturnsWithoutNoticingIt() throws Exception {
++    Fake a = new Fake("A");
++    a.action = l -> {
++      engine.fail(l, "own failure", false); // the next heartbeat finds the lease gone
++      long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
++      while (!Thread.currentThread().isInterrupted() && System.nanoTime() < deadline) {
++        Thread.onSpinWait();
++      }
++    };
++    task("a", "A");
++    assertThat(workers(a).runOnce("w")).isTrue();
 +    assertThat(Thread.currentThread().isInterrupted()).isFalse();
 +  }
 +
@@ -979,3 +1003,26 @@ index 9bd4462..bf01147 100644
  | `SELECT … FOR UPDATE SKIP LOCKED` | Supported by Oracle and by H2 2.x (tested: a second transaction skips the row the first holds). **Do not combine with `FETCH FIRST`/`ROWNUM`** (Oracle ORA-02014, and ROWNUM filters before skipping). Claim pattern: `SELECT id … WHERE state='READY' AND (lease_until IS NULL OR lease_until < :now) ORDER BY priority FOR UPDATE SKIP LOCKED`, read at most N rows from the cursor (`Statement.setMaxRows(N)` / stop fetching; Oracle locks rows as they are fetched), update them, commit. H2 locking differs in detail (MVCC row locks, lock timeout, no fetch-time locking), so concurrency semantics are only trusted after the `oracle-it` profile passes against real Oracle (T02b/T12). |
  | Authorisation | Runtime DB user ≠ schema owner. Owner runs Flyway; runtime user gets `SELECT, INSERT, UPDATE, DELETE` on M/P/T tables and `SELECT, INSERT` only on I tables (`audit_event` first). See `backend/smg-db/README.md`. |
 +| `progress_event` replay order | Gap-free SSE replay (id order = commit order) relies on `progress_event_lock` plus the identity column, and holds on a **single-instance Oracle**. On RAC the default identity `CACHE 20 NOORDER` hands out ids per instance, so a lower id can commit after a higher one and a cursor would skip it. RAC is out of scope; backlog: if RAC is ever needed, add a new migration that makes the identity `ORDER` (V15 is immutable). |
+diff --git a/docs/execution/reports/R3-fix.md b/docs/execution/reports/R3-fix.md
+new file mode 100644
+index 0000000..879a0d1
+--- /dev/null
++++ b/docs/execution/reports/R3-fix.md
+@@ -0,0 +1,17 @@
++# R3-fix: fixes for R3 findings
++
++Task R3-fix / Status: DONE (pending lead gate) / Commit: see `git log task/R3-fix` (last code commit before this report).
++
++| # | Result |
++|---|---|
++| 1 | Fixed. `EventStream.dispatch` hands each idle subscriber to its own `smg-sse` pool (`send-threads`, default 4) and returns; a send stuck longer than `send-timeout` (default PT10S) drops the subscriber. `spring.task.scheduling.pool.size: 4`. Tests: stalled emitter, dispatch plus `recoverExpiredLeases` under preemptive timeout, drop at the timeout, wiring pool size. |
++| 2 | Fixed. `TaskEngine.failOrphans`: dependents of a FAILED_TERMINAL parent get `DEPENDENCY_FAILED` (cascading) on fail and on lease recovery, with events. `retry` revives them when the parent is requeued and never requeues them alone. |
++| 3 | Fixed. `Attempt` interrupts the handler thread on `LeaseLostException`, skips `settle`, clears a late interrupt. |
++| 4 | Fixed. `cancel` publishes TASK_STATUS (own and other runs' orphans) before the subscriptions are marked CANCELLED. |
++| 5 | Out of scope (needs T23's run table); note it there. |
++| 6 | Fixed. FALLBACK_RUNNING added to `RECOVER_SQL`. |
++| 7 | Fixed. `smg.orchestration.max-attempts-ceiling` (default 20). At the ceiling `defer` gives the attempt back (ck_task_attempts forbids attempt_count above max_attempts), so max_attempts never grows. |
++| 8 | Fixed (docs only), `docs/design/data-model.md`. |
++| 9 | Code changed (rows locked one at a time in id order in `cancel` and `attachOrCreate`). NO fails-before test: H2 locks in order, so the difference shows only on Oracle. |
++
++Tests: `mvn -q -B test -pl backend/smg-app -am` passed. Package PIT run in three scoped runs: 100% line coverage, 0 survivors in the final runs (TaskWorkers and TaskEngine 108/108; other orchestration classes and EventStream had no survivors); JaCoCo has no missed line or branch in either package.

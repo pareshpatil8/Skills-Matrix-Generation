@@ -1,0 +1,2183 @@
+diff --git a/backend/smg-app/src/main/java/com/smg/assessment/RunService.java b/backend/smg-app/src/main/java/com/smg/assessment/RunService.java
+index 030a0b8..2875067 100644
+--- a/backend/smg-app/src/main/java/com/smg/assessment/RunService.java
++++ b/backend/smg-app/src/main/java/com/smg/assessment/RunService.java
+@@ -6,6 +6,7 @@ import com.smg.audit.AuditService;
+ import com.smg.extract.ExtractionTask;
+ import com.smg.identity.AttributionTask;
+ import com.smg.ingest.gitlab.GitLabCollector;
++import com.smg.ingest.gitlab.GitLabDiscovery;
+ import com.smg.ingest.sonar.SonarCollectTask;
+ import com.smg.scoring.ScoringTask;
+ import java.nio.charset.StandardCharsets;
+@@ -55,6 +56,7 @@ public class RunService {
+   private final TransactionTemplate tx;
+   private final AuditService audit;
+   private final GitLabCollector collector;
++  private final GitLabDiscovery discovery;
+   private final SonarCollectTask sonar;
+   private final AttributionTask attribution;
+   private final ExtractionTask extraction;
+@@ -62,11 +64,12 @@ public class RunService {
+   private final Clock clock;
+ 
+   RunService(JdbcClient jdbc, PlatformTransactionManager txManager, AuditService audit, GitLabCollector collector,
+-      SonarCollectTask sonar, AttributionTask attribution, ExtractionTask extraction, ScoringTask scoring, Clock clock) {
++      GitLabDiscovery discovery, SonarCollectTask sonar, AttributionTask attribution, ExtractionTask extraction, ScoringTask scoring, Clock clock) {
+     this.jdbc = jdbc;
+     this.tx = new TransactionTemplate(txManager);
+     this.audit = audit;
+     this.collector = collector;
++    this.discovery = discovery;
+     this.sonar = sonar;
+     this.attribution = attribution;
+     this.extraction = extraction;
+@@ -74,8 +77,19 @@ public class RunService {
+     this.clock = clock;
+   }
+ 
+-  /** Starts a run from a profile's current version or ad hoc selectors (exactly one); returns its id. Audited. */
++  /**
++   * Starts a run from a profile's current version or ad hoc selectors (exactly one); returns its id. Audited. Project
++   * discovery runs first (outside the scope transaction), except for a TARGETED_DELTA: it names known projects, and the
++   * webhook drain discovers unknown ones itself.
++   */
+   public long start(RunType type, Long profileId, Selectors adHoc, String actor) {
++    if (type != RunType.TARGETED_DELTA) {
++      discovery.refresh(null);
++    }
++    return begin(type, profileId, adHoc, actor);
++  }
++
++  private long begin(RunType type, Long profileId, Selectors adHoc, String actor) {
+     Opened run;
+     try {
+       run = tx.execute(s -> open(type, profileId, adHoc));
+@@ -89,13 +103,14 @@ public class RunService {
+     return run.id();
+   }
+ 
+-  /** One SCHEDULED_DELTA run per scheduled profile (PR-F012); returns how many started. */
++  /** Discovers projects once, then one SCHEDULED_DELTA run per scheduled profile (PR-F012); returns how many started. */
+   public int startScheduled() {
++    discovery.refresh(null);
+     int started = 0;
+     for (Map.Entry<Long, Selectors> p : currentVersions().entrySet()) {
+       if (p.getValue().scheduled()) {
+         try {
+-          start(RunType.SCHEDULED_DELTA, p.getKey(), null, "scheduler");
++          begin(RunType.SCHEDULED_DELTA, p.getKey(), null, "scheduler");
+           started++;
+         } catch (ResponseStatusException e) {
+           // audited by start; the other profiles still run
+diff --git a/backend/smg-app/src/main/java/com/smg/identity/Attribution.java b/backend/smg-app/src/main/java/com/smg/identity/Attribution.java
+index babec52..3fc2375 100644
+--- a/backend/smg-app/src/main/java/com/smg/identity/Attribution.java
++++ b/backend/smg-app/src/main/java/com/smg/identity/Attribution.java
+@@ -72,7 +72,7 @@ class Attribution {
+   }
+ 
+   /**
+-   * MR author, merger, reviewers (non-system notes by anyone but the author) and approvers. A squash merge hides the
++   * MR author, merger, reviewers (non-system notes by anyone but the author) and approvers other than the author. A squash merge hides the
+    * implementers, so the MR's original commits are credited as such; without them the author link is weaker.
+    */
+   private void mergeRequest(long endpoint, JsonNode p, Map<String, Link> links) {
+@@ -99,8 +99,9 @@ class Attribution {
+         user(links, reviewer == null || reviewer.equals(author) ? null : reviewer, Role.REVIEWER, "1.00", null);
+       }
+     }
+-    for (JsonNode approval : p.path("approvals").path("approved_by")) {
+-      user(links, resolver.developer(endpoint, approval.path("user")), Role.APPROVER, "1.00", null);
++    for (JsonNode approval : p.path("approvals").path("approved_by")) { // self-approval earns no APPROVER credit
++      Long approver = resolver.developer(endpoint, approval.path("user"));
++      user(links, approver == null || approver.equals(author) ? null : approver, Role.APPROVER, "1.00", null);
+     }
+   }
+ 
+diff --git a/backend/smg-app/src/main/java/com/smg/ingest/gitlab/GitLabCollector.java b/backend/smg-app/src/main/java/com/smg/ingest/gitlab/GitLabCollector.java
+index 5b830ff..970f17e 100644
+--- a/backend/smg-app/src/main/java/com/smg/ingest/gitlab/GitLabCollector.java
++++ b/backend/smg-app/src/main/java/com/smg/ingest/gitlab/GitLabCollector.java
+@@ -182,8 +182,9 @@ public class GitLabCollector implements TaskHandler {
+     List<Item> items = new ArrayList<>();
+     OffsetDateTime max = cp.max();
+     for (JsonNode n : listing.items()) {
+-      Item item = fetch(endpoint.client(), gitlabId, family, n, coverage);
+-      items.add(item);
++      List<Item> fetched = fetch(endpoint.client(), gitlabId, family, n, coverage);
++      items.addAll(fetched);
++      Item item = fetched.get(0);
+       max = max == null || item.updated().isAfter(max) ? item.updated() : max;
+     }
+     // The watermark only moves once the whole listing is stored; a denied page never moves it.
+@@ -212,7 +213,8 @@ public class GitLabCollector implements TaskHandler {
+       String fingerprint = digest("SHA-256", item.payload());
+       List<String> revisions = jdbc.sql("SELECT content_fingerprint FROM source_object_version "
+           + "WHERE source_object_id = ? ORDER BY revision DESC").param(objectId).query(String.class).list();
+-      if (revisions.isEmpty() || !revisions.get(0).equals(fingerprint)) {
++      // A commit is immutable (keyed by SHA): stored once, whether the branch listing or a merged MR saw it first.
++      if (revisions.isEmpty() || item.family() != Family.COMMIT && !revisions.get(0).equals(fingerprint)) {
+         KeyHolder version = new GeneratedKeyHolder();
+         jdbc.sql("INSERT INTO source_object_version (source_object_id, revision, content_fingerprint, event_time, "
+                 + "updated_time, batch_id, payload_json, diff_complete, diff_incomplete_reason) "
+@@ -258,7 +260,8 @@ public class GitLabCollector implements TaskHandler {
+     return key.getKey().longValue();
+   }
+ 
+-  private Item fetch(GitLabClient client, long gitlabId, Family family, JsonNode n, Map<String, Coverage> coverage) {
++  /** The listed object first; a merged non-squash MR adds its commits (PR-F012, R2 #2). */
++  private List<Item> fetch(GitLabClient client, long gitlabId, Family family, JsonNode n, Map<String, Coverage> coverage) {
+     OffsetDateTime event = time(n, "created_at");
+     OffsetDateTime updated = time(n, family.watermark);
+     String project = "/projects/" + gitlabId;
+@@ -267,7 +270,8 @@ public class GitLabCollector implements TaskHandler {
+         String mr = project + "/merge_requests/" + id(n, "iid");
+         ObjectNode payload = JSON.createObjectNode();
+         payload.set("merge_request", n);
+-        payload.set("commits", sub(() -> JSON.createArrayNode().addAll(client.all(mr + "/commits")), "MR_COMMITS", coverage));
++        JsonNode commits = sub(() -> JSON.createArrayNode().addAll(client.all(mr + "/commits")), "MR_COMMITS", coverage);
++        payload.set("commits", commits);
+         JsonNode changes = sub(() -> client.get(mr + "/changes"), "MR_CHANGES", coverage);
+         payload.set("changes", changes);
+         payload.set("discussions", sub(() -> JSON.createArrayNode().addAll(client.all(mr + "/discussions")),
+@@ -277,9 +281,20 @@ public class GitLabCollector implements TaskHandler {
+         if (reason != null) {
+           coverage.merge("MR_CHANGES", Coverage.TRUNCATED, WORST); // keeps FORBIDDEN/UNAVAILABLE when worse
+         }
+-        yield new Item(family, String.valueOf(id(n, "id")), payload.toString(), event, updated, reason == null ? 1 : 0, reason);
++        List<Item> items = new ArrayList<>();
++        items.add(new Item(family, String.valueOf(id(n, "id")), payload.toString(), event, updated, reason == null ? 1 : 0,
++            reason));
++        // A non-squash merge brings commits onto the default branch dated before the COMMIT watermark, which the
++        // since-filtered listing never returns: store them here too.
++        if ("merged".equals(n.path("state").asString()) && !n.path("squash").asBoolean()) {
++          for (JsonNode c : commits) {
++            OffsetDateTime created = time(c, "created_at");
++            items.add(new Item(Family.COMMIT, gitlabId + ":" + text(c, "id"), c.toString(), created, created, null, null));
++          }
++        }
++        yield items;
+       }
+-      case COMMIT -> new Item(family, gitlabId + ":" + text(n, "id"), n.toString(), event, updated, null, null);
++      case COMMIT -> List.of(new Item(family, gitlabId + ":" + text(n, "id"), n.toString(), event, updated, null, null));
+       case PIPELINE -> {
+         ObjectNode payload = JSON.createObjectNode();
+         String pipeline = project + "/pipelines/" + id(n, "id");
+@@ -288,7 +303,7 @@ public class GitLabCollector implements TaskHandler {
+         payload.set("pipeline", single.isNull() ? n : single);
+         payload.set("jobs", sub(() -> JSON.createArrayNode().addAll(client.all(pipeline + "/jobs")), "PIPELINE_JOBS",
+             coverage));
+-        yield new Item(family, String.valueOf(id(n, "id")), payload.toString(), event, updated, null, null);
++        yield List.of(new Item(family, String.valueOf(id(n, "id")), payload.toString(), event, updated, null, null));
+       }
+     };
+   }
+diff --git a/backend/smg-app/src/main/java/com/smg/ingest/gitlab/GitLabDiscovery.java b/backend/smg-app/src/main/java/com/smg/ingest/gitlab/GitLabDiscovery.java
+index 6437673..f0db4cc 100644
+--- a/backend/smg-app/src/main/java/com/smg/ingest/gitlab/GitLabDiscovery.java
++++ b/backend/smg-app/src/main/java/com/smg/ingest/gitlab/GitLabDiscovery.java
+@@ -5,6 +5,8 @@ import static com.smg.ingest.gitlab.GitLabClient.text;
+ 
+ import java.util.List;
+ import javax.sql.DataSource;
++import org.slf4j.Logger;
++import org.slf4j.LoggerFactory;
+ import org.springframework.jdbc.core.simple.JdbcClient;
+ import org.springframework.stereotype.Component;
+ import org.springframework.transaction.PlatformTransactionManager;
+@@ -16,7 +18,9 @@ import tools.jackson.databind.JsonNode;
+  * rules narrow it. Rows are keyed by GitLab's numeric id, so a rename or transfer only updates the path.
+  */
+ @Component
+-class GitLabDiscovery {
++public class GitLabDiscovery {
++  private static final Logger log = LoggerFactory.getLogger(GitLabDiscovery.class);
++
+   static final String PROJECTS = "/projects?membership=true&simple=true&pagination=keyset&order_by=id&sort=asc"
+       + "&per_page=100";
+ 
+@@ -30,6 +34,26 @@ class GitLabDiscovery {
+     this.tx = new TransactionTemplate(txManager);
+   }
+ 
++  /**
++   * Discovers {@code endpointId}, or every GitLab endpoint when null (run open, refresh, the scheduler, unknown webhook
++   * projects). An endpoint that cannot be read or opened keeps its stored project statuses; returns how many were
++   * discovered.
++   */
++  public int refresh(Long endpointId) {
++    List<Long> ids = endpointId != null ? List.of(endpointId)
++        : jdbc.sql("SELECT id FROM source_endpoint WHERE kind = 'GITLAB' ORDER BY id").query(Long.class).list();
++    int done = 0;
++    for (long id : ids) {
++      try {
++        discover(id);
++        done++;
++      } catch (RuntimeException e) { // best effort (unreadable, unusable credential, ...): never blocks a run
++        log.warn("GitLab discovery of endpoint {} failed: {}", id, e.toString());
++      }
++    }
++    return done;
++  }
++
+   /** Returns the ids of the in-scope (ACTIVE) projects. No connection is held while GitLab is read. */
+   List<Long> discover(long endpointId) {
+     GitLabEndpoints.Endpoint endpoint = endpoints.open(endpointId);
+diff --git a/backend/smg-app/src/main/java/com/smg/ingest/sonar/SonarClient.java b/backend/smg-app/src/main/java/com/smg/ingest/sonar/SonarClient.java
+index 0a78be4..baad1fd 100644
+--- a/backend/smg-app/src/main/java/com/smg/ingest/sonar/SonarClient.java
++++ b/backend/smg-app/src/main/java/com/smg/ingest/sonar/SonarClient.java
+@@ -12,20 +12,39 @@ import java.net.http.HttpTimeoutException;
+ import java.nio.charset.StandardCharsets;
+ import java.time.Duration;
+ import java.util.Base64;
++import org.springframework.beans.factory.annotation.Autowired;
+ import org.springframework.beans.factory.annotation.Value;
+ import org.springframework.stereotype.Component;
+ 
+-/** Read-only SonarQube GET. Redirects are never followed, so the token cannot be moved to another host (threat row 24). */
++/**
++ * Read-only SonarQube GET. Redirects are never followed, so the token cannot be moved to another host (threat row 24).
++ * A 429 is retried like the GitLab client: Retry-After seconds when given, else exponential backoff, both capped.
++ */
+ @Component
+ class SonarClient {
++  /** Waits on rate limits; replaceable in tests. */
++  interface Sleeper {
++    void sleep(Duration d) throws InterruptedException;
++  }
++
++  static final int MAX_ATTEMPTS = 5;
++  static final long BACKOFF_SECONDS = 2;
++  static final long MAX_WAIT_SECONDS = 120;
+   private static final int MAX_BODY_BYTES = 16 * 1024 * 1024;
+ 
+   private final Duration timeout;
+   private final HttpClient client;
++  private final Sleeper sleeper;
+ 
++  @Autowired
+   SonarClient(@Value("${smg.sources.timeout:10s}") Duration timeout) {
++    this(timeout, Thread::sleep);
++  }
++
++  SonarClient(Duration timeout, Sleeper sleeper) {
+     this.timeout = timeout;
+     this.client = HttpClient.newBuilder().connectTimeout(timeout).followRedirects(HttpClient.Redirect.NEVER).build();
++    this.sleeper = sleeper;
+   }
+ 
+   /** {@code query} must already be URL-encoded. Anything but 200 is an exception carrying a category. */
+@@ -34,13 +53,18 @@ class SonarClient {
+     HttpRequest request = HttpRequest.newBuilder(URI.create(access.baseUrl() + path + "?" + query)).timeout(timeout)
+         .header("Authorization", auth).header("Accept", "application/json, text/plain").GET().build();
+     try {
+-      HttpResponse<InputStream> response = client.send(request, HttpResponse.BodyHandlers.ofInputStream());
+-      try (InputStream body = response.body()) {
+-        int s = response.statusCode();
+-        if (s != 200) {
+-          throw new SonarException(s == 401 || s == 403 ? Category.AUTH : s == 404 ? Category.NOT_FOUND : Category.HTTP_ERROR);
++      for (int attempt = 1; ; attempt++) {
++        HttpResponse<InputStream> response = client.send(request, HttpResponse.BodyHandlers.ofInputStream());
++        try {
++          return read(response);
++        } catch (SonarException e) {
++          if (e.category() != Category.RATE_LIMITED || attempt == MAX_ATTEMPTS) {
++            throw e;
++          }
+         }
+-        return new String(body.readNBytes(MAX_BODY_BYTES), StandardCharsets.UTF_8);
++        String after = response.headers().firstValue("Retry-After").orElse("");
++        long seconds = after.matches("\\d{1,6}") ? Long.parseLong(after) : BACKOFF_SECONDS << (attempt - 1);
++        sleeper.sleep(Duration.ofSeconds(Math.min(seconds, MAX_WAIT_SECONDS)));
+       }
+     } catch (HttpTimeoutException e) {
+       throw new SonarException(Category.TIMEOUT);
+@@ -51,4 +75,15 @@ class SonarClient {
+       throw new SonarException(Category.UNREACHABLE);
+     }
+   }
++
++  private static String read(HttpResponse<InputStream> response) throws IOException {
++    try (InputStream body = response.body()) {
++      int s = response.statusCode();
++      if (s != 200) {
++        throw new SonarException(s == 401 || s == 403 ? Category.AUTH : s == 404 ? Category.NOT_FOUND
++            : s == 429 ? Category.RATE_LIMITED : Category.HTTP_ERROR);
++      }
++      return new String(body.readNBytes(MAX_BODY_BYTES), StandardCharsets.UTF_8);
++    }
++  }
+ }
+diff --git a/backend/smg-app/src/main/java/com/smg/ingest/sonar/SonarCollectTask.java b/backend/smg-app/src/main/java/com/smg/ingest/sonar/SonarCollectTask.java
+index 9471e6c..ab53ea0 100644
+--- a/backend/smg-app/src/main/java/com/smg/ingest/sonar/SonarCollectTask.java
++++ b/backend/smg-app/src/main/java/com/smg/ingest/sonar/SonarCollectTask.java
+@@ -43,8 +43,7 @@ public class SonarCollectTask implements TaskHandler {
+    * Runs with the same as-of instant share one task, like GitLab collection.
+    */
+   public Set<Long> submit(long runId, long projectId, Instant asOf) {
+-    return jdbc.sql("SELECT l.id FROM sonar_project_link l JOIN gitlab_project g "
+-        + "ON g.path_with_namespace = l.gitlab_project_ref WHERE g.id = ?").param(projectId).query(Long.class).list()
++    return jdbc.sql("SELECT id FROM sonar_project_link WHERE project_id = ?").param(projectId).query(Long.class).list()
+         .stream().map(link -> jobs.submitOrAttach(runId, new TaskSpec(TASK_TYPE, "sonar:" + link + ":"
+             + asOf.getEpochSecond(), 0, Set.of())).taskId()).collect(Collectors.toSet());
+   }
+diff --git a/backend/smg-app/src/main/java/com/smg/ingest/sonar/SonarCollector.java b/backend/smg-app/src/main/java/com/smg/ingest/sonar/SonarCollector.java
+index b83764d..7f268e7 100644
+--- a/backend/smg-app/src/main/java/com/smg/ingest/sonar/SonarCollector.java
++++ b/backend/smg-app/src/main/java/com/smg/ingest/sonar/SonarCollector.java
+@@ -15,6 +15,7 @@ import com.smg.source.SourceAccess;
+ import com.smg.source.SourceAccess.Access;
+ import java.net.URLEncoder;
+ import java.nio.charset.StandardCharsets;
++import java.time.Clock;
+ import java.time.Duration;
+ import java.time.OffsetDateTime;
+ import java.time.ZoneOffset;
+@@ -61,11 +62,20 @@ class SonarCollector {
+   private final SonarStore store;
+   private final AuditService audit;
+   private final int cap;
++  private final Duration overlap;
++  private final Clock clock;
+ 
+-  /** {@code cap}: result window of issues/search, 10,000 on SonarQube (ASM, verify in T02b); lowered only by tests. */
++  /**
++   * {@code cap}: result window of issues/search, 10,000 on SonarQube (ASM, verify in T02b); lowered only by tests.
++   * {@code overlap}: issues are re-read this far below the stored mark, as Compute Engine lag or a backdated analysis
++   * can write updates older than it (re-reads are idempotent by fingerprint).
++   */
+   SonarCollector(SonarClient client, SourceAccess access, SonarStore store, AuditService audit,
+-      @Value("${smg.sonar.result-cap:10000}") int cap) {
++      @Value("${smg.sonar.result-cap:10000}") int cap, @Value("${smg.sonar.issue-overlap:PT1H}") Duration overlap,
++      Clock clock) {
+     this.cap = cap;
++    this.overlap = overlap;
++    this.clock = clock;
+     this.client = client;
+     this.access = access;
+     this.store = store;
+@@ -84,25 +94,33 @@ class SonarCollector {
+     }
+   }
+ 
++  /**
++   * A 404 on the linked project, or a 401/403 once the project was collected before, means the project was deleted
++   * or access revoked (DRD §12): FAILED coverage and a MISSING link, never an UNAVAILABLE capability.
++   */
+   List<Coverage> collect(long endpointId, String projectKey, String actor) {
++    Access a = access.sonar(endpointId);
++    long link = store.linkId(endpointId, projectKey);
++    boolean worked = store.collectedBefore(endpointId, projectKey);
+     try {
+-      Access a = access.sonar(endpointId);
+-      store.linkId(endpointId, projectKey);
+       Snapshot snapshot = negotiate(a);
+       store.saveSnapshot(endpointId, snapshot);
+       Map<String, Capability> caps = snapshot.capabilities().stream()
+           .collect(Collectors.toMap(Capability::capability, c -> c));
+       String project = "project=" + enc(projectKey);
+       store.persist(endpointId, projectKey, List.of(
+-          run("MEASURES", caps, () -> measures(a, projectKey)),
+-          run("ISSUES", caps, () -> issues(a, projectKey, store.cursor(endpointId, projectKey).orElse(null))),
+-          run("BRANCHES", caps, () -> listing(a, "/api/project_branches/list", project, "branches", "BRANCHES", "SONAR_BRANCH",
+-              "name", projectKey)),
+-          run("PULL_REQUESTS", caps, () -> listing(a, "/api/project_pull_requests/list", project, "pullRequests",
++          run("MEASURES", caps, worked, () -> measures(a, projectKey)),
++          run("ISSUES", caps, worked, () -> issues(a, projectKey, store.cursor(endpointId, projectKey).orElse(null))),
++          run("BRANCHES", caps, worked, () -> listing(a, "/api/project_branches/list", project, "branches", "BRANCHES",
++              "SONAR_BRANCH", "name", projectKey)),
++          run("PULL_REQUESTS", caps, worked, () -> listing(a, "/api/project_pull_requests/list", project, "pullRequests",
+               "PULL_REQUESTS", "SONAR_PR", "key", projectKey))));
+       audit.record(CONFIG, "SONAR_COLLECTED", SUCCESS, actor, "SONAR_PROJECT", projectKey, null);
+       return store.coverage(endpointId, projectKey);
+     } catch (SonarException e) { // only negotiation failures get here: per-evidence failures become coverage rows
++      if (worked && e.category() == Category.AUTH) { // a token that worked was revoked
++        store.markMissing(link);
++      }
+       throw failed("SONAR_COLLECTED", endpointId, actor, e);
+     }
+   }
+@@ -129,7 +147,7 @@ class SonarCollector {
+     return new Snapshot(version, edition, caps);
+   }
+ 
+-  private static Evidence run(String name, Map<String, Capability> caps, Supplier<Evidence> body) {
++  private static Evidence run(String name, Map<String, Capability> caps, boolean worked, Supplier<Evidence> body) {
+     Capability c = caps.get(name);
+     if (!c.status().equals("AVAILABLE")) {
+       return new Evidence(name, "UNAVAILABLE", c.reason(), List.of(), null);
+@@ -137,6 +155,9 @@ class SonarCollector {
+     try {
+       return body.get();
+     } catch (SonarException e) {
++      if (e.category() == Category.NOT_FOUND || worked && e.unavailable()) {
++        return new Evidence(name, "FAILED", SonarStore.SOURCE_GONE + e.category().name(), List.of(), null);
++      }
+       return new Evidence(name, e.unavailable() ? "UNAVAILABLE" : "FAILED", e.category().name(), List.of(), null);
+     }
+   }
+@@ -148,7 +169,7 @@ class SonarCollector {
+       throw new SonarException(Category.BAD_RESPONSE);
+     }
+     return new Evidence("MEASURES", "AVAILABLE", null,
+-        List.of(new Item("SONAR_MEASURES", "measures:" + key, measures.toString(), OffsetDateTime.now())), null);
++        List.of(new Item("SONAR_MEASURES", "measures:" + key, measures.toString(), OffsetDateTime.now(clock))), null);
+   }
+ 
+   private Evidence listing(Access a, String path, String query, String field, String evidence,
+@@ -166,7 +187,7 @@ class SonarCollector {
+ 
+   private Evidence issues(Access a, String key, String watermark) {
+     Scan scan = new Scan(a, key, watermark == null ? null : OffsetDateTime.parse(watermark));
+-    scan.window(EPOCH, OffsetDateTime.now(ZoneOffset.UTC).plusDays(1).truncatedTo(ChronoUnit.SECONDS));
++    scan.window(EPOCH, OffsetDateTime.now(clock.withZone(ZoneOffset.UTC)).plusDays(1).truncatedTo(ChronoUnit.SECONDS));
+     // a truncated window is always a one-second leaf, so truncation implies more than one window
+     String note = scan.windows == 1 ? null : "Sonar result cap of " + cap + ": " + scan.windows + " creation-date windows"
+         + (scan.truncated ? ", at least one truncated; cursor not advanced" : "");
+@@ -184,10 +205,12 @@ class SonarCollector {
+     boolean truncated;
+     OffsetDateTime newest;
+ 
+-    Scan(Access access, String key, OffsetDateTime mark) {
++    /** The scan starts {@code overlap} below the stored mark; the new mark never moves below the old one. */
++    Scan(Access access, String key, OffsetDateTime stored) {
+       this.access = access;
+       this.key = key;
+-      this.mark = mark;
++      this.mark = stored == null ? null : stored.minus(overlap);
++      this.newest = stored;
+     }
+ 
+     void window(OffsetDateTime lo, OffsetDateTime hi) {
+diff --git a/backend/smg-app/src/main/java/com/smg/ingest/sonar/SonarException.java b/backend/smg-app/src/main/java/com/smg/ingest/sonar/SonarException.java
+index e856d2e..6231b8e 100644
+--- a/backend/smg-app/src/main/java/com/smg/ingest/sonar/SonarException.java
++++ b/backend/smg-app/src/main/java/com/smg/ingest/sonar/SonarException.java
+@@ -2,7 +2,7 @@ package com.smg.ingest.sonar;
+ 
+ /** Category only: no URL, token or response text is carried (they could reach logs and audit). */
+ final class SonarException extends RuntimeException {
+-  enum Category { AUTH, NOT_FOUND, HTTP_ERROR, TIMEOUT, UNREACHABLE, BAD_RESPONSE }
++  enum Category { AUTH, NOT_FOUND, RATE_LIMITED, HTTP_ERROR, TIMEOUT, UNREACHABLE, BAD_RESPONSE }
+ 
+   private final transient Category category;
+ 
+diff --git a/backend/smg-app/src/main/java/com/smg/ingest/sonar/SonarLinks.java b/backend/smg-app/src/main/java/com/smg/ingest/sonar/SonarLinks.java
+index eb5245e..5c16bb9 100644
+--- a/backend/smg-app/src/main/java/com/smg/ingest/sonar/SonarLinks.java
++++ b/backend/smg-app/src/main/java/com/smg/ingest/sonar/SonarLinks.java
+@@ -48,16 +48,25 @@ class SonarLinks {
+     if (!REF.matcher(gitlabProjectRef).matches()) {
+       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid GitLab project reference");
+     }
++    // The path is resolved once to the project row (GitLab's numeric id), so a later rename keeps the link.
++    List<Long> projects = jdbc.sql("SELECT id FROM gitlab_project WHERE path_with_namespace = ?").param(gitlabProjectRef)
++        .query(Long.class).list();
++    if (projects.isEmpty()) {
++      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown GitLab project");
++    }
++    if (projects.size() > 1) {
++      throw new ResponseStatusException(HttpStatus.CONFLICT, "GitLab project path is ambiguous across sources");
++    }
+     try {
+-      jdbc.sql("INSERT INTO sonar_project_link (endpoint_id, gitlab_project_ref, sonar_project_key, created_by) "
+-          + "VALUES (?, ?, ?, (SELECT id FROM app_user WHERE username = ?))")
+-          .params(endpointId, gitlabProjectRef, sonarProjectKey, actor).update();
++      jdbc.sql("INSERT INTO sonar_project_link (endpoint_id, gitlab_project_ref, project_id, sonar_project_key, "
++          + "created_by) VALUES (?, ?, ?, ?, (SELECT id FROM app_user WHERE username = ?))")
++          .params(endpointId, gitlabProjectRef, projects.get(0), sonarProjectKey, actor).update();
+     } catch (DuplicateKeyException e) {
+       throw new ResponseStatusException(HttpStatus.CONFLICT, "Either side of this link is already linked");
+     }
+     audit.record(CONFIG, "SONAR_LINK_CREATED", SUCCESS, actor, "SONAR_LINK", gitlabProjectRef, sonarProjectKey);
+-    return jdbc.sql("SELECT id FROM sonar_project_link WHERE gitlab_project_ref = ?").param(gitlabProjectRef)
+-        .query(Long.class).single();
++    return jdbc.sql("SELECT id FROM sonar_project_link WHERE endpoint_id = ? AND project_id = ?")
++        .params(endpointId, projects.get(0)).query(Long.class).single();
+   }
+ 
+   List<Link> list(long endpointId) {
+diff --git a/backend/smg-app/src/main/java/com/smg/ingest/sonar/SonarStore.java b/backend/smg-app/src/main/java/com/smg/ingest/sonar/SonarStore.java
+index 61ce2a1..b072128 100644
+--- a/backend/smg-app/src/main/java/com/smg/ingest/sonar/SonarStore.java
++++ b/backend/smg-app/src/main/java/com/smg/ingest/sonar/SonarStore.java
+@@ -8,6 +8,7 @@ import com.smg.ingest.sonar.SonarModel.Snapshot;
+ import java.nio.charset.StandardCharsets;
+ import java.security.MessageDigest;
+ import java.security.NoSuchAlgorithmException;
++import java.time.Clock;
+ import java.time.OffsetDateTime;
+ import java.util.HexFormat;
+ import java.util.List;
+@@ -21,10 +22,26 @@ import org.springframework.web.server.ResponseStatusException;
+ /** Persistence for T08. A collection run's versions, coverage and cursor commit together (data-model rule 3). */
+ @Service
+ class SonarStore {
++  /** Coverage note prefix of evidence lost because the project was deleted or access revoked. */
++  static final String SOURCE_GONE = "source deleted or access revoked: ";
++
+   private final JdbcClient jdbc;
++  private final Clock clock;
+ 
+-  SonarStore(JdbcClient jdbc) {
++  SonarStore(JdbcClient jdbc, Clock clock) {
+     this.jdbc = jdbc;
++    this.clock = clock;
++  }
++
++  /** True once any evidence of this project was collected (available or partial). */
++  boolean collectedBefore(long endpointId, String projectKey) {
++    return jdbc.sql("SELECT COUNT(*) FROM sonar_coverage WHERE endpoint_id = ? AND project_key = ? "
++        + "AND status IN ('AVAILABLE', 'PARTIAL')").params(endpointId, projectKey).query(Long.class).single() > 0;
++  }
++
++  /** The linked project is gone or no longer readable: its evidence shows {@code sourceAvailable=false}. */
++  void markMissing(long linkId) {
++    jdbc.sql("UPDATE sonar_project_link SET status = 'MISSING' WHERE id = ?").param(linkId).update();
+   }
+ 
+   @Transactional
+@@ -64,7 +81,7 @@ class SonarStore {
+   void persist(long endpointId, String projectKey, List<Evidence> results) {
+     long linkId = linkId(endpointId, projectKey);
+     long cursorId = cursorId(endpointId, projectKey);
+-    OffsetDateTime started = OffsetDateTime.now();
++    OffsetDateTime started = OffsetDateTime.now(clock);
+     int count = results.stream().mapToInt(e -> e.items().size()).sum();
+     jdbc.sql("INSERT INTO collection_batch (sonar_cursor_id, object_count, started_at, finished_at) VALUES (?, ?, ?, ?)")
+         .params(cursorId, count, started, started).update();
+@@ -78,6 +95,8 @@ class SonarStore {
+             .params(e.cursor(), cursorId).update();
+       }
+     }
++    boolean gone = results.stream().anyMatch(e -> e.note() != null && e.note().startsWith(SOURCE_GONE));
++    jdbc.sql("UPDATE sonar_project_link SET status = ? WHERE id = ?").params(gone ? "MISSING" : "ACTIVE", linkId).update();
+   }
+ 
+   private long cursorId(long endpointId, String projectKey) {
+diff --git a/backend/smg-app/src/main/java/com/smg/orchestration/DeltaScheduler.java b/backend/smg-app/src/main/java/com/smg/orchestration/DeltaScheduler.java
+index 0fab516..aee6f59 100644
+--- a/backend/smg-app/src/main/java/com/smg/orchestration/DeltaScheduler.java
++++ b/backend/smg-app/src/main/java/com/smg/orchestration/DeltaScheduler.java
+@@ -1,6 +1,7 @@
+ package com.smg.orchestration;
+ 
+ import com.smg.assessment.RunService;
++import com.smg.ingest.gitlab.GitLabDiscovery;
+ import java.time.Clock;
+ import java.time.Duration;
+ import java.time.OffsetDateTime;
+@@ -28,24 +29,26 @@ public class DeltaScheduler {
+   private final JdbcClient jdbc;
+   private final TransactionTemplate tx;
+   private final RunService runs;
++  private final GitLabDiscovery discovery;
+   private final String holder;
+   private final Duration lease;
+   private final Clock clock;
+ 
+   @Autowired
+   DeltaScheduler(DataSource dataSource, PlatformTransactionManager txManager, RunService runs,
+-      @Value("${smg.scheduler.lock-lease:PT15M}") Duration lease) {
+-    this(dataSource, txManager, runs, OrchestrationConfig.NODE_ID, lease, Clock.systemUTC());
++      GitLabDiscovery discovery, @Value("${smg.scheduler.lock-lease:PT15M}") Duration lease) {
++    this(dataSource, txManager, runs, discovery, OrchestrationConfig.NODE_ID, lease, Clock.systemUTC());
+   }
+ 
+-  DeltaScheduler(DataSource dataSource, PlatformTransactionManager txManager, RunService runs, String holder,
+-      Duration lease, Clock clock) {
++  DeltaScheduler(DataSource dataSource, PlatformTransactionManager txManager, RunService runs,
++      GitLabDiscovery discovery, String holder, Duration lease, Clock clock) {
+     if (!lease.isPositive()) {
+       throw new IllegalArgumentException("smg.scheduler.lock-lease must be positive");
+     }
+     this.jdbc = JdbcClient.create(dataSource);
+     this.tx = new TransactionTemplate(txManager);
+     this.runs = runs;
++    this.discovery = discovery;
+     this.holder = holder;
+     this.lease = lease;
+     this.clock = clock;
+@@ -60,6 +63,15 @@ public class DeltaScheduler {
+     return runs.startScheduled();
+   }
+ 
++  /**
++   * Daily project discovery (DRD §6.1 step 1), so scope changes and vanished projects (MISSING) show even when no
++   * delta cron is set. Returns how many endpoints were discovered; 0 when another pod holds the lock.
++   */
++  @Scheduled(cron = "${smg.gitlab.discovery-cron:0 17 3 * * *}")
++  public int discover() {
++    return acquire() ? discovery.refresh(null) : 0;
++  }
++
+   /** Takes or renews the lease: allowed if free, expired or already ours. */
+   boolean acquire() {
+     OffsetDateTime now = OffsetDateTime.now(clock).truncatedTo(ChronoUnit.MICROS);
+diff --git a/backend/smg-app/src/main/java/com/smg/orchestration/RefreshService.java b/backend/smg-app/src/main/java/com/smg/orchestration/RefreshService.java
+index 8b245be..39af560 100644
+--- a/backend/smg-app/src/main/java/com/smg/orchestration/RefreshService.java
++++ b/backend/smg-app/src/main/java/com/smg/orchestration/RefreshService.java
+@@ -2,6 +2,7 @@ package com.smg.orchestration;
+ 
+ import com.smg.audit.AuditService;
+ import com.smg.ingest.gitlab.GitLabCollector;
++import com.smg.ingest.gitlab.GitLabDiscovery;
+ import java.time.Clock;
+ import java.time.Instant;
+ import java.time.temporal.ChronoUnit;
+@@ -14,7 +15,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
+ import org.springframework.stereotype.Service;
+ 
+ /**
+- * Targeted or full delta refresh (PR-F012, F013): one collection task per ACTIVE project, submitted through
++ * Targeted or full delta refresh (PR-F012, F013): discovery, then one collection task per ACTIVE project, submitted through
+  * {@code submitOrAttach}. Collection resumes from the stored cursors, so a refresh never re-reads what is already
+  * stored. Requests in the same minute share tasks; later ones get new tasks.
+  */
+@@ -22,17 +23,21 @@ import org.springframework.stereotype.Service;
+ public class RefreshService {
+   private final JdbcClient jdbc;
+   private final GitLabCollector collector;
++  private final GitLabDiscovery discovery;
+   private final AuditService audit;
+   private final Clock clock;
+ 
+   @Autowired
+-  public RefreshService(DataSource dataSource, GitLabCollector collector, AuditService audit) {
+-    this(dataSource, collector, audit, Clock.systemUTC());
++  public RefreshService(DataSource dataSource, GitLabCollector collector, GitLabDiscovery discovery,
++      AuditService audit) {
++    this(dataSource, collector, discovery, audit, Clock.systemUTC());
+   }
+ 
+-  RefreshService(DataSource dataSource, GitLabCollector collector, AuditService audit, Clock clock) {
++  RefreshService(DataSource dataSource, GitLabCollector collector, GitLabDiscovery discovery, AuditService audit,
++      Clock clock) {
+     this.jdbc = JdbcClient.create(dataSource);
+     this.collector = collector;
++    this.discovery = discovery;
+     this.audit = audit;
+     this.clock = clock;
+   }
+@@ -48,6 +53,7 @@ public class RefreshService {
+       if (jdbc.sql("SELECT COUNT(*) FROM run_control WHERE run_id = ?").param(runId).query(Long.class).single() == 0) {
+         throw new RunNotFoundException(runId);
+       }
++      discovery.refresh(endpointId); // newly visible projects join, vanished ones become MISSING
+       List<Long> tasks = projects(endpointId, projectIds).stream()
+           .map(project -> collector.submit(runId, project, GitLabCollector.Window.ALL, asOf)).toList();
+       audit.record(AuditService.Category.JOB_CONTROL, "REFRESH", AuditService.Outcome.SUCCESS, actor, "RUN",
+diff --git a/backend/smg-app/src/main/java/com/smg/scoring/EvidenceController.java b/backend/smg-app/src/main/java/com/smg/scoring/EvidenceController.java
+index 6eb4d27..efea82d 100644
+--- a/backend/smg-app/src/main/java/com/smg/scoring/EvidenceController.java
++++ b/backend/smg-app/src/main/java/com/smg/scoring/EvidenceController.java
+@@ -2,6 +2,7 @@ package com.smg.scoring;
+ 
+ import jakarta.validation.constraints.Max;
+ import jakarta.validation.constraints.Min;
++import java.util.LinkedHashMap;
+ import java.util.List;
+ import java.util.Map;
+ import java.util.function.Function;
+@@ -19,8 +20,8 @@ import tools.jackson.databind.JsonNode;
+ 
+ /**
+  * Evidence behind one competency result (DRD §10; PR-F010, F011): the accepted observations that fed the score with
+- * validation, exact references, attribution and contribution. Never source text. A reference whose GitLab project was
+- * last seen MISSING (deleted or access revoked, DRD §12) still shows, flagged {@code sourceAvailable=false}.
++ * validation, exact references, attribution and contribution. Never source text. A reference whose GitLab project or
++ * Sonar link was last seen MISSING (deleted or access revoked, DRD §12) still shows, flagged {@code sourceAvailable=false}.
+  */
+ @RestController
+ @RequestMapping("/api/v1")
+@@ -61,6 +62,12 @@ class EvidenceController {
+   private record Part(long observationId, String indicator, double amount) {
+   }
+ 
++  /** Named IN lists of at most {@link #CHUNK} binds, OR-ed (Oracle allows 1000 per list, ORA-01795). */
++  record In(String sql, Map<String, List<Long>> params) {
++  }
++
++  static final int CHUNK = 500;
++
+   private final JdbcClient jdbc;
+ 
+   EvidenceController(JdbcClient jdbc) {
+@@ -79,12 +86,12 @@ class EvidenceController {
+     if (contributions.isEmpty()) {
+       return new Evidence(scoreId, page, size, 0, rationale, List.of());
+     }
+-    String fed = " FROM competency_contribution c JOIN observation_competency_map m ON m.id = c.map_id "
+-        + "WHERE c.id IN (:contributions)";
+-    long total = jdbc.sql("SELECT COUNT(DISTINCT m.observation_id)" + fed).param("contributions", contributions)
+-        .query(Long.class).single();
+-    List<Long> ids = jdbc.sql("SELECT DISTINCT m.observation_id" + fed + " ORDER BY m.observation_id OFFSET :skip ROWS "
+-        + "FETCH NEXT :size ROWS ONLY").param("contributions", contributions).param("skip", (long) page * size)
++    In fed = in("c.id", contributions);
++    String from = " FROM competency_contribution c JOIN observation_competency_map m ON m.id = c.map_id WHERE " + fed.sql();
++    long total = jdbc.sql("SELECT COUNT(DISTINCT m.observation_id)" + from).params(fed.params()).query(Long.class)
++        .single();
++    List<Long> ids = jdbc.sql("SELECT DISTINCT m.observation_id" + from + " ORDER BY m.observation_id OFFSET :skip ROWS "
++        + "FETCH NEXT :size ROWS ONLY").params(fed.params()).param("skip", (long) page * size)
+         .param("size", size).query(Long.class).list();
+     if (ids.isEmpty()) {
+       return new Evidence(scoreId, page, size, total, rationale, List.of());
+@@ -94,10 +101,11 @@ class EvidenceController {
+         + "(SELECT MAX(l.id) FROM claim_validation l WHERE l.observation_id = o.id) WHERE o.id IN (:ids)")
+         .param("ids", ids).query(Observation.class).list(), Observation::id);
+     Map<Long, List<Ref>> refs = jdbc.sql("SELECT r.observation_id, r.source_system AS system, r.project_ref, "
+-        + "r.object_external_id, r.revision, r.path, r.line_from, r.line_to, g.status AS project_status "
++        + "r.object_external_id, r.revision, r.path, r.line_from, r.line_to, "
++        + "COALESCE(g.status, s.status) AS project_status "
+         + "FROM evidence_reference r JOIN technical_observation o ON o.id = r.observation_id "
+-        + "JOIN source_object_version sv ON sv.id = o.object_version_id "
+-        + "JOIN source_object so ON so.id = sv.source_object_id JOIN gitlab_project g ON g.id = so.project_id "
++        + "JOIN source_object_version sv ON sv.id = o.object_version_id JOIN source_object so ON so.id = sv.source_object_id "
++        + "LEFT JOIN gitlab_project g ON g.id = so.project_id LEFT JOIN sonar_project_link s ON s.id = so.sonar_project_link_id "
+         + "WHERE r.observation_id IN (:ids) ORDER BY r.path, r.line_from, r.id").param("ids", ids).query(Ref.class)
+         .list().stream().collect(Collectors.groupingBy(Ref::observationId));
+     Map<Long, Link> links = by(jdbc.sql("SELECT a.observation_id, a.developer_id, l.role, a.confidence "
+@@ -107,8 +115,8 @@ class EvidenceController {
+     Map<Long, List<Part>> parts = jdbc.sql("SELECT m.observation_id, k.code || '/' || i.code AS indicator, "
+         + "c.contribution_value AS amount FROM competency_contribution c "
+         + "JOIN observation_competency_map m ON m.id = c.map_id JOIN competency_indicator i ON i.id = m.indicator_id "
+-        + "JOIN competency k ON k.id = c.competency_id WHERE c.id IN (:contributions) AND m.observation_id IN (:ids) "
+-        + "ORDER BY c.id").param("contributions", contributions).param("ids", ids).query(Part.class).list().stream()
++        + "JOIN competency k ON k.id = c.competency_id WHERE " + fed.sql() + " AND m.observation_id IN (:ids) "
++        + "ORDER BY c.id").params(fed.params()).param("ids", ids).query(Part.class).list().stream()
+         .collect(Collectors.groupingBy(Part::observationId));
+     List<Item> items = ids.stream().map(id -> {
+       Observation o = observations.get(id);
+@@ -123,6 +131,15 @@ class EvidenceController {
+     return new Evidence(scoreId, page, size, total, rationale, items);
+   }
+ 
++  static In in(String column, List<Long> values) {
++    Map<String, List<Long>> params = new LinkedHashMap<>();
++    for (int i = 0; i < values.size(); i += CHUNK) {
++      params.put("in" + i, values.subList(i, Math.min(i + CHUNK, values.size())));
++    }
++    return new In("(" + params.keySet().stream().map(k -> column + " IN (:" + k + ")").collect(Collectors.joining(" OR "))
++        + ")", params);
++  }
++
+   private static <K, V> Map<K, V> by(List<V> rows, Function<V, K> key) {
+     return rows.stream().collect(Collectors.toMap(key, Function.identity()));
+   }
+diff --git a/backend/smg-app/src/main/java/com/smg/source/SourceService.java b/backend/smg-app/src/main/java/com/smg/source/SourceService.java
+index 018d536..380ac8d 100644
+--- a/backend/smg-app/src/main/java/com/smg/source/SourceService.java
++++ b/backend/smg-app/src/main/java/com/smg/source/SourceService.java
+@@ -5,6 +5,7 @@ import static com.smg.audit.AuditService.Outcome.FAILURE;
+ import static com.smg.audit.AuditService.Outcome.SUCCESS;
+ 
+ import com.smg.audit.AuditService;
++import com.smg.ingest.gitlab.GitLabCollector;
+ import java.util.List;
+ import java.util.Arrays;
+ import java.util.Locale;
+@@ -36,8 +37,8 @@ class SourceService {
+ 
+   /** Group or project path: lower-case segments separated by "/" (what GitLab discovery matches as path prefixes). */
+   private static final Pattern RULE = Pattern.compile("[a-z0-9_][a-z0-9_.-]*(/[a-z0-9_][a-z0-9_.-]*)*");
+-  /** Joined length cap so that "field old -> new" always fits the 400-character audit reason. */
+-  private static final int MAX_SCOPE = 190;
++  /** The project_include/project_exclude column size (V8). */
++  private static final int MAX_SCOPE = 4000;
+ 
+   private static final String SELECT = "SELECT e.id, e.kind, e.name, e.base_url, e.credential_alias_id, "
+       + "c.alias AS credential_alias, e.enabled, e.project_include, e.project_exclude FROM source_endpoint e "
+@@ -120,8 +121,8 @@ class SourceService {
+     String out = rules(exclude);
+     jdbc.sql("UPDATE source_endpoint SET project_include = ?, project_exclude = ?, updated_at = CURRENT_TIMESTAMP, "
+         + "row_version = row_version + 1 WHERE id = ?").params(in, out, id).update();
+-    Stream.of(change("projectInclude", String.join(",", split(old.projectInclude())), in),
+-        change("projectExclude", String.join(",", split(old.projectExclude())), out)).filter(Objects::nonNull)
++    Stream.of(scopeChange("projectInclude", split(old.projectInclude()), in),
++        scopeChange("projectExclude", split(old.projectExclude()), out)).filter(Objects::nonNull)
+         .forEach(c -> audit.record(CONFIG, "SOURCE_SCOPE_UPDATED", SUCCESS, actor, "SOURCE", old.name(), c));
+   }
+ 
+@@ -143,6 +144,16 @@ class SourceService {
+         .filter(r -> !r.isEmpty()).toList();
+   }
+ 
++  /** Rule count and SHA-256 of the list on each side: any length fits the 400-character audit reason. */
++  private static String scopeChange(String field, List<String> from, String to) {
++    List<String> next = split(to);
++    return from.equals(next) ? null : field + " " + summary(from) + " -> " + summary(next);
++  }
++
++  private static String summary(List<String> rules) {
++    return rules.size() + " rules sha256:" + GitLabCollector.digest("SHA-256", String.join(",", rules));
++  }
++
+   private static String change(String field, Object from, Object to) {
+     return Objects.equals(from, to) ? null : field + " " + from + " -> " + to;
+   }
+diff --git a/backend/smg-app/src/main/java/com/smg/webhook/WebhookDrain.java b/backend/smg-app/src/main/java/com/smg/webhook/WebhookDrain.java
+index 09bd1ea..73dcb46 100644
+--- a/backend/smg-app/src/main/java/com/smg/webhook/WebhookDrain.java
++++ b/backend/smg-app/src/main/java/com/smg/webhook/WebhookDrain.java
+@@ -2,10 +2,12 @@ package com.smg.webhook;
+ 
+ import com.smg.assessment.RunService;
+ import com.smg.assessment.Selectors;
++import com.smg.ingest.gitlab.GitLabDiscovery;
+ import java.time.Clock;
+ import java.time.Duration;
+ import java.time.OffsetDateTime;
+ import java.time.temporal.ChronoUnit;
++import java.util.HashSet;
+ import java.util.LinkedHashMap;
+ import java.util.List;
+ import java.util.Map;
+@@ -30,13 +32,17 @@ class WebhookDrain {
+ 
+   private record Target(long endpointId, Long projectId) {}
+ 
++  private record Tracked(long id, String status) {}
++
+   private final JdbcClient jdbc;
+   private final RunService runs;
++  private final GitLabDiscovery discovery;
+   private final Clock clock;
+ 
+-  WebhookDrain(JdbcClient jdbc, RunService runs, Clock clock) {
++  WebhookDrain(JdbcClient jdbc, RunService runs, GitLabDiscovery discovery, Clock clock) {
+     this.jdbc = jdbc;
+     this.runs = runs;
++    this.discovery = discovery;
+     this.clock = clock;
+   }
+ 
+@@ -51,7 +57,8 @@ class WebhookDrain {
+         .filter(e -> claim(e.id(), now, staleBefore))
+         .forEach(e -> claimed.computeIfAbsent(new Target(e.endpointId(), e.projectId()), k -> new java.util.ArrayList<>())
+             .add(e.id()));
+-    claimed.forEach(this::process);
++    Set<Long> discovered = new HashSet<>();
++    claimed.forEach((t, ids) -> process(t, ids, discovered));
+     return claimed.values().stream().mapToInt(List::size).sum();
+   }
+ 
+@@ -61,13 +68,18 @@ class WebhookDrain {
+         .params(now, id, staleBefore).update() == 1;
+   }
+ 
+-  private void process(Target t, List<Long> ids) {
++  /** An unknown project (new, or newly visible) triggers one discovery of its endpoint per drain. */
++  private void process(Target t, List<Long> ids, Set<Long> discovered) {
+     if (t.projectId() == null) {
+       finish(ids, "IGNORED", "no project in payload");
+       return;
+     }
+-    List<Long> project = jdbc.sql("SELECT id FROM gitlab_project WHERE endpoint_id = ? AND gitlab_project_id = ? "
+-        + "AND status = 'ACTIVE'").params(t.endpointId(), t.projectId()).query(Long.class).list();
++    List<Tracked> tracked = tracked(t);
++    if (tracked.isEmpty() && discovered.add(t.endpointId())) {
++      discovery.refresh(t.endpointId());
++      tracked = tracked(t);
++    }
++    List<Long> project = tracked.stream().filter(p -> p.status().equals("ACTIVE")).map(Tracked::id).toList();
+     if (project.isEmpty()) {
+       finish(ids, "IGNORED", "project not tracked");
+       return;
+@@ -82,6 +94,11 @@ class WebhookDrain {
+     }
+   }
+ 
++  private List<Tracked> tracked(Target t) {
++    return jdbc.sql("SELECT id, status FROM gitlab_project WHERE endpoint_id = ? AND gitlab_project_id = ?")
++        .params(t.endpointId(), t.projectId()).query(Tracked.class).list();
++  }
++
+   private void finish(List<Long> ids, String status, String reason) {
+     OffsetDateTime now = now();
+     ids.forEach(id -> jdbc.sql("UPDATE source_event SET process_status = ?, process_reason = ?, status_at = ? WHERE id = ?")
+diff --git a/backend/smg-app/src/main/java/com/smg/webhook/WebhookLimiter.java b/backend/smg-app/src/main/java/com/smg/webhook/WebhookLimiter.java
+index f8d45fc..bd37e41 100644
+--- a/backend/smg-app/src/main/java/com/smg/webhook/WebhookLimiter.java
++++ b/backend/smg-app/src/main/java/com/smg/webhook/WebhookLimiter.java
+@@ -11,8 +11,10 @@ import org.springframework.beans.factory.annotation.Value;
+ import org.springframework.stereotype.Component;
+ 
+ /**
+- * Fixed one-minute window per endpoint id, checked before authentication so that a flood of bad tokens is also cut off.
+- * Only the first rejection of a window is audited. The size cap bounds memory under random endpoint ids.
++ * Fixed one-minute windows per client IP and per endpoint id, checked before the secret lookup so that a flood of bad
++ * tokens is also cut off; the per-IP window caps a client that sprays endpoint ids (R2 #4). Its own budget, not the
++ * login {@code ClientThrottle}: one GitLab instance legitimately sends many hooks. Only the first rejection of a window
++ * is audited, and bad tokens likewise per (IP, endpoint). The size caps bound memory under random keys.
+  */
+ @Component
+ class WebhookLimiter {
+@@ -23,19 +25,27 @@ class WebhookLimiter {
+     int count;
+   }
+ 
+-  private final Cache<Long, Window> windows = Caffeine.newBuilder().maximumSize(10_000).build();
++  private final Cache<String, Window> windows = Caffeine.newBuilder().maximumSize(10_000).build();
++  private final Cache<String, Window> rejections = Caffeine.newBuilder().maximumSize(10_000).build();
+   private final int perMinute;
++  private final int perClientMinute;
+   private final Clock clock;
+   private final AuditService audit;
+ 
+-  WebhookLimiter(@Value("${smg.webhook.rate-limit-per-minute:600}") int perMinute, Clock clock, AuditService audit) {
++  WebhookLimiter(@Value("${smg.webhook.rate-limit-per-minute:600}") int perMinute,
++      @Value("${smg.webhook.client-rate-limit-per-minute:3000}") int perClientMinute, Clock clock, AuditService audit) {
+     this.perMinute = perMinute;
++    this.perClientMinute = perClientMinute;
+     this.clock = clock;
+     this.audit = audit;
+   }
+ 
+-  boolean allow(long endpointId) {
+-    Window w = windows.get(endpointId, k -> new Window());
++  boolean allow(String client, long endpointId) {
++    return allow("CLIENT", client, perClientMinute) && allow("ENDPOINT", String.valueOf(endpointId), perMinute);
++  }
++
++  private boolean allow(String type, String id, int perMinute) {
++    Window w = windows.get(type + ":" + id, k -> new Window());
+     long now = clock.millis();
+     int n;
+     synchronized (w) {
+@@ -46,8 +56,26 @@ class WebhookLimiter {
+       n = ++w.count;
+     }
+     if (n == perMinute + 1) {
+-      audit.record(SECURITY, "WEBHOOK_RATE_LIMITED", DENIED, null, "ENDPOINT", String.valueOf(endpointId), null);
++      audit.record(SECURITY, "WEBHOOK_RATE_LIMITED", DENIED, null, type, id, null);
+     }
+     return n <= perMinute;
+   }
++
++  /** A bad token: audits the first per (client, endpoint) and window; that row counts the ones suppressed before it. */
++  void rejected(String client, long endpointId) {
++    Window w = rejections.get(client + "|" + endpointId, k -> new Window());
++    long now = clock.millis();
++    int suppressed;
++    synchronized (w) {
++      if (now - w.start < WINDOW_MS) {
++        w.count++;
++        return;
++      }
++      suppressed = w.count;
++      w.start = now;
++      w.count = 0;
++    }
++    audit.record(SECURITY, "WEBHOOK_REJECTED", DENIED, null, "ENDPOINT", String.valueOf(endpointId),
++        suppressed == 0 ? "invalid token" : "invalid token (" + suppressed + " more suppressed)");
++  }
+ }
+diff --git a/backend/smg-app/src/main/java/com/smg/webhook/WebhookReceiver.java b/backend/smg-app/src/main/java/com/smg/webhook/WebhookReceiver.java
+index fe295d2..ff502ad 100644
+--- a/backend/smg-app/src/main/java/com/smg/webhook/WebhookReceiver.java
++++ b/backend/smg-app/src/main/java/com/smg/webhook/WebhookReceiver.java
+@@ -1,9 +1,5 @@
+ package com.smg.webhook;
+ 
+-import static com.smg.audit.AuditService.Category.SECURITY;
+-import static com.smg.audit.AuditService.Outcome.DENIED;
+-
+-import com.smg.audit.AuditService;
+ import com.smg.ingest.gitlab.GitLabCollector;
+ import jakarta.servlet.http.HttpServletRequest;
+ import java.io.IOException;
+@@ -15,6 +11,7 @@ import java.time.temporal.ChronoUnit;
+ import java.util.LinkedHashMap;
+ import java.util.List;
+ import java.util.Map;
++import java.util.stream.Stream;
+ import org.springframework.beans.factory.annotation.Value;
+ import org.springframework.dao.DuplicateKeyException;
+ import org.springframework.http.HttpStatus;
+@@ -53,18 +50,16 @@ class WebhookReceiver {
+   private final JdbcClient jdbc;
+   private final WebhookSecrets secrets;
+   private final WebhookLimiter limiter;
+-  private final AuditService audit;
+   private final Clock clock;
+   private final boolean allowPlaintext;
+   private final int maxBody;
+ 
+-  WebhookReceiver(JdbcClient jdbc, WebhookSecrets secrets, WebhookLimiter limiter, AuditService audit, Clock clock,
++  WebhookReceiver(JdbcClient jdbc, WebhookSecrets secrets, WebhookLimiter limiter, Clock clock,
+       @Value("${smg.sources.allow-plaintext-http:false}") boolean allowPlaintext,
+       @Value("${smg.webhook.max-body-bytes:1048576}") int maxBody) {
+     this.jdbc = jdbc;
+     this.secrets = secrets;
+     this.limiter = limiter;
+-    this.audit = audit;
+     this.clock = clock;
+     this.allowPlaintext = allowPlaintext;
+     this.maxBody = maxBody;
+@@ -74,10 +69,10 @@ class WebhookReceiver {
+     if (!req.isSecure() && !allowPlaintext) { // GitLab sends the secret in clear text: https only
+       throw new ResponseStatusException(HttpStatus.FORBIDDEN, "HTTPS is required");
+     }
+-    if (!limiter.allow(endpointId)) {
++    if (!limiter.allow(req.getRemoteAddr(), endpointId)) {
+       throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Too many requests");
+     }
+-    authenticate(endpointId, req.getHeader("X-Gitlab-Token"));
++    authenticate(endpointId, req);
+     String header = req.getHeader("X-Gitlab-Event");
+     String event = header == null ? null : FAMILIES.get(header);
+     if (event == null) {
+@@ -88,7 +83,7 @@ class WebhookReceiver {
+       throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "Body too large");
+     }
+     String body = new String(raw, StandardCharsets.UTF_8);
+-    Long project = projectId(body);
++    JsonNode root = parse(body);
+     String key = key(req, body);
+     Map<String, String> kept = new LinkedHashMap<>();
+     KEPT_HEADERS.forEach(h -> {
+@@ -98,27 +93,29 @@ class WebhookReceiver {
+     });
+     OffsetDateTime now = OffsetDateTime.now(clock).truncatedTo(ChronoUnit.MICROS);
+     try {
+-      jdbc.sql("INSERT INTO source_event (endpoint_id, idempotency_key, event_type, external_project_id, received_at, "
+-              + "headers_json, payload_json, status_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+-          .params(endpointId, key, event, project, now, JSON.writeValueAsString(kept), body, now).update();
++      jdbc.sql("INSERT INTO source_event (endpoint_id, idempotency_key, event_type, external_project_id, object_ref, "
++              + "received_at, headers_json, status_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
++          .params(endpointId, key, event, projectId(root), objectRef(root), now, JSON.writeValueAsString(kept), now)
++          .update();
+     } catch (DuplicateKeyException e) {
+       return Outcome.DUPLICATE;
+     }
+     return Outcome.ACCEPTED;
+   }
+ 
+-  private void authenticate(long endpointId, String token) {
++  private void authenticate(long endpointId, HttpServletRequest req) {
++    String token = req.getHeader("X-Gitlab-Token");
+     boolean ok = token != null && secrets.secretOf(endpointId)
+         .map(s -> MessageDigest.isEqual(token.getBytes(StandardCharsets.UTF_8), s.getBytes(StandardCharsets.UTF_8)))
+         .orElse(false);
+     if (!ok) { // unknown endpoint, no secret and wrong token look the same; the token is never logged or audited
+-      audit.record(SECURITY, "WEBHOOK_REJECTED", DENIED, null, "ENDPOINT", String.valueOf(endpointId), "invalid token");
++      limiter.rejected(req.getRemoteAddr(), endpointId);
+       throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid webhook credentials");
+     }
+   }
+ 
+-  /** Body must be a JSON object; the GitLab project id sits in project.id or project_id (system hooks, job hooks). */
+-  private static Long projectId(String body) {
++  /** Body must be a JSON object. Only routing fields are kept from it, never the body itself (DRD §5.3). */
++  private static JsonNode parse(String body) {
+     JsonNode root;
+     try {
+       root = JSON.readTree(body);
+@@ -128,6 +125,20 @@ class WebhookReceiver {
+     if (!root.isObject()) {
+       throw badBody();
+     }
++    return root;
++  }
++
++  /** MR or issue iid, pipeline or note id, job build id, else the pushed commit; null when none fits 128 chars. */
++  static String objectRef(JsonNode root) {
++    JsonNode attrs = root.path("object_attributes");
++    return Stream.of(attrs.path("iid"), attrs.path("id"), root.path("build_id"),
++            root.path("checkout_sha"))
++        .filter(v -> v.isIntegralNumber() || v.isString()).map(JsonNode::asString)
++        .filter(v -> !v.isEmpty() && v.length() <= 128).findFirst().orElse(null);
++  }
++
++  /** The GitLab project id sits in project.id or project_id (system hooks, job hooks). */
++  private static Long projectId(JsonNode root) {
+     JsonNode id = root.path("project").path("id");
+     if (!id.isIntegralNumber()) {
+       id = root.path("project_id");
+diff --git a/backend/smg-app/src/main/resources/application-test.yml b/backend/smg-app/src/main/resources/application-test.yml
+index 75a34a2..6510416 100644
+--- a/backend/smg-app/src/main/resources/application-test.yml
++++ b/backend/smg-app/src/main/resources/application-test.yml
+@@ -16,3 +16,4 @@ smg.bootstrap.admin:
+ # Workers stay off in tests: shared-DB tests create tasks that must not be claimed.
+ smg.worker.enabled: false
+ smg.webhook.drain-cron: "-"
++smg.gitlab.discovery-cron: "-"
+diff --git a/backend/smg-app/src/test/java/com/smg/assessment/RunServiceTest.java b/backend/smg-app/src/test/java/com/smg/assessment/RunServiceTest.java
+index 7f1c81b..87cf36b 100644
+--- a/backend/smg-app/src/test/java/com/smg/assessment/RunServiceTest.java
++++ b/backend/smg-app/src/test/java/com/smg/assessment/RunServiceTest.java
+@@ -9,8 +9,10 @@ import static org.mockito.ArgumentMatchers.any;
+ import static org.mockito.ArgumentMatchers.anyLong;
+ import static org.mockito.ArgumentMatchers.anySet;
+ import static org.mockito.ArgumentMatchers.eq;
++import static org.mockito.Mockito.doAnswer;
+ import static org.mockito.Mockito.mock;
+ import static org.mockito.Mockito.never;
++import static org.mockito.Mockito.times;
+ import static org.mockito.Mockito.verify;
+ import static org.mockito.Mockito.verifyNoInteractions;
+ import static org.mockito.Mockito.when;
+@@ -20,6 +22,7 @@ import com.smg.audit.AuditService;
+ import com.smg.extract.ExtractionTask;
+ import com.smg.identity.AttributionTask;
+ import com.smg.ingest.gitlab.GitLabCollector;
++import com.smg.ingest.gitlab.GitLabDiscovery;
+ import com.smg.ingest.sonar.SonarCollectTask;
+ import com.smg.orchestration.EngineFixture;
+ import com.smg.orchestration.JobService;
+@@ -45,12 +48,13 @@ class RunServiceTest {
+   final AssessmentDb db = new AssessmentDb();
+   final AuditService audit = mock(AuditService.class);
+   final GitLabCollector collector = mock(GitLabCollector.class);
++  final GitLabDiscovery discovery = mock(GitLabDiscovery.class);
+   final SonarCollectTask sonar = mock(SonarCollectTask.class);
+   final AttributionTask attribution = mock(AttributionTask.class);
+   final ExtractionTask extraction = mock(ExtractionTask.class);
+   final ScoringTask scoring = mock(ScoringTask.class);
+   final Clock clock = Clock.fixed(NOW.toInstant(), ZoneOffset.UTC);
+-  final RunService runs = new RunService(db.jdbc, db.txm, audit, collector, sonar, attribution, extraction, scoring, clock);
++  final RunService runs = new RunService(db.jdbc, db.txm, audit, collector, discovery, sonar, attribution, extraction, scoring, clock);
+   final ProfileService profiles = new ProfileService(db.jdbc, db.txm, audit);
+   final AtomicLong taskIds = new AtomicLong(100);
+ 
+@@ -86,6 +90,19 @@ class RunServiceTest {
+     });
+   }
+ 
++  @Test
++  void discoveryRunsBeforeTheScopeIsFrozen() {
++    long[] found = new long[1];
++    doAnswer(i -> {
++      found[0] = db.project(77, "g/new", "ACTIVE");
++      return 1;
++    }).when(discovery).refresh(null);
++    long id = runs.start(RunType.BASELINE, null, select(null, null, null, null, null), "op");
++    assertThat(db.members("run_scope_project", id)).contains(found[0] + ":ALL_ACTIVE");
++    runs.start(RunType.TARGETED_DELTA, null, select(null, Set.of(db.ga), null, null, null), "op");
++    verify(discovery, times(1)).refresh(null); // a targeted delta names known projects: no discovery
++  }
++
+   @Test
+   void noSelectionMeansEveryActiveProjectAndDeveloper() {
+     long id = runs.start(RunType.BASELINE, null, select(null, null, null, null, null), "op");
+@@ -188,7 +205,7 @@ class RunServiceTest {
+   void equalScopesShareAScopeKeyAndDifferentOnesDoNot() {
+     String a = (String) run(runs.start(RunType.BASELINE, null, window(12, null, null), "op")).get("SCOPE_KEY");
+     Clock later = Clock.offset(clock, java.time.Duration.ofDays(1));
+-    RunService tomorrow = new RunService(db.jdbc, db.txm, audit, collector, sonar, attribution, extraction, scoring, later);
++    RunService tomorrow = new RunService(db.jdbc, db.txm, audit, collector, discovery, sonar, attribution, extraction, scoring, later);
+     assertThat(run(tomorrow.start(RunType.SCHEDULED_DELTA, null, window(12, null, null), "op")).get("SCOPE_KEY"))
+         .isEqualTo(a).asString().hasSize(36);
+     assertThat(run(runs.start(RunType.BASELINE, null, window(6, null, null), "op")).get("SCOPE_KEY")).isNotEqualTo(a);
+@@ -226,6 +243,7 @@ class RunServiceTest {
+     db.jdbc.sql("UPDATE gitlab_project SET status = 'MISSING' WHERE id = ?").param(db.gxc).update();
+     profiles.create("c", scheduled, "op");
+     assertThat(runs.startScheduled()).isEqualTo(2);
++    verify(discovery, times(1)).refresh(null); // once per tick, not per profile
+     assertThat(db.jdbc.sql("SELECT p.name FROM assessment_run r JOIN profile_version v ON v.id = r.profile_version_id "
+         + "JOIN assessment_profile p ON p.id = v.profile_id WHERE r.run_type = 'SCHEDULED_DELTA' ORDER BY r.id")
+         .query(String.class).list()).containsExactly("a", "c");
+diff --git a/backend/smg-app/src/test/java/com/smg/assessment/ScopeFreezerTest.java b/backend/smg-app/src/test/java/com/smg/assessment/ScopeFreezerTest.java
+index 7a7a4f1..2bbaec7 100644
+--- a/backend/smg-app/src/test/java/com/smg/assessment/ScopeFreezerTest.java
++++ b/backend/smg-app/src/test/java/com/smg/assessment/ScopeFreezerTest.java
+@@ -12,6 +12,7 @@ import com.smg.audit.AuditService;
+ import com.smg.extract.ExtractionTask;
+ import com.smg.identity.AttributionTask;
+ import com.smg.ingest.gitlab.GitLabCollector;
++import com.smg.ingest.gitlab.GitLabDiscovery;
+ import com.smg.ingest.sonar.SonarCollectTask;
+ import com.smg.scoring.ScoringTask;
+ import java.time.Clock;
+@@ -31,7 +32,8 @@ class ScopeFreezerTest {
+   final AttributionTask attribution = mock(AttributionTask.class);
+   final ExtractionTask extraction = mock(ExtractionTask.class);
+   final Clock clock = Clock.fixed(NOW.toInstant(), ZoneOffset.UTC);
+-  final RunService runs = new RunService(db.jdbc, db.txm, mock(AuditService.class), collector, mock(SonarCollectTask.class), attribution,
++  final RunService runs = new RunService(db.jdbc, db.txm, mock(AuditService.class), collector,
++      mock(GitLabDiscovery.class), mock(SonarCollectTask.class), attribution,
+       extraction, mock(ScoringTask.class), clock);
+   final ScopeFreezer freezer = new ScopeFreezer(db.jdbc, db.txm, Clock.offset(clock, java.time.Duration.ofHours(1)));
+ 
+diff --git a/backend/smg-app/src/test/java/com/smg/assessment/TestRuns.java b/backend/smg-app/src/test/java/com/smg/assessment/TestRuns.java
+index 4de8005..4e4a13e 100644
+--- a/backend/smg-app/src/test/java/com/smg/assessment/TestRuns.java
++++ b/backend/smg-app/src/test/java/com/smg/assessment/TestRuns.java
+@@ -36,6 +36,6 @@ public interface TestRuns {
+   /** A RunService for callers that only open RESCORE runs (no collection chain). */
+   static RunService rescoreOnly(JdbcClient jdbc, PlatformTransactionManager txm, AuditService audit,
+       ScoringTask scoring, Clock clock) {
+-    return new RunService(jdbc, txm, audit, null, null, null, null, scoring, clock);
++    return new RunService(jdbc, txm, audit, null, null, null, null, null, scoring, clock);
+   }
+ }
+diff --git a/backend/smg-app/src/test/java/com/smg/identity/AttributionTest.java b/backend/smg-app/src/test/java/com/smg/identity/AttributionTest.java
+index 686edf8..29d84e6 100644
+--- a/backend/smg-app/src/test/java/com/smg/identity/AttributionTest.java
++++ b/backend/smg-app/src/test/java/com/smg/identity/AttributionTest.java
+@@ -36,7 +36,8 @@ class AttributionTest {
+     p.set("discussions", array(JSON.createObjectNode().set("notes", array(note(user(10, "ann", "Ann"), false),
+         note(user(20, "rex", "Rex"), false), note(user(20, "rex", "Rex"), false), note(user(30, "sys", "Sys"), true)))));
+     p.set("approvals", JSON.createObjectNode().set("approved_by", array(JSON.createObjectNode()
+-        .set("user", user(40, "pat", "Pat")))));
++        .set("user", user(40, "pat", "Pat")), JSON.createObjectNode().set("user", user(10, "ann", "Ann")),
++        JSON.createObjectNode().set("user", JSON.nullNode())))); // the author's self-approval earns nothing
+     long v = attribute("MERGE_REQUEST", p);
+     assertThat(db.links(v)).containsExactly("AUTHOR|GITLAB_USER|ann|1.00|-", "MERGER|GITLAB_USER|mo|1.00|-",
+         "REVIEWER|GITLAB_USER|rex|1.00|-", "APPROVER|GITLAB_USER|pat|1.00|-");
+diff --git a/backend/smg-app/src/test/java/com/smg/identity/IdentityDb.java b/backend/smg-app/src/test/java/com/smg/identity/IdentityDb.java
+index 568050b..7b8aba6 100644
+--- a/backend/smg-app/src/test/java/com/smg/identity/IdentityDb.java
++++ b/backend/smg-app/src/test/java/com/smg/identity/IdentityDb.java
+@@ -59,8 +59,8 @@ final class IdentityDb implements AutoCloseable {
+ 
+   long sonarLink(String gitlabRef, String key) {
+     KeyHolder k = new GeneratedKeyHolder();
+-    jdbc.sql("INSERT INTO sonar_project_link (endpoint_id, gitlab_project_ref, sonar_project_key, created_by) "
+-        + "VALUES (?, ?, ?, 1)").params(sonar, gitlabRef, key).update(k, "id");
++    jdbc.sql("INSERT INTO sonar_project_link (endpoint_id, gitlab_project_ref, project_id, sonar_project_key, created_by) "
++        + "VALUES (?, ?, ?, ?, 1)").params(sonar, gitlabRef, project(gitlab, gitlabRef), key).update(k, "id");
+     return k.getKey().longValue();
+   }
+ 
+diff --git a/backend/smg-app/src/test/java/com/smg/ingest/gitlab/GitLabCollectorTest.java b/backend/smg-app/src/test/java/com/smg/ingest/gitlab/GitLabCollectorTest.java
+index cefccc6..cc0a330 100644
+--- a/backend/smg-app/src/test/java/com/smg/ingest/gitlab/GitLabCollectorTest.java
++++ b/backend/smg-app/src/test/java/com/smg/ingest/gitlab/GitLabCollectorTest.java
+@@ -247,7 +247,7 @@ class GitLabCollectorTest {
+         + "ON o.id = v.source_object_id WHERE o.external_id = '48'").query(String.class).single())
+         .contains("\"updated_at\":\"2016-08-12T10:09:56.223Z\"},\"jobs\"");
+     assertThat(watermark("COMMIT")).isNull();
+-    assertThat(versions("COMMIT")).isZero();
++    assertThat(versions("COMMIT")).isEqualTo(2); // the merged MR's commits are still stored
+ 
+     standard();
+     run(Window.ALL, AS_OF.plusSeconds(1));
+@@ -255,6 +255,30 @@ class GitLabCollectorTest {
+     assertThat(coverage("COMMIT")).isEqualTo("COLLECTED");
+   }
+ 
++  static String commit(String sha) {
++    return "{\"id\":\"" + sha + "\",\"created_at\":\"2012-01-01T00:00:00Z\",\"author_email\":\"ann@x.io\"}";
++  }
++
++  @Test
++  void aNonSquashMergeStoresItsCommitsDatedBeforeTheWatermarkButASquashOrOpenMrDoesNot() {
++    standard();
++    run(Window.ALL, AS_OF);
++    Instant mark = watermark("COMMIT");
++    stub.ok(COMMITS, "[]") // the since-filtered branch listing never returns commits older than the watermark
++        .ok(MR, array(mr(201, "2026-05-10T00:00:00Z").put("iid", 2),
++            mr(202, "2026-05-10T00:00:00Z").put("iid", 3).put("squash", true),
++            mr(203, "2026-05-10T00:00:00Z").put("iid", 4).put("state", "opened")))
++        .ok(MR + "/2/commits", "[" + commit("old1") + "," + commit("ed899a2f4b50b4370feeea94676502b42383c746") + "]")
++        .ok(MR + "/3/commits", "[" + commit("old2") + "]")
++        .ok(MR + "/4/commits", "[" + commit("old3") + "]");
++    run(Window.ALL, AS_OF.plusSeconds(60));
++    assertThat(db.jdbc.sql("SELECT o.external_id || ' ' || v.event_time FROM source_object o JOIN source_object_version v "
++        + "ON v.source_object_id = o.id WHERE o.object_type = 'COMMIT' AND o.external_id LIKE '4:old%'").query(String.class)
++        .list()).hasSize(1).allMatch(r -> r.startsWith("4:old1 2012-01-01"));
++    assertThat(versions("COMMIT")).isEqualTo(3); // a SHA already stored gets no second revision
++    assertThat(watermark("COMMIT")).isEqualTo(mark);
++  }
++
+   @Test
+   void deniedLaterPageKeepsWatermarkAndWorstCoverage() {
+     standard().on(MR,
+diff --git a/backend/smg-app/src/test/java/com/smg/ingest/gitlab/GitLabDiscoveryTest.java b/backend/smg-app/src/test/java/com/smg/ingest/gitlab/GitLabDiscoveryTest.java
+index f264cd7..0492709 100644
+--- a/backend/smg-app/src/test/java/com/smg/ingest/gitlab/GitLabDiscoveryTest.java
++++ b/backend/smg-app/src/test/java/com/smg/ingest/gitlab/GitLabDiscoveryTest.java
+@@ -72,6 +72,21 @@ class GitLabDiscoveryTest {
+     assertThat(status(9)).isEqualTo("MISSING:a/two");
+   }
+ 
++  @Test
++  void refreshDiscoversEveryGitLabEndpointAndAFailingOneKeepsItsRows() {
++    db.jdbc.sql("INSERT INTO source_endpoint (kind, name, base_url) VALUES ('SONARQUBE', 'sq', 'https://sq')").update();
++    stub.on("/projects", new Reply(200, Map.of(), array(project(4, "a/one"))), new Reply(500, Map.of(), array()));
++    assertThat(discovery.refresh(null)).isOne(); // the Sonar endpoint is not a GitLab one
++    assertThat(discovery.refresh(db.endpointId)).isZero(); // GitLab answered 500
++    assertThat(status(4)).isEqualTo("ACTIVE:a/one");
++    assertThat(discovery.refresh(999L)).isZero();
++    GitLabEndpoints broken = new GitLabEndpoints(db.ds, id -> {
++      throw new IllegalStateException("Secret could not be processed");
++    }, url -> url, Duration.ofSeconds(5), d -> { });
++    assertThat(new GitLabDiscovery(broken, db.ds, new DataSourceTransactionManager(db.ds)).refresh(null)).isZero();
++    assertThat(status(4)).isEqualTo("ACTIVE:a/one");
++  }
++
+   @Test
+   void invalidProjectRollsBackTheWholeDiscovery() {
+     stub.on("/projects", new Reply(200, Map.of(), array(project(4, "a/one"))),
+diff --git a/backend/smg-app/src/test/java/com/smg/ingest/sonar/SonarClientTest.java b/backend/smg-app/src/test/java/com/smg/ingest/sonar/SonarClientTest.java
+index 343e61a..b815293 100644
+--- a/backend/smg-app/src/test/java/com/smg/ingest/sonar/SonarClientTest.java
++++ b/backend/smg-app/src/test/java/com/smg/ingest/sonar/SonarClientTest.java
+@@ -94,10 +94,80 @@ class SonarClientTest {
+     assertThat(SonarStore.sha256("abc")).isEqualTo("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+   }
+ 
++  /** Answers 429 {@code limited} times (with {@code retryAfter} when not null), then 200 "ok". */
++  static HttpServer limited(int limited, String retryAfter) throws Exception {
++    HttpServer s = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
++    java.util.concurrent.atomic.AtomicInteger calls = new java.util.concurrent.atomic.AtomicInteger();
++    s.createContext("/", ex -> {
++      if (calls.incrementAndGet() <= limited) {
++        if (retryAfter != null) {
++          ex.getResponseHeaders().add("Retry-After", retryAfter);
++        }
++        ex.sendResponseHeaders(429, -1);
++      } else {
++        ex.sendResponseHeaders(200, 2);
++        ex.getResponseBody().write("ok".getBytes());
++      }
++      ex.close();
++    });
++    s.start();
++    return s;
++  }
++
++  @Test
++  void rateLimitIsRetriedWithCappedRetryAfterOrBackoff() throws Exception {
++    java.util.List<Duration> waits = new java.util.ArrayList<>();
++    SonarClient patient = new SonarClient(Duration.ofSeconds(5), waits::add);
++    HttpServer s = limited(4, null);
++    try {
++      assertThat(patient.get(new Access(1, "http://127.0.0.1:" + s.getAddress().getPort(), "t"), "/x", "")).isEqualTo("ok");
++      assertThat(waits).containsExactly(Duration.ofSeconds(2), Duration.ofSeconds(4), Duration.ofSeconds(8),
++          Duration.ofSeconds(16));
++    } finally {
++      s.stop(0);
++    }
++    waits.clear();
++    s = limited(3, "999");
++    HttpServer t = limited(1, "7");
++    HttpServer u = limited(1, "soon");
++    try {
++      assertThat(patient.get(new Access(1, "http://127.0.0.1:" + s.getAddress().getPort(), "t"), "/x", "")).isEqualTo("ok");
++      assertThat(patient.get(new Access(1, "http://127.0.0.1:" + t.getAddress().getPort(), "t"), "/x", "")).isEqualTo("ok");
++      assertThat(patient.get(new Access(1, "http://127.0.0.1:" + u.getAddress().getPort(), "t"), "/x", "")).isEqualTo("ok");
++      assertThat(waits).containsExactly(Duration.ofSeconds(120), Duration.ofSeconds(120), Duration.ofSeconds(120),
++          Duration.ofSeconds(7), Duration.ofSeconds(2));
++    } finally {
++      s.stop(0);
++      t.stop(0);
++      u.stop(0);
++    }
++  }
++
++  @Test
++  void persistentRateLimitGivesUpAfterFiveAttempts() throws Exception {
++    java.util.List<Duration> waits = new java.util.ArrayList<>();
++    HttpServer s = limited(5, "1");
++    try {
++      Access a = new Access(1, "http://127.0.0.1:" + s.getAddress().getPort(), "t");
++      assertThat(category(() -> new SonarClient(Duration.ofSeconds(5), waits::add).get(a, "/x", "")))
++          .isEqualTo(Category.RATE_LIMITED);
++      assertThat(waits).hasSize(4);
++    } finally {
++      s.stop(0);
++    }
++  }
++
+   @Test
+-  void resultCapDefaultsToSonarsTenThousand() {
+-    var ctor = SonarCollector.class.getDeclaredConstructors()[0];
+-    var value = ctor.getParameters()[4].getAnnotation(org.springframework.beans.factory.annotation.Value.class);
+-    assertThat(value.value()).isEqualTo("${smg.sonar.result-cap:10000}");
++  void anInterruptedWaitIsUnreachableAndKeepsTheFlag() throws Exception {
++    HttpServer s = limited(1, "1");
++    try {
++      Access a = new Access(1, "http://127.0.0.1:" + s.getAddress().getPort(), "t");
++      assertThat(category(() -> new SonarClient(Duration.ofSeconds(5), d -> {
++        throw new InterruptedException();
++      }).get(a, "/x", ""))).isEqualTo(Category.UNREACHABLE);
++      assertThat(Thread.interrupted()).isTrue();
++    } finally {
++      s.stop(0);
++    }
+   }
+ }
+diff --git a/backend/smg-app/src/test/java/com/smg/ingest/sonar/SonarCollectTaskTest.java b/backend/smg-app/src/test/java/com/smg/ingest/sonar/SonarCollectTaskTest.java
+index c56f355..b44e279 100644
+--- a/backend/smg-app/src/test/java/com/smg/ingest/sonar/SonarCollectTaskTest.java
++++ b/backend/smg-app/src/test/java/com/smg/ingest/sonar/SonarCollectTaskTest.java
+@@ -67,9 +67,9 @@ class SonarCollectTaskTest {
+     long gitlab = jdbc.sql("SELECT id FROM source_endpoint WHERE name = ?").param("gl-" + run).query(Long.class).single();
+     jdbc.sql("INSERT INTO gitlab_project (endpoint_id, gitlab_project_id, path_with_namespace, status) "
+         + "VALUES (?, ?, ?, 'ACTIVE')").params(gitlab, run, path).update();
+-    jdbc.sql("INSERT INTO sonar_project_link (endpoint_id, gitlab_project_ref, sonar_project_key, created_by) VALUES "
+-        + "(?, ?, ?, (SELECT id FROM app_user WHERE username = ?))").params(endpoint, "linked/" + run, "key:" + run, "t11-" + run)
+-        .update();
++    jdbc.sql("INSERT INTO sonar_project_link (endpoint_id, gitlab_project_ref, project_id, sonar_project_key, created_by) "
++        + "VALUES (?, ?, ?, ?, (SELECT id FROM app_user WHERE username = ?))")
++        .params(endpoint, "linked/" + run, project(path), "key:" + run, "t11-" + run).update();
+     TestRuns.create(jdbc, run);
+   }
+ 
+@@ -95,6 +95,9 @@ class SonarCollectTaskTest {
+     assertThat(first).hasSize(1);
+     assertThat(task.submit(22, project("linked/21"), AS_OF)).isEqualTo(first);
+     assertThat(task.submit(22, project("linked/21"), AS_OF.plusSeconds(60))).isNotEqualTo(first);
++    long linked = project("linked/21");
++    jdbc.sql("UPDATE gitlab_project SET path_with_namespace = 'renamed/21' WHERE id = ?").param(linked).update();
++    assertThat(task.submit(22, linked, AS_OF)).as("a rename keeps the link").isEqualTo(first);
+     assertThat(jdbc.sql("SELECT compatibility_fingerprint FROM analysis_task WHERE id = ?").param(first.iterator().next())
+         .query(String.class).single()).matches("sonar:\\d+:" + AS_OF.getEpochSecond());
+     assertThat(jdbc.sql("SELECT COUNT(*) FROM task_subscriber WHERE task_id = ?").param(first.iterator().next())
+diff --git a/backend/smg-app/src/test/java/com/smg/ingest/sonar/SonarIngestTest.java b/backend/smg-app/src/test/java/com/smg/ingest/sonar/SonarIngestTest.java
+index 4d680e8..b6d46a2 100644
+--- a/backend/smg-app/src/test/java/com/smg/ingest/sonar/SonarIngestTest.java
++++ b/backend/smg-app/src/test/java/com/smg/ingest/sonar/SonarIngestTest.java
+@@ -35,7 +35,8 @@ import tools.jackson.databind.JsonNode;
+ import tools.jackson.databind.json.JsonMapper;
+ 
+ /** T08: capability negotiation, collection, delta, 10k partitioning, coverage and the link API, against a JDK HttpServer stub. */
+-@SpringBootTest(classes = com.smg.app.SmgApplication.class, properties = {"smg.sources.allow-plaintext-http=true", "smg.sonar.result-cap=2000"})
++@SpringBootTest(classes = com.smg.app.SmgApplication.class, properties = {"smg.sources.allow-plaintext-http=true", "smg.sonar.result-cap=2000",
++    "smg.sonar.issue-overlap=PT10S"})
+ @AutoConfigureMockMvc
+ @ActiveProfiles("test")
+ class SonarIngestTest {
+@@ -90,6 +91,16 @@ class SonarIngestTest {
+     return source("SONARQUBE", s.url(), true);
+   }
+ 
++  /** A discovered GitLab project at {@code path}, on a GitLab endpoint of its own; returns the path. */
++  String gl(String path) {
++    String name = "gl-" + SEQ.incrementAndGet() + "-" + System.nanoTime();
++    jdbc.sql("INSERT INTO source_endpoint (kind, name, base_url) VALUES ('GITLAB', ?, ?)")
++        .params(name, "https://" + name + ".example.internal").update();
++    jdbc.sql("INSERT INTO gitlab_project (endpoint_id, gitlab_project_id, path_with_namespace, status) "
++        + "VALUES ((SELECT id FROM source_endpoint WHERE name = ?), 1, ?, 'ACTIVE')").params(name, path).update();
++    return path;
++  }
++
+   String path(long ep, String tail) {
+     return "/api/v1/sources/" + ep + "/sonar" + tail;
+   }
+@@ -103,7 +114,7 @@ class SonarIngestTest {
+   void link(long ep, String key) throws Exception {
+     if (jdbc.sql("SELECT COUNT(*) FROM sonar_project_link WHERE endpoint_id = ? AND sonar_project_key = ?").params(ep, key)
+         .query(Long.class).single() == 0) {
+-      send(post(path(ep, "/links")), "MANAGE_SOURCES", link("g/" + SEQ.incrementAndGet() + "/" + ep, key), 201);
++      send(post(path(ep, "/links")), "MANAGE_SOURCES", link(gl("g/" + SEQ.incrementAndGet() + "/" + ep), key), 201);
+     }
+   }
+ 
+@@ -326,13 +337,20 @@ class SonarIngestTest {
+     collect(ep, "proj:a");
+     assertThat(cursor(ep, "proj:a")).isEqualTo(T0.plusSeconds(3).toString().replace("Z", "Z"));
+     s.dataset = List.of(new Issue("i1", T0, T0.plusSeconds(4)), new Issue("i2", T0, T0.plusSeconds(2)),
+-        new Issue("i3", T0, T0.plusSeconds(3)));
++        new Issue("i3", T0, T0.plusSeconds(3)), new Issue("i4", T0.minusSeconds(9), T0.minusSeconds(7)),
++        new Issue("i5", T0.minusSeconds(9), T0.minusSeconds(8)));
+     JsonNode issues = evidence(collect(ep, "proj:a"), "ISSUES");
+-    assertThat(issues.path("objectCount").asInt()).isEqualTo(2); // i1 (new) and i3 (on the watermark); i2 is older
+-    assertThat(versions(ep, "SONAR_ISSUE")).isEqualTo(4);
++    // i1 changed; i2 and i3 are re-read unchanged; i4 (late, inside the 10 s overlap) is caught; i5 is older
++    assertThat(issues.path("objectCount").asInt()).isEqualTo(4);
++    assertThat(versions(ep, "SONAR_ISSUE")).isEqualTo(5);
+     assertThat(cursor(ep, "proj:a")).isEqualTo(T0.plusSeconds(4).toString());
+     s.dataset = List.of();
+     assertThat(evidence(collect(ep, "proj:a"), "ISSUES").path("objectCount").asInt()).isZero();
++    SonarStub empty = stub("webservices-list.community.json");
++    empty.dataset = List.of();
++    long fresh = sonar(empty);
++    collect(fresh, "proj:a");
++    assertThat(cursor(fresh, "proj:a")).isNull(); // nothing seen yet: no mark
+     assertThat(cursor(ep, "proj:a")).isEqualTo(T0.plusSeconds(4).toString()); // an empty run never moves it back
+   }
+ 
+@@ -348,8 +366,9 @@ class SonarIngestTest {
+     JsonNode coverage = collect(ep, "proj:a");
+     assertThat(evidence(coverage, "MEASURES").path("status").asString()).isEqualTo("UNAVAILABLE");
+     assertThat(evidence(coverage, "MEASURES").path("note").asString()).isEqualTo("AUTH");
+-    assertThat(evidence(coverage, "BRANCHES").path("status").asString()).isEqualTo("UNAVAILABLE");
+-    assertThat(evidence(coverage, "BRANCHES").path("note").asString()).isEqualTo("NOT_FOUND");
++    assertThat(evidence(coverage, "BRANCHES").path("status").asString()).isEqualTo("FAILED"); // the linked project is gone
++    assertThat(evidence(coverage, "BRANCHES").path("note").asString()).isEqualTo(SonarStore.SOURCE_GONE + "NOT_FOUND");
++    assertThat(linkStatus(ep)).isEqualTo("MISSING");
+     assertThat(evidence(coverage, "ISSUES").path("status").asString()).isEqualTo("FAILED");
+     assertThat(evidence(coverage, "ISSUES").path("note").asString()).isEqualTo("HTTP_ERROR");
+     assertThat(evidence(coverage, "PULL_REQUESTS").path("status").asString()).isEqualTo("FAILED");
+@@ -357,6 +376,48 @@ class SonarIngestTest {
+     assertThat(coverage.toString()).doesNotContain(TOKEN);
+   }
+ 
++  String linkStatus(long ep) {
++    return jdbc.sql("SELECT status FROM sonar_project_link WHERE endpoint_id = ?").param(ep).query(String.class).single();
++  }
++
++  @Test
++  void aProjectThatWorkedAndIsNowDeniedIsRevokedNotACapabilityGap() throws Exception {
++    SonarStub s = stub("webservices-list.developer.json");
++    long ep = sonar(s);
++    collect(ep, "proj:a");
++    assertThat(linkStatus(ep)).isEqualTo("ACTIVE");
++    s.status.put("/api/measures/component", 403);
++    s.status.put("/api/issues/search", 401);
++    s.status.put("/api/project_branches/list", 500);
++    JsonNode coverage = collect(ep, "proj:a");
++    assertThat(evidence(coverage, "MEASURES").path("status").asString()).isEqualTo("FAILED");
++    assertThat(evidence(coverage, "MEASURES").path("note").asString()).isEqualTo(SonarStore.SOURCE_GONE + "AUTH");
++    assertThat(evidence(coverage, "ISSUES").path("note").asString()).isEqualTo(SonarStore.SOURCE_GONE + "AUTH");
++    assertThat(evidence(coverage, "BRANCHES").path("note").asString()).isEqualTo("HTTP_ERROR"); // a failure, not a loss
++    assertThat(linkStatus(ep)).isEqualTo("MISSING");
++    s.status.clear();
++    collect(ep, "proj:a");
++    assertThat(linkStatus(ep)).isEqualTo("ACTIVE"); // access restored
++    s.status.put("/api/server/version", 500);
++    send(post(path(ep, "/projects/proj:a/collect")), "MANAGE_SOURCES", null, 502);
++    assertThat(linkStatus(ep)).isEqualTo("ACTIVE");
++    s.status.put("/api/server/version", 401); // the token itself was revoked
++    send(post(path(ep, "/projects/proj:a/collect")), "MANAGE_SOURCES", null, 502);
++    assertThat(linkStatus(ep)).isEqualTo("MISSING");
++  }
++
++  @Test
++  void aTokenThatNeverWorkedLeavesTheLinkActive() throws Exception {
++    SonarStub s = stub("webservices-list.developer.json");
++    s.status.put("/api/server/version", 403);
++    long ep = sonar(s);
++    link(ep, "proj:a");
++    send(post(path(ep, "/projects/proj:a/collect")), "MANAGE_SOURCES", null, 502);
++    s.status.put("/api/server/version", 500);
++    send(post(path(ep, "/projects/proj:a/collect")), "MANAGE_SOURCES", null, 502);
++    assertThat(linkStatus(ep)).isEqualTo("ACTIVE");
++  }
++
+   static Stream<Arguments> malformed() {
+     return Stream.of(
+         Arguments.of("/api/measures/component", "MEASURES", "{\"component\":{}}"),
+@@ -537,7 +598,7 @@ class SonarIngestTest {
+   @Test
+   void linkIsCreatedListedAndAudited() throws Exception {
+     long ep = sonar(stub("webservices-list.community.json"));
+-    String ref = "grp/app-" + SEQ.incrementAndGet();
++    String ref = gl("grp/app-" + SEQ.incrementAndGet());
+     String loc = mvc.perform(as(post(path(ep, "/links")), "MANAGE_SOURCES").content(link(ref, "grp:app")))
+         .andExpect(status().isCreated()).andReturn().getResponse().getHeader("Location");
+     long id = jdbc.sql("SELECT id FROM sonar_project_link WHERE gitlab_project_ref = ?").param(ref).query(Long.class).single();
+@@ -555,10 +616,13 @@ class SonarIngestTest {
+     long ep = sonar(stub("webservices-list.community.json"));
+     long other = sonar(stub("webservices-list.community.json"));
+     String n = String.valueOf(SEQ.incrementAndGet());
+-    send(post(path(ep, "/links")), "MANAGE_SOURCES", link("g/a" + n, "k:a" + n), 201);
++    send(post(path(ep, "/links")), "MANAGE_SOURCES", link(gl("g/a" + n), "k:a" + n), 201);
+     send(post(path(ep, "/links")), "MANAGE_SOURCES", link("g/a" + n, "k:b" + n), 409); // one GitLab project, two keys
+-    send(post(path(ep, "/links")), "MANAGE_SOURCES", link("g/b" + n, "k:a" + n), 409); // one key, two projects
+-    send(post(path(other, "/links")), "MANAGE_SOURCES", link("g/c" + n, "k:a" + n), 201); // same key on another server is fine
++    send(post(path(ep, "/links")), "MANAGE_SOURCES", link(gl("g/b" + n), "k:a" + n), 409); // one key, two projects
++    send(post(path(other, "/links")), "MANAGE_SOURCES", link("g/a" + n, "k:a" + n), 201); // same key and project on another server is fine
++    send(post(path(ep, "/links")), "MANAGE_SOURCES", link("g/none" + n, "k:n" + n), 400); // not a discovered project
++    gl(gl("g/twice" + n));
++    send(post(path(ep, "/links")), "MANAGE_SOURCES", link("g/twice" + n, "k:t" + n), 409); // same path on two GitLab sources
+     send(post(path(ep, "/links")), "MANAGE_SOURCES", link("g/d" + n, "bad key"), 400);
+     send(post(path(ep, "/links")), "MANAGE_SOURCES", link("g/d?" + n, "k:d" + n), 400);
+     send(post(path(ep, "/links")), "MANAGE_SOURCES", link("", "k:d"), 400);
+diff --git a/backend/smg-app/src/test/java/com/smg/orchestration/DeltaSchedulerTest.java b/backend/smg-app/src/test/java/com/smg/orchestration/DeltaSchedulerTest.java
+index e8d5d8a..d749bb8 100644
+--- a/backend/smg-app/src/test/java/com/smg/orchestration/DeltaSchedulerTest.java
++++ b/backend/smg-app/src/test/java/com/smg/orchestration/DeltaSchedulerTest.java
+@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verify;
+ import static org.mockito.Mockito.when;
+ 
+ import com.smg.assessment.RunService;
++import com.smg.ingest.gitlab.GitLabDiscovery;
+ import java.time.Duration;
+ import java.time.Instant;
+ import java.time.OffsetDateTime;
+@@ -32,6 +33,7 @@ class DeltaSchedulerTest {
+ 
+   final TestDb db = new TestDb();
+   final RunService runs = mock(RunService.class);
++  final GitLabDiscovery discovery = mock(GitLabDiscovery.class);
+ 
+   @AfterEach
+   void close() {
+@@ -39,7 +41,7 @@ class DeltaSchedulerTest {
+   }
+ 
+   DeltaScheduler scheduler(String holder) {
+-    return new DeltaScheduler(db.ds, new DataSourceTransactionManager(db.ds), runs, holder, LEASE, db.clock);
++    return new DeltaScheduler(db.ds, new DataSourceTransactionManager(db.ds), runs, discovery, holder, LEASE, db.clock);
+   }
+ 
+   String holder() {
+@@ -71,6 +73,14 @@ class DeltaSchedulerTest {
+     assertThat(leaseUntil().toInstant()).isEqualTo(db.clock.instant().plus(LEASE));
+   }
+ 
++  @Test
++  void dailyDiscoveryRunsOnlyOnTheLockHolder() {
++    when(discovery.refresh(null)).thenReturn(3);
++    assertThat(scheduler("A").discover()).isEqualTo(3);
++    assertThat(scheduler("B").discover()).isZero();
++    verify(discovery, times(1)).refresh(null);
++  }
++
+   @Test
+   void anotherSchedulerTakesOverExactlyWhenTheLeaseExpires() {
+     DeltaScheduler a = scheduler("A");
+@@ -127,9 +137,9 @@ class DeltaSchedulerTest {
+ 
+   @Test
+   void leaseMustBePositive() {
+-    assertThatThrownBy(() -> new DeltaScheduler(db.ds, new DataSourceTransactionManager(db.ds), runs, "A",
++    assertThatThrownBy(() -> new DeltaScheduler(db.ds, new DataSourceTransactionManager(db.ds), runs, discovery, "A",
+         Duration.ZERO, db.clock)).isInstanceOf(IllegalArgumentException.class);
+-    assertThat(new DeltaScheduler(db.ds, new DataSourceTransactionManager(db.ds), runs, "A", Duration.ofMillis(1),
++    assertThat(new DeltaScheduler(db.ds, new DataSourceTransactionManager(db.ds), runs, discovery, "A", Duration.ofMillis(1),
+         db.clock).acquire()).isTrue();
+   }
+ }
+diff --git a/backend/smg-app/src/test/java/com/smg/orchestration/RefreshTest.java b/backend/smg-app/src/test/java/com/smg/orchestration/RefreshTest.java
+index 9dec39e..966881c 100644
+--- a/backend/smg-app/src/test/java/com/smg/orchestration/RefreshTest.java
++++ b/backend/smg-app/src/test/java/com/smg/orchestration/RefreshTest.java
+@@ -11,6 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
+ import com.smg.assessment.TestRuns;
+ import com.smg.audit.AuditService;
+ import com.smg.ingest.gitlab.GitLabCollector;
++import com.smg.ingest.gitlab.GitLabDiscovery;
+ import jakarta.servlet.http.Cookie;
+ import java.time.Duration;
+ import java.util.List;
+@@ -40,6 +41,7 @@ class RefreshTest {
+   @Autowired JdbcClient jdbc;
+   @Autowired DataSource ds;
+   @Autowired GitLabCollector collector;
++  final GitLabDiscovery discovery = org.mockito.Mockito.mock(GitLabDiscovery.class);
+   @Autowired AuditService audit;
+ 
+   final TestDb.MutableClock clock = new TestDb.MutableClock(java.time.Instant.parse("2026-03-01T10:00:10Z"));
+@@ -49,7 +51,7 @@ class RefreshTest {
+   }
+ 
+   RefreshService service() {
+-    return new RefreshService(ds, collector, audit, clock);
++    return new RefreshService(ds, collector, discovery, audit, clock);
+   }
+ 
+   long endpoint() {
+@@ -83,6 +85,7 @@ class RefreshTest {
+     RefreshService service = service();
+ 
+     List<Long> tasks = service.refresh(run, ep, Set.of(), "ops");
++    org.mockito.Mockito.verify(discovery).refresh(ep);
+ 
+     assertThat(tasks).hasSize(2);
+     assertThat(jdbc.sql("SELECT task_type FROM analysis_task WHERE id IN (?, ?)").params(tasks.get(0), tasks.get(1))
+diff --git a/backend/smg-app/src/test/java/com/smg/scoring/EvidenceTest.java b/backend/smg-app/src/test/java/com/smg/scoring/EvidenceTest.java
+index 0e6ea28..1104b62 100644
+--- a/backend/smg-app/src/test/java/com/smg/scoring/EvidenceTest.java
++++ b/backend/smg-app/src/test/java/com/smg/scoring/EvidenceTest.java
+@@ -88,6 +88,46 @@ class EvidenceTest {
+         .containsExactly(org.assertj.core.groups.Tuple.tuple(false, "src/T.java"));
+   }
+ 
++  @Test
++  void aSonarReferenceShowsAndIsFlaggedWhenItsLinkWentMissing() {
++    scored();
++    reference(test, "src/T.java", 1);
++    long sonar = db.insert("INSERT INTO source_endpoint (kind, name, base_url) VALUES ('SONARQUBE', 'sq', 'https://sq')");
++    long link = db.insert("INSERT INTO sonar_project_link (endpoint_id, gitlab_project_ref, project_id, sonar_project_key, "
++        + "created_by) VALUES (?, 'g/b', ?, 'k:b', ?)", sonar, db.project2, db.user("linker"));
++    db.jdbc.sql("UPDATE source_object SET project_id = NULL, sonar_project_link_id = ? WHERE id = (SELECT "
++        + "source_object_id FROM source_object_version WHERE id = (SELECT object_version_id FROM technical_observation "
++        + "WHERE id = ?))").params(link, test).update();
++    long score = score(db.competencyC);
++    assertThat(controller.evidence(score, 0, 50).items().get(1).references()).extracting(Reference::sourceAvailable)
++        .containsExactly(true);
++    db.jdbc.sql("UPDATE sonar_project_link SET status = 'MISSING' WHERE id = ?").param(link).update();
++    assertThat(controller.evidence(score, 0, 50).items().get(1).references()).extracting(Reference::sourceAvailable)
++        .containsExactly(false);
++  }
++
++  @Test
++  void moreThanAThousandContributionsAreQueriedInChunks() {
++    scored();
++    long score = score(db.competencyC);
++    List<Long> real = new java.util.ArrayList<>();
++    Scorer.JSON.readTree(db.jdbc.sql("SELECT explanation_json FROM competency_score WHERE id = ?").param(score)
++        .query(String.class).single()).path("contributions").forEach(c -> real.add(c.asLong()));
++    List<Long> many = new java.util.ArrayList<>(java.util.stream.LongStream.range(0, 1200).map(i -> -1 - i).boxed().toList());
++    many.set(0, real.get(0));
++    many.set(1100, real.get(1)); // in the third chunk
++    db.jdbc.sql("UPDATE competency_score SET explanation_json = ? WHERE id = ?")
++        .params("{\"contributions\":" + many + "}", score).update();
++    Evidence e = controller.evidence(score, 0, 50);
++    assertThat(e.total()).isEqualTo(2);
++    assertThat(e.items()).extracting(Item::observationId).containsExactly(sql, test);
++    assertThat(e.items().get(1).contributions()).hasSize(1);
++    EvidenceController.In in = EvidenceController.in("c.id", many.subList(0, 1001));
++    assertThat(in.sql()).isEqualTo("(c.id IN (:in0) OR c.id IN (:in500) OR c.id IN (:in1000))");
++    assertThat(in.params().values()).extracting(List::size).containsExactly(500, 500, 1);
++    assertThat(EvidenceController.in("x", many.subList(0, 500)).sql()).isEqualTo("(x IN (:in0))");
++  }
++
+   @Test
+   void pagesOverObservationsAndAnEmptyPageStillReportsTheTotal() {
+     scored();
+diff --git a/backend/smg-app/src/test/java/com/smg/source/SourceApiTest.java b/backend/smg-app/src/test/java/com/smg/source/SourceApiTest.java
+index 5054df0..89e5dd2 100644
+--- a/backend/smg-app/src/test/java/com/smg/source/SourceApiTest.java
++++ b/backend/smg-app/src/test/java/com/smg/source/SourceApiTest.java
+@@ -320,14 +320,21 @@ class SourceApiTest {
+         .isEqualTo("team-a,b/c.d_e");
+     manage(put("/api/v1/sources/" + id + "/scope"), "{\"include\":[\"team-a\"],\"exclude\":[\"x\"]}")
+         .andExpect(status().isNoContent());
+-    assertThat(reasons("SOURCE_SCOPE_UPDATED", name)).containsExactly("projectInclude  -> team-a,b/c.d_e",
+-        "projectExclude  -> x", "projectInclude team-a,b/c.d_e -> team-a");
++    assertThat(reasons("SOURCE_SCOPE_UPDATED", name)).containsExactly(
++        "projectInclude 0 rules sha256:" + sha("") + " -> 2 rules sha256:" + sha("team-a,b/c.d_e"),
++        "projectExclude 0 rules sha256:" + sha("") + " -> 1 rules sha256:" + sha("x"),
++        "projectInclude 2 rules sha256:" + sha("team-a,b/c.d_e") + " -> 1 rules sha256:" + sha("team-a"));
+     // legacy hand-written setting (comma or newline separated, blanks) reads back as a clean list
+     jdbc.sql("UPDATE source_endpoint SET project_include = ' a , \n b,,' WHERE id = ?").param(id).update();
+     manage(get("/api/v1/sources/" + id)).andExpect(jsonPath("$.projectInclude.length()").value(2))
+         .andExpect(jsonPath("$.projectInclude[0]").value("a")).andExpect(jsonPath("$.projectInclude[1]").value("b"));
+     manage(put("/api/v1/sources/" + id + "/scope"), "{\"include\":[],\"exclude\":[\"x\"]}").andExpect(status().isNoContent());
+-    assertThat(reasons("SOURCE_SCOPE_UPDATED", name)).last().isEqualTo("projectInclude a,b -> ");
++    assertThat(reasons("SOURCE_SCOPE_UPDATED", name)).last()
++        .isEqualTo("projectInclude 2 rules sha256:" + sha("a,b") + " -> 0 rules sha256:" + sha(""));
++  }
++
++  static String sha(String joined) {
++    return com.smg.ingest.gitlab.GitLabCollector.digest("SHA-256", joined);
+   }
+ 
+   @Test
+@@ -338,9 +345,15 @@ class SourceApiTest {
+       manage(put(url), "{\"include\":[\"" + bad.replace("\\", "\\\\") + "\"],\"exclude\":[]}").andExpect(status().isBadRequest());
+       manage(put(url), "{\"include\":[],\"exclude\":[\"" + bad.replace("\\", "\\\\") + "\"]}").andExpect(status().isBadRequest());
+     }
+-    String long95 = "a".repeat(95);
+-    manage(put(url), "{\"include\":[\"" + long95 + "\",\"" + "b".repeat(95) + "\"],\"exclude\":[]}").andExpect(status().isBadRequest());
+-    manage(put(url), "{\"include\":[\"" + long95 + "\",\"" + "b".repeat(94) + "\"],\"exclude\":[]}").andExpect(status().isNoContent());
++    // the joined list must fit the 4000-character column: 19 rules of 200 plus one of 181 is exactly 4000
++    StringBuilder many = new StringBuilder();
++    for (int i = 0; i < 19; i++) {
++      many.append('"').append(String.valueOf((char) ('a' + i)).repeat(200)).append("\",");
++    }
++    manage(put(url), "{\"include\":[" + many + "\"" + "t".repeat(182) + "\"],\"exclude\":[]}").andExpect(status().isBadRequest());
++    manage(put(url), "{\"include\":[" + many + "\"" + "t".repeat(181) + "\"],\"exclude\":[]}").andExpect(status().isNoContent());
++    assertThat(jdbc.sql("SELECT LENGTH(project_include) FROM source_endpoint WHERE id = ?").param(id).query(Integer.class)
++        .single()).isEqualTo(4000);
+     manage(put(url), "{\"include\":[\"" + "a".repeat(201) + "\"],\"exclude\":[]}").andExpect(status().isBadRequest());
+     manage(put(url), "{\"include\":[null],\"exclude\":[]}").andExpect(status().isBadRequest());
+     manage(put(url), "{\"include\":[]}").andExpect(status().isBadRequest());
+diff --git a/backend/smg-app/src/test/java/com/smg/webhook/EvidenceSliceTest.java b/backend/smg-app/src/test/java/com/smg/webhook/EvidenceSliceTest.java
+index c6d3327..6625359 100644
+--- a/backend/smg-app/src/test/java/com/smg/webhook/EvidenceSliceTest.java
++++ b/backend/smg-app/src/test/java/com/smg/webhook/EvidenceSliceTest.java
+@@ -79,6 +79,7 @@ class EvidenceSliceTest {
+     private String reply(String path) throws IOException {
+       String when = Instant.now().minus(5, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS).toString();
+       return switch (path) {
++        case "/gl/api/v4/projects" -> "[{\"id\":" + GITLAB_PROJECT + ",\"path_with_namespace\":\"slice/app\"}]";
+         case "/gl/api/v4/projects/15/merge_requests" -> "[{\"id\":5001,\"iid\":7,\"state\":\"opened\",\"created_at\":\""
+             + when + "\",\"updated_at\":\"" + when + "\",\"author\":{\"id\":" + AUTHOR
+             + ",\"username\":\"ann\",\"name\":\"Ann Dev\"}}]";
+@@ -139,6 +140,7 @@ class EvidenceSliceTest {
+   @Autowired JdbcClient jdbc;
+   @Autowired WebhookSecrets secrets;
+   @Autowired WebhookDrain drain;
++  @Autowired com.smg.orchestration.DeltaScheduler scheduler;
+ 
+   static MockHttpServletRequestBuilder as(MockHttpServletRequestBuilder b, String permission) {
+     return b.with(user("admin").authorities((GrantedAuthority) () -> permission)).cookie(new Cookie("XSRF-TOKEN", "t"))
+@@ -176,10 +178,12 @@ class EvidenceSliceTest {
+     long gitlab = source("GITLAB", stubs.url() + "/gl");
+     long sonar = source("SONARQUBE", stubs.url() + "/sq");
+     secrets.set(gitlab, WebhookFixtures.SECRET, "admin");
+-    jdbc.sql("INSERT INTO gitlab_project (endpoint_id, gitlab_project_id, path_with_namespace, status) "
+-        + "VALUES (?, ?, 'slice/app', 'ACTIVE')").params(gitlab, GITLAB_PROJECT).update();
+-    jdbc.sql("INSERT INTO sonar_project_link (endpoint_id, gitlab_project_ref, sonar_project_key, created_by) "
+-        + "VALUES (?, 'slice/app', 'slice:app', (SELECT id FROM app_user WHERE username = 'slice-op'))").params(sonar).update();
++    assertThat(scheduler.discover()).isOne(); // the daily discovery tick reads the stubbed projects list
++    assertThat(jdbc.sql("SELECT status FROM gitlab_project WHERE endpoint_id = ? AND gitlab_project_id = ?")
++        .params(gitlab, GITLAB_PROJECT).query(String.class).single()).isEqualTo("ACTIVE");
++    mvc.perform(as(post("/api/v1/sources/" + sonar + "/sonar/links"), "MANAGE_SOURCES")
++        .content("{\"gitlabProjectRef\":\"slice/app\",\"sonarProjectKey\":\"slice:app\"}"))
++        .andExpect(status().isCreated());
+     // the pilot taxonomy and methodology (V11, V18) are DRAFT: activate them for this database
+     jdbc.sql("UPDATE taxonomy_version SET status = 'ACTIVE', active_slot = 1, activated_at = CURRENT_TIMESTAMP, "
+         + "approved_by = (SELECT id FROM app_user WHERE username = 'slice-op') WHERE status = 'DRAFT'").update();
+diff --git a/backend/smg-app/src/test/java/com/smg/webhook/WebhookApiTest.java b/backend/smg-app/src/test/java/com/smg/webhook/WebhookApiTest.java
+index 548068d..b3167bd 100644
+--- a/backend/smg-app/src/test/java/com/smg/webhook/WebhookApiTest.java
++++ b/backend/smg-app/src/test/java/com/smg/webhook/WebhookApiTest.java
+@@ -34,6 +34,7 @@ import org.springframework.test.context.ActiveProfiles;
+ import org.springframework.test.web.servlet.MockMvc;
+ import org.springframework.test.web.servlet.ResultActions;
+ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
++import tools.jackson.databind.json.JsonMapper;
+ 
+ /** T09: the unauthenticated webhook endpoint and secret provisioning over HTTP (threat row 9). */
+ @SpringBootTest(classes = com.smg.app.SmgApplication.class, properties = "smg.sources.allow-plaintext-http=true")
+@@ -78,8 +79,21 @@ class WebhookApiTest {
+     long ep = armed();
+     send(delivery(ep, family, SECRET)).andExpect(status().isAccepted()).andExpect(jsonPath("$.status").value("accepted"));
+     assertThat(count("endpoint_id = ? AND process_status = 'RECEIVED' AND external_project_id IS NOT NULL", ep)).isEqualTo(1);
+-    assertThat(jdbc.sql("SELECT payload_json FROM source_event WHERE endpoint_id = ?").param(ep).query(String.class).single())
+-        .isEqualTo(WebhookFixtures.payload(family));
++    assertThat(count("endpoint_id = ? AND object_ref IS NOT NULL", ep)).isEqualTo(1); // the body itself is not kept
++  }
++
++  @Test
++  void onlyTheObjectReferenceOfTheBodyIsKept() throws Exception {
++    long ep = armed();
++    for (String family : List.of("push", "merge-request", "note-merge-request", "job")) {
++      send(delivery(ep, family, SECRET)).andExpect(status().isAccepted());
++    }
++    assertThat(jdbc.sql("SELECT object_ref FROM source_event WHERE endpoint_id = ? ORDER BY id").param(ep)
++        .query(String.class).list()).containsExactly("da1560886d4f094c3e6c9ef40349f7d38b5d27d7", "16", "1244", "1977");
++    JsonMapper json = JsonMapper.builder().build();
++    assertThat(WebhookReceiver.objectRef(json.readTree("{\"object_attributes\":{\"iid\":\"\",\"id\":true},"
++        + "\"checkout_sha\":\"" + "a".repeat(129) + "\"}"))).isNull();
++    assertThat(WebhookReceiver.objectRef(json.readTree("{\"checkout_sha\":\"" + "a".repeat(128) + "\"}"))).hasSize(128);
+   }
+ 
+   @Test
+@@ -110,7 +124,7 @@ class WebhookApiTest {
+       root.setLevel(before);
+     }
+     assertThat(log.list.stream().map(ILoggingEvent::getFormattedMessage).toList()).noneMatch(m -> m.contains("whsec-"));
+-    assertThat(jdbc.sql("SELECT headers_json || payload_json FROM source_event WHERE endpoint_id = ?").param(ep)
++    assertThat(jdbc.sql("SELECT headers_json || COALESCE(object_ref, '') FROM source_event WHERE endpoint_id = ?").param(ep)
+         .query(String.class).single()).doesNotContain("whsec-").doesNotContain("Token");
+     assertThat(jdbc.sql("SELECT COUNT(*) FROM audit_event WHERE reason LIKE '%whsec-%' OR target_id LIKE '%whsec-%'")
+         .query(Long.class).single()).isZero();
+@@ -140,7 +154,7 @@ class WebhookApiTest {
+     assertThat(count("endpoint_id = ?", ep)).isZero();
+     assertThat(jdbc.sql("SELECT COUNT(*) FROM audit_event WHERE action = 'WEBHOOK_REJECTED' AND outcome = 'DENIED' "
+         + "AND category = 'SECURITY' AND target_id = ? AND reason = 'invalid token'").param(String.valueOf(ep))
+-        .query(Long.class).single()).isEqualTo(3);
++        .query(Long.class).single()).isEqualTo(1); // one row per client, endpoint and minute
+   }
+ 
+   @Test
+@@ -217,6 +231,16 @@ class WebhookApiTest {
+     assertThat(count("endpoint_id = ?", ep)).isEqualTo(1);
+   }
+ 
++  @Test
++  void theSameKeyOnAnotherEndpointIsANewEvent() throws Exception {
++    long a = armed();
++    long b = armed();
++    String body = "{\"project_id\":1,\"n\":\"" + UUID.randomUUID() + "\"}"; // body-hash key
++    send(post(a, headers("Push Hook", null), SECRET, body)).andExpect(status().isAccepted());
++    send(post(b, headers("Push Hook", null), SECRET, body)).andExpect(status().isAccepted());
++    assertThat(count("idempotency_key = ?", com.smg.ingest.gitlab.GitLabCollector.digest("SHA-256", body))).isEqualTo(2);
++  }
++
+   @Test
+   void keyFallsBackFromIdempotencyKeyToEventUuidToBodyHash() throws Exception {
+     long ep = armed();
+diff --git a/backend/smg-app/src/test/java/com/smg/webhook/WebhookDrainTest.java b/backend/smg-app/src/test/java/com/smg/webhook/WebhookDrainTest.java
+index 71fbfcb..851a39b 100644
+--- a/backend/smg-app/src/test/java/com/smg/webhook/WebhookDrainTest.java
++++ b/backend/smg-app/src/test/java/com/smg/webhook/WebhookDrainTest.java
+@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
+ import static org.mockito.ArgumentMatchers.any;
+ import static org.mockito.ArgumentMatchers.eq;
+ import static org.mockito.ArgumentMatchers.longThat;
++import static org.mockito.Mockito.doAnswer;
+ import static org.mockito.Mockito.doReturn;
+ import static org.mockito.Mockito.spy;
+ import static org.mockito.Mockito.never;
+@@ -15,6 +16,7 @@ import static org.mockito.Mockito.when;
+ 
+ import com.smg.assessment.RunService;
+ import com.smg.assessment.Selectors;
++import com.smg.ingest.gitlab.GitLabDiscovery;
+ import java.time.Clock;
+ import java.time.OffsetDateTime;
+ import java.util.List;
+@@ -39,6 +41,7 @@ class WebhookDrainTest {
+   @Autowired WebhookDrain drain;
+   @Autowired Clock clock;
+   @MockitoBean RunService runs;
++  @MockitoBean GitLabDiscovery discovery;
+ 
+   static Selectors only(long project) {
+     return new Selectors(null, Set.of(project), null, null, null, null, null, null, false);
+@@ -46,7 +49,7 @@ class WebhookDrainTest {
+ 
+   @BeforeEach
+   void clean() {
+-    reset(runs);
++    reset(runs, discovery);
+     jdbc.sql("DELETE FROM source_event").update(); // other classes share the database; this test owns the whole inbox
+   }
+ 
+@@ -66,7 +69,7 @@ class WebhookDrainTest {
+     OffsetDateTime now = OffsetDateTime.now(clock);
+     String key = UUID.randomUUID().toString();
+     jdbc.sql("INSERT INTO source_event (endpoint_id, idempotency_key, event_type, external_project_id, received_at, "
+-            + "headers_json, payload_json, process_status, status_at) VALUES (?, ?, 'PUSH', ?, ?, '{}', '{}', ?, ?)")
++            + "headers_json, process_status, status_at) VALUES (?, ?, 'PUSH', ?, ?, '{}', ?, ?)")
+         .params(endpoint, key, gitlabProject, now, status, statusAt == null ? now : statusAt).update();
+     return jdbc.sql("SELECT id FROM source_event WHERE idempotency_key = ?").param(key).query(Long.class).single();
+   }
+@@ -162,12 +165,30 @@ class WebhookDrainTest {
+     project(ep, inactive, "MISSING");
+     long none = event(ep, null);
+     long unknown = event(ep, GITLAB_IDS.incrementAndGet());
++    long unknown2 = event(ep, GITLAB_IDS.incrementAndGet());
+     long gone = event(ep, inactive);
+-    assertThat(drain.drain()).isEqualTo(3);
++    assertThat(drain.drain()).isEqualTo(4);
+     assertThat(row(none)).isEqualTo(new Row("IGNORED", "no project in payload"));
+     assertThat(row(unknown)).isEqualTo(new Row("IGNORED", "project not tracked"));
++    assertThat(row(unknown2)).isEqualTo(new Row("IGNORED", "project not tracked"));
+     assertThat(row(gone)).isEqualTo(new Row("IGNORED", "project not tracked"));
+     verify(runs, never()).start(any(), any(), any(), any());
++    verify(discovery, times(1)).refresh(ep); // once per endpoint and drain, and never for a known (MISSING) project
++  }
++
++  @Test
++  void anUnknownProjectIsDiscoveredAndThenSynced() {
++    long ep = endpoint();
++    long gl = GITLAB_IDS.incrementAndGet();
++    long[] created = new long[1];
++    doAnswer(i -> {
++      created[0] = project(ep, gl, "ACTIVE");
++      return 1;
++    }).when(discovery).refresh(ep);
++    long a = event(ep, gl);
++    assertThat(drain.drain()).isEqualTo(1);
++    assertThat(row(a).status()).isEqualTo("PROCESSED");
++    verify(runs).start(RunService.RunType.TARGETED_DELTA, null, only(created[0]), "webhook");
+   }
+ 
+   @Test
+@@ -201,7 +222,7 @@ class WebhookDrainTest {
+     project(ep, gl, "ACTIVE");
+     long lost = event(ep, gl);
+     long won = event(ep, gl);
+-    WebhookDrain racing = spy(new WebhookDrain(jdbc, runs, clock));
++    WebhookDrain racing = spy(new WebhookDrain(jdbc, runs, discovery, clock));
+     doReturn(false).when(racing).claim(eq(lost), any(), any());
+     assertThat(racing.drain()).isEqualTo(1);
+     assertThat(row(lost).status()).isEqualTo("RECEIVED");
+diff --git a/backend/smg-app/src/test/java/com/smg/webhook/WebhookLimiterTest.java b/backend/smg-app/src/test/java/com/smg/webhook/WebhookLimiterTest.java
+index 6be058b..e046f65 100644
+--- a/backend/smg-app/src/test/java/com/smg/webhook/WebhookLimiterTest.java
++++ b/backend/smg-app/src/test/java/com/smg/webhook/WebhookLimiterTest.java
+@@ -7,8 +7,11 @@ import static org.mockito.ArgumentMatchers.isNull;
+ import static org.mockito.Mockito.mock;
+ import static org.mockito.Mockito.times;
+ import static org.mockito.Mockito.verify;
++import static org.mockito.Mockito.verifyNoMoreInteractions;
+ 
+ import com.smg.audit.AuditService;
++import com.smg.audit.AuditService.Category;
++import com.smg.audit.AuditService.Outcome;
+ import java.time.Clock;
+ import java.time.Instant;
+ import java.time.ZoneOffset;
+@@ -27,34 +30,66 @@ class WebhookLimiterTest {
+ 
+   final Now clock = new Now();
+   final AuditService audit = mock(AuditService.class);
+-  final WebhookLimiter limiter = new WebhookLimiter(2, clock, audit);
++  final WebhookLimiter limiter = new WebhookLimiter(2, 3, clock, audit);
+ 
+   @Test
+   void windowAllowsLimitThenRejectsAndResetsExactlyAfterOneMinute() {
+-    assertThat(limiter.allow(1)).isTrue();
+-    assertThat(limiter.allow(1)).isTrue();
+-    assertThat(limiter.allow(1)).isFalse();
++    assertThat(limiter.allow("a", 1)).isTrue();
++    assertThat(limiter.allow("b", 1)).isTrue();
++    assertThat(limiter.allow("c", 1)).isFalse();
+     clock.ms += 59_999;
+-    assertThat(limiter.allow(1)).isFalse();
++    assertThat(limiter.allow("d", 1)).isFalse();
+     clock.ms += 1;
+-    assertThat(limiter.allow(1)).isTrue();
+-    assertThat(limiter.allow(1)).isTrue();
+-    assertThat(limiter.allow(1)).isFalse();
++    assertThat(limiter.allow("e", 1)).isTrue();
++    assertThat(limiter.allow("f", 1)).isTrue();
++    assertThat(limiter.allow("g", 1)).isFalse();
+   }
+ 
+   @Test
+   void endpointsHaveSeparateBudgetsAndOnlyTheFirstRejectionOfAWindowIsAudited() {
+-    limiter.allow(1);
+-    limiter.allow(1);
+-    limiter.allow(1);
+-    limiter.allow(1);
+-    limiter.allow(1);
+-    assertThat(limiter.allow(2)).isTrue();
++    for (int i = 0; i < 5; i++) {
++      limiter.allow("ip" + i, 1);
++    }
++    assertThat(limiter.allow("x", 2)).isTrue();
+     verify(audit, times(1)).record(any(), eq("WEBHOOK_RATE_LIMITED"), any(), isNull(), eq("ENDPOINT"), eq("1"), isNull());
+     clock.ms += 60_000;
+-    limiter.allow(1);
+-    limiter.allow(1);
+-    limiter.allow(1);
++    limiter.allow("y", 1);
++    limiter.allow("y", 1);
++    limiter.allow("z", 1);
+     verify(audit, times(2)).record(any(), eq("WEBHOOK_RATE_LIMITED"), any(), isNull(), eq("ENDPOINT"), eq("1"), isNull());
+   }
++
++  @Test
++  void oneClientIsCappedAcrossEndpointIds() {
++    assertThat(limiter.allow("spray", 10)).isTrue();
++    assertThat(limiter.allow("spray", 11)).isTrue();
++    assertThat(limiter.allow("spray", 12)).isTrue();
++    assertThat(limiter.allow("spray", 13)).isFalse(); // the fourth endpoint id still has budget, the client has none
++    assertThat(limiter.allow("spray", 14)).isFalse();
++    assertThat(limiter.allow("other", 13)).isTrue();
++    verify(audit, times(1)).record(Category.SECURITY, "WEBHOOK_RATE_LIMITED", Outcome.DENIED, null, "CLIENT", "spray",
++        null);
++  }
++
++  @Test
++  void badTokensAreAuditedOncePerClientEndpointAndWindowWithTheSuppressedCount() {
++    limiter.rejected("ip", 1);
++    limiter.rejected("ip", 1);
++    limiter.rejected("ip", 1);
++    limiter.rejected("ip", 2);
++    limiter.rejected("ip2", 1);
++    verify(audit, times(2)).record(Category.SECURITY, "WEBHOOK_REJECTED", Outcome.DENIED, null, "ENDPOINT", "1",
++        "invalid token");
++    verify(audit, times(3)).record(any(), any(), any(), any(), any(), any(), eq("invalid token"));
++    clock.ms += 59_999;
++    limiter.rejected("ip", 1);
++    verifyNoMoreInteractions(audit);
++    clock.ms += 1;
++    limiter.rejected("ip", 1);
++    verify(audit).record(Category.SECURITY, "WEBHOOK_REJECTED", Outcome.DENIED, null, "ENDPOINT", "1",
++        "invalid token (3 more suppressed)");
++    clock.ms += 60_000;
++    limiter.rejected("ip", 1);
++    verify(audit, times(4)).record(any(), any(), any(), any(), any(), any(), eq("invalid token"));
++  }
+ }
+diff --git a/backend/smg-db/src/main/resources/db/migration/V25__r2_fixes.sql b/backend/smg-db/src/main/resources/db/migration/V25__r2_fixes.sql
+new file mode 100644
+index 0000000..3e9d818
+--- /dev/null
++++ b/backend/smg-db/src/main/resources/db/migration/V25__r2_fixes.sql
+@@ -0,0 +1,25 @@
++-- R2-fix (R2 findings #7, #8, #9, #10). Pre-release: a deployed link whose path matches no single discovered GitLab
++-- project fails the NOT NULL step on purpose, so it is re-created by hand rather than silently dropped.
++
++-- #8: a Sonar link resolves by the GitLab project row (keyed by GitLab's numeric id), so a rename keeps it. One link
++-- per GitLab project and Sonar endpoint.
++ALTER TABLE sonar_project_link ADD project_id NUMBER(19);
++UPDATE sonar_project_link l SET project_id = (SELECT MIN(g.id) FROM gitlab_project g
++  WHERE g.path_with_namespace = l.gitlab_project_ref HAVING COUNT(*) = 1);
++ALTER TABLE sonar_project_link MODIFY project_id NOT NULL;
++ALTER TABLE sonar_project_link ADD CONSTRAINT fk_sonar_link_project FOREIGN KEY (project_id) REFERENCES gitlab_project (id);
++ALTER TABLE sonar_project_link DROP CONSTRAINT uq_sonar_link_ref;
++ALTER TABLE sonar_project_link ADD CONSTRAINT uq_sonar_link_project UNIQUE (endpoint_id, project_id);
++CREATE INDEX ix_sonar_link_project ON sonar_project_link (project_id);
++
++-- #7: MISSING = the linked Sonar project was deleted or the token lost access (DRD §12). Its evidence stays, flagged.
++ALTER TABLE sonar_project_link DROP CONSTRAINT ck_sonar_link_status;
++ALTER TABLE sonar_project_link ADD CONSTRAINT ck_sonar_link_status CHECK (status IN ('ACTIVE', 'MISSING'));
++
++-- #9: the raw webhook body is no longer kept; only the routing fields (event type, project id, object reference).
++ALTER TABLE source_event DROP COLUMN payload_json;
++ALTER TABLE source_event ADD object_ref VARCHAR2(128 CHAR);
++
++-- #10: idempotency keys (and the body-hash fallback) are unique per endpoint, not globally.
++ALTER TABLE source_event DROP CONSTRAINT uq_source_event_key;
++ALTER TABLE source_event ADD CONSTRAINT uq_source_event_key UNIQUE (endpoint_id, idempotency_key);
+diff --git a/backend/smg-db/src/test/java/com/smg/db/MigrationTest.java b/backend/smg-db/src/test/java/com/smg/db/MigrationTest.java
+index d4a5cd1..b3e90f2 100644
+--- a/backend/smg-db/src/test/java/com/smg/db/MigrationTest.java
++++ b/backend/smg-db/src/test/java/com/smg/db/MigrationTest.java
+@@ -228,17 +228,25 @@ class MigrationTest {
+     try (Connection c = connect(); Statement s = c.createStatement()) {
+       s.executeUpdate(USER_ROW);
+       s.executeUpdate("INSERT INTO source_endpoint (id, kind, name, base_url) VALUES (900001, 'SONARQUBE', 'sq', 'https://sq')");
+-      s.executeUpdate("INSERT INTO sonar_project_link (endpoint_id, gitlab_project_ref, sonar_project_key, created_by) "
+-          + "VALUES (900001, 'g/a', 'k:a', 900001)");
++      s.executeUpdate("INSERT INTO source_endpoint (id, kind, name, base_url) VALUES (900002, 'GITLAB', 'gl', 'https://gl')");
++      s.executeUpdate("INSERT INTO gitlab_project (id, endpoint_id, gitlab_project_id, path_with_namespace, status) "
++          + "VALUES (900001, 900002, 1, 'g/a', 'ACTIVE')");
++      s.executeUpdate("INSERT INTO gitlab_project (id, endpoint_id, gitlab_project_id, path_with_namespace, status) "
++          + "VALUES (900002, 900002, 2, 'g/b', 'ACTIVE')");
++      s.executeUpdate("INSERT INTO sonar_project_link (endpoint_id, gitlab_project_ref, project_id, sonar_project_key, "
++          + "created_by) VALUES (900001, 'g/a', 900001, 'k:a', 900001)");
++      s.executeUpdate("UPDATE sonar_project_link SET status = 'MISSING' WHERE endpoint_id = 900001");
+       s.executeUpdate("INSERT INTO sonar_capability (endpoint_id, capability, status, server_version, edition) "
+           + "VALUES (900001, 'ISSUES', 'AVAILABLE', '10.0', 'COMMUNITY')");
+       s.executeUpdate("INSERT INTO sonar_coverage (endpoint_id, project_key, evidence, status, object_count) "
+           + "VALUES (900001, 'k:a', 'ISSUES', 'PARTIAL', 0)");
+       for (String sql : List.of(
+-          "INSERT INTO sonar_project_link (endpoint_id, gitlab_project_ref, sonar_project_key, created_by) VALUES (900001, 'g/a', 'k:b', 900001)",
+-          "INSERT INTO sonar_project_link (endpoint_id, gitlab_project_ref, sonar_project_key, created_by) VALUES (900001, 'g/b', 'k:a', 900001)",
+-          "INSERT INTO sonar_project_link (endpoint_id, gitlab_project_ref, sonar_project_key, created_by) VALUES (424242, 'g/c', 'k:c', 900001)",
+-          "INSERT INTO sonar_project_link (endpoint_id, gitlab_project_ref, sonar_project_key, status, created_by) VALUES (900001, 'g/d', 'k:d', 'ENDED', 900001)",
++          "INSERT INTO sonar_project_link (endpoint_id, gitlab_project_ref, project_id, sonar_project_key, created_by) VALUES (900001, 'g/a2', 900001, 'k:b', 900001)",
++          "INSERT INTO sonar_project_link (endpoint_id, gitlab_project_ref, project_id, sonar_project_key, created_by) VALUES (900001, 'g/b', 900002, 'k:a', 900001)",
++          "INSERT INTO sonar_project_link (endpoint_id, gitlab_project_ref, project_id, sonar_project_key, created_by) VALUES (424242, 'g/c', 900002, 'k:c', 900001)",
++          "INSERT INTO sonar_project_link (endpoint_id, gitlab_project_ref, project_id, sonar_project_key, created_by) VALUES (900001, 'g/c', 424242, 'k:c', 900001)",
++          "INSERT INTO sonar_project_link (endpoint_id, gitlab_project_ref, sonar_project_key, created_by) VALUES (900001, 'g/b', 'k:c', 900001)",
++          "INSERT INTO sonar_project_link (endpoint_id, gitlab_project_ref, project_id, sonar_project_key, status, created_by) VALUES (900001, 'g/b', 900002, 'k:d', 'ENDED', 900001)",
+           "INSERT INTO sonar_capability (endpoint_id, capability, status, server_version, edition) VALUES (900001, 'ISSUES', 'AVAILABLE', '1', 'C')",
+           "INSERT INTO sonar_capability (endpoint_id, capability, status, server_version, edition) VALUES (900001, 'X', 'MAYBE', '1', 'C')",
+           "INSERT INTO sonar_coverage (endpoint_id, project_key, evidence, status, object_count) VALUES (900001, 'k:a', 'ISSUES', 'AVAILABLE', 0)",
+diff --git a/docs/execution/reports/R2-fix.md b/docs/execution/reports/R2-fix.md
+new file mode 100644
+index 0000000..9328fe1
+--- /dev/null
++++ b/docs/execution/reports/R2-fix.md
+@@ -0,0 +1,17 @@
++Task: R2-fix · Parent: R2 · Status: DONE, awaiting gate · Code head: 65304c8
++Tests: scoped PIT 100% and JaCoCo 0 missed on touched classes; smg-app suite green (998, before the final SonarClient refactor, re-tested alone); shared-DB classes pass in both orders. Acceptance 13/13.
++
++1. Fixed. `GitLabDiscovery.refresh` runs on run open (not TARGETED_DELTA), on refresh, on `startScheduled`, on a daily `DeltaScheduler.discover` tick (`smg.gitlab.discovery-cron`, default 03:17), and in the drain for unknown webhook projects. Best effort: an unreadable endpoint keeps its rows. EvidenceSliceTest discovers from the stub.
++2. Fixed. A merged non-squash MR stores its commits as COMMIT objects. A COMMIT is stored once per SHA.
++3. Fixed. `smg.sonar.issue-overlap` (PT1H); the cursor never moves back.
++4. Fixed. Per-IP window (`smg.webhook.client-rate-limit-per-minute`, 3000) runs before the secret lookup. One bad-token audit per (IP, endpoint, minute), counting suppressed ones.
++5. Fixed. OR-ed IN lists of 500 or fewer; LEFT JOIN of the GitLab project and the Sonar link.
++6. Fixed. 4000-character column bound; audit logs the count and SHA-256.
++7. Fixed. Sonar 429 is retried (capped). 404, or 401/403 on a project that worked before, gives FAILED coverage, a MISSING link (V25) and `sourceAvailable=false`.
++8. Fixed. Links resolve to `gitlab_project.id`, UNIQUE(endpoint_id, project_id) (V25).
++9. Fixed. The body is dropped; `object_ref` is kept.
++10. Fixed. UNIQUE(endpoint_id, idempotency_key) (V25).
++11. Fixed. 12. Fixed. 13. Fixed (runbook).
++
++NEW_TASK_REQUEST: Bound MR-revision payload size (R2 #9, part 1). Parent R2; deps T07; impact DRD §5.3 growth; evidence: size test; effort M.
++Risk: V25 fails on a link matching no single discovered project path (pre-release, intended).
+diff --git a/docs/runbooks/webhooks.md b/docs/runbooks/webhooks.md
+index 379b8da..93fce50 100644
+--- a/docs/runbooks/webhooks.md
++++ b/docs/runbooks/webhooks.md
+@@ -28,14 +28,14 @@ Project, Settings, Webhooks, Add new webhook:
+ | 200 `duplicate` | same `Idempotency-Key` (else `X-Gitlab-Event-UUID`, else body hash) already stored; no new row |
+ | 401 | wrong, missing or unconfigured token, unknown or disabled endpoint (audited `WEBHOOK_REJECTED`) |
+ | 403 | plain HTTP |
+-| 413 / 400 / 429 | body over `smg.webhook.max-body-bytes` (1 MiB), body not a JSON object, over `smg.webhook.rate-limit-per-minute` (600 per endpoint) |
++| 413 / 400 / 429 | body over `smg.webhook.max-body-bytes` (1 MiB), body not a JSON object, over `smg.webhook.rate-limit-per-minute` (600 per endpoint) or `smg.webhook.client-rate-limit-per-minute` (3000 per client IP) |
+ 
+ Operators can inspect the inbox with `GET /api/v1/sources/{SOURCE_ID}/webhook-events?limit=50` (status, reason, no payload).
+ 
+ ## 5. HTTPS and firewall path
+ - GitLab server to SMG: TCP 443 (or the reverse proxy's port) must be open from the GitLab host(s) to the SMG host or its OpenShift route. GitLab blocks webhooks to local addresses by default: an admin must allow it (Admin, Settings, Network, Outbound requests: allow requests to the local network, or list the SMG host).
+-- Terminate TLS at SMG or at a reverse proxy/route. Behind a proxy set `server.forward-headers-strategy=framework` and forward `X-Forwarded-Proto`, otherwise SMG sees http and answers 403.
+-- Behind a proxy the rate limit is per endpoint id, not per client IP, so it is unaffected.
++- Terminate TLS at SMG or at a reverse proxy/route. Behind a proxy set `server.forward-headers-strategy=framework` and forward `X-Forwarded-Proto`, otherwise SMG sees http and answers 403. Forwarded headers are trusted only when SMG is reachable through the router or reverse proxy alone: block direct access to the pod or host port, or a client can forge `X-Forwarded-Proto` and `X-Forwarded-For`.
++- The per-client limit and the bad-token audit (one row per client IP, endpoint and minute, counting the suppressed ones) use the client IP that the proxy forwards; without `forward-headers-strategy` every hook shares the proxy's IP, so raise `smg.webhook.client-rate-limit-per-minute` to cover all hooks.
+ - Do not expose `/api/v1/webhooks/gitlab/*` more widely than needed; restrict the source to the GitLab hosts at the firewall.
+ 
+ ## 6. Verify (T09-ENV)

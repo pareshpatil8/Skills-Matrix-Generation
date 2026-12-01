@@ -1,0 +1,2149 @@
+diff --git a/api/openapi.json b/api/openapi.json
+index adc6ab6..f4e0fe5 100644
+--- a/api/openapi.json
++++ b/api/openapi.json
+@@ -2032,6 +2032,96 @@
+         }
+       }
+     },
++    "/api/v1/snapshots" : {
++      "get" : {
++        "tags" : [ "publication-controller" ],
++        "operationId" : "snapshots",
++        "parameters" : [ {
++          "name" : "page",
++          "in" : "query",
++          "required" : false,
++          "schema" : {
++            "type" : "integer",
++            "format" : "int32",
++            "default" : 0,
++            "maximum" : 1000000,
++            "minimum" : 0
++          }
++        }, {
++          "name" : "size",
++          "in" : "query",
++          "required" : false,
++          "schema" : {
++            "type" : "integer",
++            "format" : "int32",
++            "default" : 50,
++            "maximum" : 200,
++            "minimum" : 1
++          }
++        } ],
++        "responses" : {
++          "200" : {
++            "description" : "OK",
++            "content" : {
++              "*/*" : {
++                "schema" : {
++                  "$ref" : "#/components/schemas/PageSnapshot"
++                }
++              }
++            }
++          }
++        }
++      }
++    },
++    "/api/v1/snapshots/{id}/results" : {
++      "get" : {
++        "tags" : [ "publication-controller" ],
++        "operationId" : "snapshotResults",
++        "parameters" : [ {
++          "name" : "id",
++          "in" : "path",
++          "required" : true,
++          "schema" : {
++            "type" : "integer",
++            "format" : "int64"
++          }
++        }, {
++          "name" : "page",
++          "in" : "query",
++          "required" : false,
++          "schema" : {
++            "type" : "integer",
++            "format" : "int32",
++            "default" : 0,
++            "maximum" : 1000000,
++            "minimum" : 0
++          }
++        }, {
++          "name" : "size",
++          "in" : "query",
++          "required" : false,
++          "schema" : {
++            "type" : "integer",
++            "format" : "int32",
++            "default" : 50,
++            "maximum" : 200,
++            "minimum" : 1
++          }
++        } ],
++        "responses" : {
++          "200" : {
++            "description" : "OK",
++            "content" : {
++              "*/*" : {
++                "schema" : {
++                  "$ref" : "#/components/schemas/PageResult"
++                }
++              }
++            }
++          }
++        }
++      }
++    },
+     "/api/v1/runs/{runId}/status" : {
+       "get" : {
+         "tags" : [ "event-controller" ],
+@@ -2060,6 +2150,114 @@
+         }
+       }
+     },
++    "/api/v1/runs/{id}/results" : {
++      "get" : {
++        "tags" : [ "publication-controller" ],
++        "operationId" : "runResults",
++        "parameters" : [ {
++          "name" : "id",
++          "in" : "path",
++          "required" : true,
++          "schema" : {
++            "type" : "integer",
++            "format" : "int64"
++          }
++        }, {
++          "name" : "page",
++          "in" : "query",
++          "required" : false,
++          "schema" : {
++            "type" : "integer",
++            "format" : "int32",
++            "default" : 0,
++            "maximum" : 1000000,
++            "minimum" : 0
++          }
++        }, {
++          "name" : "size",
++          "in" : "query",
++          "required" : false,
++          "schema" : {
++            "type" : "integer",
++            "format" : "int32",
++            "default" : 50,
++            "maximum" : 200,
++            "minimum" : 1
++          }
++        } ],
++        "responses" : {
++          "200" : {
++            "description" : "OK",
++            "content" : {
++              "*/*" : {
++                "schema" : {
++                  "$ref" : "#/components/schemas/RunResults"
++                }
++              }
++            }
++          }
++        }
++      }
++    },
++    "/api/v1/profiles/current" : {
++      "get" : {
++        "tags" : [ "publication-controller" ],
++        "operationId" : "current",
++        "parameters" : [ {
++          "name" : "developerId",
++          "in" : "query",
++          "required" : false,
++          "schema" : {
++            "type" : "integer",
++            "format" : "int64",
++            "exclusiveMinimum" : 0
++          }
++        }, {
++          "name" : "competencyId",
++          "in" : "query",
++          "required" : false,
++          "schema" : {
++            "type" : "integer",
++            "format" : "int64",
++            "exclusiveMinimum" : 0
++          }
++        }, {
++          "name" : "page",
++          "in" : "query",
++          "required" : false,
++          "schema" : {
++            "type" : "integer",
++            "format" : "int32",
++            "default" : 0,
++            "maximum" : 1000000,
++            "minimum" : 0
++          }
++        }, {
++          "name" : "size",
++          "in" : "query",
++          "required" : false,
++          "schema" : {
++            "type" : "integer",
++            "format" : "int32",
++            "default" : 50,
++            "maximum" : 200,
++            "minimum" : 1
++          }
++        } ],
++        "responses" : {
++          "200" : {
++            "description" : "OK",
++            "content" : {
++              "*/*" : {
++                "schema" : {
++                  "$ref" : "#/components/schemas/PageCurrent"
++                }
++              }
++            }
++          }
++        }
++      }
++    },
+     "/api/v1/ops/orchestration" : {
+       "get" : {
+         "tags" : [ "ops-controller" ],
+@@ -3366,6 +3564,53 @@
+           }
+         }
+       },
++      "JsonNode" : { },
++      "PageSnapshot" : {
++        "type" : "object",
++        "properties" : {
++          "items" : {
++            "type" : "array",
++            "items" : {
++              "$ref" : "#/components/schemas/Snapshot"
++            }
++          },
++          "total" : {
++            "type" : "integer",
++            "format" : "int64"
++          },
++          "page" : {
++            "type" : "integer",
++            "format" : "int32"
++          },
++          "size" : {
++            "type" : "integer",
++            "format" : "int32"
++          }
++        }
++      },
++      "PageResult" : {
++        "type" : "object",
++        "properties" : {
++          "items" : {
++            "type" : "array",
++            "items" : {
++              "$ref" : "#/components/schemas/Result"
++            }
++          },
++          "total" : {
++            "type" : "integer",
++            "format" : "int64"
++          },
++          "page" : {
++            "type" : "integer",
++            "format" : "int32"
++          },
++          "size" : {
++            "type" : "integer",
++            "format" : "int32"
++          }
++        }
++      },
+       "RunStatus" : {
+         "type" : "object",
+         "properties" : {
+@@ -3389,6 +3634,89 @@
+           }
+         }
+       },
++      "RunResults" : {
++        "type" : "object",
++        "properties" : {
++          "runId" : {
++            "type" : "integer",
++            "format" : "int64"
++          },
++          "scopeKey" : {
++            "type" : "string"
++          },
++          "executionState" : {
++            "type" : "string"
++          },
++          "publicationState" : {
++            "type" : "string"
++          },
++          "provisional" : {
++            "type" : "boolean"
++          },
++          "coverage" : {
++            "$ref" : "#/components/schemas/JsonNode"
++          },
++          "results" : {
++            "$ref" : "#/components/schemas/PageResult"
++          }
++        }
++      },
++      "Current" : {
++        "type" : "object",
++        "properties" : {
++          "result" : {
++            "$ref" : "#/components/schemas/Result"
++          },
++          "runId" : {
++            "type" : "integer",
++            "format" : "int64"
++          },
++          "publicationState" : {
++            "type" : "string"
++          },
++          "provisional" : {
++            "type" : "boolean"
++          },
++          "coverage" : {
++            "$ref" : "#/components/schemas/JsonNode"
++          },
++          "sourceWatermark" : {
++            "type" : "string",
++            "format" : "date-time"
++          },
++          "analysisWatermark" : {
++            "type" : "string",
++            "format" : "date-time"
++          },
++          "publishedWatermark" : {
++            "type" : "string",
++            "format" : "date-time"
++          }
++        }
++      },
++      "PageCurrent" : {
++        "type" : "object",
++        "properties" : {
++          "items" : {
++            "type" : "array",
++            "items" : {
++              "$ref" : "#/components/schemas/Current"
++            }
++          },
++          "total" : {
++            "type" : "integer",
++            "format" : "int64"
++          },
++          "page" : {
++            "type" : "integer",
++            "format" : "int32"
++          },
++          "size" : {
++            "type" : "integer",
++            "format" : "int32"
++          }
++        }
++      },
+       "Developer" : {
+         "type" : "object",
+         "properties" : {
+@@ -3615,7 +3943,6 @@
+           }
+         }
+       },
+-      "JsonNode" : { },
+       "Method" : {
+         "type" : "object",
+         "properties" : {
+diff --git a/backend/smg-app/src/main/java/com/smg/assessment/RunService.java b/backend/smg-app/src/main/java/com/smg/assessment/RunService.java
+index 99cbba2..bf7257d 100644
+--- a/backend/smg-app/src/main/java/com/smg/assessment/RunService.java
++++ b/backend/smg-app/src/main/java/com/smg/assessment/RunService.java
+@@ -49,12 +49,6 @@ public class RunService {
+       Set<Long> projects) {
+   }
+ 
+-  private record TaskRow(String state, String deferredReason, String subscription) {
+-    boolean finished() {
+-      return Set.of("SUCCEEDED", "FAILED_TERMINAL", "QUARANTINED", "CANCELED").contains(state);
+-    }
+-  }
+-
+   private final JdbcClient jdbc;
+   private final TransactionTemplate tx;
+   private final AuditService audit;
+@@ -126,36 +120,9 @@ public class RunService {
+     return id;
+   }
+ 
+-  /** Derives the run's execution state from its tasks, stores and returns it. */
++  /** Derives the run's execution state from its tasks (CR-08, {@link RunStates}), stores and returns it. */
+   public String state(long runId) {
+-    List<TaskRow> rows = jdbc.sql("SELECT t.state, t.deferred_reason, s.status AS subscription FROM task_subscriber s "
+-        + "JOIN analysis_task t ON t.id = s.task_id WHERE s.run_id = ?").param(runId).query(TaskRow.class).list();
+-    String state = derive(rows);
+-    if (jdbc.sql("UPDATE assessment_run SET execution_state = ? WHERE id = ?").params(state, runId).update() == 0) {
+-      throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown run");
+-    }
+-    return state;
+-  }
+-
+-  static String derive(List<TaskRow> rows) {
+-    if (rows.isEmpty()) {
+-      return "QUEUED";
+-    }
+-    List<TaskRow> live = rows.stream().filter(r -> r.subscription().equals("ACTIVE")).toList();
+-    if (live.isEmpty()) {
+-      return "CANCELLED";
+-    }
+-    List<TaskRow> open = live.stream().filter(r -> !r.finished()).toList();
+-    if (!open.isEmpty()) {
+-      if (open.stream().allMatch(r -> r.deferredReason() != null && r.state().equals("RETRY_WAIT"))) {
+-        return "WAITING_EXTERNAL";
+-      }
+-      boolean untouched = open.size() == live.size()
+-          && open.stream().allMatch(r -> r.state().equals("PENDING") || r.state().equals("READY"));
+-      return untouched ? "QUEUED" : "RUNNING";
+-    }
+-    long ok = live.stream().filter(r -> r.state().equals("SUCCEEDED")).count();
+-    return ok == live.size() ? "SUCCEEDED" : ok > 0 ? "SUCCEEDED_WITH_LIMITATIONS" : "FAILED";
++    return RunStates.of(jdbc, runId).state();
+   }
+ 
+   /**
+@@ -248,9 +215,10 @@ public class RunService {
+         : run.windowFrom().toInstant());
+     Set<Long> collection = run.projects().stream()
+         .map(p -> collector.submit(run.id(), p, window, run.cutoff().toInstant())).collect(Collectors.toSet());
+-    long extract = extraction.submit(run.id(), Set.of(attribution.submit(run.id(), collection)));
++    extraction.submit(run.id(), Set.of(attribution.submit(run.id(), collection)));
+     if (run.methodology() != null) {
+-      scoring.submit(run.id(), run.methodology(), Set.of(extract));
++      // No task dependency: SCORE waits until every other task of the run is terminal, failed ones included (CR-08).
++      scoring.submit(run.id(), run.methodology(), Set.of());
+     }
+   }
+ 
+diff --git a/backend/smg-app/src/main/java/com/smg/assessment/RunStates.java b/backend/smg-app/src/main/java/com/smg/assessment/RunStates.java
+new file mode 100644
+index 0000000..51ed9ae
+--- /dev/null
++++ b/backend/smg-app/src/main/java/com/smg/assessment/RunStates.java
+@@ -0,0 +1,92 @@
++package com.smg.assessment;
++
++import java.util.LinkedHashMap;
++import java.util.List;
++import java.util.Map;
++import java.util.Set;
++import java.util.TreeMap;
++import org.springframework.http.HttpStatus;
++import org.springframework.jdbc.core.simple.JdbcClient;
++import org.springframework.web.server.ResponseStatusException;
++
++/**
++ * CR-08 run completion, derived from the run's task states (never from a client). Once every live task is terminal:
++ * SUCCEEDED when all succeeded and every frozen project was fully collected; SUCCEEDED_WITH_LIMITATIONS when some work
++ * succeeded but tasks or sources are limited; FAILED when none of the run's work (tasks other than SCORE, or SCORE for
++ * a run that has nothing else) succeeded; CANCELLED without live subscriptions. Open work gives QUEUED, RUNNING or
++ * WAITING_EXTERNAL; SCORE waiting for the run's own work is not an external wait.
++ */
++public interface RunStates {
++  /** The derived state with its coverage: what failed (task types) and which sources are limited. */
++  record Completion(String state, int tasks, int succeeded, Map<String, Long> failedTasks,
++      List<String> limitedSources) {
++    /** SUCCEEDED or SUCCEEDED_WITH_LIMITATIONS: results may be published and snapshotted. */
++    public boolean complete() {
++      return state.startsWith("SUCCEEDED");
++    }
++
++    public String coverageJson() {
++      Map<String, Object> c = new LinkedHashMap<>();
++      c.put("executionState", state);
++      c.put("tasks", tasks);
++      c.put("succeeded", succeeded);
++      c.put("failedTasks", failedTasks);
++      c.put("limitedSources", limitedSources);
++      return ProfileService.JSON.writeValueAsString(c);
++    }
++  }
++
++  record TaskRow(String taskType, String state, String deferredReason, String subscription) {
++    boolean finished() {
++      return Set.of("SUCCEEDED", "FAILED_TERMINAL", "QUARANTINED", "CANCELED").contains(state);
++    }
++
++    boolean score() {
++      return taskType.equals("SCORE");
++    }
++  }
++
++  /** Derives the run's state, stores it on the run and returns it with its coverage; unknown run: 404. */
++  static Completion of(JdbcClient jdbc, long runId) {
++    List<TaskRow> rows = jdbc.sql("SELECT t.task_type, t.state, t.deferred_reason, s.status AS subscription "
++        + "FROM task_subscriber s JOIN analysis_task t ON t.id = s.task_id WHERE s.run_id = ?").param(runId)
++        .query(TaskRow.class).list();
++    List<String> limited = jdbc.sql("SELECT g.path_with_namespace || ' ' || c.item || ' ' || c.status "
++        + "FROM collection_coverage c JOIN run_scope_project p ON p.project_id = c.project_id "
++        + "JOIN gitlab_project g ON g.id = c.project_id WHERE p.run_id = ? AND c.status <> 'COLLECTED' "
++        + "ORDER BY g.path_with_namespace, c.item").param(runId).query(String.class).list();
++    List<TaskRow> live = rows.stream().filter(r -> r.subscription().equals("ACTIVE")).toList();
++    Map<String, Long> failed = new TreeMap<>();
++    live.stream().filter(r -> r.finished() && !r.state().equals("SUCCEEDED"))
++        .forEach(r -> failed.merge(r.taskType(), 1L, Long::sum));
++    int ok = (int) live.stream().filter(r -> r.state().equals("SUCCEEDED")).count();
++    Completion c = new Completion(derive(rows, live, ok, limited.isEmpty()), live.size(), ok, failed, limited);
++    if (jdbc.sql("UPDATE assessment_run SET execution_state = ? WHERE id = ?").params(c.state(), runId).update() == 0) {
++      throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown run");
++    }
++    return c;
++  }
++
++  private static String derive(List<TaskRow> rows, List<TaskRow> live, int ok, boolean fullyCollected) {
++    if (rows.isEmpty()) {
++      return "QUEUED";
++    }
++    if (live.isEmpty()) {
++      return "CANCELLED";
++    }
++    List<TaskRow> open = live.stream().filter(r -> !r.finished()).toList();
++    if (!open.isEmpty()) {
++      List<TaskRow> openWork = open.stream().filter(r -> !r.score()).toList();
++      if (!openWork.isEmpty()
++          && openWork.stream().allMatch(r -> r.deferredReason() != null && r.state().equals("RETRY_WAIT"))) {
++        return "WAITING_EXTERNAL";
++      }
++      boolean untouched = open.size() == live.size()
++          && open.stream().allMatch(r -> r.state().equals("PENDING") || r.state().equals("READY"));
++      return untouched ? "QUEUED" : "RUNNING";
++    }
++    List<TaskRow> work = live.stream().filter(r -> !r.score()).toList();
++    boolean anyWork = (work.isEmpty() ? live : work).stream().anyMatch(r -> r.state().equals("SUCCEEDED"));
++    return ok == live.size() && fullyCollected ? "SUCCEEDED" : anyWork ? "SUCCEEDED_WITH_LIMITATIONS" : "FAILED";
++  }
++}
+diff --git a/backend/smg-app/src/main/java/com/smg/publication/Publication.java b/backend/smg-app/src/main/java/com/smg/publication/Publication.java
+new file mode 100644
+index 0000000..96cc085
+--- /dev/null
++++ b/backend/smg-app/src/main/java/com/smg/publication/Publication.java
+@@ -0,0 +1,126 @@
++package com.smg.publication;
++
++import com.smg.assessment.RunStates;
++import com.smg.assessment.Selectors;
++import com.smg.events.Outbox;
++import java.time.Clock;
++import java.time.LocalDateTime;
++import java.time.OffsetDateTime;
++import java.time.ZoneOffset;
++import java.util.List;
++import java.util.Objects;
++import java.util.Optional;
++import javax.sql.DataSource;
++import org.springframework.jdbc.core.simple.JdbcClient;
++import org.springframework.jdbc.support.GeneratedKeyHolder;
++import org.springframework.jdbc.support.KeyHolder;
++import org.springframework.stereotype.Service;
++import tools.jackson.databind.json.JsonMapper;
++
++/**
++ * Publication of a scored run (CR-08, PR-F029, PR-F030), in the SCORE transaction: data-model transactions 5
++ * (projection + scores + progress_event) and 6 (snapshot + all its results) commit together with the scores.
++ * <ul>
++ * <li>Every run writes its scores as scoped_result rows.</li>
++ * <li>A complete (SUCCEEDED or SUCCEEDED_WITH_LIMITATIONS) org-wide run also moves the canonical projection to its
++ * newer scores; a narrower scope never touches it (invariant 10).</li>
++ * <li>A complete run gets an insert-only snapshot with its coverage (invariant 5).</li>
++ * <li>Only a SUCCEEDED run is FINALIZED. Any other run is PARTIALLY_PUBLISHED, so it is provisional wherever its
++ * results appear (PR-F029), until a later run replaces them. A FAILED run publishes nothing.</li>
++ * </ul>
++ * A second publication of a run is refused by the unique keys of scoped_result and assessment_snapshot.
++ */
++@Service
++public class Publication {
++  public static final String EVENT = "PUBLICATION";
++  private static final JsonMapper JSON = JsonMapper.builder().build();
++
++  private record Run(String scopeJson, String scopeKey, String runType, OffsetDateTime sourceCutoff) {
++  }
++
++  private record Config(long id, Integer windowMonths) {
++  }
++
++  private record Score(long id, long developerId, long competencyId) {
++  }
++
++  private final JdbcClient jdbc;
++  private final Outbox outbox;
++  private final Clock clock;
++
++  Publication(DataSource dataSource, Clock clock) {
++    this.jdbc = JdbcClient.create(dataSource);
++    this.outbox = new Outbox(dataSource);
++    this.clock = clock;
++  }
++
++  /**
++   * Publishes the scores written for {@code runId} under {@code methodologyId} at {@code asOf} (UTC, as stored). Must
++   * run in the caller's transaction, after the SCORE task completed in it: the run state is derived from its tasks.
++   */
++  public void publish(long runId, long methodologyId, OffsetDateTime asOf) {
++    RunStates.Completion done = RunStates.of(jdbc, runId);
++    OffsetDateTime now = OffsetDateTime.now(clock);
++    if (done.state().equals("FAILED")) { // none of the run's work succeeded: nothing to publish
++      outbox.publishRun(runId, EVENT, event("UNPUBLISHED", done, 0), now);
++      return;
++    }
++    Run run = jdbc.sql("SELECT scope_json, scope_key, run_type, source_cutoff FROM assessment_run WHERE id = ?")
++        .param(runId).query(Run.class).single();
++    List<Score> scores = jdbc.sql("SELECT id, developer_id, competency_id FROM competency_score WHERE scope_key = ? "
++        + "AND methodology_version_id = ? AND as_of = ? ORDER BY id")
++        .params(run.scopeKey(), methodologyId, LocalDateTime.ofInstant(asOf.toInstant(), ZoneOffset.UTC))
++        .query(Score.class).list();
++    scores.forEach(s -> jdbc.sql("INSERT INTO scoped_result (run_id, score_id) VALUES (?, ?)").params(runId, s.id())
++        .update());
++    if (done.complete()) {
++      Optional<Config> config = jdbc.sql("SELECT id, window_months FROM canonical_profile_config "
++          + "WHERE status = 'ACTIVE'").query(Config.class).optional();
++      if (config.isPresent() && orgWide(run, config.get())) {
++        scores.forEach(s -> project(config.get().id(), s, runId, done, run.sourceCutoff(), asOf, now));
++      }
++      KeyHolder key = new GeneratedKeyHolder();
++      jdbc.sql("INSERT INTO assessment_snapshot (run_id, methodology_version_id, scope_fingerprint, source_cutoff, "
++          + "coverage_json, finalized_at) VALUES (?, ?, ?, ?, ?, ?)")
++          .params(runId, methodologyId, run.scopeKey(), run.sourceCutoff(), done.coverageJson(), now)
++          .update(key, "id");
++      jdbc.sql("INSERT INTO snapshot_result (snapshot_id, score_id) SELECT ?, score_id FROM scoped_result "
++          + "WHERE run_id = ?").params(key.getKey().longValue(), runId).update();
++    }
++    String publication = done.state().equals("SUCCEEDED") ? "FINALIZED" : "PARTIALLY_PUBLISHED";
++    jdbc.sql("UPDATE assessment_run SET publication_state = ? WHERE id = ?").params(publication, runId).update();
++    outbox.publishRun(runId, EVENT, event(publication, done, scores.size()), now);
++  }
++
++  private static String event(String publication, RunStates.Completion done, int results) {
++    return "{\"publicationState\":\"" + publication + "\",\"executionState\":\"" + done.state() + "\",\"results\":"
++        + results + "}";
++  }
++
++  /** Unrestricted scope (every ACTIVE project and developer, no exclusions) with the config's window. */
++  private static boolean orgWide(Run run, Config config) {
++    Selectors s = JSON.readValue(run.scopeJson(), Selectors.class);
++    return !run.runType().equals("TARGETED_DELTA") && s.groups().isEmpty() && s.projects().isEmpty()
++        && s.developers().isEmpty() && s.excludeProjects().isEmpty() && s.excludeDevelopers().isEmpty()
++        && s.from() == null && Objects.equals(s.months(), config.windowMonths());
++  }
++
++  /** Moves the projection row to {@code s} unless it already holds a newer analysis. */
++  private void project(long configId, Score s, long runId, RunStates.Completion done, OffsetDateTime cutoff,
++      OffsetDateTime asOf, OffsetDateTime now) {
++    String coverage = done.coverageJson();
++    if (jdbc.sql("UPDATE canonical_current_profile SET score_id = ?, run_id = ?, coverage_json = ?, "
++        + "source_watermark = ?, analysis_watermark = ?, published_watermark = ? WHERE config_id = ? "
++        + "AND developer_id = ? AND competency_id = ? AND analysis_watermark <= ?")
++        .params(s.id(), runId, coverage, cutoff, asOf, now, configId, s.developerId(), s.competencyId(), asOf)
++        .update() == 0) {
++      jdbc.sql("INSERT INTO canonical_current_profile (config_id, developer_id, competency_id, score_id, run_id, "
++          + "coverage_json, source_watermark, analysis_watermark, published_watermark) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ? "
++          + "FROM dual WHERE NOT EXISTS (SELECT 1 FROM canonical_current_profile WHERE config_id = ? "
++          + "AND developer_id = ? AND competency_id = ?)")
++          .params(configId, s.developerId(), s.competencyId(), s.id(), runId, coverage, cutoff, asOf, now, configId,
++              s.developerId(), s.competencyId())
++          .update();
++    }
++  }
++}
+diff --git a/backend/smg-app/src/main/java/com/smg/publication/PublicationController.java b/backend/smg-app/src/main/java/com/smg/publication/PublicationController.java
+new file mode 100644
+index 0000000..d4be6c7
+--- /dev/null
++++ b/backend/smg-app/src/main/java/com/smg/publication/PublicationController.java
+@@ -0,0 +1,184 @@
++package com.smg.publication;
++
++import com.smg.assessment.RunStates;
++import jakarta.validation.constraints.Max;
++import jakarta.validation.constraints.Min;
++import jakarta.validation.constraints.Positive;
++import java.math.BigDecimal;
++import java.sql.ResultSet;
++import java.sql.SQLException;
++import java.time.LocalDateTime;
++import java.time.OffsetDateTime;
++import java.time.ZoneOffset;
++import java.util.ArrayList;
++import java.util.HashMap;
++import java.util.List;
++import java.util.Map;
++import org.springframework.http.HttpStatus;
++import org.springframework.jdbc.core.simple.JdbcClient;
++import org.springframework.security.access.prepost.PreAuthorize;
++import org.springframework.web.bind.annotation.GetMapping;
++import org.springframework.web.bind.annotation.PathVariable;
++import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.RequestParam;
++import org.springframework.web.bind.annotation.RestController;
++import org.springframework.web.server.ResponseStatusException;
++import tools.jackson.databind.JsonNode;
++import tools.jackson.databind.json.JsonMapper;
++
++/**
++ * Read API over published results (CR-08, PR-F029, PR-F030, AT-09), paginated, one query per page plus one for the
++ * methodologies' experimental flags (no N+1). An INSUFFICIENT result carries its reason and no number.
++ */
++@RestController
++@RequestMapping("/api/v1")
++@PreAuthorize("hasAuthority('VIEW_ASSESSMENTS')")
++class PublicationController {
++  private static final JsonMapper JSON = JsonMapper.builder().build();
++  private static final String SCORE_COLUMNS = "s.id AS score_id, s.developer_id, d.username, s.competency_id, "
++      + "c.code AS competency, s.evidence_state, s.proficiency, s.eci, s.explanation_json, s.methodology_version_id, "
++      + "s.as_of";
++  private static final String SCORE_JOINS = " JOIN competency_score s ON s.id = x.score_id "
++      + "JOIN developer d ON d.id = s.developer_id JOIN competency c ON c.id = s.competency_id";
++
++  record Page<T>(List<T> items, long total, int page, int size) {
++  }
++
++  /** One competency result; {@code experimental} comes from its methodology version. */
++  record Result(long scoreId, long developerId, String developer, long competencyId, String competency,
++      String evidenceState, BigDecimal proficiency, BigDecimal eci, String insufficientReason, long methodologyId,
++      boolean experimental, OffsetDateTime asOf) {
++  }
++
++  /** Canonical row: the result plus its publishing run, coverage and the three watermarks. */
++  record Current(Result result, long runId, String publicationState, boolean provisional, JsonNode coverage,
++      OffsetDateTime sourceWatermark, OffsetDateTime analysisWatermark, OffsetDateTime publishedWatermark) {
++  }
++
++  /** The run's derived state and coverage (what failed, which sources are limited) with its scoped results. */
++  record RunResults(long runId, String scopeKey, String executionState, String publicationState, boolean provisional,
++      JsonNode coverage, Page<Result> results) {
++  }
++
++  record Snapshot(long id, long runId, long methodologyId, String scopeFingerprint, OffsetDateTime sourceCutoff,
++      JsonNode coverage, OffsetDateTime finalizedAt) {
++  }
++
++  private final JdbcClient jdbc;
++
++  PublicationController(JdbcClient jdbc) {
++    this.jdbc = jdbc;
++  }
++
++  /** Default management view: the ACTIVE canonical config's latest successfully published profile. */
++  @GetMapping("/profiles/current")
++  Page<Current> current(@RequestParam(name = "developerId", required = false) @Positive Long developerId,
++      @RequestParam(name = "competencyId", required = false) @Positive Long competencyId,
++      @RequestParam(name = "page", defaultValue = "0") @Min(0) @Max(1_000_000) int page,
++      @RequestParam(name = "size", defaultValue = "50") @Min(1) @Max(200) int size) {
++    StringBuilder where = new StringBuilder(" WHERE g.status = 'ACTIVE'");
++    List<Object> params = new ArrayList<>();
++    if (developerId != null) {
++      where.append(" AND x.developer_id = ?");
++      params.add(developerId);
++    }
++    if (competencyId != null) {
++      where.append(" AND x.competency_id = ?");
++      params.add(competencyId);
++    }
++    String from = " FROM canonical_current_profile x JOIN canonical_profile_config g ON g.id = x.config_id" + where;
++    long total = jdbc.sql("SELECT COUNT(*)" + from).params(params).query(Long.class).single();
++    List<Object> paged = new ArrayList<>(params);
++    paged.add((long) page * size);
++    paged.add(size);
++    List<Current> rows = jdbc.sql("SELECT " + SCORE_COLUMNS + ", x.run_id, r.publication_state, x.coverage_json, "
++        + "x.source_watermark, x.analysis_watermark, x.published_watermark" + from.replace(" WHERE", SCORE_JOINS
++        + " JOIN assessment_run r ON r.id = x.run_id WHERE") + " ORDER BY x.developer_id, x.competency_id "
++        + "OFFSET ? ROWS FETCH NEXT ? ROWS ONLY").params(paged).query((rs, n) -> new Current(result(rs),
++            rs.getLong("run_id"), rs.getString("publication_state"),
++            !rs.getString("publication_state").equals("FINALIZED"), JSON.readTree(rs.getString("coverage_json")),
++            rs.getObject("source_watermark", OffsetDateTime.class),
++            rs.getObject("analysis_watermark", OffsetDateTime.class),
++            rs.getObject("published_watermark", OffsetDateTime.class))).list();
++    Map<Long, Boolean> experimental = experimental(rows.stream().map(Current::result).toList());
++    List<Current> items = rows.stream().map(c -> new Current(label(c.result(), experimental), c.runId(),
++        c.publicationState(), c.provisional(), c.coverage(), c.sourceWatermark(), c.analysisWatermark(),
++        c.publishedWatermark())).toList();
++    return new Page<>(items, total, page, size);
++  }
++
++  /** A run's own (scoped) results; provisional unless the run SUCCEEDED and was finalized. */
++  @GetMapping("/runs/{id}/results")
++  RunResults runResults(@PathVariable("id") long id,
++      @RequestParam(name = "page", defaultValue = "0") @Min(0) @Max(1_000_000) int page,
++      @RequestParam(name = "size", defaultValue = "50") @Min(1) @Max(200) int size) {
++    RunStates.Completion done = RunStates.of(jdbc, id); // unknown run: 404
++    String[] run = jdbc.sql("SELECT scope_key, publication_state FROM assessment_run WHERE id = ?").param(id)
++        .query((rs, n) -> new String[] {rs.getString(1), rs.getString(2)}).single();
++    return new RunResults(id, run[0], done.state(), run[1], !run[1].equals("FINALIZED"),
++        JSON.readTree(done.coverageJson()), results("scoped_result x", "x.run_id", id, page, size));
++  }
++
++  /** Finalized snapshots, newest first. They are insert-only: no update or delete endpoint exists. */
++  @GetMapping("/snapshots")
++  Page<Snapshot> snapshots(@RequestParam(name = "page", defaultValue = "0") @Min(0) @Max(1_000_000) int page,
++      @RequestParam(name = "size", defaultValue = "50") @Min(1) @Max(200) int size) {
++    long total = jdbc.sql("SELECT COUNT(*) FROM assessment_snapshot").query(Long.class).single();
++    List<Snapshot> items = jdbc.sql("SELECT id, run_id, methodology_version_id, scope_fingerprint, source_cutoff, "
++        + "coverage_json, finalized_at FROM assessment_snapshot ORDER BY finalized_at DESC, id DESC "
++        + "OFFSET ? ROWS FETCH NEXT ? ROWS ONLY").params((long) page * size, size)
++        .query((rs, n) -> new Snapshot(rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getString(4),
++            rs.getObject(5, OffsetDateTime.class), JSON.readTree(rs.getString(6)),
++            rs.getObject(7, OffsetDateTime.class))).list();
++    return new Page<>(items, total, page, size);
++  }
++
++  @GetMapping("/snapshots/{id}/results")
++  Page<Result> snapshotResults(@PathVariable("id") long id,
++      @RequestParam(name = "page", defaultValue = "0") @Min(0) @Max(1_000_000) int page,
++      @RequestParam(name = "size", defaultValue = "50") @Min(1) @Max(200) int size) {
++    if (jdbc.sql("SELECT COUNT(*) FROM assessment_snapshot WHERE id = ?").param(id).query(Long.class).single() == 0) {
++      throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown snapshot");
++    }
++    return results("snapshot_result x", "x.snapshot_id", id, page, size);
++  }
++
++  private Page<Result> results(String table, String key, long id, int page, int size) {
++    long total = jdbc.sql("SELECT COUNT(*) FROM " + table + " WHERE " + key + " = ?").param(id).query(Long.class)
++        .single();
++    List<Result> items = jdbc.sql("SELECT " + SCORE_COLUMNS + " FROM " + table + SCORE_JOINS + " WHERE " + key
++        + " = ? ORDER BY s.developer_id, s.competency_id, s.id OFFSET ? ROWS FETCH NEXT ? ROWS ONLY")
++        .params(id, (long) page * size, size).query((rs, n) -> result(rs)).list();
++    Map<Long, Boolean> experimental = experimental(items);
++    return new Page<>(items.stream().map(r -> label(r, experimental)).toList(), total, page, size);
++  }
++
++  /** Read with experimental = false; {@link #label} sets it. */
++  private static Result result(ResultSet rs) throws SQLException {
++    return new Result(rs.getLong("score_id"), rs.getLong("developer_id"), rs.getString("username"),
++        rs.getLong("competency_id"), rs.getString("competency"), rs.getString("evidence_state"),
++        rs.getBigDecimal("proficiency"), rs.getBigDecimal("eci"),
++        JSON.readTree(rs.getString("explanation_json")).path("reason").asString(null),
++        rs.getLong("methodology_version_id"), false,
++        rs.getObject("as_of", LocalDateTime.class).atOffset(ZoneOffset.UTC));
++  }
++
++  /** Experimental flag per methodology of {@code items}, in one query. */
++  private Map<Long, Boolean> experimental(List<Result> items) {
++    Map<Long, Boolean> experimental = new HashMap<>();
++    if (!items.isEmpty()) {
++      jdbc.sql("SELECT id, params_json FROM methodology_version WHERE id IN (:ids)")
++          .param("ids", items.stream().map(Result::methodologyId).distinct().toList())
++          .query(rs -> {
++            experimental.put(rs.getLong(1), JSON.readTree(rs.getString(2)).path("experimental").asBoolean());
++          });
++    }
++    return experimental;
++  }
++
++  private static Result label(Result r, Map<Long, Boolean> experimental) {
++    return new Result(r.scoreId(), r.developerId(), r.developer(), r.competencyId(), r.competency(),
++        r.evidenceState(), r.proficiency(), r.eci(), r.insufficientReason(), r.methodologyId(),
++        experimental.get(r.methodologyId()), r.asOf());
++  }
++}
+diff --git a/backend/smg-app/src/main/java/com/smg/scoring/ScoringTask.java b/backend/smg-app/src/main/java/com/smg/scoring/ScoringTask.java
+index d38e5e9..d332aad 100644
+--- a/backend/smg-app/src/main/java/com/smg/scoring/ScoringTask.java
++++ b/backend/smg-app/src/main/java/com/smg/scoring/ScoringTask.java
+@@ -5,6 +5,7 @@ import com.smg.orchestration.Lease;
+ import com.smg.orchestration.TaskEngine;
+ import com.smg.orchestration.TaskHandler;
+ import com.smg.orchestration.TaskSpec;
++import com.smg.publication.Publication;
+ import com.smg.scoring.Methodology.Rule;
+ import com.smg.scoring.Scorer.Contribution;
+ import com.smg.scoring.Scorer.Result;
+@@ -15,6 +16,7 @@ import java.time.Duration;
+ import java.time.LocalDateTime;
+ import java.time.OffsetDateTime;
+ import java.time.ZoneOffset;
++import java.time.temporal.ChronoUnit;
+ import java.util.ArrayList;
+ import java.util.LinkedHashMap;
+ import java.util.List;
+@@ -31,8 +33,8 @@ import tools.jackson.databind.json.JsonMapper;
+ /**
+  * SCORE: one task per run and methodology, over the run's frozen scope and window (T23).
+  * It waits until the run's other work (collection to analysis) is finished. Maps the scope's scoring-input observations to indicators, then
+- * writes contributions, sufficiency results and scores and completes the task (its progress_event) in ONE transaction
+- * (data-model transaction 5). It reads stored observations only and never calls Qwen (invariant 17).
++ * writes contributions, sufficiency results and scores, completes the task (its progress_event) and publishes the run
++ * ({@link Publication}) in ONE transaction (data-model transactions 5 and 6). It reads stored observations only and never calls Qwen (invariant 17).
+  */
+ @Component
+ public class ScoringTask implements TaskHandler {
+@@ -73,13 +75,16 @@ public class ScoringTask implements TaskHandler {
+   private final TransactionTemplate tx;
+   private final TaskEngine engine;
+   private final JobService jobs;
++  private final Publication publication;
+   private final Clock clock;
+ 
+-  ScoringTask(JdbcClient jdbc, PlatformTransactionManager txManager, TaskEngine engine, JobService jobs, Clock clock) {
++  ScoringTask(JdbcClient jdbc, PlatformTransactionManager txManager, TaskEngine engine, JobService jobs,
++      Publication publication, Clock clock) {
+     this.jdbc = jdbc;
+     this.tx = new TransactionTemplate(txManager);
+     this.engine = engine;
+     this.jobs = jobs;
++    this.publication = publication;
+     this.clock = clock;
+   }
+ 
+@@ -109,9 +114,11 @@ public class ScoringTask implements TaskHandler {
+     Methodology m = Methodology.load(jdbc, Long.parseLong(key[2]));
+     engine.start(lease);
+     engine.beginValidation(lease);
++    OffsetDateTime asOf = OffsetDateTime.now(clock).truncatedTo(ChronoUnit.MICROS); // as stored, for publication
+     tx.executeWithoutResult(s -> {
+-      int[] counts = score(m, run, OffsetDateTime.now(clock));
++      int[] counts = score(m, run, asOf);
+       engine.complete(lease, "{\"scores\":" + counts[0] + ",\"insufficient\":" + counts[1] + "}");
++      publication.publish(run, m.id(), asOf); // after complete: the run state counts this task as SUCCEEDED
+     });
+   }
+ 
+diff --git a/backend/smg-app/src/test/java/com/smg/assessment/RunServiceTest.java b/backend/smg-app/src/test/java/com/smg/assessment/RunServiceTest.java
+index 1befe6b..37bb3ec 100644
+--- a/backend/smg-app/src/test/java/com/smg/assessment/RunServiceTest.java
++++ b/backend/smg-app/src/test/java/com/smg/assessment/RunServiceTest.java
+@@ -175,7 +175,7 @@ class RunServiceTest {
+     long m = db.activeMethodology();
+     long pinned = runs.start(RunType.BASELINE, null, select(null, Set.of(db.ga), null, null, null), "op");
+     assertThat(((Number) run(pinned).get("METHODOLOGY_VERSION_ID")).longValue()).isEqualTo(m);
+-    verify(scoring).submit(pinned, m, Set.of(60L));
++    verify(scoring).submit(pinned, m, Set.of()); // no dependency: SCORE runs after failed work too
+   }
+ 
+   /** Invariant 10: the scope key depends on the frozen members and the window spec only. */
+@@ -232,7 +232,11 @@ class RunServiceTest {
+   }
+ 
+   long task(JobService jobs, long run, String fp, String state, String deferred) {
+-    long id = jobs.submitOrAttach(run, new TaskSpec("T", fp, 0, Set.of())).taskId();
++    return task(jobs, run, "T", fp, state, deferred);
++  }
++
++  long task(JobService jobs, long run, String type, String fp, String state, String deferred) {
++    long id = jobs.submitOrAttach(run, new TaskSpec(type, fp, 0, Set.of())).taskId();
+     boolean leased = state.equals("LEASED");
+     db.jdbc.sql("UPDATE analysis_task SET state = ?, deferred_reason = ?, pending_deps = ?, lease_owner = ?, "
+         + "lease_until = ? WHERE id = ?").params(state, deferred, state.equals("PENDING") ? 1 : 0, leased ? "w" : null,
+@@ -276,6 +280,53 @@ class RunServiceTest {
+     assertStatus(() -> runs.state(999), HttpStatus.NOT_FOUND, "Unknown run");
+   }
+ 
++  /** CR-08: every task succeeded but a frozen project was only partly collected, so the run has limitations. */
++  @Test
++  void aLimitedSourceGivesSucceededWithLimitations() {
++    long run = runs.start(RunType.BASELINE, null, select(null, Set.of(db.ga), null, null, null), "op");
++    long t = task(jobs(), run, "lim", "SUCCEEDED", null);
++    db.jdbc.sql("INSERT INTO collection_coverage (project_id, item, status, task_id, updated_at) "
++        + "VALUES (?, 'COMMIT', 'COLLECTED', ?, ?)").params(db.ga, t, NOW).update();
++    db.jdbc.sql("INSERT INTO collection_coverage (project_id, item, status, task_id, updated_at) "
++        + "VALUES (?, 'PIPELINE', 'TRUNCATED', ?, ?)").params(db.gb, t, NOW).update();
++    assertThat(RunStates.of(db.jdbc, run)).isEqualTo(new RunStates.Completion("SUCCEEDED", 1, 1, Map.of(), List.of()));
++    db.jdbc.sql("UPDATE collection_coverage SET project_id = ? WHERE item = 'PIPELINE'").param(db.ga).update();
++    RunStates.Completion limited = RunStates.of(db.jdbc, run);
++    assertThat(limited).isEqualTo(new RunStates.Completion("SUCCEEDED_WITH_LIMITATIONS", 1, 1, Map.of(),
++        List.of("g/a PIPELINE TRUNCATED")));
++    assertThat(limited.complete()).isTrue();
++    assertThat(limited.coverageJson()).isEqualTo("{\"executionState\":\"SUCCEEDED_WITH_LIMITATIONS\",\"tasks\":1,"
++        + "\"succeeded\":1,\"failedTasks\":{},\"limitedSources\":[\"g/a PIPELINE TRUNCATED\"]}");
++    assertThat(new RunStates.Completion("FAILED", 1, 0, Map.of(), List.of()).complete()).isFalse();
++    assertThat(new RunStates.Completion("RUNNING", 1, 0, Map.of(), List.of()).complete()).isFalse();
++  }
++
++  RunStates.Completion completion(String... typedStates) {
++    long run = runs.start(RunType.BASELINE, null, select(null, Set.of(db.ga), null, null, null), "op");
++    JobService jobs = jobs();
++    for (String s : typedStates) {
++      String[] p = s.split("/");
++      task(jobs, run, p[0], run + s + taskIds.incrementAndGet(), p[1], p.length > 2 ? p[2] : null);
++    }
++    return RunStates.of(db.jdbc, run);
++  }
++
++  /** CR-08 with SCORE: failed work limits the run, no successful work fails it, SCORE's own wait is internal. */
++  @Test
++  void scoreDoesNotCountAsTheRunsWork() {
++    RunStates.Completion limited = completion("ANALYZE/SUCCEEDED", "ANALYZE/FAILED_TERMINAL", "SCORE/SUCCEEDED");
++    assertThat(limited.state()).isEqualTo("SUCCEEDED_WITH_LIMITATIONS");
++    assertThat(limited.failedTasks()).isEqualTo(Map.of("ANALYZE", 1L));
++    assertThat(completion("COLLECT/FAILED_TERMINAL", "EXTRACT/CANCELED", "SCORE/SUCCEEDED"))
++        .isEqualTo(new RunStates.Completion("FAILED", 3, 1, Map.of("COLLECT", 1L, "EXTRACT", 1L), List.of()));
++    assertThat(completion("SCORE/SUCCEEDED").state()).isEqualTo("SUCCEEDED"); // a RESCORE run has only SCORE
++    assertThat(completion("SCORE/FAILED_TERMINAL").state()).isEqualTo("FAILED");
++    assertThat(completion("ANALYZE/SUCCEEDED", "SCORE/RETRY_WAIT/waiting").state()).isEqualTo("RUNNING");
++    assertThat(completion("ANALYZE/RETRY_WAIT/qwen down", "SCORE/RETRY_WAIT/waiting").state())
++        .isEqualTo("WAITING_EXTERNAL");
++    assertThat(completion("ANALYZE/RETRY_WAIT/qwen down", "ANALYZE/SUCCEEDED").state()).isEqualTo("WAITING_EXTERNAL");
++  }
++
+   /** Methodology activation: a RESCORE run copies the frozen scope, window and cutoff and pins the new methodology. */
+   @Test
+   void aRescoreRunCopiesTheFrozenScopeOfItsSource() {
+diff --git a/backend/smg-app/src/test/java/com/smg/publication/PublicationApiTest.java b/backend/smg-app/src/test/java/com/smg/publication/PublicationApiTest.java
+new file mode 100644
+index 0000000..7c1dbab
+--- /dev/null
++++ b/backend/smg-app/src/test/java/com/smg/publication/PublicationApiTest.java
+@@ -0,0 +1,64 @@
++package com.smg.publication;
++
++import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
++import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
++import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
++import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
++import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
++
++import jakarta.servlet.http.Cookie;
++import org.junit.jupiter.api.Test;
++import org.springframework.beans.factory.annotation.Autowired;
++import org.springframework.boot.test.context.SpringBootTest;
++import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
++import org.springframework.http.MediaType;
++import org.springframework.test.context.ActiveProfiles;
++import org.springframework.test.web.servlet.MockMvc;
++import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
++
++/** HTTP boundary: VIEW_ASSESSMENTS, parameter validation, unknown ids, and no way to change a snapshot. Writes nothing. */
++@SpringBootTest(classes = com.smg.app.SmgApplication.class)
++@AutoConfigureMockMvc
++@ActiveProfiles("test")
++class PublicationApiTest {
++  @Autowired MockMvc mvc;
++
++  MockHttpServletRequestBuilder as(MockHttpServletRequestBuilder b, String permission) {
++    return b.with(user("t24-viewer").authorities(() -> permission)).cookie(new Cookie("XSRF-TOKEN", "t"))
++        .header("X-XSRF-TOKEN", "t").contentType(MediaType.APPLICATION_JSON);
++  }
++
++  @Test
++  void readsNeedViewAssessments() throws Exception {
++    for (String url : new String[] {"/api/v1/profiles/current", "/api/v1/runs/1/results", "/api/v1/snapshots",
++        "/api/v1/snapshots/1/results"}) {
++      mvc.perform(as(get(url), "RUN_ASSESSMENT")).andExpect(status().isForbidden());
++    }
++    mvc.perform(as(get("/api/v1/profiles/current"), "VIEW_ASSESSMENTS")).andExpect(status().isOk());
++    mvc.perform(as(get("/api/v1/snapshots"), "VIEW_ASSESSMENTS")).andExpect(status().isOk());
++  }
++
++  @Test
++  void invalidParametersAndUnknownIdsAreRefused() throws Exception {
++    mvc.perform(as(get("/api/v1/snapshots?size=0"), "VIEW_ASSESSMENTS")).andExpect(status().isBadRequest());
++    mvc.perform(as(get("/api/v1/snapshots?size=201"), "VIEW_ASSESSMENTS")).andExpect(status().isBadRequest());
++    mvc.perform(as(get("/api/v1/profiles/current?page=-1"), "VIEW_ASSESSMENTS")).andExpect(status().isBadRequest());
++    mvc.perform(as(get("/api/v1/profiles/current?developerId=0"), "VIEW_ASSESSMENTS"))
++        .andExpect(status().isBadRequest());
++    mvc.perform(as(get("/api/v1/runs/999999999/results"), "VIEW_ASSESSMENTS")).andExpect(status().isNotFound());
++    mvc.perform(as(get("/api/v1/snapshots/999999999/results"), "VIEW_ASSESSMENTS")).andExpect(status().isNotFound());
++  }
++
++  /** Invariant 5: snapshots and their results are insert-only; the API offers no update or delete. */
++  @Test
++  void snapshotsCannotBeUpdatedOrDeleted() throws Exception {
++    for (MockHttpServletRequestBuilder b : new MockHttpServletRequestBuilder[] {put("/api/v1/snapshots"),
++        delete("/api/v1/snapshots"), put("/api/v1/snapshots/1/results"), delete("/api/v1/snapshots/1/results")}) {
++      mvc.perform(as(b.content("{}"), "VIEW_ASSESSMENTS")).andExpect(status().isMethodNotAllowed());
++    }
++    for (MockHttpServletRequestBuilder b : new MockHttpServletRequestBuilder[] {put("/api/v1/snapshots/1"),
++        delete("/api/v1/snapshots/1")}) {
++      mvc.perform(as(b.content("{}"), "VIEW_ASSESSMENTS")).andExpect(status().isNotFound());
++    }
++  }
++}
+diff --git a/backend/smg-app/src/test/java/com/smg/publication/PublicationControllerTest.java b/backend/smg-app/src/test/java/com/smg/publication/PublicationControllerTest.java
+new file mode 100644
+index 0000000..f2f6175
+--- /dev/null
++++ b/backend/smg-app/src/test/java/com/smg/publication/PublicationControllerTest.java
+@@ -0,0 +1,148 @@
++package com.smg.publication;
++
++import static com.smg.publication.PublicationDb.CUTOFF;
++import static com.smg.publication.PublicationDb.NOW;
++import static org.assertj.core.api.Assertions.assertThat;
++import static org.assertj.core.api.Assertions.assertThatThrownBy;
++
++import com.smg.publication.PublicationController.Current;
++import com.smg.publication.PublicationController.Page;
++import com.smg.publication.PublicationController.Result;
++import com.smg.publication.PublicationController.RunResults;
++import com.smg.publication.PublicationController.Snapshot;
++import java.math.BigDecimal;
++import java.time.OffsetDateTime;
++import java.time.ZoneOffset;
++import org.junit.jupiter.api.AfterEach;
++import org.junit.jupiter.api.Test;
++import org.springframework.web.server.ResponseStatusException;
++
++/** Read model: canonical with labels and watermarks, scoped run results, snapshots; paging and filters. */
++class PublicationControllerTest {
++  static final OffsetDateTime T1 = OffsetDateTime.of(2026, 6, 1, 10, 0, 0, 0, ZoneOffset.UTC);
++  final PublicationDb db = new PublicationDb();
++  final PublicationController api = new PublicationController(db.jdbc);
++  long run;
++  long annA;
++  long bobA;
++  long annB;
++
++  /** Org-wide run: ann A (verified), bob A (insufficient), ann B (verified, non-experimental methodology). */
++  void publishOrgWide() {
++    long plain = db.methodology("plain", false);
++    run = db.run("{\"months\":12}", "BASELINE", "k", "SUCCEEDED");
++    annA = db.score(db.ann, db.competencyA, "k", db.pilot, T1, "VERIFIED");
++    bobA = db.score(db.bob, db.competencyA, "k", db.pilot, T1, "INSUFFICIENT");
++    db.publish(run, db.pilot, T1);
++    long second = db.run("{\"months\":12}", "RESCORE", "k", "SUCCEEDED");
++    annB = db.score(db.ann, db.competencyB, "k", plain, T1, "VERIFIED");
++    db.publish(second, plain, T1);
++  }
++
++  @AfterEach
++  void close() {
++    db.close();
++  }
++
++  @Test
++  void currentProfileShowsLabelsWatermarksAndNoNumberForInsufficient() {
++    publishOrgWide();
++    Page<Current> all = api.current(null, null, 0, 50);
++    assertThat(all.total()).isEqualTo(3);
++    assertThat(all.items()).extracting(c -> c.result().scoreId()).containsExactly(annA, annB, bobA);
++    Current a = all.items().get(0);
++    assertThat(a.result()).isEqualTo(new Result(annA, db.ann, "ann", db.competencyA, a.result().competency(),
++        "VERIFIED", new BigDecimal("3.75"), new BigDecimal("40.00"), null, db.pilot, true, T1));
++    assertThat(a.result().competency()).isNotBlank();
++    assertThat(a.runId()).isEqualTo(run);
++    assertThat(a.publicationState()).isEqualTo("FINALIZED");
++    assertThat(a.provisional()).isFalse();
++    assertThat(a.coverage().path("executionState").asString()).isEqualTo("SUCCEEDED");
++    assertThat(a.sourceWatermark().toInstant()).isEqualTo(CUTOFF.toInstant());
++    assertThat(a.analysisWatermark().toInstant()).isEqualTo(T1.toInstant());
++    assertThat(a.publishedWatermark().toInstant()).isEqualTo(NOW.toInstant());
++    assertThat(all.items().get(1).result().experimental()).isFalse();
++    Result bob = all.items().get(2).result();
++    assertThat(bob.proficiency()).isNull();
++    assertThat(bob.evidenceState()).isEqualTo("INSUFFICIENT");
++    assertThat(bob.insufficientReason()).isEqualTo("INSUFFICIENT_EVIDENCE");
++  }
++
++  @Test
++  void currentProfileFiltersAndPages() {
++    publishOrgWide();
++    assertThat(api.current(db.ann, null, 0, 50).items()).extracting(c -> c.result().scoreId())
++        .containsExactly(annA, annB);
++    assertThat(api.current(null, db.competencyA, 0, 50).items()).extracting(c -> c.result().scoreId())
++        .containsExactly(annA, bobA);
++    Page<Current> both = api.current(db.ann, db.competencyB, 0, 50);
++    assertThat(both.items()).extracting(c -> c.result().scoreId()).containsExactly(annB);
++    assertThat(both.total()).isOne();
++    Page<Current> second = api.current(null, null, 1, 2);
++    assertThat(second.items()).extracting(c -> c.result().scoreId()).containsExactly(bobA);
++    assertThat(second.total()).isEqualTo(3);
++    assertThat(second.page()).isOne();
++    assertThat(second.size()).isEqualTo(2);
++    db.jdbc.sql("UPDATE canonical_profile_config SET status = 'RETIRED', active_slot = NULL").update();
++    assertThat(api.current(null, null, 0, 50).items()).isEmpty();
++  }
++
++  @Test
++  void aProvisionalRunsResultsAreLabelled() {
++    long partial = db.run("{\"months\":12}", "BASELINE", "p", "RUNNING");
++    long s = db.score(db.ann, db.competencyA, "p", db.pilot, T1, "VERIFIED");
++    db.publish(partial, db.pilot, T1);
++    RunResults r = api.runResults(partial, 0, 50);
++    assertThat(r.runId()).isEqualTo(partial);
++    assertThat(r.scopeKey()).isEqualTo("p");
++    assertThat(r.executionState()).isEqualTo("RUNNING");
++    assertThat(r.publicationState()).isEqualTo("PARTIALLY_PUBLISHED");
++    assertThat(r.provisional()).isTrue();
++    assertThat(r.coverage().path("executionState").asString()).isEqualTo("RUNNING");
++    assertThat(r.coverage().path("tasks").asInt()).isOne();
++    assertThat(r.results().items()).extracting(Result::scoreId).containsExactly(s);
++    assertThat(r.results().items().get(0).experimental()).isTrue();
++    // A provisional run's row in the projection (written before a later publication) keeps the label.
++    db.jdbc.sql("INSERT INTO canonical_current_profile (config_id, developer_id, competency_id, score_id, run_id, "
++        + "coverage_json, source_watermark, analysis_watermark, published_watermark) SELECT id, ?, ?, ?, ?, '{}', ?, ?, ? "
++        + "FROM canonical_profile_config").params(db.ann, db.competencyA, s, partial, T1, T1, T1).update();
++    assertThat(api.current(null, null, 0, 50).items().get(0).provisional()).isTrue();
++  }
++
++  @Test
++  void finalizedRunResultsAndSnapshotsArePaged() {
++    publishOrgWide();
++    RunResults r = api.runResults(run, 0, 1);
++    assertThat(r.provisional()).isFalse();
++    assertThat(r.results().items()).extracting(Result::scoreId).containsExactly(annA);
++    assertThat(r.results().total()).isEqualTo(2);
++    assertThat(api.runResults(run, 1, 1).results().items()).extracting(Result::scoreId).containsExactly(bobA);
++    Page<Snapshot> snaps = api.snapshots(0, 50);
++    assertThat(snaps.total()).isEqualTo(2);
++    Snapshot newest = snaps.items().get(0);
++    assertThat(newest.runId()).isGreaterThan(run); // same finalized_at: newest id first
++    assertThat(newest.scopeFingerprint()).isEqualTo("k");
++    assertThat(newest.sourceCutoff().toInstant()).isEqualTo(CUTOFF.toInstant());
++    assertThat(newest.finalizedAt().toInstant()).isEqualTo(NOW.toInstant());
++    assertThat(newest.coverage().path("tasks").asInt()).isOne();
++    Snapshot first = snaps.items().get(1);
++    assertThat(first.runId()).isEqualTo(run);
++    assertThat(first.methodologyId()).isEqualTo(db.pilot);
++    assertThat(api.snapshots(1, 1).items()).extracting(Snapshot::id).containsExactly(first.id());
++    Page<Result> results = api.snapshotResults(first.id(), 0, 50);
++    assertThat(results.items()).extracting(Result::scoreId).containsExactly(annA, bobA);
++    assertThat(results.items()).extracting(Result::insufficientReason).containsExactly(null, "INSUFFICIENT_EVIDENCE");
++  }
++
++  @Test
++  void unknownRunsAndSnapshotsAreNotFoundAndEmptyPagesAreEmpty() {
++    assertThatThrownBy(() -> api.runResults(999, 0, 50)).isInstanceOfSatisfying(ResponseStatusException.class,
++        e -> assertThat(e.getStatusCode().value()).isEqualTo(404));
++    assertThatThrownBy(() -> api.snapshotResults(999, 0, 50)).isInstanceOfSatisfying(ResponseStatusException.class,
++        e -> assertThat(e.getStatusCode().value()).isEqualTo(404));
++    long empty = db.run("{}", "BASELINE", "e", "SUCCEEDED");
++    db.publish(empty, db.pilot, T1);
++    assertThat(api.runResults(empty, 0, 50).results().items()).isEmpty();
++    assertThat(api.current(null, null, 0, 50).total()).isZero();
++  }
++}
+diff --git a/backend/smg-app/src/test/java/com/smg/publication/PublicationDb.java b/backend/smg-app/src/test/java/com/smg/publication/PublicationDb.java
+new file mode 100644
+index 0000000..fbd779e
+--- /dev/null
++++ b/backend/smg-app/src/test/java/com/smg/publication/PublicationDb.java
+@@ -0,0 +1,120 @@
++package com.smg.publication;
++
++import com.zaxxer.hikari.HikariDataSource;
++import java.math.BigDecimal;
++import java.time.Clock;
++import java.time.LocalDateTime;
++import java.time.OffsetDateTime;
++import java.time.ZoneOffset;
++import java.util.Arrays;
++import java.util.List;
++import java.util.UUID;
++import org.flywaydb.core.Flyway;
++import org.springframework.jdbc.core.simple.JdbcClient;
++import org.springframework.jdbc.datasource.DataSourceTransactionManager;
++import org.springframework.jdbc.support.GeneratedKeyHolder;
++import org.springframework.jdbc.support.KeyHolder;
++import org.springframework.transaction.support.TransactionTemplate;
++
++/**
++ * Fresh migrated H2 (MODE=Oracle) with the seeded pilot taxonomy and EXPERIMENTAL pilot methodology, a project and
++ * developers ann and bob. Runs, tasks and scores are inserted directly.
++ */
++final class PublicationDb implements AutoCloseable {
++  static final OffsetDateTime NOW = OffsetDateTime.of(2026, 6, 1, 12, 0, 0, 0, ZoneOffset.UTC);
++  static final OffsetDateTime CUTOFF = OffsetDateTime.of(2026, 5, 31, 0, 0, 0, 0, ZoneOffset.UTC);
++
++  final HikariDataSource ds = new HikariDataSource();
++  final JdbcClient jdbc;
++  final TransactionTemplate tx;
++  final Publication publication;
++  final long project;
++  final long ann;
++  final long bob;
++  final long pilot;
++  final long competencyA;
++  final long competencyB;
++  private long taskSeq;
++
++  PublicationDb() {
++    ds.setJdbcUrl("jdbc:h2:mem:pub" + UUID.randomUUID() + ";MODE=Oracle;LOCK_TIMEOUT=10000");
++    ds.setUsername("sa");
++    Flyway.configure().dataSource(ds).load().migrate();
++    jdbc = JdbcClient.create(ds);
++    tx = new TransactionTemplate(new DataSourceTransactionManager(ds));
++    publication = new Publication(ds, Clock.fixed(NOW.toInstant(), ZoneOffset.UTC));
++    long endpoint = insert("INSERT INTO source_endpoint (kind, name, base_url) VALUES ('GITLAB', 'gl', "
++        + "'https://gl.example.internal')");
++    project = insert("INSERT INTO gitlab_project (endpoint_id, gitlab_project_id, path_with_namespace, status) "
++        + "VALUES (?, 1, 'g/a', 'ACTIVE')", endpoint);
++    ann = insert("INSERT INTO developer (endpoint_id, gitlab_user_id, username, display_name) "
++        + "VALUES (?, 11, 'ann', 'Ann')", endpoint);
++    bob = insert("INSERT INTO developer (endpoint_id, gitlab_user_id, username, display_name) "
++        + "VALUES (?, 12, 'bob', 'Bob')", endpoint);
++    pilot = jdbc.sql("SELECT id FROM methodology_version").query(Long.class).single();
++    List<Long> competencies = jdbc.sql("SELECT c.id FROM competency c JOIN methodology_version m "
++        + "ON m.taxonomy_version_id = c.taxonomy_version_id ORDER BY c.id").query(Long.class).list();
++    competencyA = competencies.get(0);
++    competencyB = competencies.get(1);
++  }
++
++  /** A methodology on the pilot taxonomy whose params only say whether it is experimental. */
++  long methodology(String name, boolean experimental) {
++    return insert("INSERT INTO methodology_version (name, taxonomy_version_id, mapping_rule_version, params_json, "
++        + "status) SELECT ?, taxonomy_version_id, 'm', ?, 'DRAFT' FROM methodology_version WHERE id = ?", name,
++        "{\"experimental\":" + experimental + "}", pilot);
++  }
++
++  /** A run with this scope JSON and type, frozen on the project, with one task per given state (ACTIVE). */
++  long run(String scopeJson, String runType, String scopeKey, String... taskStates) {
++    long run = insert("INSERT INTO assessment_run (scope_json, scope_key, run_type, source_cutoff) "
++        + "VALUES (?, ?, ?, ?)", scopeJson, scopeKey, runType, CUTOFF);
++    jdbc.sql("INSERT INTO run_control (run_id) VALUES (?)").param(run).update();
++    jdbc.sql("INSERT INTO run_scope_project (run_id, project_id, inclusion_reason, resolved_at) "
++        + "VALUES (?, ?, 'ALL_ACTIVE', ?)").params(run, project, CUTOFF).update();
++    for (String state : taskStates) {
++      task(run, state, "ACTIVE");
++    }
++    return run;
++  }
++
++  /** {@code typedState} is STATE (type T) or TYPE:STATE. */
++  void task(long run, String typedState, String subscription) {
++    String[] p = typedState.contains(":") ? typedState.split(":") : new String[] {"T", typedState};
++    boolean leased = p[1].equals("RUNNING");
++    long id = insert("INSERT INTO analysis_task (compatibility_fingerprint, task_type, state, max_attempts, "
++        + "lease_owner, lease_until) VALUES (?, ?, ?, 3, ?, ?)", "f" + ++taskSeq, p[0], p[1], leased ? "w" : null,
++        leased ? NOW : null);
++    jdbc.sql("INSERT INTO task_subscriber (task_id, run_id, status) VALUES (?, ?, ?)").params(id, run, subscription)
++        .update();
++  }
++
++  /** A score row; INSUFFICIENT ones have no proficiency and the scorer's reason. */
++  long score(long developer, long competency, String scopeKey, long methodology, OffsetDateTime asOf, String state) {
++    boolean insufficient = state.equals("INSUFFICIENT");
++    return insert("INSERT INTO competency_score (developer_id, competency_id, scope_key, methodology_version_id, "
++        + "as_of, proficiency, eci, evidence_state, explanation_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", developer,
++        competency, scopeKey, methodology, LocalDateTime.ofInstant(asOf.toInstant(), ZoneOffset.UTC),
++        insufficient ? null : new BigDecimal("3.75"), new BigDecimal("40.00"), state,
++        insufficient ? "{\"reason\":\"INSUFFICIENT_EVIDENCE\",\"failed\":[\"minSources\"]}" : "{}");
++  }
++
++  void publish(long run, long methodology, OffsetDateTime asOf) {
++    tx.executeWithoutResult(s -> publication.publish(run, methodology, asOf));
++  }
++
++  long count(String sql, Object... params) {
++    return jdbc.sql(sql).params(Arrays.asList(params)).query(Long.class).single();
++  }
++
++  long insert(String sql, Object... params) {
++    KeyHolder key = new GeneratedKeyHolder();
++    jdbc.sql(sql).params(Arrays.asList(params)).update(key, "id");
++    return key.getKey().longValue();
++  }
++
++  @Override
++  public void close() {
++    ds.close();
++  }
++}
+diff --git a/backend/smg-app/src/test/java/com/smg/publication/PublicationTest.java b/backend/smg-app/src/test/java/com/smg/publication/PublicationTest.java
+new file mode 100644
+index 0000000..deddddb
+--- /dev/null
++++ b/backend/smg-app/src/test/java/com/smg/publication/PublicationTest.java
+@@ -0,0 +1,221 @@
++package com.smg.publication;
++
++import static com.smg.publication.PublicationDb.CUTOFF;
++import static com.smg.publication.PublicationDb.NOW;
++import static org.assertj.core.api.Assertions.assertThat;
++import static org.assertj.core.api.Assertions.assertThatThrownBy;
++
++import java.time.OffsetDateTime;
++import java.time.ZoneOffset;
++import java.util.List;
++import java.util.Map;
++import org.junit.jupiter.api.AfterEach;
++import org.junit.jupiter.api.Test;
++import org.junit.jupiter.params.ParameterizedTest;
++import org.junit.jupiter.params.provider.CsvSource;
++import org.springframework.dao.DuplicateKeyException;
++
++/** Transactions 5 and 6: scoped results, canonical projection (org-wide only), snapshot, publication state. */
++class PublicationTest {
++  static final OffsetDateTime T1 = OffsetDateTime.of(2026, 6, 1, 10, 0, 0, 123_456_000, ZoneOffset.UTC);
++  static final String ORG = "{\"months\":12}";
++  final PublicationDb db = new PublicationDb();
++
++  @AfterEach
++  void close() {
++    db.close();
++  }
++
++  Map<String, Object> run(long id) {
++    return db.jdbc.sql("SELECT execution_state, publication_state FROM assessment_run WHERE id = ?").param(id).query()
++        .singleRow();
++  }
++
++  List<Long> canonicalScores() {
++    return db.jdbc.sql("SELECT score_id FROM canonical_current_profile ORDER BY developer_id, competency_id")
++        .query(Long.class).list();
++  }
++
++  @Test
++  void aSucceededOrgWideRunUpdatesTheProjectionAndIsFinalizedIntoASnapshot() {
++    long run = db.run(ORG, "BASELINE", "k", "SUCCEEDED", "SUCCEEDED");
++    long a = db.score(db.ann, db.competencyA, "k", db.pilot, T1, "VERIFIED");
++    long b = db.score(db.bob, db.competencyA, "k", db.pilot, T1, "INSUFFICIENT");
++    db.score(db.ann, db.competencyB, "k", db.pilot, T1.minusDays(1), "VERIFIED"); // an earlier scoring: not this run
++    db.publish(run, db.pilot, T1);
++    assertThat(run(run)).containsEntry("EXECUTION_STATE", "SUCCEEDED").containsEntry("PUBLICATION_STATE", "FINALIZED");
++    assertThat(db.jdbc.sql("SELECT score_id FROM scoped_result WHERE run_id = ? ORDER BY score_id").param(run)
++        .query(Long.class).list()).containsExactly(a, b);
++    String coverage = "{\"executionState\":\"SUCCEEDED\",\"tasks\":2,\"succeeded\":2,\"failedTasks\":{},"
++        + "\"limitedSources\":[]}";
++    assertThat(db.jdbc.sql("SELECT run_id || ' ' || developer_id || ' ' || competency_id || ' ' || coverage_json "
++        + "FROM canonical_current_profile WHERE score_id = ?").param(a).query(String.class).single())
++        .isEqualTo(run + " " + db.ann + " " + db.competencyA + " " + coverage);
++    assertThat(db.jdbc.sql("SELECT source_watermark, analysis_watermark, published_watermark FROM "
++        + "canonical_current_profile WHERE score_id = ?").param(a).query((rs, n) -> List.of(
++            rs.getObject(1, OffsetDateTime.class).toInstant(), rs.getObject(2, OffsetDateTime.class).toInstant(),
++            rs.getObject(3, OffsetDateTime.class).toInstant())).single())
++        .containsExactly(CUTOFF.toInstant(), T1.toInstant(), NOW.toInstant());
++    assertThat(canonicalScores()).containsExactly(a, b);
++    long snap = db.count("SELECT id FROM assessment_snapshot WHERE run_id = ?", run);
++    assertThat(db.jdbc.sql("SELECT methodology_version_id || ' ' || scope_fingerprint || ' ' || coverage_json "
++        + "FROM assessment_snapshot WHERE id = ?").param(snap).query(String.class).single())
++        .isEqualTo(db.pilot + " k " + coverage);
++    assertThat(db.jdbc.sql("SELECT source_cutoff, finalized_at FROM assessment_snapshot WHERE run_id = ?").param(run)
++        .query((rs, n) -> List.of(rs.getObject(1, OffsetDateTime.class).toInstant(),
++            rs.getObject(2, OffsetDateTime.class).toInstant())).single())
++        .containsExactly(CUTOFF.toInstant(), NOW.toInstant());
++    assertThat(db.jdbc.sql("SELECT score_id FROM snapshot_result WHERE snapshot_id = ? ORDER BY score_id")
++        .param(snap).query(Long.class).list()).containsExactly(a, b);
++    assertThat(db.jdbc.sql("SELECT event_type || ' ' || state_json FROM progress_event WHERE run_id = ?").param(run)
++        .query(String.class).single()).isEqualTo("PUBLICATION {\"publicationState\":\"FINALIZED\","
++            + "\"executionState\":\"SUCCEEDED\",\"results\":2}");
++  }
++
++  /** Newest analysis wins; an equal one replaces; an older publication never moves the projection back. */
++  @Test
++  void theProjectionMovesOnlyToNewerOrEqualAnalysis() {
++    long m2 = db.methodology("m2", false);
++    long m3 = db.methodology("m3", false);
++    long first = db.run(ORG, "BASELINE", "k", "SUCCEEDED");
++    db.score(db.ann, db.competencyA, "k", db.pilot, T1, "VERIFIED");
++    db.publish(first, db.pilot, T1);
++    long same = db.run(ORG, "RESCORE", "k", "SUCCEEDED");
++    long equal = db.score(db.ann, db.competencyA, "k", m2, T1, "VERIFIED");
++    db.publish(same, m2, T1);
++    assertThat(canonicalScores()).containsExactly(equal);
++    long late = db.run(ORG, "RESCORE", "k", "SUCCEEDED");
++    db.score(db.ann, db.competencyA, "k", m3, T1.minusSeconds(1), "VERIFIED");
++    db.publish(late, m3, T1.minusSeconds(1));
++    assertThat(canonicalScores()).containsExactly(equal);
++    assertThat(db.count("SELECT COUNT(*) FROM assessment_snapshot")).isEqualTo(3); // each finalized on its own
++  }
++
++  /** Invariant 10: a narrower scope, another window or a targeted run writes scoped results only. */
++  @ParameterizedTest
++  @CsvSource(delimiter = '|', value = {
++      "{\"months\":12,\"groups\":[\"g\"]}|BASELINE",
++      "{\"months\":12,\"projects\":[1]}|BASELINE",
++      "{\"months\":12,\"developers\":[1]}|BASELINE",
++      "{\"months\":12,\"excludeProjects\":[1]}|BASELINE",
++      "{\"months\":12,\"excludeDevelopers\":[1]}|BASELINE",
++      "{\"months\":6}|BASELINE",
++      "{}|BASELINE",
++      "{\"months\":12}|TARGETED_DELTA"})
++  void aNarrowerScopeNeverTouchesTheCanonicalProfile(String scope, String type) {
++    long run = db.run(scope, type, "k", "SUCCEEDED");
++    long s = db.score(db.ann, db.competencyA, "k", db.pilot, T1, "VERIFIED");
++    db.publish(run, db.pilot, T1);
++    assertThat(canonicalScores()).isEmpty();
++    assertThat(db.count("SELECT COUNT(*) FROM scoped_result WHERE run_id = ? AND score_id = ?", run, s)).isOne();
++    assertThat(run(run)).containsEntry("PUBLICATION_STATE", "FINALIZED");
++  }
++
++  /** A config covering all history: no window is org-wide, a custom range is not. */
++  @Test
++  void anAllHistoryConfigMatchesOnlyAnUnwindowedScope() {
++    db.jdbc.sql("UPDATE canonical_profile_config SET window_months = NULL").update();
++    long custom = db.run("{\"from\":\"2025-01-01T00:00:00Z\"}", "BASELINE", "c", "SUCCEEDED");
++    db.score(db.ann, db.competencyA, "c", db.pilot, T1, "VERIFIED");
++    db.publish(custom, db.pilot, T1);
++    assertThat(canonicalScores()).isEmpty();
++    long all = db.run("{}", "BASELINE", "k", "SUCCEEDED");
++    long s = db.score(db.ann, db.competencyA, "k", db.pilot, T1, "VERIFIED");
++    db.publish(all, db.pilot, T1);
++    assertThat(canonicalScores()).containsExactly(s);
++  }
++
++  @Test
++  void withoutAnActiveConfigNothingIsCanonical() {
++    db.jdbc.sql("UPDATE canonical_profile_config SET status = 'RETIRED', active_slot = NULL").update();
++    long run = db.run(ORG, "BASELINE", "k", "SUCCEEDED");
++    db.score(db.ann, db.competencyA, "k", db.pilot, T1, "VERIFIED");
++    db.publish(run, db.pilot, T1);
++    assertThat(canonicalScores()).isEmpty();
++    assertThat(run(run)).containsEntry("PUBLICATION_STATE", "FINALIZED");
++  }
++
++  String publicationOfCanonical() {
++    return db.jdbc.sql("SELECT r.publication_state FROM canonical_current_profile p JOIN assessment_run r "
++        + "ON r.id = p.run_id").query(String.class).single();
++  }
++
++  /**
++   * PR-F029: one ANALYZE part failed, so the run has limitations. Its validated scores are published as provisional
++   * (PARTIALLY_PUBLISHED) on the scoped results and the canonical profile, with a coverage that names what failed, and
++   * snapshotted with that coverage. A later complete run replaces them and clears the label.
++   */
++  @Test
++  void aLimitedRunPublishesProvisionallyUntilACompleteRunReplacesIt() {
++    long run = db.run(ORG, "BASELINE", "k", "COLLECT:SUCCEEDED", "ANALYZE:SUCCEEDED", "ANALYZE:FAILED_TERMINAL",
++        "SCORE:SUCCEEDED");
++    long s = db.score(db.ann, db.competencyA, "k", db.pilot, T1, "VERIFIED");
++    db.publish(run, db.pilot, T1);
++    assertThat(run(run)).containsEntry("EXECUTION_STATE", "SUCCEEDED_WITH_LIMITATIONS")
++        .containsEntry("PUBLICATION_STATE", "PARTIALLY_PUBLISHED");
++    assertThat(db.count("SELECT COUNT(*) FROM scoped_result WHERE run_id = ? AND score_id = ?", run, s)).isOne();
++    assertThat(canonicalScores()).containsExactly(s);
++    assertThat(publicationOfCanonical()).isEqualTo("PARTIALLY_PUBLISHED");
++    String coverage = "{\"executionState\":\"SUCCEEDED_WITH_LIMITATIONS\",\"tasks\":4,\"succeeded\":3,"
++        + "\"failedTasks\":{\"ANALYZE\":1},\"limitedSources\":[]}";
++    assertThat(db.jdbc.sql("SELECT coverage_json FROM canonical_current_profile").query(String.class).single())
++        .isEqualTo(coverage);
++    assertThat(db.jdbc.sql("SELECT coverage_json FROM assessment_snapshot WHERE run_id = ?").param(run)
++        .query(String.class).single()).isEqualTo(coverage);
++    assertThat(db.count("SELECT COUNT(*) FROM snapshot_result")).isOne();
++
++    long complete = db.run(ORG, "BASELINE", "k", "COLLECT:SUCCEEDED", "SCORE:SUCCEEDED");
++    long later = db.score(db.ann, db.competencyA, "k", db.pilot, T1.plusDays(1), "VERIFIED");
++    db.publish(complete, db.pilot, T1.plusDays(1));
++    assertThat(canonicalScores()).containsExactly(later);
++    assertThat(publicationOfCanonical()).isEqualTo("FINALIZED");
++  }
++
++  /** A run none of whose work succeeded publishes nothing, even though SCORE ran. */
++  @Test
++  void aFailedRunPublishesNothing() {
++    long run = db.run(ORG, "BASELINE", "k", "COLLECT:FAILED_TERMINAL", "EXTRACT:FAILED_TERMINAL", "SCORE:SUCCEEDED");
++    db.score(db.ann, db.competencyA, "k", db.pilot, T1, "VERIFIED");
++    db.publish(run, db.pilot, T1);
++    assertThat(run(run)).containsEntry("EXECUTION_STATE", "FAILED").containsEntry("PUBLICATION_STATE", "UNPUBLISHED");
++    for (String table : List.of("scoped_result", "canonical_current_profile", "assessment_snapshot")) {
++      assertThat(db.count("SELECT COUNT(*) FROM " + table)).as(table).isZero();
++    }
++    assertThat(db.jdbc.sql("SELECT state_json FROM progress_event WHERE run_id = ?").param(run).query(String.class)
++        .single()).isEqualTo("{\"publicationState\":\"UNPUBLISHED\",\"executionState\":\"FAILED\",\"results\":0}");
++  }
++
++  /** PR-F029: an incomplete run publishes its validated results as provisional, never canonical or finalized. */
++  @Test
++  void anIncompleteRunIsPartiallyPublished() {
++    long run = db.run(ORG, "BASELINE", "k", "SUCCEEDED");
++    db.task(run, "RUNNING", "ACTIVE");
++    long s = db.score(db.ann, db.competencyA, "k", db.pilot, T1, "VERIFIED");
++    db.publish(run, db.pilot, T1);
++    assertThat(run(run)).containsEntry("EXECUTION_STATE", "RUNNING")
++        .containsEntry("PUBLICATION_STATE", "PARTIALLY_PUBLISHED");
++    assertThat(db.count("SELECT COUNT(*) FROM scoped_result WHERE score_id = ?", s)).isOne();
++    assertThat(canonicalScores()).isEmpty();
++    assertThat(db.count("SELECT COUNT(*) FROM assessment_snapshot")).isZero();
++    assertThat(db.jdbc.sql("SELECT state_json FROM progress_event WHERE run_id = ?").param(run).query(String.class)
++        .single()).contains("PARTIALLY_PUBLISHED");
++  }
++
++  /** Invariant 5: a finalized run cannot be published again; its snapshot and results stay as they were. */
++  @Test
++  void aFinalizedRunCannotBeRepublished() {
++    long run = db.run(ORG, "BASELINE", "k", "SUCCEEDED");
++    db.score(db.ann, db.competencyA, "k", db.pilot, T1, "VERIFIED");
++    db.publish(run, db.pilot, T1);
++    List<Map<String, Object>> before = db.jdbc.sql("SELECT * FROM assessment_snapshot").query().listOfRows();
++    assertThatThrownBy(() -> db.publish(run, db.pilot, T1)).isInstanceOf(DuplicateKeyException.class);
++    assertThat(db.jdbc.sql("SELECT * FROM assessment_snapshot").query().listOfRows()).isEqualTo(before);
++    assertThat(db.count("SELECT COUNT(*) FROM snapshot_result")).isOne();
++  }
++
++  @Test
++  void publicationNeedsTheCallersTransaction() {
++    long run = db.run(ORG, "BASELINE", "k", "SUCCEEDED");
++    assertThatThrownBy(() -> db.publication.publish(run, db.pilot, T1)).isInstanceOf(IllegalStateException.class);
++  }
++}
+diff --git a/backend/smg-app/src/test/java/com/smg/publication/ThinSliceTest.java b/backend/smg-app/src/test/java/com/smg/publication/ThinSliceTest.java
+new file mode 100644
+index 0000000..52aef7d
+--- /dev/null
++++ b/backend/smg-app/src/test/java/com/smg/publication/ThinSliceTest.java
+@@ -0,0 +1,278 @@
++package com.smg.publication;
++
++import static org.assertj.core.api.Assertions.assertThat;
++import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
++import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
++import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
++import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
++
++import com.smg.assessment.RunService;
++import com.smg.assessment.Selectors;
++import com.smg.orchestration.Lease;
++import com.smg.orchestration.TaskEngine;
++import com.smg.orchestration.TaskHandler;
++import com.sun.net.httpserver.HttpExchange;
++import com.sun.net.httpserver.HttpServer;
++import jakarta.servlet.http.Cookie;
++import java.io.IOException;
++import java.net.InetSocketAddress;
++import java.nio.charset.StandardCharsets;
++import java.time.Duration;
++import java.time.OffsetDateTime;
++import java.time.ZoneOffset;
++import java.time.temporal.ChronoUnit;
++import java.util.List;
++import java.util.Map;
++import java.util.Optional;
++import java.util.concurrent.atomic.AtomicInteger;
++import java.util.function.Function;
++import java.util.stream.Collectors;
++import org.junit.jupiter.api.AfterAll;
++import org.junit.jupiter.api.Test;
++import org.springframework.beans.factory.annotation.Autowired;
++import org.springframework.boot.test.context.SpringBootTest;
++import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
++import org.springframework.http.MediaType;
++import org.springframework.jdbc.core.simple.JdbcClient;
++import org.springframework.test.context.ActiveProfiles;
++import org.springframework.test.context.DynamicPropertyRegistry;
++import org.springframework.test.context.DynamicPropertySource;
++import org.springframework.test.web.servlet.MockMvc;
++import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
++import tools.jackson.databind.JsonNode;
++import tools.jackson.databind.json.JsonMapper;
++import tools.jackson.databind.node.ObjectNode;
++
++/**
++ * M1 thin slice on its own database, with GitLab and Qwen stubbed at the HTTP boundary: profile, baseline run,
++ * collection, attribution, extraction, analysis, validation, scoring, publication, snapshot; then a methodology change
++ * and re-score move the projection while the first snapshot stays unchanged (AT-13).
++ */
++@SpringBootTest(classes = com.smg.app.SmgApplication.class, properties = {
++    "spring.datasource.url=jdbc:h2:mem:t24-slice;MODE=Oracle;DB_CLOSE_DELAY=-1",
++    "smg.sources.allow-plaintext-http=true", "smg.ai.qwen.allow-plaintext-http=true", "smg.ai.qwen.model=qwen-test",
++    "smg.ai.qwen.retry-max-attempts=1"})
++@AutoConfigureMockMvc
++@ActiveProfiles("test")
++class ThinSliceTest {
++  static final JsonMapper JSON = JsonMapper.builder().build();
++  static final long GITLAB_PROJECT = 4;
++  static final long GITLAB_USER = 1; // the MR author in contracts/gitlab/mr-list.json
++  static final String FILE = "src/main/java/Repo.java";
++  static final String DIFF = "@@ -1,2 +1,3 @@\n class Repo {\n+  String q = \"SELECT * FROM t WHERE id = ?\";\n }";
++  static final Cookie XSRF = new Cookie("XSRF-TOKEN", "t");
++  static final HttpServer STUB = start();
++  /** Qwen's reply content, computed when the ANALYZE request arrives. */
++  static volatile Function<JdbcClient, String> qwenContent;
++  static JdbcClient stubJdbc;
++  static final AtomicInteger QWEN_CALLS = new AtomicInteger();
++
++  @Autowired MockMvc mvc;
++  @Autowired JdbcClient jdbc;
++  @Autowired TaskEngine engine;
++  @Autowired List<TaskHandler> handlers;
++  @Autowired RunService runs;
++
++  @DynamicPropertySource
++  static void urls(DynamicPropertyRegistry r) {
++    r.add("smg.ai.qwen.base-url", () -> base() + "/qwen");
++  }
++
++  @AfterAll
++  static void stop() {
++    STUB.stop(0);
++  }
++
++  static String base() {
++    return "http://127.0.0.1:" + STUB.getAddress().getPort();
++  }
++
++  static HttpServer start() {
++    try {
++      HttpServer s = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
++      s.createContext("/", ThinSliceTest::handle);
++      s.start();
++      return s;
++    } catch (IOException e) {
++      throw new IllegalStateException(e);
++    }
++  }
++
++  /** GitLab: one merged MR with one Java change; everything else empty. Qwen: one finding on that change. */
++  static void handle(HttpExchange ex) throws IOException {
++    String path = ex.getRequestURI().getPath();
++    String mr = "/api/v4/projects/" + GITLAB_PROJECT + "/merge_requests";
++    String updated = OffsetDateTime.now(ZoneOffset.UTC).minusDays(30).truncatedTo(ChronoUnit.SECONDS).toString();
++    String body;
++    if (path.equals("/qwen/v1/chat/completions")) {
++      QWEN_CALLS.incrementAndGet();
++      ObjectNode reply = JSON.createObjectNode().put("id", "c1").put("model", "qwen-test");
++      reply.putArray("choices").addObject().put("finish_reason", "stop").putObject("message")
++          .put("role", "assistant").put("content", qwenContent.apply(stubJdbc));
++      reply.putObject("usage").put("prompt_tokens", 10).put("completion_tokens", 10);
++      body = reply.toString();
++    } else if (path.equals(mr)) {
++      body = "[" + mrJson(updated) + "]";
++    } else if (path.equals(mr + "/1/changes")) {
++      ObjectNode changes = (ObjectNode) JSON.readTree(mrJson(updated));
++      changes.put("overflow", false).putArray("changes").addObject().put("old_path", FILE).put("new_path", FILE)
++          .put("diff", DIFF).put("new_file", false).put("renamed_file", false).put("deleted_file", false);
++      body = changes.toString();
++    } else if (path.equals(mr + "/1/approvals")) {
++      body = "{\"approved_by\":[]}";
++    } else if (path.startsWith("/api/v4/projects/" + GITLAB_PROJECT + "/")) {
++      body = "[]";
++    } else {
++      ex.sendResponseHeaders(404, -1);
++      ex.close();
++      return;
++    }
++    byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
++    ex.getResponseHeaders().add("Content-Type", "application/json");
++    ex.sendResponseHeaders(200, bytes.length);
++    ex.getResponseBody().write(bytes);
++    ex.close();
++  }
++
++  static String mrJson(String updated) {
++    return "{\"id\":101,\"iid\":1,\"project_id\":" + GITLAB_PROJECT + ",\"title\":\"Parameterize\",\"state\":\"merged\","
++        + "\"created_at\":\"" + updated + "\",\"updated_at\":\"" + updated + "\",\"merged_at\":\"" + updated + "\","
++        + "\"author\":{\"id\":" + GITLAB_USER + ",\"username\":\"admin\",\"name\":\"Administrator\"},"
++        + "\"sha\":\"8888888888888888888888888888888888888888\",\"source_branch\":\"f\",\"target_branch\":\"main\"}";
++  }
++
++  /** The finding Qwen returns: parameterized SQL on lines 1-2 of the changed file, by the MR author. */
++  static String finding(JdbcClient db) {
++    Map<String, Object> ids = db.sql("SELECT v.id AS version, d.id AS developer, c.id AS competency, "
++        + "c.taxonomy_version_id AS taxonomy FROM source_object_version v JOIN source_object o ON o.id = v.source_object_id "
++        + "JOIN developer d ON d.gitlab_user_id = ? JOIN competency c ON c.code = 'JAVA_SPRING_BOOT_ENGINEERING' "
++        + "WHERE o.object_type = 'MERGE_REQUEST'").param(GITLAB_USER).query().singleRow();
++    ObjectNode f = JSON.createObjectNode().put("objectVersionId", ((Number) ids.get("VERSION")).longValue())
++        .put("path", FILE).put("lineFrom", 1).put("lineTo", 2)
++        .put("developerId", ((Number) ids.get("DEVELOPER")).longValue()).put("contributionType", "AUTHOR")
++        .put("technology", "language:java").put("competencyId", ((Number) ids.get("COMPETENCY")).longValue())
++        .put("taxonomyVersionId", ((Number) ids.get("TAXONOMY")).longValue()).put("claimType", "PARAMETERIZED_SQL")
++        .put("action", "Binds the id as a JDBC placeholder").put("complexityRationale", "simple")
++        .put("corroboration", "language:java").put("confidence", 0.9).put("limitations", "");
++    return "{\"findings\":[" + f + "]}";
++  }
++
++  /** Lenient gate (one source suffices) so the slice yields a number; {@code points} sets the proficiency scale. */
++  static String params(double points) {
++    return "{\"experimental\":true,\"mapping\":[{\"claimType\":\"PARAMETERIZED_SQL\",\"technology\":\"language:java\","
++        + "\"dimension\":\"RESILIENCE_SECURITY\",\"weight\":1,\"indicators\":[\"JAVA_SPRING_BOOT_ENGINEERING/SECURITY\"]}],"
++        + "\"sufficiency\":{\"*\":{\"minIndicators\":1,\"minDepth\":0.1,\"minAttribution\":0.5,\"minSources\":1,"
++        + "\"minVerifiedShare\":0,\"strongValue\":0.5}},\"weights\":{\"*\":{\"IMPLEMENTATION_DEPTH\":0.25,"
++        + "\"QUALITY\":0.25,\"VERIFICATION\":0,\"RESILIENCE_SECURITY\":0.25,\"BREADTH\":0.25}},\"partialFactor\":0.5,"
++        + "\"decay\":0.5,\"pointsPerUnit\":" + points + ",\"eci\":{\"*\":{\"weights\":{\"EVIDENCE_COVERAGE\":1,"
++        + "\"ATTRIBUTION_RELIABILITY\":1,\"INDEPENDENT_CORROBORATION\":1,\"RECENCY\":1,\"VALIDATION_QUALITY\":1},"
++        + "\"minVerifiedShare\":0.5,\"minAttribution\":0.7,\"attributionCap\":50,\"minSources\":1,\"targetSources\":3,"
++        + "\"corroborationCap\":60,\"horizonDays\":1000,\"staleDays\":730,\"recencyCap\":40}}}";
++  }
++
++  MockHttpServletRequestBuilder as(MockHttpServletRequestBuilder b, String username, String permission) {
++    return b.with(user(username).authorities(() -> permission)).cookie(XSRF).header("X-XSRF-TOKEN", "t")
++        .contentType(MediaType.APPLICATION_JSON);
++  }
++
++  long id(String sql, Object... params) {
++    return jdbc.sql(sql).params(List.of(params)).query(Long.class).single();
++  }
++
++  /** Submit, approve and so activate a methodology through the API (four eyes). */
++  void activate(long methodology) throws Exception {
++    mvc.perform(as(post("/api/v1/methodologies/{id}/submit", methodology), "author", "MANAGE_METHODOLOGY"))
++        .andExpect(status().isNoContent());
++    mvc.perform(as(post("/api/v1/methodologies/{id}/approve", methodology), "approver", "APPROVE_METHODOLOGY")
++        .content("{\"sampleReviewRef\":\"sample-1\"}")).andExpect(status().isOk());
++  }
++
++  long methodology(String name, double points) {
++    jdbc.sql("INSERT INTO methodology_version (name, taxonomy_version_id, mapping_rule_version, params_json, status) "
++        + "SELECT ?, id, 'slice-map', ?, 'DRAFT' FROM taxonomy_version WHERE status = 'ACTIVE'")
++        .params(name, params(points)).update();
++    return id("SELECT id FROM methodology_version WHERE name = ?", name);
++  }
++
++  /** Runs every claimable task with its real handler; a deferred task's wait is ended as if time passed. */
++  void drain() {
++    Map<String, TaskHandler> byType = handlers.stream().collect(Collectors.toMap(TaskHandler::taskType, h -> h));
++    for (int i = 0; i < 100; i++) {
++      Optional<Lease> lease = engine.claimNext("slice", Duration.ofMinutes(5));
++      if (lease.isEmpty()) {
++        if (jdbc.sql("UPDATE analysis_task SET lease_until = NULL WHERE state = 'RETRY_WAIT'").update() == 0) {
++          return;
++        }
++        continue;
++      }
++      byType.get(lease.get().taskType()).run(lease.get());
++    }
++    throw new AssertionError("tasks did not drain");
++  }
++
++  JsonNode getJson(String url) throws Exception {
++    return JSON.readTree(mvc.perform(as(get(url), "viewer", "VIEW_ASSESSMENTS")).andExpect(status().isOk())
++        .andReturn().getResponse().getContentAsString());
++  }
++
++  @Test
++  void profileToSnapshotThenMethodologyChangeKeepsTheSnapshot() throws Exception {
++    stubJdbc = jdbc;
++    qwenContent = ThinSliceTest::finding;
++    for (String u : List.of("author", "approver", "op")) {
++      jdbc.sql("INSERT INTO app_user (username, display_name, password_hash) VALUES (?, ?, 'x')").params(u, u).update();
++    }
++    jdbc.sql("UPDATE taxonomy_version SET status = 'ACTIVE', active_slot = 1, activated_at = CURRENT_TIMESTAMP, "
++        + "approved_by = (SELECT id FROM app_user WHERE username = 'approver')").update();
++    // GitLab source with its credential alias, the project and the MR author as a developer.
++    mvc.perform(as(post("/api/v1/credentials"), "op", "MANAGE_SOURCES")
++        .content("{\"alias\":\"gl\",\"secret\":\"glpat-test\"}")).andExpect(status().isCreated());
++    long alias = id("SELECT id FROM credential_alias WHERE alias = 'gl'");
++    mvc.perform(as(post("/api/v1/sources"), "op", "MANAGE_SOURCES").content("{\"kind\":\"GITLAB\",\"name\":\"gl\","
++        + "\"baseUrl\":\"" + base() + "\",\"credentialAliasId\":" + alias + ",\"secret\":\"glpat-test\",\"enabled\":true}"))
++        .andExpect(status().isCreated());
++    long endpoint = id("SELECT id FROM source_endpoint WHERE name = 'gl'");
++    jdbc.sql("INSERT INTO gitlab_project (endpoint_id, gitlab_project_id, path_with_namespace, status) "
++        + "VALUES (?, ?, 'g/app', 'ACTIVE')").params(endpoint, GITLAB_PROJECT).update();
++    jdbc.sql("INSERT INTO developer (endpoint_id, gitlab_user_id, username, display_name) "
++        + "VALUES (?, ?, 'admin', 'Administrator')").params(endpoint, GITLAB_USER).update();
++    long first = methodology("slice-v1", 2.5);
++    activate(first);
++    // Org-wide 12-month profile and its baseline run.
++    long profile = JSON.readTree(mvc.perform(as(post("/api/v1/assessment-profiles"), "op", "RUN_ASSESSMENT")
++        .content("{\"name\":\"org\",\"selectors\":{\"months\":12}}")).andExpect(status().isCreated()).andReturn()
++        .getResponse().getContentAsString()).path("profileId").asLong();
++    long baseline = runs.start(RunService.RunType.BASELINE, profile, null, "op");
++    drain();
++
++    JsonNode run = getJson("/api/v1/runs/" + baseline + "/results");
++    assertThat(run.path("executionState").asString()).isEqualTo("SUCCEEDED");
++    assertThat(run.path("publicationState").asString()).isEqualTo("FINALIZED");
++    JsonNode result = run.path("results").path("items").path(0);
++    assertThat(result.path("proficiency").isNumber()).isTrue();
++    assertThat(result.path("eci").isNumber()).isTrue();
++    long score = result.path("scoreId").asLong();
++    JsonNode explanation = getJson("/api/v1/competency-results/" + score + "/explanation");
++    assertThat(explanation.path("evidence").path(0).path("path").asString()).isEqualTo(FILE);
++    JsonNode current = getJson("/api/v1/profiles/current").path("items");
++    assertThat(current.size()).isOne();
++    assertThat(current.path(0).path("result").path("scoreId").asLong()).isEqualTo(score);
++    JsonNode snapshots = getJson("/api/v1/snapshots").path("items");
++    assertThat(snapshots.size()).isOne();
++    long snapshot = snapshots.path(0).path("id").asLong();
++    String before = getJson("/api/v1/snapshots/" + snapshot + "/results").toString();
++    assertThat(before).contains("\"scoreId\":" + score);
++
++    // AT-13: a methodology change re-scores (zero Qwen calls) and moves the projection; the snapshot stays.
++    assertThat(QWEN_CALLS.get()).isOne();
++    activate(methodology("slice-v2", 5));
++    drain();
++    JsonNode moved = getJson("/api/v1/profiles/current").path("items").path(0).path("result");
++    assertThat(moved.path("scoreId").asLong()).isNotEqualTo(score);
++    assertThat(moved.path("proficiency").decimalValue()).isNotEqualByComparingTo(result.path("proficiency")
++        .decimalValue());
++    assertThat(getJson("/api/v1/snapshots").path("total").asLong()).isEqualTo(2);
++    assertThat(getJson("/api/v1/snapshots/" + snapshot + "/results").toString()).isEqualTo(before);
++    assertThat(QWEN_CALLS.get()).isOne(); // invariant 17: re-scoring reads stored observations only
++  }
++}
+diff --git a/backend/smg-app/src/test/java/com/smg/scoring/ExplanationTest.java b/backend/smg-app/src/test/java/com/smg/scoring/ExplanationTest.java
+index 25fc8a6..b55fbd0 100644
+--- a/backend/smg-app/src/test/java/com/smg/scoring/ExplanationTest.java
++++ b/backend/smg-app/src/test/java/com/smg/scoring/ExplanationTest.java
+@@ -45,7 +45,7 @@ class ExplanationTest {
+     reference(o2, "src/ATest.java", 3);
+     reference(other, "src/Other.java", 1);
+     // DEC-013: as_of is a zone-less key column holding UTC, whatever offset the caller's instant carries.
+-    new ScoringTask(db.jdbc, db.txm, null, null, ScoringTaskTest.CLOCK).score(Methodology.load(db.jdbc, m), TestRuns.scoped(db.jdbc, 7),
++    new ScoringTask(db.jdbc, db.txm, null, null, null, ScoringTaskTest.CLOCK).score(Methodology.load(db.jdbc, m), TestRuns.scoped(db.jdbc, 7),
+         ScoringTaskTest.T1.withOffsetSameInstant(java.time.ZoneOffset.ofHours(5)));
+     assertThat(db.jdbc.sql("SELECT DISTINCT as_of FROM sufficiency_result").query(java.time.LocalDateTime.class)
+         .single()).isEqualTo(ScoringTaskTest.T1.toLocalDateTime());
+@@ -83,7 +83,7 @@ class ExplanationTest {
+     long m = db.methodology("tech", MethodologyTest.BASE.replace("\"eci\":{", "\"eci\":{\"SQL\":"
+         + ScoringDb.ECI.replaceFirst("\\{\"EVIDENCE_COVERAGE\".*?}", "{\"RECENCY\":2}") + ","));
+     db.observation(db.source(db.project1), "PARAMETERIZED_SQL", db.ann, 1, "VERIFIED");
+-    new ScoringTask(db.jdbc, db.txm, null, null, ScoringTaskTest.CLOCK).score(Methodology.load(db.jdbc, m), TestRuns.scoped(db.jdbc, 7),
++    new ScoringTask(db.jdbc, db.txm, null, null, null, ScoringTaskTest.CLOCK).score(Methodology.load(db.jdbc, m), TestRuns.scoped(db.jdbc, 7),
+         ScoringTaskTest.T1);
+     assertThat(controller.explanation(score(db.competencyD)).eciBreakdown()).extracting(EciRow::weight)
+         .containsExactly(0.0, 0.0, 0.0, 2.0, 0.0);
+diff --git a/backend/smg-app/src/test/java/com/smg/scoring/MethodologyServiceTest.java b/backend/smg-app/src/test/java/com/smg/scoring/MethodologyServiceTest.java
+index 32b6116..8e334f9 100644
+--- a/backend/smg-app/src/test/java/com/smg/scoring/MethodologyServiceTest.java
++++ b/backend/smg-app/src/test/java/com/smg/scoring/MethodologyServiceTest.java
+@@ -38,7 +38,7 @@ class MethodologyServiceTest {
+   final TaskEngine engine = EngineFixture.engine(db.ds, Clock.systemUTC());
+   final AuditService audit = mock(AuditService.class);
+   final JobService jobs = new JobService(db.ds, db.txm, engine, mock(AuditService.class));
+-  final ScoringTask scoring = new ScoringTask(db.jdbc, db.txm, engine, jobs, ScoringTaskTest.CLOCK);
++  final ScoringTask scoring = new ScoringTask(db.jdbc, db.txm, engine, jobs, mock(com.smg.publication.Publication.class), ScoringTaskTest.CLOCK);
+   final RunService runs = TestRuns.rescoreOnly(db.jdbc, db.txm, audit, scoring, ScoringTaskTest.CLOCK);
+   final MethodologyService service = new MethodologyService(db.jdbc, db.txm, audit, scoring, runs,
+       ScoringTaskTest.CLOCK);
+diff --git a/backend/smg-app/src/test/java/com/smg/scoring/ScoringTaskTest.java b/backend/smg-app/src/test/java/com/smg/scoring/ScoringTaskTest.java
+index 58ec10c..2f54aaf 100644
+--- a/backend/smg-app/src/test/java/com/smg/scoring/ScoringTaskTest.java
++++ b/backend/smg-app/src/test/java/com/smg/scoring/ScoringTaskTest.java
+@@ -3,10 +3,12 @@ package com.smg.scoring;
+ import static org.assertj.core.api.Assertions.assertThat;
+ import static org.assertj.core.api.Assertions.assertThatThrownBy;
+ import static org.mockito.ArgumentMatchers.any;
++import static org.mockito.ArgumentMatchers.anyLong;
+ import static org.mockito.ArgumentMatchers.anyString;
+ import static org.mockito.Mockito.doThrow;
+ import static org.mockito.Mockito.mock;
+ import static org.mockito.Mockito.spy;
++import static org.mockito.Mockito.verify;
+ 
+ import com.smg.assessment.TestRuns;
+ import com.smg.audit.AuditService;
+@@ -15,6 +17,7 @@ import com.smg.orchestration.JobService;
+ import com.smg.orchestration.Lease;
+ import com.smg.orchestration.TaskEngine;
+ import com.smg.orchestration.TaskSpec;
++import com.smg.publication.Publication;
+ import java.time.Clock;
+ import java.time.Duration;
+ import java.time.LocalDateTime;
+@@ -35,7 +38,8 @@ class ScoringTaskTest {
+   final ScoringDb db = new ScoringDb();
+   final TaskEngine engine = EngineFixture.engine(db.ds, Clock.systemUTC());
+   final JobService jobs = new JobService(db.ds, db.txm, engine, mock(AuditService.class));
+-  final ScoringTask task = new ScoringTask(db.jdbc, db.txm, engine, jobs, CLOCK);
++  final Publication publication = mock(Publication.class);
++  final ScoringTask task = new ScoringTask(db.jdbc, db.txm, engine, jobs, publication, CLOCK);
+ 
+   @AfterEach
+   void close() {
+@@ -68,6 +72,7 @@ class ScoringTaskTest {
+     task.run(lease);
+     assertThat(db.jdbc.sql("SELECT state || ' ' || result_json FROM analysis_task WHERE id = ?").param(lease.taskId())
+         .query(String.class).single()).isEqualTo("SUCCEEDED {\"scores\":4,\"insufficient\":3}");
++    verify(publication).publish(7, m, T1);
+     assertThat(db.jdbc.sql("SELECT COUNT(*) FROM progress_event WHERE run_id = 7 AND state_json LIKE "
+         + "'%SUCCEEDED%'").query(Long.class).single()).isOne();
+     assertThat(scores()).containsExactly("ann C test-7 " + m + " 3.75 VERIFIED", "ann D test-7 " + m + " NULL INSUFFICIENT",
+@@ -117,7 +122,7 @@ class ScoringTaskTest {
+     long m = db.methodology();
+     evidence();
+     Clock later = Clock.offset(CLOCK, Duration.ofDays(5 * 365));
+-    ScoringTask agedTask = new ScoringTask(db.jdbc, db.txm, engine, jobs, later);
++    ScoringTask agedTask = new ScoringTask(db.jdbc, db.txm, engine, jobs, publication, later);
+     task.submit(TestRuns.scoped(db.jdbc, 7), m, Set.of());
+     task.run(engine.claimNext("w", Duration.ofMinutes(5)).orElseThrow());
+     agedTask.submit(TestRuns.scoped(db.jdbc, 8), m, Set.of());
+@@ -284,7 +289,7 @@ class ScoringTaskTest {
+   void aFailureBeforeCommitLeavesNoScoringRows() {
+     TaskEngine failing = spy(engine);
+     doThrow(new IllegalStateException("boom")).when(failing).complete(any(), anyString());
+-    ScoringTask t = new ScoringTask(db.jdbc, db.txm, failing, jobs, CLOCK);
++    ScoringTask t = new ScoringTask(db.jdbc, db.txm, failing, jobs, publication, CLOCK);
+     long m = db.methodology();
+     evidence();
+     t.submit(TestRuns.scoped(db.jdbc, 7), m, Set.of());
+@@ -296,6 +301,42 @@ class ScoringTaskTest {
+     }
+   }
+ 
++  /** CR-08: SCORE has no task dependency, so it still scores when a collection failed and orphaned extraction. */
++  @Test
++  void scoringRunsOnceTheRunsOtherWorkIsTerminalEvenWhenItFailed() {
++    long m = db.methodology();
++    evidence();
++    long run = TestRuns.scoped(db.jdbc, 7);
++    long collect = jobs.submitOrAttach(run, new TaskSpec("COLLECT", "c", 1, Set.of())).taskId();
++    long extract = jobs.submitOrAttach(run, new TaskSpec("EXTRACT", "e", 1, Set.of(collect))).taskId();
++    task.submit(run, m, Set.of());
++    Lease c = engine.claimNext("w", Duration.ofMinutes(5)).orElseThrow();
++    assertThat(c.taskId()).isEqualTo(collect);
++    engine.fail(c, "source down", false);
++    assertThat(db.jdbc.sql("SELECT state FROM analysis_task WHERE id = ?").param(extract).query(String.class).single())
++        .isEqualTo("FAILED_TERMINAL");
++    Lease score = engine.claimNext("w", Duration.ofMinutes(5)).orElseThrow();
++    task.run(score);
++    assertThat(db.jdbc.sql("SELECT state FROM analysis_task WHERE id = ?").param(score.taskId()).query(String.class)
++        .single()).isEqualTo("SUCCEEDED");
++    assertThat(db.count("competency_score")).isEqualTo(4);
++    verify(publication).publish(7, m, T1);
++  }
++
++  /** Publication shares the SCORE transaction: if it fails, scores and the task completion roll back. */
++  @Test
++  void aFailedPublicationRollsBackTheScores() {
++    long m = db.methodology();
++    evidence();
++    task.submit(TestRuns.scoped(db.jdbc, 7), m, Set.of());
++    doThrow(new IllegalStateException("publish")).when(publication).publish(anyLong(), anyLong(), any());
++    Lease lease = engine.claimNext("w", Duration.ofMinutes(5)).orElseThrow();
++    assertThatThrownBy(() -> task.run(lease)).hasMessage("publish");
++    assertThat(db.count("competency_score")).isZero();
++    assertThat(db.jdbc.sql("SELECT state FROM analysis_task WHERE id = ?").param(lease.taskId()).query(String.class)
++        .single()).isNotEqualTo("SUCCEEDED");
++  }
++
+   @Test
+   void aRuleNamingAnUnknownIndicatorFails() {
+     long m = db.methodology("bad", ScoringDb.params(ScoringDb.RULES.replace("C/B", "C/Z"), ScoringDb.GATE,
+diff --git a/backend/smg-db/src/main/resources/db/migration/V23__publication.sql b/backend/smg-db/src/main/resources/db/migration/V23__publication.sql
+new file mode 100644
+index 0000000..2aad038
+--- /dev/null
++++ b/backend/smg-db/src/main/resources/db/migration/V23__publication.sql
+@@ -0,0 +1,83 @@
++-- T24 (CR-08, PR-F029, PR-F030): canonical org-wide profile config and projection, scoped results, immutable
++-- snapshots. Projection rows are mutable (P); scoped results, snapshots and snapshot results are insert-only (I).
++
++-- One ACTIVE config (active_slot unique, as for methodology_version). An org-wide run is an unrestricted scope
++-- (all ACTIVE projects and developers, no exclusions) with this window; window_months NULL means all history.
++CREATE TABLE canonical_profile_config (
++  id            NUMBER(19) GENERATED BY DEFAULT AS IDENTITY,
++  name          VARCHAR2(100 CHAR) NOT NULL,
++  window_months NUMBER(3),
++  status        VARCHAR2(16 CHAR) NOT NULL,
++  active_slot   NUMBER(1),
++  created_at    TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL,
++  CONSTRAINT pk_canonical_profile_config PRIMARY KEY (id),
++  CONSTRAINT uq_canonical_config_name UNIQUE (name),
++  CONSTRAINT uq_canonical_config_active UNIQUE (active_slot),
++  CONSTRAINT ck_canonical_config_status CHECK (status IN ('ACTIVE', 'RETIRED')),
++  CONSTRAINT ck_canonical_config_slot CHECK ((status = 'ACTIVE' AND active_slot = 1)
++    OR (status <> 'ACTIVE' AND active_slot IS NULL)),
++  CONSTRAINT ck_canonical_config_window CHECK (window_months IN (6, 12, 24))
++);
++CREATE INDEX ix_canonical_config_status ON canonical_profile_config (status);
++INSERT INTO canonical_profile_config (name, window_months, status, active_slot)
++VALUES ('Org-wide canonical (12 months)', 12, 'ACTIVE', 1);
++
++-- run_id: the run that published the row (lineage and its publication state).
++CREATE TABLE canonical_current_profile (
++  config_id           NUMBER(19) NOT NULL,
++  developer_id        NUMBER(19) NOT NULL,
++  competency_id       NUMBER(19) NOT NULL,
++  score_id            NUMBER(19) NOT NULL,
++  run_id              NUMBER(19) NOT NULL,
++  coverage_json       CLOB NOT NULL,
++  source_watermark    TIMESTAMP WITH TIME ZONE NOT NULL,
++  analysis_watermark  TIMESTAMP WITH TIME ZONE NOT NULL,
++  published_watermark TIMESTAMP WITH TIME ZONE NOT NULL,
++  CONSTRAINT pk_canonical_current_profile PRIMARY KEY (config_id, developer_id, competency_id),
++  CONSTRAINT fk_ccp_config FOREIGN KEY (config_id) REFERENCES canonical_profile_config (id),
++  CONSTRAINT fk_ccp_developer FOREIGN KEY (developer_id) REFERENCES developer (id),
++  CONSTRAINT fk_ccp_competency FOREIGN KEY (competency_id) REFERENCES competency (id),
++  CONSTRAINT fk_ccp_score FOREIGN KEY (score_id) REFERENCES competency_score (id),
++  CONSTRAINT fk_ccp_run FOREIGN KEY (run_id) REFERENCES assessment_run (id)
++);
++CREATE INDEX ix_ccp_developer ON canonical_current_profile (developer_id);
++CREATE INDEX ix_ccp_competency ON canonical_current_profile (competency_id);
++CREATE INDEX ix_ccp_score ON canonical_current_profile (score_id);
++
++CREATE TABLE scoped_result (
++  id       NUMBER(19) GENERATED BY DEFAULT AS IDENTITY,
++  run_id   NUMBER(19) NOT NULL,
++  score_id NUMBER(19) NOT NULL,
++  CONSTRAINT pk_scoped_result PRIMARY KEY (id),
++  CONSTRAINT uq_scoped_result UNIQUE (run_id, score_id),
++  CONSTRAINT fk_scoped_run FOREIGN KEY (run_id) REFERENCES assessment_run (id),
++  CONSTRAINT fk_scoped_score FOREIGN KEY (score_id) REFERENCES competency_score (id)
++);
++CREATE INDEX ix_scoped_score ON scoped_result (score_id);
++
++CREATE TABLE assessment_snapshot (
++  id                     NUMBER(19) GENERATED BY DEFAULT AS IDENTITY,
++  run_id                 NUMBER(19) NOT NULL,
++  methodology_version_id NUMBER(19) NOT NULL,
++  scope_fingerprint      VARCHAR2(100 CHAR) NOT NULL,
++  source_cutoff          TIMESTAMP WITH TIME ZONE NOT NULL,
++  coverage_json          CLOB NOT NULL,
++  finalized_at           TIMESTAMP WITH TIME ZONE NOT NULL,
++  CONSTRAINT pk_assessment_snapshot PRIMARY KEY (id),
++  CONSTRAINT uq_snapshot_run UNIQUE (run_id),
++  CONSTRAINT fk_snapshot_run FOREIGN KEY (run_id) REFERENCES assessment_run (id),
++  CONSTRAINT fk_snapshot_method FOREIGN KEY (methodology_version_id) REFERENCES methodology_version (id)
++);
++CREATE INDEX ix_snapshot_finalized ON assessment_snapshot (finalized_at);
++CREATE INDEX ix_snapshot_method ON assessment_snapshot (methodology_version_id);
++
++CREATE TABLE snapshot_result (
++  id          NUMBER(19) GENERATED BY DEFAULT AS IDENTITY,
++  snapshot_id NUMBER(19) NOT NULL,
++  score_id    NUMBER(19) NOT NULL,
++  CONSTRAINT pk_snapshot_result PRIMARY KEY (id),
++  CONSTRAINT uq_snapshot_result UNIQUE (snapshot_id, score_id),
++  CONSTRAINT fk_snapshot_result_snapshot FOREIGN KEY (snapshot_id) REFERENCES assessment_snapshot (id),
++  CONSTRAINT fk_snapshot_result_score FOREIGN KEY (score_id) REFERENCES competency_score (id)
++);
++CREATE INDEX ix_snapshot_result_score ON snapshot_result (score_id);
+diff --git a/backend/smg-db/src/test/resources/expected-tables.txt b/backend/smg-db/src/test/resources/expected-tables.txt
+index 51cca39..3036b1f 100644
+--- a/backend/smg-db/src/test/resources/expected-tables.txt
++++ b/backend/smg-db/src/test/resources/expected-tables.txt
+@@ -7,8 +7,11 @@ APP_USER
+ APP_USER_ROLE
+ ASSESSMENT_PROFILE
+ ASSESSMENT_RUN
++ASSESSMENT_SNAPSHOT
+ ATTRIBUTION_STATE
+ AUDIT_EVENT
++CANONICAL_CURRENT_PROFILE
++CANONICAL_PROFILE_CONFIG
+ CLAIM_VALIDATION
+ COLLECTION_BATCH
+ COLLECTION_COVERAGE
+@@ -42,7 +45,9 @@ RUN_CONTROL
+ RUN_SCOPE_DEVELOPER
+ RUN_SCOPE_PROJECT
+ SCHEDULER_LOCK
++SCOPED_RESULT
+ SKILL_CANDIDATE
++SNAPSHOT_RESULT
+ SONAR_CAPABILITY
+ SONAR_COVERAGE
+ SONAR_CURSOR
+diff --git a/docs/execution/reports/T24.md b/docs/execution/reports/T24.md
+new file mode 100644
+index 0000000..d3f7bd9
+--- /dev/null
++++ b/docs/execution/reports/T24.md
+@@ -0,0 +1,29 @@
++# T24 report (agent-c)
++- **Task**: T24 publication, canonical projection, immutable snapshots (M1 thin slice)
++- **Parent**: P6
++- **Status**: TESTING
++- **Progress %**: 95
++- **Commit**: 967e694 on `task/T24` (base 7b64ec7), not pushed
++- **Tests**:
++  - `mvn -q -B test -pl backend/smg-app -am` exits 0: smg-db 81 tests, smg-app 971 tests, 0 failures.
++  - JaCoCo: smg-app has 0 missed lines and 0 missed branches.
++  - PIT: publication 45/45 killed, assessment 127/127, `ScoringTask` 23/23.
++  - Both test orders pass.
++- **Acceptance**: 6/6.
++  - V23 adds the config table, the projection, `scoped_result`, `assessment_snapshot` and `snapshot_result`.
++  - SCORE has no task dependency. It runs once every other task of the run has ended, failed ones included.
++  - Run state rule:
++    - SUCCEEDED: everything succeeded, so the run is FINALIZED.
++    - SUCCEEDED_WITH_LIMITATIONS: some work failed or a source is limited. Results are PARTIALLY_PUBLISHED and provisional, on both scoped and canonical rows.
++    - FAILED: none of the run's own work succeeded, so nothing is published.
++  - Both complete states get a snapshot. Coverage lists the failed task types and the limited sources.
++  - Publication runs inside the SCORE transaction.
++  - The four read endpoints expose `provisional` and coverage. PUT and DELETE get 405 or 404.
++  - `ThinSliceTest` covers AT-13 with one Qwen call.
++  - Tested: a failed ANALYZE part makes the canonical row provisional; a later complete run clears it.
++- **Deviations**:
++  - The projection has a `run_id` column.
++- **Blockers**: none
++- **New task requests**: none
++- **Next action**: lead runs `scripts/gate.sh T24`
++- **Last update**: 2026-12-01

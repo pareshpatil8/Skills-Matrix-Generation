@@ -1,0 +1,103 @@
+diff --git a/backend/smg-app/src/main/java/com/smg/ingest/gitlab/GitLabCollector.java b/backend/smg-app/src/main/java/com/smg/ingest/gitlab/GitLabCollector.java
+index 67fbb19..5b830ff 100644
+--- a/backend/smg-app/src/main/java/com/smg/ingest/gitlab/GitLabCollector.java
++++ b/backend/smg-app/src/main/java/com/smg/ingest/gitlab/GitLabCollector.java
+@@ -282,9 +282,12 @@ public class GitLabCollector implements TaskHandler {
+       case COMMIT -> new Item(family, gitlabId + ":" + text(n, "id"), n.toString(), event, updated, null, null);
+       case PIPELINE -> {
+         ObjectNode payload = JSON.createObjectNode();
+-        payload.set("pipeline", n);
+-        payload.set("jobs", sub(() -> JSON.createArrayNode().addAll(
+-            client.all(project + "/pipelines/" + id(n, "id") + "/jobs")), "PIPELINE_JOBS", coverage));
++        String pipeline = project + "/pipelines/" + id(n, "id");
++        // the list item has no triggering user; the single payload does (PIPELINE_TRIGGER attribution)
++        JsonNode single = sub(() -> client.get(pipeline), "PIPELINE_DETAIL", coverage);
++        payload.set("pipeline", single.isNull() ? n : single);
++        payload.set("jobs", sub(() -> JSON.createArrayNode().addAll(client.all(pipeline + "/jobs")), "PIPELINE_JOBS",
++            coverage));
+         yield new Item(family, String.valueOf(id(n, "id")), payload.toString(), event, updated, null, null);
+       }
+     };
+diff --git a/backend/smg-app/src/test/java/com/smg/ingest/gitlab/GitLabCollectorTest.java b/backend/smg-app/src/test/java/com/smg/ingest/gitlab/GitLabCollectorTest.java
+index c076344..07cad2d 100644
+--- a/backend/smg-app/src/test/java/com/smg/ingest/gitlab/GitLabCollectorTest.java
++++ b/backend/smg-app/src/test/java/com/smg/ingest/gitlab/GitLabCollectorTest.java
+@@ -65,6 +65,8 @@ class GitLabCollectorTest {
+         .ok(MR1 + "/approvals", fixture("mr-approvals-ce.json"))
+         .ok(COMMITS, fixture("commits-list.json"))
+         .ok(PIPELINES, fixture("pipelines-list.json"))
++        .ok(PIPELINES + "/47", fixture("pipeline-single.json"))
++        .ok(PIPELINES + "/48", fixture("pipeline-single.json"))
+         .ok(PIPELINES + "/47/jobs", fixture("pipeline-jobs.json"))
+         .ok(PIPELINES + "/48/jobs", fixture("pipeline-jobs.json"));
+   }
+@@ -134,14 +136,14 @@ class GitLabCollectorTest {
+         + "WHERE o.object_type <> 'MERGE_REQUEST' AND v.diff_complete IS NULL")).isEqualTo(4);
+     assertThat(db.jdbc.sql("SELECT payload_json FROM source_object_version v JOIN source_object o "
+         + "ON o.id = v.source_object_id WHERE o.external_id = '47'").query(String.class).single())
+-        .contains("\"pipeline\"", "\"jobs\":[");
++        .contains("\"pipeline\"", "\"jobs\":[", "\"user\":{\"id\":1,");
+     assertThat(watermark("MERGE_REQUEST")).isEqualTo(Instant.parse("2026-05-02T00:00:00Z"));
+     assertThat(watermark("COMMIT")).isEqualTo(Instant.parse("2021-09-20T11:50:22.001Z"));
+     assertThat(watermark("PIPELINE")).isEqualTo(Instant.parse("2016-08-12T10:09:56.223Z"));
+     assertThat(cursorTime("overlap_boundary", "MERGE_REQUEST")).isNull();
+     assertThat(stub.calls(MR)).containsExactly("/api/v4/projects/4" + GitLabCollector.Family.MERGE_REQUEST.list);
+     for (String item : List.of("MERGE_REQUEST", "MR_COMMITS", "MR_CHANGES", "MR_DISCUSSIONS", "MR_APPROVALS", "COMMIT",
+-        "PIPELINE", "PIPELINE_JOBS")) {
++        "PIPELINE", "PIPELINE_DETAIL", "PIPELINE_JOBS")) {
+       assertThat(coverage(item)).as(item).isEqualTo("COLLECTED");
+     }
+     assertThat(db.count("SELECT COUNT(*) FROM collection_batch")).isEqualTo(3);
+@@ -151,6 +153,7 @@ class GitLabCollectorTest {
+     assertThat(state(t2)).isEqualTo("SUCCEEDED");
+     assertThat(versions("MERGE_REQUEST")).isEqualTo(1);
+     assertThat(versions("COMMIT")).isEqualTo(2);
++    assertThat(versions("PIPELINE")).isEqualTo(2); // unchanged single payload: no new version
+     assertThat(stub.calls(MR).get(1)).endsWith("&updated_after=2026-05-01T23:50:00Z");
+     assertThat(stub.calls(COMMITS).get(1)).endsWith("&since=2021-09-20T11:40:22.001Z");
+     assertThat(stub.calls(PIPELINES).get(1)).endsWith("&updated_after=2016-08-12T09:59:56.223Z");
+@@ -219,7 +222,8 @@ class GitLabCollectorTest {
+     standard().on(MR1 + "/approvals", new Reply(403, Map.of(), ""))
+         .on(MR1 + "/changes", new Reply(404, Map.of(), ""))
+         .on(COMMITS, new Reply(404, Map.of(), ""))
+-        .on(PIPELINES + "/47/jobs", new Reply(403, Map.of(), ""));
++        .on(PIPELINES + "/47/jobs", new Reply(403, Map.of(), ""))
++        .on(PIPELINES + "/48", new Reply(404, Map.of(), ""));
+     long t1 = run(Window.ALL, AS_OF);
+     assertThat(state(t1)).isEqualTo("SUCCEEDED");
+     assertThat(mrVersion("v.diff_complete || ':' || v.diff_incomplete_reason")).isEqualTo("0:changes unavailable");
+@@ -230,6 +234,11 @@ class GitLabCollectorTest {
+     assertThat(coverage("COMMIT")).isEqualTo("UNAVAILABLE");
+     assertThat(coverage("PIPELINE_JOBS")).isEqualTo("FORBIDDEN");
+     assertThat(coverage("PIPELINE")).isEqualTo("COLLECTED");
++    assertThat(coverage("PIPELINE_DETAIL")).isEqualTo("UNAVAILABLE");
++    assertThat(versions("PIPELINE")).isEqualTo(2); // the list item is kept when the single read is denied
++    assertThat(db.jdbc.sql("SELECT payload_json FROM source_object_version v JOIN source_object o "
++        + "ON o.id = v.source_object_id WHERE o.external_id = '48'").query(String.class).single())
++        .contains("\"updated_at\":\"2016-08-12T10:09:56.223Z\"},\"jobs\"");
+     assertThat(watermark("COMMIT")).isNull();
+     assertThat(versions("COMMIT")).isZero();
+ 
+diff --git a/docs/execution/reports/T39.md b/docs/execution/reports/T39.md
+new file mode 100644
+index 0000000..cabdb44
+--- /dev/null
++++ b/docs/execution/reports/T39.md
+@@ -0,0 +1,17 @@
++Task: T39
++Parent: P2
++Status: DONE (pending lead gate)
++Progress: 100%
++Commit: 2648e6b (code + tests); report in following commit
++Tests: `mvn -q -B test -pl backend/smg-app -am` passed, no failures. GitLabCollectorTest and AttributionTest pass.
++Acceptance: 4/4
++- GitLabCollector PIPELINE now reads `GET /projects/:id/pipelines/:pid` and stores that payload (with `user`) as `pipeline`. Fingerprint comes from the payload, so it is deterministic. Reuses `client.get` and `sub()`.
++- A 403/404 on the single endpoint records coverage item `PIPELINE_DETAIL` (UNAVAILABLE/FORBIDDEN) and keeps the list item. The batch still succeeds (tested with 404 on pipeline 48).
++- Attribution needed no change: it already derives PIPELINE_TRIGGER from `pipeline.user` and gives no link when it is absent. Existing `AttributionTest.pipelineTriggerAndUserlessPipeline` covers both.
++- Unchanged pipeline on re-run: still 2 versions (asserted).
++PIT (`com.smg.ingest.gitlab.*`, `com.smg.identity.*`, pitest goal run directly): 413 generated, 412 killed, test strength 100%. The one NO_COVERAGE mutant is the existing `GitLabCollector.taskType()` getter on line 145, which these packages' tests never call.
++JaCoCo (focused run): 0 missed lines and branches in touched classes except the same `taskType()` line. The JaCoCo gate fails on a focused run, so the lead's full gate must confirm.
++Blockers: none
++New task requests: none
++Next action: lead runs `scripts/gate.sh T39`
++Last update: 2026-12-01

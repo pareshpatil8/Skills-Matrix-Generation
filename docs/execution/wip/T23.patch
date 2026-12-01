@@ -1,0 +1,3291 @@
+diff --git a/api/openapi.json b/api/openapi.json
+index 0c9fdfb..d467102 100644
+--- a/api/openapi.json
++++ b/api/openapi.json
+@@ -1711,6 +1711,99 @@
+         "security" : [ ]
+       }
+     },
++    "/api/v1/assessment-runs" : {
++      "post" : {
++        "tags" : [ "assessment-controller" ],
++        "operationId" : "start",
++        "requestBody" : {
++          "content" : {
++            "application/json" : {
++              "schema" : {
++                "$ref" : "#/components/schemas/NewRun"
++              }
++            }
++          },
++          "required" : true
++        },
++        "responses" : {
++          "201" : {
++            "description" : "Created",
++            "content" : {
++              "*/*" : {
++                "schema" : {
++                  "$ref" : "#/components/schemas/RunId"
++                }
++              }
++            }
++          }
++        }
++      }
++    },
++    "/api/v1/assessment-profiles" : {
++      "post" : {
++        "tags" : [ "assessment-controller" ],
++        "operationId" : "createProfile",
++        "requestBody" : {
++          "content" : {
++            "application/json" : {
++              "schema" : {
++                "$ref" : "#/components/schemas/NewProfile"
++              }
++            }
++          },
++          "required" : true
++        },
++        "responses" : {
++          "201" : {
++            "description" : "Created",
++            "content" : {
++              "*/*" : {
++                "schema" : {
++                  "$ref" : "#/components/schemas/Created"
++                }
++              }
++            }
++          }
++        }
++      }
++    },
++    "/api/v1/assessment-profiles/{id}/versions" : {
++      "post" : {
++        "tags" : [ "assessment-controller" ],
++        "operationId" : "addVersion",
++        "parameters" : [ {
++          "name" : "id",
++          "in" : "path",
++          "required" : true,
++          "schema" : {
++            "type" : "integer",
++            "format" : "int64"
++          }
++        } ],
++        "requestBody" : {
++          "content" : {
++            "application/json" : {
++              "schema" : {
++                "$ref" : "#/components/schemas/Selectors"
++              }
++            }
++          },
++          "required" : true
++        },
++        "responses" : {
++          "201" : {
++            "description" : "Created",
++            "content" : {
++              "*/*" : {
++                "schema" : {
++                  "$ref" : "#/components/schemas/Version"
++                }
++              }
++            }
++          }
++        }
++      }
++    },
+     "/api/v1/taxonomy/versions" : {
+       "get" : {
+         "tags" : [ "taxonomy-controller" ],
+@@ -2305,6 +2398,33 @@
+         }
+       }
+     },
++    "/api/v1/assessment-runs/{id}" : {
++      "get" : {
++        "tags" : [ "assessment-controller" ],
++        "operationId" : "run",
++        "parameters" : [ {
++          "name" : "id",
++          "in" : "path",
++          "required" : true,
++          "schema" : {
++            "type" : "integer",
++            "format" : "int64"
++          }
++        } ],
++        "responses" : {
++          "200" : {
++            "description" : "OK",
++            "content" : {
++              "*/*" : {
++                "schema" : {
++                  "$ref" : "#/components/schemas/Run"
++                }
++              }
++            }
++          }
++        }
++      }
++    },
+     "/api/v1/taxonomy/versions/{id}/role-targets/{role}/{competency}" : {
+       "delete" : {
+         "tags" : [ "taxonomy-controller" ],
+@@ -2866,6 +2986,144 @@
+         },
+         "required" : [ "password", "username" ]
+       },
++      "NewRun" : {
++        "type" : "object",
++        "properties" : {
++          "runType" : {
++            "type" : "string",
++            "enum" : [ "BASELINE", "SCHEDULED_DELTA", "TARGETED_DELTA" ]
++          },
++          "profileId" : {
++            "type" : "integer",
++            "format" : "int64",
++            "exclusiveMinimum" : 0
++          },
++          "selectors" : {
++            "$ref" : "#/components/schemas/Selectors"
++          }
++        },
++        "required" : [ "runType" ]
++      },
++      "Selectors" : {
++        "type" : "object",
++        "properties" : {
++          "groups" : {
++            "type" : "array",
++            "items" : {
++              "type" : "string",
++              "maxLength" : 255,
++              "minLength" : 0
++            },
++            "maxItems" : 100,
++            "minItems" : 0,
++            "uniqueItems" : true
++          },
++          "projects" : {
++            "type" : "array",
++            "items" : {
++              "type" : "integer",
++              "format" : "int64",
++              "exclusiveMinimum" : 0
++            },
++            "maxItems" : 1000,
++            "minItems" : 0,
++            "uniqueItems" : true
++          },
++          "developers" : {
++            "type" : "array",
++            "items" : {
++              "type" : "integer",
++              "format" : "int64",
++              "exclusiveMinimum" : 0
++            },
++            "maxItems" : 5000,
++            "minItems" : 0,
++            "uniqueItems" : true
++          },
++          "excludeProjects" : {
++            "type" : "array",
++            "items" : {
++              "type" : "integer",
++              "format" : "int64",
++              "exclusiveMinimum" : 0
++            },
++            "maxItems" : 1000,
++            "minItems" : 0,
++            "uniqueItems" : true
++          },
++          "excludeDevelopers" : {
++            "type" : "array",
++            "items" : {
++              "type" : "integer",
++              "format" : "int64",
++              "exclusiveMinimum" : 0
++            },
++            "maxItems" : 5000,
++            "minItems" : 0,
++            "uniqueItems" : true
++          },
++          "months" : {
++            "type" : "integer",
++            "format" : "int32"
++          },
++          "from" : {
++            "type" : "string",
++            "format" : "date-time"
++          },
++          "to" : {
++            "type" : "string",
++            "format" : "date-time"
++          },
++          "scheduled" : {
++            "type" : "boolean"
++          }
++        }
++      },
++      "RunId" : {
++        "type" : "object",
++        "properties" : {
++          "runId" : {
++            "type" : "integer",
++            "format" : "int64"
++          }
++        }
++      },
++      "NewProfile" : {
++        "type" : "object",
++        "properties" : {
++          "name" : {
++            "type" : "string",
++            "maxLength" : 200,
++            "minLength" : 0
++          },
++          "selectors" : {
++            "$ref" : "#/components/schemas/Selectors"
++          }
++        },
++        "required" : [ "name", "selectors" ]
++      },
++      "Created" : {
++        "type" : "object",
++        "properties" : {
++          "profileId" : {
++            "type" : "integer",
++            "format" : "int64"
++          },
++          "versionNo" : {
++            "type" : "integer",
++            "format" : "int32"
++          }
++        }
++      },
++      "Version" : {
++        "type" : "object",
++        "properties" : {
++          "versionNo" : {
++            "type" : "integer",
++            "format" : "int32"
++          }
++        }
++      },
+       "UserView" : {
+         "type" : "object",
+         "properties" : {
+@@ -2926,32 +3184,6 @@
+           }
+         }
+       },
+-      "Version" : {
+-        "type" : "object",
+-        "properties" : {
+-          "id" : {
+-            "type" : "integer",
+-            "format" : "int64"
+-          },
+-          "name" : {
+-            "type" : "string"
+-          },
+-          "status" : {
+-            "type" : "string",
+-            "enum" : [ "DRAFT", "ACTIVE", "RETIRED" ]
+-          },
+-          "experimental" : {
+-            "type" : "boolean"
+-          },
+-          "approvedBy" : {
+-            "type" : "string"
+-          },
+-          "activatedAt" : {
+-            "type" : "string",
+-            "format" : "date-time"
+-          }
+-        }
+-      },
+       "Model" : {
+         "type" : "object",
+         "properties" : {
+@@ -3408,6 +3640,57 @@
+             }
+           }
+         }
++      },
++      "Run" : {
++        "type" : "object",
++        "properties" : {
++          "id" : {
++            "type" : "integer",
++            "format" : "int64"
++          },
++          "runType" : {
++            "type" : "string"
++          },
++          "profileVersionId" : {
++            "type" : "integer",
++            "format" : "int64"
++          },
++          "scopeKey" : {
++            "type" : "string"
++          },
++          "windowFrom" : {
++            "type" : "string",
++            "format" : "date-time"
++          },
++          "sourceCutoff" : {
++            "type" : "string",
++            "format" : "date-time"
++          },
++          "methodologyVersionId" : {
++            "type" : "integer",
++            "format" : "int64"
++          },
++          "executionState" : {
++            "type" : "string"
++          },
++          "publicationState" : {
++            "type" : "string"
++          },
++          "developers" : {
++            "type" : "array",
++            "items" : {
++              "type" : "integer",
++              "format" : "int64"
++            }
++          },
++          "projects" : {
++            "type" : "array",
++            "items" : {
++              "type" : "integer",
++              "format" : "int64"
++            }
++          }
++        }
+       }
+     },
+     "securitySchemes" : {
+diff --git a/backend/smg-app/src/main/java/com/smg/assessment/AssessmentController.java b/backend/smg-app/src/main/java/com/smg/assessment/AssessmentController.java
+new file mode 100644
+index 0000000..446e781
+--- /dev/null
++++ b/backend/smg-app/src/main/java/com/smg/assessment/AssessmentController.java
+@@ -0,0 +1,95 @@
++package com.smg.assessment;
++
++import jakarta.validation.Valid;
++import jakarta.validation.constraints.NotBlank;
++import jakarta.validation.constraints.NotNull;
++import jakarta.validation.constraints.Positive;
++import jakarta.validation.constraints.Size;
++import java.time.OffsetDateTime;
++import java.util.List;
++import org.springframework.http.HttpStatus;
++import org.springframework.jdbc.core.simple.JdbcClient;
++import org.springframework.security.access.prepost.PreAuthorize;
++import org.springframework.security.core.Authentication;
++import org.springframework.web.bind.annotation.GetMapping;
++import org.springframework.web.bind.annotation.PathVariable;
++import org.springframework.web.bind.annotation.PostMapping;
++import org.springframework.web.bind.annotation.RequestBody;
++import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.ResponseStatus;
++import org.springframework.web.bind.annotation.RestController;
++
++/**
++ * Profiles and runs (PR-F003, F007-F009). Denials are audited by the shared 403 handler, outcomes by the services.
++ * Pause, resume, cancel, retry and reprioritise are the job controls under /api/v1/jobs/runs/{runId} (CONTROL_JOBS).
++ */
++@RestController
++@RequestMapping("/api/v1")
++class AssessmentController {
++  record NewProfile(@NotBlank @Size(max = 200) String name, @NotNull @Valid Selectors selectors) {
++  }
++
++  record NewRun(@NotNull RunService.RunType runType, @Positive Long profileId, @Valid Selectors selectors) {
++  }
++
++  record RunId(long runId) {
++  }
++
++  record Version(int versionNo) {
++  }
++
++  record Run(long id, String runType, Long profileVersionId, String scopeKey, OffsetDateTime windowFrom,
++      OffsetDateTime sourceCutoff, Long methodologyVersionId, String executionState, String publicationState,
++      List<Long> developers, List<Long> projects) {
++  }
++
++  private final JdbcClient jdbc;
++  private final ProfileService profiles;
++  private final RunService runs;
++
++  AssessmentController(JdbcClient jdbc, ProfileService profiles, RunService runs) {
++    this.jdbc = jdbc;
++    this.profiles = profiles;
++    this.runs = runs;
++  }
++
++  @PostMapping("/assessment-profiles")
++  @PreAuthorize("hasAuthority('RUN_ASSESSMENT')")
++  @ResponseStatus(HttpStatus.CREATED)
++  ProfileService.Created createProfile(@Valid @RequestBody NewProfile body, Authentication auth) {
++    return profiles.create(body.name(), body.selectors(), auth.getName());
++  }
++
++  @PostMapping("/assessment-profiles/{id}/versions")
++  @PreAuthorize("hasAuthority('RUN_ASSESSMENT')")
++  @ResponseStatus(HttpStatus.CREATED)
++  Version addVersion(@PathVariable("id") long id, @Valid @RequestBody Selectors body, Authentication auth) {
++    return new Version(profiles.addVersion(id, body, auth.getName()));
++  }
++
++  @PostMapping("/assessment-runs")
++  @PreAuthorize("hasAuthority('RUN_ASSESSMENT')")
++  @ResponseStatus(HttpStatus.CREATED)
++  RunId start(@Valid @RequestBody NewRun body, Authentication auth) {
++    return new RunId(runs.start(body.runType(), body.profileId(), body.selectors(), auth.getName()));
++  }
++
++  /** The run with its frozen members; the execution state is derived from its tasks and stored on each read. */
++  @GetMapping("/assessment-runs/{id}")
++  @PreAuthorize("hasAnyAuthority('RUN_ASSESSMENT', 'VIEW_ASSESSMENTS')")
++  Run run(@PathVariable("id") long id) {
++    String state = runs.state(id);
++    return jdbc.sql("SELECT id, run_type, profile_version_id, scope_key, window_from, source_cutoff, "
++        + "methodology_version_id, publication_state FROM assessment_run WHERE id = ?").param(id)
++        .query((rs, n) -> new Run(rs.getLong(1), rs.getString(2), rs.getObject(3, Long.class), rs.getString(4),
++            rs.getObject(5, OffsetDateTime.class), rs.getObject(6, OffsetDateTime.class), rs.getObject(7, Long.class),
++            state, rs.getString(8), members("run_scope_developer", "developer_id", id),
++            members("run_scope_project", "project_id", id)))
++        .single();
++  }
++
++  private List<Long> members(String table, String column, long runId) {
++    return jdbc.sql("SELECT " + column + " FROM " + table + " WHERE run_id = ? ORDER BY " + column).param(runId)
++        .query(Long.class).list();
++  }
++}
+diff --git a/backend/smg-app/src/main/java/com/smg/assessment/ProfileService.java b/backend/smg-app/src/main/java/com/smg/assessment/ProfileService.java
+new file mode 100644
+index 0000000..d4a42bb
+--- /dev/null
++++ b/backend/smg-app/src/main/java/com/smg/assessment/ProfileService.java
+@@ -0,0 +1,74 @@
++package com.smg.assessment;
++
++import static com.smg.audit.AuditService.Category.CONFIG;
++import static com.smg.audit.AuditService.Outcome.SUCCESS;
++
++import com.smg.audit.AuditService;
++import org.springframework.dao.DuplicateKeyException;
++import org.springframework.http.HttpStatus;
++import org.springframework.jdbc.core.simple.JdbcClient;
++import org.springframework.jdbc.support.GeneratedKeyHolder;
++import org.springframework.jdbc.support.KeyHolder;
++import org.springframework.stereotype.Service;
++import org.springframework.transaction.PlatformTransactionManager;
++import org.springframework.transaction.support.TransactionTemplate;
++import org.springframework.web.server.ResponseStatusException;
++import tools.jackson.databind.json.JsonMapper;
++
++/** Saved assessment profiles (PR-F008). Versions are only ever appended, so a version a run used never changes. */
++@Service
++class ProfileService {
++  static final JsonMapper JSON = JsonMapper.builder().build();
++
++  record Created(long profileId, int versionNo) {
++  }
++
++  private final JdbcClient jdbc;
++  private final TransactionTemplate tx;
++  private final AuditService audit;
++
++  ProfileService(JdbcClient jdbc, PlatformTransactionManager txManager, AuditService audit) {
++    this.jdbc = jdbc;
++    this.tx = new TransactionTemplate(txManager);
++    this.audit = audit;
++  }
++
++  Created create(String name, Selectors selectors, String actor) {
++    Created created;
++    try {
++      created = tx.execute(s -> {
++        KeyHolder key = new GeneratedKeyHolder();
++        jdbc.sql("INSERT INTO assessment_profile (name, owner_id) VALUES (?, (SELECT id FROM app_user WHERE username = ?))")
++            .params(name, actor).update(key, "id");
++        long id = key.getKey().longValue();
++        return new Created(id, append(id, 1, selectors));
++      });
++    } catch (DuplicateKeyException e) {
++      throw new ResponseStatusException(HttpStatus.CONFLICT, "A profile with this name exists");
++    }
++    audit.record(CONFIG, "PROFILE_CREATED", SUCCESS, actor, "PROFILE", String.valueOf(created.profileId()), name);
++    return created;
++  }
++
++  /** Appends a version and makes it current; returns its number. */
++  int addVersion(long profileId, Selectors selectors, String actor) {
++    int no = tx.execute(s -> {
++      jdbc.sql("SELECT id FROM assessment_profile WHERE id = ? FOR UPDATE").param(profileId).query(Long.class)
++          .optional().orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown profile"));
++      int next = jdbc.sql("SELECT MAX(version_no) FROM profile_version WHERE profile_id = ?").param(profileId)
++          .query(Integer.class).single() + 1;
++      return append(profileId, next, selectors);
++    });
++    audit.record(CONFIG, "PROFILE_VERSION_ADDED", SUCCESS, actor, "PROFILE", String.valueOf(profileId), "v" + no);
++    return no;
++  }
++
++  private int append(long profileId, int no, Selectors selectors) {
++    KeyHolder key = new GeneratedKeyHolder();
++    jdbc.sql("INSERT INTO profile_version (profile_id, version_no, selectors_json) VALUES (?, ?, ?)")
++        .params(profileId, no, JSON.writeValueAsString(selectors)).update(key, "id");
++    jdbc.sql("UPDATE assessment_profile SET current_version_id = ? WHERE id = ?")
++        .params(key.getKey().longValue(), profileId).update();
++    return no;
++  }
++}
+diff --git a/backend/smg-app/src/main/java/com/smg/assessment/RunService.java b/backend/smg-app/src/main/java/com/smg/assessment/RunService.java
+new file mode 100644
+index 0000000..99cbba2
+--- /dev/null
++++ b/backend/smg-app/src/main/java/com/smg/assessment/RunService.java
+@@ -0,0 +1,274 @@
++package com.smg.assessment;
++
++import static com.smg.audit.AuditService.Category.JOB_CONTROL;
++
++import com.smg.audit.AuditService;
++import com.smg.extract.ExtractionTask;
++import com.smg.identity.AttributionTask;
++import com.smg.ingest.gitlab.GitLabCollector;
++import com.smg.scoring.ScoringTask;
++import java.nio.charset.StandardCharsets;
++import java.time.Clock;
++import java.time.OffsetDateTime;
++import java.time.temporal.ChronoUnit;
++import java.util.LinkedHashMap;
++import java.util.List;
++import java.util.Map;
++import java.util.Set;
++import java.util.TreeMap;
++import java.util.TreeSet;
++import java.util.UUID;
++import java.util.stream.Collectors;
++import org.springframework.http.HttpStatus;
++import org.springframework.jdbc.core.simple.JdbcClient;
++import org.springframework.jdbc.support.GeneratedKeyHolder;
++import org.springframework.jdbc.support.KeyHolder;
++import org.springframework.stereotype.Service;
++import org.springframework.transaction.PlatformTransactionManager;
++import org.springframework.transaction.support.TransactionTemplate;
++import org.springframework.web.server.ResponseStatusException;
++
++/**
++ * Assessment runs (PR-F003, F007-F009, F012-F015). Start resolves the selectors once, freezes members, window, cutoff
++ * and the ACTIVE methodology in one transaction, then submits collection -> attribution -> extraction (-> analysis,
++ * submitted by extraction) -> SCORE through JobService. Fingerprints make every run type process only missing,
++ * changed or invalidated work and let overlapping runs share tasks; run types differ only in why they started.
++ */
++@Service
++public class RunService {
++  public enum RunType { BASELINE, SCHEDULED_DELTA, TARGETED_DELTA }
++
++  private record Run(Long profileVersionId, String scopeJson, String scopeKey, String runType,
++      OffsetDateTime windowFrom, OffsetDateTime sourceCutoff, OffsetDateTime membersFrozenAt) {
++  }
++
++  private record Member(long id, String path) {
++  }
++
++  private record Opened(long id, OffsetDateTime windowFrom, OffsetDateTime cutoff, Long methodology,
++      Set<Long> projects) {
++  }
++
++  private record TaskRow(String state, String deferredReason, String subscription) {
++    boolean finished() {
++      return Set.of("SUCCEEDED", "FAILED_TERMINAL", "QUARANTINED", "CANCELED").contains(state);
++    }
++  }
++
++  private final JdbcClient jdbc;
++  private final TransactionTemplate tx;
++  private final AuditService audit;
++  private final GitLabCollector collector;
++  private final AttributionTask attribution;
++  private final ExtractionTask extraction;
++  private final ScoringTask scoring;
++  private final Clock clock;
++
++  RunService(JdbcClient jdbc, PlatformTransactionManager txManager, AuditService audit, GitLabCollector collector,
++      AttributionTask attribution, ExtractionTask extraction, ScoringTask scoring, Clock clock) {
++    this.jdbc = jdbc;
++    this.tx = new TransactionTemplate(txManager);
++    this.audit = audit;
++    this.collector = collector;
++    this.attribution = attribution;
++    this.extraction = extraction;
++    this.scoring = scoring;
++    this.clock = clock;
++  }
++
++  /** Starts a run from a profile's current version or ad hoc selectors (exactly one); returns its id. Audited. */
++  public long start(RunType type, Long profileId, Selectors adHoc, String actor) {
++    Opened run;
++    try {
++      run = tx.execute(s -> open(type, profileId, adHoc));
++    } catch (ResponseStatusException e) {
++      audit.record(JOB_CONTROL, "RUN_START", AuditService.Outcome.FAILURE, actor, "RUN", null, e.getReason());
++      throw e;
++    }
++    submitChain(run);
++    audit.record(JOB_CONTROL, "RUN_START", AuditService.Outcome.SUCCESS, actor, "RUN", String.valueOf(run.id()),
++        type.name());
++    return run.id();
++  }
++
++  /** One SCHEDULED_DELTA run per scheduled profile (PR-F012); returns how many started. */
++  public int startScheduled() {
++    int started = 0;
++    for (Map.Entry<Long, Selectors> p : currentVersions().entrySet()) {
++      if (p.getValue().scheduled()) {
++        try {
++          start(RunType.SCHEDULED_DELTA, p.getKey(), null, "scheduler");
++          started++;
++        } catch (ResponseStatusException e) {
++          // audited by start; the other profiles still run
++        }
++      }
++    }
++    return started;
++  }
++
++  /**
++   * A RESCORE run with the frozen scope, window and cutoff of {@code sourceRun}, pinned to {@code methodologyId}, in
++   * the caller's transaction (methodology activation). Returns its id; the caller enqueues the SCORE task.
++   */
++  public long rescoreRun(long sourceRun, long methodologyId) {
++    Run src = jdbc.sql("SELECT profile_version_id, scope_json, scope_key, run_type, window_from, source_cutoff, "
++        + "members_frozen_at FROM assessment_run WHERE id = ?").param(sourceRun).query(Run.class).single();
++    long id = insert(new Run(src.profileVersionId(), src.scopeJson(), src.scopeKey(), "RESCORE", src.windowFrom(),
++        src.sourceCutoff(), src.membersFrozenAt()), methodologyId);
++    OffsetDateTime now = now();
++    jdbc.sql("INSERT INTO run_scope_developer (run_id, developer_id, inclusion_reason, resolved_at) "
++        + "SELECT ?, developer_id, inclusion_reason, ? FROM run_scope_developer WHERE run_id = ?")
++        .params(id, now, sourceRun).update();
++    jdbc.sql("INSERT INTO run_scope_project (run_id, project_id, inclusion_reason, resolved_at) "
++        + "SELECT ?, project_id, inclusion_reason, ? FROM run_scope_project WHERE run_id = ?")
++        .params(id, now, sourceRun).update();
++    return id;
++  }
++
++  /** Derives the run's execution state from its tasks, stores and returns it. */
++  public String state(long runId) {
++    List<TaskRow> rows = jdbc.sql("SELECT t.state, t.deferred_reason, s.status AS subscription FROM task_subscriber s "
++        + "JOIN analysis_task t ON t.id = s.task_id WHERE s.run_id = ?").param(runId).query(TaskRow.class).list();
++    String state = derive(rows);
++    if (jdbc.sql("UPDATE assessment_run SET execution_state = ? WHERE id = ?").params(state, runId).update() == 0) {
++      throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown run");
++    }
++    return state;
++  }
++
++  static String derive(List<TaskRow> rows) {
++    if (rows.isEmpty()) {
++      return "QUEUED";
++    }
++    List<TaskRow> live = rows.stream().filter(r -> r.subscription().equals("ACTIVE")).toList();
++    if (live.isEmpty()) {
++      return "CANCELLED";
++    }
++    List<TaskRow> open = live.stream().filter(r -> !r.finished()).toList();
++    if (!open.isEmpty()) {
++      if (open.stream().allMatch(r -> r.deferredReason() != null && r.state().equals("RETRY_WAIT"))) {
++        return "WAITING_EXTERNAL";
++      }
++      boolean untouched = open.size() == live.size()
++          && open.stream().allMatch(r -> r.state().equals("PENDING") || r.state().equals("READY"));
++      return untouched ? "QUEUED" : "RUNNING";
++    }
++    long ok = live.stream().filter(r -> r.state().equals("SUCCEEDED")).count();
++    return ok == live.size() ? "SUCCEEDED" : ok > 0 ? "SUCCEEDED_WITH_LIMITATIONS" : "FAILED";
++  }
++
++  /**
++   * Scope key: equal scopes give the same key (invariant 10). A dynamic developer scope (no named developers) is
++   * identified by its exclusions, as its contributors are only frozen later.
++   */
++  static String scopeKey(Set<Long> developers, Set<Long> excluded, Set<Long> projects, String windowSpec) {
++    String canonical = "d=" + new TreeSet<>(developers) + ";x=" + new TreeSet<>(excluded) + ";p="
++        + new TreeSet<>(projects) + ";w=" + windowSpec;
++    return UUID.nameUUIDFromBytes(canonical.getBytes(StandardCharsets.UTF_8)).toString(); // a key, not a secret
++  }
++
++  private Opened open(RunType type, Long profileId, Selectors adHoc) {
++    if ((profileId == null) == (adHoc == null)) {
++      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Give either a profile or selectors");
++    }
++    Long versionId = null;
++    Selectors sel = adHoc;
++    if (profileId != null) {
++      versionId = jdbc.sql("SELECT current_version_id FROM assessment_profile WHERE id = ?").param(profileId)
++          .query(Long.class).optional()
++          .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown profile"));
++      sel = read(jdbc.sql("SELECT selectors_json FROM profile_version WHERE id = ?").param(versionId)
++          .query(String.class).single());
++    }
++    OffsetDateTime now = now();
++    // Runs of the same minute share collection tasks (the cutoff is part of their fingerprint).
++    OffsetDateTime cutoff = sel.to() != null ? sel.to() : now.truncatedTo(ChronoUnit.MINUTES);
++    if (cutoff.isAfter(now)) {
++      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The window cannot end in the future");
++    }
++    Map<Long, String> projects = resolve(jdbc.sql("SELECT id, path_with_namespace AS path FROM gitlab_project "
++        + "WHERE status = 'ACTIVE'").query(Member.class).list(), sel.projects(), sel.groups(), sel.excludeProjects());
++    if (projects.isEmpty()) {
++      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The scope has no ACTIVE project");
++    }
++    // Named developers are final now; a dynamic scope freezes its contributors after attribution (ScopeFreezer).
++    Map<Long, String> developers = sel.developers().isEmpty() ? Map.of() : resolve(jdbc.sql("SELECT id, username "
++        + "AS path FROM developer WHERE status = 'ACTIVE'").query(Member.class).list(), sel.developers(), Set.of(),
++        sel.excludeDevelopers());
++    Long methodology = jdbc.sql("SELECT id FROM methodology_version WHERE status = 'ACTIVE'").query(Long.class)
++        .optional().orElse(null);
++    OffsetDateTime from = sel.windowFrom(cutoff);
++    long id = insert(new Run(versionId, ProfileService.JSON.writeValueAsString(sel), scopeKey(developers.keySet(),
++        sel.excludeDevelopers(), projects.keySet(), sel.windowSpec()), type.name(), from, cutoff,
++        sel.developers().isEmpty() ? null : now), methodology);
++    developers.forEach((dev, why) -> jdbc.sql("INSERT INTO run_scope_developer (run_id, developer_id, "
++        + "inclusion_reason, resolved_at) VALUES (?, ?, ?, ?)").params(id, dev, why, now).update());
++    projects.forEach((project, why) -> jdbc.sql("INSERT INTO run_scope_project (run_id, project_id, "
++        + "inclusion_reason, resolved_at) VALUES (?, ?, ?, ?)").params(id, project, why, now).update());
++    return new Opened(id, from, cutoff, methodology, projects.keySet());
++  }
++
++  /**
++   * Members by id with their inclusion reason: SELECTED, GROUP (path under a group prefix) or, with no selection at
++   * all, ALL_ACTIVE; exclusions win. A selected id that is not ACTIVE is refused.
++   */
++  private static Map<Long, String> resolve(List<Member> active, Set<Long> selected, Set<String> groups,
++      Set<Long> excluded) {
++    Map<Long, String> members = new TreeMap<>();
++    for (Member m : active) {
++      if (selected.contains(m.id())) {
++        members.put(m.id(), "SELECTED");
++      } else if (groups.stream().anyMatch(g -> m.path().equals(g) || m.path().startsWith(g + "/"))) {
++        members.put(m.id(), "GROUP");
++      } else if (selected.isEmpty() && groups.isEmpty()) {
++        members.put(m.id(), "ALL_ACTIVE");
++      }
++    }
++    if (!active.stream().map(Member::id).collect(Collectors.toSet()).containsAll(selected)) {
++      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown or inactive member among " + selected);
++    }
++    members.keySet().removeAll(excluded);
++    return members;
++  }
++
++  private long insert(Run run, Long methodology) {
++    KeyHolder key = new GeneratedKeyHolder();
++    jdbc.sql("INSERT INTO assessment_run (profile_version_id, scope_json, scope_key, run_type, window_from, "
++        + "source_cutoff, members_frozen_at, methodology_version_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
++        .params(run.profileVersionId(), run.scopeJson(), run.scopeKey(), run.runType(), run.windowFrom(),
++            run.sourceCutoff(), run.membersFrozenAt(), methodology).update(key, "id");
++    long id = key.getKey().longValue();
++    jdbc.sql("INSERT INTO run_control (run_id) VALUES (?)").param(id).update();
++    return id;
++  }
++
++  private void submitChain(Opened run) {
++    GitLabCollector.Window window = new GitLabCollector.Window(run.windowFrom() == null ? null
++        : run.windowFrom().toInstant());
++    Set<Long> collection = run.projects().stream()
++        .map(p -> collector.submit(run.id(), p, window, run.cutoff().toInstant())).collect(Collectors.toSet());
++    long extract = extraction.submit(run.id(), Set.of(attribution.submit(run.id(), collection)));
++    if (run.methodology() != null) {
++      scoring.submit(run.id(), run.methodology(), Set.of(extract));
++    }
++  }
++
++  private Map<Long, Selectors> currentVersions() {
++    Map<Long, Selectors> out = new LinkedHashMap<>();
++    jdbc.sql("SELECT p.id, v.selectors_json FROM assessment_profile p JOIN profile_version v "
++        + "ON v.id = p.current_version_id ORDER BY p.id").query(rs -> {
++          out.put(rs.getLong(1), read(rs.getString(2)));
++        });
++    return out;
++  }
++
++  static Selectors read(String json) {
++    return ProfileService.JSON.readValue(json, Selectors.class);
++  }
++
++  // Columns hold microseconds.
++  private OffsetDateTime now() {
++    return OffsetDateTime.now(clock).truncatedTo(ChronoUnit.MICROS);
++  }
++}
+diff --git a/backend/smg-app/src/main/java/com/smg/assessment/ScopeFreezer.java b/backend/smg-app/src/main/java/com/smg/assessment/ScopeFreezer.java
+new file mode 100644
+index 0000000..fb2a9bd
+--- /dev/null
++++ b/backend/smg-app/src/main/java/com/smg/assessment/ScopeFreezer.java
+@@ -0,0 +1,56 @@
++package com.smg.assessment;
++
++import java.time.Clock;
++import java.time.OffsetDateTime;
++import java.time.temporal.ChronoUnit;
++import java.util.List;
++import java.util.Set;
++import org.springframework.jdbc.core.simple.JdbcClient;
++import org.springframework.stereotype.Component;
++import org.springframework.transaction.PlatformTransactionManager;
++import org.springframework.transaction.support.TransactionTemplate;
++
++/**
++ * Second freeze step of a dynamic developer scope (AT-02, AT-03): once the run's collection and attribution are done,
++ * the canonical developers credited on source versions of its frozen projects inside its window become its members
++ * (CONTRIBUTOR_IN_SCOPE), minus exclusions. Runs once per run; later contributors never enter it.
++ */
++@Component
++public class ScopeFreezer {
++  private record Run(String scopeJson, OffsetDateTime membersFrozenAt) {
++  }
++
++  private static final String CONTRIBUTORS = "SELECT DISTINCT COALESCE(d.merged_into_id, d.id) FROM contribution_link l "
++      + "JOIN developer d ON d.id = l.developer_id JOIN source_object_version v ON v.id = l.object_version_id "
++      + "JOIN source_object o ON o.id = v.source_object_id JOIN assessment_run r ON r.id = ? "
++      + "JOIN run_scope_project p ON p.run_id = r.id AND p.project_id = o.project_id "
++      + "WHERE v.event_time <= r.source_cutoff AND (r.window_from IS NULL OR v.event_time >= r.window_from)";
++
++  private final JdbcClient jdbc;
++  private final TransactionTemplate tx;
++  private final Clock clock;
++
++  ScopeFreezer(JdbcClient jdbc, PlatformTransactionManager txManager, Clock clock) {
++    this.jdbc = jdbc;
++    this.tx = new TransactionTemplate(txManager);
++    this.clock = clock;
++  }
++
++  /** Freezes the run's contributors unless its members are already final. */
++  public void freezeContributors(long runId) {
++    tx.executeWithoutResult(s -> {
++      Run run = jdbc.sql("SELECT scope_json, members_frozen_at FROM assessment_run WHERE id = ? FOR UPDATE")
++          .param(runId).query(Run.class).single();
++      if (run.membersFrozenAt() != null) {
++        return;
++      }
++      OffsetDateTime now = OffsetDateTime.now(clock).truncatedTo(ChronoUnit.MICROS);
++      Set<Long> excluded = RunService.read(run.scopeJson()).excludeDevelopers();
++      List<Long> members = jdbc.sql(CONTRIBUTORS).param(runId).query(Long.class).list().stream()
++          .filter(d -> !excluded.contains(d)).toList();
++      members.forEach(d -> jdbc.sql("INSERT INTO run_scope_developer (run_id, developer_id, inclusion_reason, "
++          + "resolved_at) VALUES (?, ?, 'CONTRIBUTOR_IN_SCOPE', ?)").params(runId, d, now).update());
++      jdbc.sql("UPDATE assessment_run SET members_frozen_at = ? WHERE id = ?").params(now, runId).update();
++    });
++  }
++}
+diff --git a/backend/smg-app/src/main/java/com/smg/assessment/Selectors.java b/backend/smg-app/src/main/java/com/smg/assessment/Selectors.java
+new file mode 100644
+index 0000000..2d590c3
+--- /dev/null
++++ b/backend/smg-app/src/main/java/com/smg/assessment/Selectors.java
+@@ -0,0 +1,46 @@
++package com.smg.assessment;
++
++import jakarta.validation.constraints.NotBlank;
++import jakarta.validation.constraints.NotNull;
++import jakarta.validation.constraints.Positive;
++import jakarta.validation.constraints.Size;
++import java.time.OffsetDateTime;
++import java.util.Set;
++
++/**
++ * Scope of a profile version or an ad hoc run (PR-F003, F007, F009). Groups are GitLab path prefixes; empty
++ * {@code projects} and {@code groups} mean every ACTIVE project, empty {@code developers} every ACTIVE developer.
++ * Window: {@code months} (6, 12, 24), or a custom {@code from} (and optional {@code to}), or neither for all history.
++ * {@code scheduled} profiles get a SCHEDULED_DELTA run on every scheduler tick.
++ */
++public record Selectors(@Size(max = 100) Set<@NotBlank @Size(max = 255) String> groups,
++    @Size(max = 1000) Set<@NotNull @Positive Long> projects, @Size(max = 5000) Set<@NotNull @Positive Long> developers,
++    @Size(max = 1000) Set<@NotNull @Positive Long> excludeProjects,
++    @Size(max = 5000) Set<@NotNull @Positive Long> excludeDevelopers, Integer months, OffsetDateTime from,
++    OffsetDateTime to, Boolean scheduled) {
++
++  public Selectors {
++    groups = groups == null ? Set.of() : Set.copyOf(groups);
++    projects = projects == null ? Set.of() : Set.copyOf(projects);
++    developers = developers == null ? Set.of() : Set.copyOf(developers);
++    excludeProjects = excludeProjects == null ? Set.of() : Set.copyOf(excludeProjects);
++    excludeDevelopers = excludeDevelopers == null ? Set.of() : Set.copyOf(excludeDevelopers);
++    scheduled = Boolean.TRUE.equals(scheduled);
++    if (months != null && (from != null || !Set.of(6, 12, 24).contains(months))) {
++      throw new IllegalArgumentException("window is 6, 12 or 24 months, a custom range or all history");
++    }
++    if (to != null && (from == null || !from.isBefore(to))) {
++      throw new IllegalArgumentException("a custom range needs from before to");
++    }
++  }
++
++  /** Stable window identity for the scope key: relative windows stay equal from run to run. */
++  String windowSpec() {
++    return months != null ? "M" + months
++        : from == null ? "ALL" : "C" + from.toInstant() + "/" + (to == null ? "open" : to.toInstant());
++  }
++
++  OffsetDateTime windowFrom(OffsetDateTime cutoff) {
++    return months != null ? cutoff.minusMonths(months) : from;
++  }
++}
+diff --git a/backend/smg-app/src/main/java/com/smg/extract/ExtractionTask.java b/backend/smg-app/src/main/java/com/smg/extract/ExtractionTask.java
+index 48ee165..d63c196 100644
+--- a/backend/smg-app/src/main/java/com/smg/extract/ExtractionTask.java
++++ b/backend/smg-app/src/main/java/com/smg/extract/ExtractionTask.java
+@@ -1,5 +1,6 @@
+ package com.smg.extract;
+ 
++import com.smg.assessment.ScopeFreezer;
+ import com.smg.evidence.EvidenceAnalysisTask;
+ import com.smg.orchestration.JobService;
+ import com.smg.orchestration.Lease;
+@@ -18,6 +19,7 @@ import org.springframework.transaction.support.TransactionTemplate;
+ /**
+  * Extracts every attributed MR version not yet extracted under the current extractor version, one transaction per
+  * version, so a crashed attempt continues where it stopped. The result is the run's eligibility statistics.
++ * It first freezes a dynamic developer scope: collection and attribution, its dependencies, are done by then.
+  */
+ @Component
+ public class ExtractionTask implements TaskHandler {
+@@ -30,15 +32,17 @@ public class ExtractionTask implements TaskHandler {
+   private final TaskEngine engine;
+   private final JobService jobs;
+   private final Optional<EvidenceAnalysisTask> analysis;
++  private final ScopeFreezer freezer;
+ 
+   ExtractionTask(JdbcClient jdbc, Extractor extractor, PlatformTransactionManager txManager, TaskEngine engine,
+-      JobService jobs, Optional<EvidenceAnalysisTask> analysis) {
++      JobService jobs, Optional<EvidenceAnalysisTask> analysis, ScopeFreezer freezer) {
+     this.jdbc = jdbc;
+     this.extractor = extractor;
+     this.tx = new TransactionTemplate(txManager);
+     this.engine = engine;
+     this.jobs = jobs;
+     this.analysis = analysis;
++    this.freezer = freezer;
+   }
+ 
+   /** Subscribes the run to extraction, started once the given attribution tasks are done. */
+@@ -53,7 +57,9 @@ public class ExtractionTask implements TaskHandler {
+ 
+   @Override
+   public void run(Lease lease) {
++    long runId = Long.parseLong(lease.fingerprint().substring("extract:".length()));
+     engine.start(lease);
++    freezer.freezeContributors(runId);
+     ExtractionStats stats = new ExtractionStats();
+     List<Long> extracted = new ArrayList<>();
+     for (List<Long> ids = pending(); !ids.isEmpty(); ids = pending()) {
+@@ -63,8 +69,7 @@ public class ExtractionTask implements TaskHandler {
+       }
+     }
+     // hand-off: AI analysis of the AI_ELIGIBLE parts this run extracted, when Qwen is configured
+-    analysis.ifPresent(a -> a.submit(Long.parseLong(lease.fingerprint().substring("extract:".length())),
+-        extractor.version(), extracted));
++    analysis.ifPresent(a -> a.submit(runId, extractor.version(), extracted));
+     engine.beginValidation(lease);
+     engine.complete(lease, stats.json());
+   }
+diff --git a/backend/smg-app/src/main/java/com/smg/orchestration/DeltaScheduler.java b/backend/smg-app/src/main/java/com/smg/orchestration/DeltaScheduler.java
+index fde033e..0fab516 100644
+--- a/backend/smg-app/src/main/java/com/smg/orchestration/DeltaScheduler.java
++++ b/backend/smg-app/src/main/java/com/smg/orchestration/DeltaScheduler.java
+@@ -1,10 +1,10 @@
+ package com.smg.orchestration;
+ 
++import com.smg.assessment.RunService;
+ import java.time.Clock;
+ import java.time.Duration;
+ import java.time.OffsetDateTime;
+ import java.time.temporal.ChronoUnit;
+-import java.util.Set;
+ import javax.sql.DataSource;
+ import org.springframework.beans.factory.annotation.Autowired;
+ import org.springframework.beans.factory.annotation.Value;
+@@ -16,10 +16,10 @@ import org.springframework.transaction.PlatformTransactionManager;
+ import org.springframework.transaction.support.TransactionTemplate;
+ 
+ /**
+- * Scheduled delta collection (PR-F012, N013). {@code smg.scheduler.delta-cron} has no default, so nothing runs
++ * Scheduled delta runs (PR-F012, N013): one SCHEDULED_DELTA run per scheduled profile. {@code smg.scheduler.delta-cron} has no default, so nothing runs
+  * unless configured (Spring's "-" disables the trigger). Of several pods in the execution domain only the holder of
+- * the {@code scheduler_lock} lease submits. A missed tick is never replayed: the next tick reads from the stored
+- * cursors, so nothing is lost.
++ * the {@code scheduler_lock} lease starts runs. A missed tick is never replayed: the next run collects from the
++ * stored cursors, so it picks up every change accumulated since.
+  */
+ @Component
+ public class DeltaScheduler {
+@@ -27,38 +27,37 @@ public class DeltaScheduler {
+ 
+   private final JdbcClient jdbc;
+   private final TransactionTemplate tx;
+-  private final RefreshService refresh;
++  private final RunService runs;
+   private final String holder;
+   private final Duration lease;
+   private final Clock clock;
+ 
+   @Autowired
+-  DeltaScheduler(DataSource dataSource, PlatformTransactionManager txManager, RefreshService refresh,
++  DeltaScheduler(DataSource dataSource, PlatformTransactionManager txManager, RunService runs,
+       @Value("${smg.scheduler.lock-lease:PT15M}") Duration lease) {
+-    this(dataSource, txManager, refresh, OrchestrationConfig.NODE_ID, lease, Clock.systemUTC());
++    this(dataSource, txManager, runs, OrchestrationConfig.NODE_ID, lease, Clock.systemUTC());
+   }
+ 
+-  DeltaScheduler(DataSource dataSource, PlatformTransactionManager txManager, RefreshService refresh, String holder,
++  DeltaScheduler(DataSource dataSource, PlatformTransactionManager txManager, RunService runs, String holder,
+       Duration lease, Clock clock) {
+     if (!lease.isPositive()) {
+       throw new IllegalArgumentException("smg.scheduler.lock-lease must be positive");
+     }
+     this.jdbc = JdbcClient.create(dataSource);
+     this.tx = new TransactionTemplate(txManager);
+-    this.refresh = refresh;
++    this.runs = runs;
+     this.holder = holder;
+     this.lease = lease;
+     this.clock = clock;
+   }
+ 
+-  /** Returns how many tasks were submitted; 0 when another pod holds the lock. */
++  /** Returns how many runs were started; 0 when another pod holds the lock. */
+   @Scheduled(cron = "${smg.scheduler.delta-cron:-}")
+   public int tick() {
+     if (!acquire()) {
+       return 0;
+     }
+-    // Scheduled runs use negative ids so they never collide with assessment runs.
+-    return refresh.refresh(-clock.instant().getEpochSecond(), null, Set.of(), "scheduler").size();
++    return runs.startScheduled();
+   }
+ 
+   /** Takes or renews the lease: allowed if free, expired or already ours. */
+diff --git a/backend/smg-app/src/main/java/com/smg/orchestration/JobService.java b/backend/smg-app/src/main/java/com/smg/orchestration/JobService.java
+index 884f5f1..2e95c76 100644
+--- a/backend/smg-app/src/main/java/com/smg/orchestration/JobService.java
++++ b/backend/smg-app/src/main/java/com/smg/orchestration/JobService.java
+@@ -68,9 +68,9 @@ public class JobService {
+    * Subscribes the run to the task with this fingerprint, creating the task only if none exists. A cancelled task is
+    * revived (the fingerprint is unique, so it cannot be created again); failed ones stay failed until retried.
+    * Two concurrent first submits: one insert wins, the other hits the unique constraint and attaches on retry.
++   * An unknown run (no run_control row; only run start creates one) gets RunNotFoundException (404).
+    */
+   public Attachment submitOrAttach(long runId, TaskSpec spec) {
+-    ensureRun(runId);
+     try {
+       return tx.execute(s -> attachOrCreate(runId, spec));
+     } catch (DuplicateKeyException lostRace) {
+@@ -79,7 +79,7 @@ public class JobService {
+   }
+ 
+   /**
+-   * Same as {@link #submitOrAttach} for a run that already exists, but inside the caller's transaction, so the
++   * Same as {@link #submitOrAttach}, but inside the caller's transaction, so the
+    * subscription commits or rolls back with the caller's change.
+    */
+   public Attachment attachInTransaction(long runId, TaskSpec spec) {
+@@ -248,15 +248,6 @@ public class JobService {
+         .params(unfinished > 0 ? "PENDING" : "READY", unfinished, now, taskId).update();
+   }
+ 
+-  /** Own transaction: a lost insert race must not poison the caller's. */
+-  private void ensureRun(long runId) {
+-    try {
+-      tx.executeWithoutResult(s -> jdbc.sql("INSERT INTO run_control (run_id) VALUES (?)").param(runId).update());
+-    } catch (DuplicateKeyException alreadyThere) {
+-      // another submit registered the run first
+-    }
+-  }
+-
+   private void lockRun(long runId) {
+     if (jdbc.sql("SELECT run_id FROM run_control WHERE run_id = ? FOR UPDATE").param(runId).query(Long.class)
+         .optional().isEmpty()) {
+diff --git a/backend/smg-app/src/main/java/com/smg/orchestration/RefreshService.java b/backend/smg-app/src/main/java/com/smg/orchestration/RefreshService.java
+index e4f5c4a..8b245be 100644
+--- a/backend/smg-app/src/main/java/com/smg/orchestration/RefreshService.java
++++ b/backend/smg-app/src/main/java/com/smg/orchestration/RefreshService.java
+@@ -40,17 +40,20 @@ public class RefreshService {
+   /**
+    * Submits delta tasks for the run. {@code endpointId} (nullable) narrows to one source endpoint, {@code projectIds}
+    * (may be empty) to those projects. Throws IllegalArgumentException if a project is unknown, inactive or outside
+-   * the endpoint. Returns the task ids; audited either way.
++   * the endpoint, RunNotFoundException if the run does not exist. Returns the task ids; audited either way.
+    */
+   public List<Long> refresh(long runId, Long endpointId, Set<Long> projectIds, String actor) {
+     Instant asOf = Instant.now(clock).truncatedTo(ChronoUnit.MINUTES);
+     try {
++      if (jdbc.sql("SELECT COUNT(*) FROM run_control WHERE run_id = ?").param(runId).query(Long.class).single() == 0) {
++        throw new RunNotFoundException(runId);
++      }
+       List<Long> tasks = projects(endpointId, projectIds).stream()
+           .map(project -> collector.submit(runId, project, GitLabCollector.Window.ALL, asOf)).toList();
+       audit.record(AuditService.Category.JOB_CONTROL, "REFRESH", AuditService.Outcome.SUCCESS, actor, "RUN",
+           String.valueOf(runId), "tasks=" + tasks.size());
+       return tasks;
+-    } catch (IllegalArgumentException e) {
++    } catch (IllegalArgumentException | RunNotFoundException e) {
+       audit.record(AuditService.Category.JOB_CONTROL, "REFRESH", AuditService.Outcome.FAILURE, actor, "RUN",
+           String.valueOf(runId), e.getMessage());
+       throw e;
+diff --git a/backend/smg-app/src/main/java/com/smg/orchestration/RunNotFoundException.java b/backend/smg-app/src/main/java/com/smg/orchestration/RunNotFoundException.java
+index 8e330a3..21a67a0 100644
+--- a/backend/smg-app/src/main/java/com/smg/orchestration/RunNotFoundException.java
++++ b/backend/smg-app/src/main/java/com/smg/orchestration/RunNotFoundException.java
+@@ -3,7 +3,7 @@ package com.smg.orchestration;
+ import org.springframework.http.HttpStatus;
+ import org.springframework.web.server.ResponseStatusException;
+ 
+-/** The run has no tasks registered with the orchestrator. */
++/** No such assessment run (run_control rows are created by run start only). */
+ public class RunNotFoundException extends ResponseStatusException {
+   RunNotFoundException(long runId) {
+     super(HttpStatus.NOT_FOUND, "Run " + runId + " not found");
+diff --git a/backend/smg-app/src/main/java/com/smg/scoring/MethodologyService.java b/backend/smg-app/src/main/java/com/smg/scoring/MethodologyService.java
+index f874088..7881003 100644
+--- a/backend/smg-app/src/main/java/com/smg/scoring/MethodologyService.java
++++ b/backend/smg-app/src/main/java/com/smg/scoring/MethodologyService.java
+@@ -4,11 +4,11 @@ import static com.smg.audit.AuditService.Category.CONFIG;
+ import static com.smg.audit.AuditService.Outcome.DENIED;
+ import static com.smg.audit.AuditService.Outcome.SUCCESS;
+ 
++import com.smg.assessment.RunService;
+ import com.smg.audit.AuditService;
+ import java.time.Clock;
+ import java.time.OffsetDateTime;
+-import java.util.Map;
+-import java.util.TreeMap;
++import java.util.List;
+ import java.util.function.ToIntBiFunction;
+ import org.springframework.http.HttpStatus;
+ import org.springframework.jdbc.core.simple.JdbcClient;
+@@ -33,14 +33,16 @@ class MethodologyService {
+   private final TransactionTemplate tx;
+   private final AuditService audit;
+   private final ScoringTask scoring;
++  private final RunService runs;
+   private final Clock clock;
+ 
+   MethodologyService(JdbcClient jdbc, PlatformTransactionManager txManager, AuditService audit, ScoringTask scoring,
+-      Clock clock) {
++      RunService runs, Clock clock) {
+     this.jdbc = jdbc;
+     this.tx = new TransactionTemplate(txManager);
+     this.audit = audit;
+     this.scoring = scoring;
++    this.runs = runs;
+     this.clock = clock;
+   }
+ 
+@@ -116,18 +118,14 @@ class MethodologyService {
+   }
+ 
+   /**
+-   * One SCORE task per scope already scored, attached to that scope's latest run, in the activation transaction.
+-   * shortcut: reuses the latest run until T23 adds assessment_run; then activation should open its own re-score run.
++   * One RESCORE run per scope already scored, copying the frozen scope of that scope's latest run, each with its SCORE
++   * task, all in the activation transaction.
+    */
+   private int rescore(long id) {
+-    Map<String, Long> latestRun = new TreeMap<>();
+-    jdbc.sql("SELECT s.run_id, t.compatibility_fingerprint FROM analysis_task t "
+-        + "JOIN task_subscriber s ON s.task_id = t.id WHERE t.task_type = ?").param(ScoringTask.TASK_TYPE)
+-        .query(rs -> {
+-          latestRun.merge(rs.getString(2).split(":", 4)[3], rs.getLong(1), Math::max);
+-        });
+-    latestRun.forEach((scope, run) -> scoring.enqueue(run, id, scope));
+-    return latestRun.size();
++    List<Long> sources = jdbc.sql("SELECT MAX(r.id) FROM assessment_run r WHERE EXISTS (SELECT 1 FROM competency_score "
++        + "s WHERE s.scope_key = r.scope_key) GROUP BY r.scope_key").query(Long.class).list();
++    sources.forEach(source -> scoring.enqueue(runs.rescoreRun(source, id), id));
++    return sources.size();
+   }
+ 
+   private Version lock(long id) {
+diff --git a/backend/smg-app/src/main/java/com/smg/scoring/ScoringTask.java b/backend/smg-app/src/main/java/com/smg/scoring/ScoringTask.java
+index 127bac0..b4366c7 100644
+--- a/backend/smg-app/src/main/java/com/smg/scoring/ScoringTask.java
++++ b/backend/smg-app/src/main/java/com/smg/scoring/ScoringTask.java
+@@ -11,13 +11,13 @@ import com.smg.scoring.Scorer.Result;
+ import java.math.BigDecimal;
+ import java.math.RoundingMode;
+ import java.time.Clock;
++import java.time.Duration;
+ import java.time.OffsetDateTime;
+ import java.util.ArrayList;
+ import java.util.LinkedHashMap;
+ import java.util.List;
+ import java.util.Map;
+ import java.util.Set;
+-import java.util.regex.Pattern;
+ import org.springframework.jdbc.core.simple.JdbcClient;
+ import org.springframework.jdbc.support.GeneratedKeyHolder;
+ import org.springframework.jdbc.support.KeyHolder;
+@@ -27,26 +27,34 @@ import org.springframework.transaction.support.TransactionTemplate;
+ import tools.jackson.databind.json.JsonMapper;
+ 
+ /**
+- * SCORE: one task per run, methodology and scope. Maps the scope's scoring-input observations to indicators, then
++ * SCORE: one task per run and methodology, over the run's frozen scope and window (T23).
++ * It waits until the run's other work (collection to analysis) is finished. Maps the scope's scoring-input observations to indicators, then
+  * writes contributions, sufficiency results and scores and completes the task (its progress_event) in ONE transaction
+  * (data-model transaction 5). It reads stored observations only and never calls Qwen (invariant 17).
+  */
+ @Component
+ public class ScoringTask implements TaskHandler {
+   public static final String TASK_TYPE = "SCORE";
+-  /** ORG: every project; PROJECT:id: one GitLab project. Different scopes give separate scores (invariant 10). */
+-  static final Pattern SCOPE = Pattern.compile("ORG|PROJECT:[1-9]\\d{0,17}");
++  static final Duration WAIT = Duration.ofMinutes(1);
+   private static final JsonMapper JSON = JsonMapper.builder().build();
+-  // Scoring input (T19): latest validation VERIFIED/PARTIALLY_SUPPORTED, accepted attribution, not superseded.
++  // Scoring input (T19): latest validation VERIFIED/PARTIALLY_SUPPORTED, accepted attribution, not superseded; only
++  // the run's frozen projects and developers, with the source event inside its window and cutoff.
+   private static final String INPUT = "SELECT o.id, o.claim_type, o.facts_json, o.object_version_id, a.developer_id, "
+       + "a.confidence, v.outcome, sv.event_time FROM technical_observation o "
+       + "JOIN observation_attribution a ON a.observation_id = o.id "
+       + "JOIN claim_validation v ON v.id = (SELECT MAX(l.id) FROM claim_validation l WHERE l.observation_id = o.id) "
+       + "JOIN source_object_version sv ON sv.id = o.object_version_id "
+       + "JOIN source_object so ON so.id = sv.source_object_id "
++      + "JOIN assessment_run r ON r.id = ? "
++      + "JOIN run_scope_project rp ON rp.run_id = r.id AND rp.project_id = so.project_id "
++      + "JOIN run_scope_developer rd ON rd.run_id = r.id AND rd.developer_id = a.developer_id "
+       + "WHERE v.outcome IN ('VERIFIED', 'PARTIALLY_SUPPORTED') "
+       + "AND NOT EXISTS (SELECT 1 FROM technical_observation n WHERE n.supersedes_id = o.id) "
+-      + "AND (? = 0 OR so.project_id = ?) ORDER BY o.id, a.developer_id";
++      + "AND sv.event_time <= r.source_cutoff AND (r.window_from IS NULL OR sv.event_time >= r.window_from) "
++      + "ORDER BY o.id, a.developer_id";
++  private static final String OPEN_WORK = "SELECT COUNT(*) FROM task_subscriber s JOIN analysis_task t "
++      + "ON t.id = s.task_id WHERE s.run_id = ? AND s.status = 'ACTIVE' AND t.task_type <> 'SCORE' "
++      + "AND t.state NOT IN ('SUCCEEDED', 'FAILED_TERMINAL', 'QUARANTINED', 'CANCELED')";
+ 
+   private record Indicator(long id, long competencyId, String technology) {
+   }
+@@ -72,21 +80,14 @@ public class ScoringTask implements TaskHandler {
+     this.clock = clock;
+   }
+ 
+-  /** Subscribes the run to its SCORE task for this methodology and scope. */
+-  public void submit(long runId, long methodologyId, String scopeKey) {
+-    if (!SCOPE.matcher(scopeKey).matches()) {
+-      throw new IllegalArgumentException("scope must be ORG or PROJECT:<id>");
+-    }
+-    jobs.submitOrAttach(runId, spec(runId, methodologyId, scopeKey));
+-  }
+-
+-  /** Re-score enqueue for an existing run, in the caller's transaction (methodology activation). */
+-  void enqueue(long runId, long methodologyId, String scopeKey) {
+-    jobs.attachInTransaction(runId, spec(runId, methodologyId, scopeKey));
++  /** Subscribes the run to its SCORE task for this methodology, started once {@code dependsOn} are done. */
++  public void submit(long runId, long methodologyId, Set<Long> dependsOn) {
++    jobs.submitOrAttach(runId, new TaskSpec(TASK_TYPE, "score:" + runId + ":" + methodologyId, 0, dependsOn));
+   }
+ 
+-  private static TaskSpec spec(long runId, long methodologyId, String scopeKey) {
+-    return new TaskSpec(TASK_TYPE, "score:" + runId + ":" + methodologyId + ":" + scopeKey, 0, Set.of());
++  /** Re-score enqueue for a RESCORE run, in the caller's transaction (methodology activation). */
++  void enqueue(long runId, long methodologyId) {
++    jobs.attachInTransaction(runId, new TaskSpec(TASK_TYPE, "score:" + runId + ":" + methodologyId, 0, Set.of()));
+   }
+ 
+   @Override
+@@ -96,19 +97,25 @@ public class ScoringTask implements TaskHandler {
+ 
+   @Override
+   public void run(Lease lease) {
+-    String[] key = lease.fingerprint().split(":", 4);
++    String[] key = lease.fingerprint().split(":");
++    long run = Long.parseLong(key[1]);
++    if (jdbc.sql(OPEN_WORK).param(run).query(Long.class).single() > 0) {
++      engine.defer(lease, "waiting for the run's analysis", WAIT); // analysis tasks appear after extraction
++      return;
++    }
+     Methodology m = Methodology.load(jdbc, Long.parseLong(key[2]));
+-    String scope = key[3];
+     engine.start(lease);
+     engine.beginValidation(lease);
+     tx.executeWithoutResult(s -> {
+-      int[] counts = score(m, scope, OffsetDateTime.now(clock));
++      int[] counts = score(m, run, OffsetDateTime.now(clock));
+       engine.complete(lease, "{\"scores\":" + counts[0] + ",\"insufficient\":" + counts[1] + "}");
+     });
+   }
+ 
+   /** Returns {scores written, of which INSUFFICIENT}. */
+-  int[] score(Methodology m, String scope, OffsetDateTime asOf) {
++  int[] score(Methodology m, long run, OffsetDateTime asOf) {
++    String scope = jdbc.sql("SELECT scope_key FROM assessment_run WHERE id = ?").param(run).query(String.class)
++        .single();
+     Map<String, Indicator> indicators = new LinkedHashMap<>();
+     Map<Long, Integer> perCompetency = new LinkedHashMap<>();
+     jdbc.sql("SELECT c.code || '/' || i.code, i.id, c.id, t.code FROM competency_indicator i "
+@@ -117,8 +124,7 @@ public class ScoringTask implements TaskHandler {
+           indicators.put(rs.getString(1), new Indicator(rs.getLong(2), rs.getLong(3), rs.getString(4)));
+           perCompetency.merge(rs.getLong(3), 1, Integer::sum);
+         });
+-    long project = scope.equals("ORG") ? 0 : Long.parseLong(scope.substring("PROJECT:".length()));
+-    List<Row> rows = jdbc.sql(INPUT).params(project, project).query((rs, n) -> new Row(rs.getLong(1),
++    List<Row> rows = jdbc.sql(INPUT).param(run).query((rs, n) -> new Row(rs.getLong(1),
+         rs.getString(2), JSON.readTree(rs.getString(3)).path("technology").asString(), rs.getLong(4), rs.getLong(5),
+         rs.getDouble(6), rs.getString(7).equals("VERIFIED"), rs.getObject(8, OffsetDateTime.class))).list();
+     Map<Key, List<Contribution>> groups = new LinkedHashMap<>();
+diff --git a/backend/smg-app/src/main/java/com/smg/webhook/WebhookDrain.java b/backend/smg-app/src/main/java/com/smg/webhook/WebhookDrain.java
+index d4a8c6e..09bd1ea 100644
+--- a/backend/smg-app/src/main/java/com/smg/webhook/WebhookDrain.java
++++ b/backend/smg-app/src/main/java/com/smg/webhook/WebhookDrain.java
+@@ -1,6 +1,7 @@
+ package com.smg.webhook;
+ 
+-import com.smg.orchestration.RefreshService;
++import com.smg.assessment.RunService;
++import com.smg.assessment.Selectors;
+ import java.time.Clock;
+ import java.time.Duration;
+ import java.time.OffsetDateTime;
+@@ -15,7 +16,7 @@ import org.springframework.stereotype.Component;
+ 
+ /**
+  * Inbox worker. An event is only a hint that a project changed: it is mapped to its tracked project and the existing
+- * delta collection is submitted; the payload itself is never used as data. Safe on several pods: a row is claimed by a
++ * TARGETED_DELTA run for that project is started; the payload itself is never used as data. Safe on several pods: a row is claimed by a
+  * compare-and-set status update, a claim older than {@code STALE} (crashed pod) can be taken over. Events of one project in
+  * a batch share one submission.
+  */
+@@ -30,12 +31,12 @@ class WebhookDrain {
+   private record Target(long endpointId, Long projectId) {}
+ 
+   private final JdbcClient jdbc;
+-  private final RefreshService refresh;
++  private final RunService runs;
+   private final Clock clock;
+ 
+-  WebhookDrain(JdbcClient jdbc, RefreshService refresh, Clock clock) {
++  WebhookDrain(JdbcClient jdbc, RunService runs, Clock clock) {
+     this.jdbc = jdbc;
+-    this.refresh = refresh;
++    this.runs = runs;
+     this.clock = clock;
+   }
+ 
+@@ -72,7 +73,8 @@ class WebhookDrain {
+       return;
+     }
+     try {
+-      refresh.refresh(-clock.instant().getEpochSecond(), t.endpointId(), Set.of(project.get(0)), "webhook");
++      runs.start(RunService.RunType.TARGETED_DELTA, null,
++          new Selectors(null, Set.of(project.get(0)), null, null, null, null, null, null, false), "webhook");
+       finish(ids, "PROCESSED", ids.size() == 1 ? "delta sync submitted" : "delta sync submitted for " + ids.size() + " events");
+     } catch (RuntimeException e) {
+       String why = e.getClass().getSimpleName() + ": " + e.getMessage();
+diff --git a/backend/smg-app/src/test/java/com/smg/assessment/AssessmentApiTest.java b/backend/smg-app/src/test/java/com/smg/assessment/AssessmentApiTest.java
+new file mode 100644
+index 0000000..9836f63
+--- /dev/null
++++ b/backend/smg-app/src/test/java/com/smg/assessment/AssessmentApiTest.java
+@@ -0,0 +1,181 @@
++package com.smg.assessment;
++
++import static org.assertj.core.api.Assertions.assertThat;
++import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
++import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
++import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
++import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
++import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
++
++import jakarta.servlet.http.Cookie;
++import java.util.ArrayList;
++import java.util.List;
++import java.util.UUID;
++import java.util.concurrent.atomic.AtomicLong;
++import org.junit.jupiter.api.AfterEach;
++import org.junit.jupiter.api.BeforeEach;
++import org.junit.jupiter.api.Test;
++import org.springframework.beans.factory.annotation.Autowired;
++import org.springframework.boot.test.context.SpringBootTest;
++import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
++import org.springframework.http.MediaType;
++import org.springframework.jdbc.core.simple.JdbcClient;
++import org.springframework.test.context.ActiveProfiles;
++import org.springframework.test.web.servlet.MockMvc;
++import org.springframework.test.web.servlet.ResultActions;
++import org.springframework.test.web.servlet.request.RequestPostProcessor;
++import tools.jackson.databind.json.JsonMapper;
++
++/** HTTP boundary: RBAC and audit on profiles and runs, frozen scope, task sharing between overlapping runs. */
++@SpringBootTest(classes = com.smg.app.SmgApplication.class)
++@AutoConfigureMockMvc
++@ActiveProfiles("test")
++class AssessmentApiTest {
++  static final Cookie XSRF = new Cookie("XSRF-TOKEN", "t");
++  static final AtomicLong IDS = new AtomicLong(90_000);
++  static final String WINDOW = "\"from\":\"2025-01-01T00:00:00Z\",\"to\":\"2026-01-01T00:00:00Z\"";
++
++  @Autowired MockMvc mvc;
++  @Autowired JdbcClient jdbc;
++  final String tag = UUID.randomUUID().toString().substring(0, 8);
++  final List<Long> runs = new ArrayList<>();
++  long endpoint;
++  long p1;
++  long p2;
++  long dev;
++
++  @BeforeEach
++  void seed() {
++    if (jdbc.sql("SELECT COUNT(*) FROM app_user WHERE username = 't23-op'").query(Long.class).single() == 0) {
++      jdbc.sql("INSERT INTO app_user (username, display_name, password_hash) VALUES ('t23-op', 'op', 'x')").update();
++    }
++    jdbc.sql("INSERT INTO source_endpoint (kind, name, base_url) VALUES ('GITLAB', ?, ?)")
++        .params("t23-" + tag, "https://t23-" + tag + ".example").update();
++    endpoint = jdbc.sql("SELECT id FROM source_endpoint WHERE name = ?").param("t23-" + tag).query(Long.class).single();
++    p1 = project("t23/" + tag + "/a");
++    p2 = project("t23/" + tag + "/b");
++    jdbc.sql("INSERT INTO developer (endpoint_id, gitlab_user_id, username, display_name) VALUES (?, ?, ?, 'D')")
++        .params(endpoint, IDS.incrementAndGet(), "t23-" + tag).update();
++    dev = jdbc.sql("SELECT id FROM developer WHERE username = ?").param("t23-" + tag).query(Long.class).single();
++  }
++
++  /** Other classes wipe methodology versions and developers; never leave a run pointing at either. */
++  @AfterEach
++  void unpin() {
++    runs.forEach(r -> {
++      jdbc.sql("UPDATE assessment_run SET methodology_version_id = NULL WHERE id = ?").param(r).update();
++      jdbc.sql("DELETE FROM run_scope_developer WHERE run_id = ?").param(r).update();
++    });
++  }
++
++  long project(String path) {
++    long gitlabId = IDS.incrementAndGet();
++    jdbc.sql("INSERT INTO gitlab_project (endpoint_id, gitlab_project_id, path_with_namespace, status) "
++        + "VALUES (?, ?, ?, 'ACTIVE')").params(endpoint, gitlabId, path).update();
++    return jdbc.sql("SELECT id FROM gitlab_project WHERE endpoint_id = ? AND gitlab_project_id = ?")
++        .params(endpoint, gitlabId).query(Long.class).single();
++  }
++
++  static RequestPostProcessor as(String permission) {
++    return user("t23-op").authorities(() -> permission);
++  }
++
++  ResultActions post(String path, String json, String permission) throws Exception {
++    return mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(path).cookie(XSRF)
++        .header("X-XSRF-TOKEN", "t").contentType(MediaType.APPLICATION_JSON).content(json).with(as(permission)));
++  }
++
++  long json(ResultActions result, String field) throws Exception {
++    return JsonMapper.builder().build().readTree(result.andReturn().getResponse().getContentAsString()).path(field)
++        .asLong();
++  }
++
++  long start(String body) throws Exception {
++    long run = json(post("/api/v1/assessment-runs", body, "RUN_ASSESSMENT").andExpect(status().isCreated()), "runId");
++    runs.add(run);
++    return run;
++  }
++
++  String selectors(String projects) {
++    return "{\"projects\":[" + projects + "],\"developers\":[" + dev + "]," + WINDOW + "}";
++  }
++
++  long audits(String action, String outcome, String target) {
++    return jdbc.sql("SELECT COUNT(*) FROM audit_event WHERE action = ? AND outcome = ? AND actor_name = 't23-op' "
++        + "AND target_id = ?").params(action, outcome, target).query(Long.class).single();
++  }
++
++  /** AT-02 over HTTP: profile versions are kept, the run's members stay frozen; everything is permissioned. */
++  @Test
++  void profilesAndRunsArePermissionedAuditedAndFrozen() throws Exception {
++    String profile = "{\"name\":\"t23-" + tag + "\",\"selectors\":" + selectors(String.valueOf(p1)) + "}";
++    post("/api/v1/assessment-profiles", profile, "VIEW_ASSESSMENTS").andExpect(status().isForbidden());
++    assertThat(audits("ACCESS_DENIED", "DENIED", "POST /api/v1/assessment-profiles")).isPositive();
++    post("/api/v1/assessment-profiles", "{\"name\":\"x\",\"selectors\":{\"months\":3}}", "RUN_ASSESSMENT")
++        .andExpect(status().isBadRequest());
++    post("/api/v1/assessment-profiles", "{\"name\":\" \",\"selectors\":{}}", "RUN_ASSESSMENT")
++        .andExpect(status().isBadRequest());
++    long id = json(post("/api/v1/assessment-profiles", profile, "RUN_ASSESSMENT").andExpect(status().isCreated())
++        .andExpect(jsonPath("$.versionNo").value(1)), "profileId");
++    assertThat(audits("PROFILE_CREATED", "SUCCESS", String.valueOf(id))).isOne();
++
++    post("/api/v1/assessment-runs", "{\"runType\":\"BASELINE\",\"profileId\":" + id + "}", "CONTROL_JOBS")
++        .andExpect(status().isForbidden());
++    post("/api/v1/assessment-runs", "{\"runType\":\"BASELINE\"}", "RUN_ASSESSMENT").andExpect(status().isBadRequest());
++    post("/api/v1/assessment-runs", "{\"profileId\":" + id + "}", "RUN_ASSESSMENT").andExpect(status().isBadRequest());
++    long run = start("{\"runType\":\"BASELINE\",\"profileId\":" + id + "}");
++    assertThat(audits("RUN_START", "SUCCESS", String.valueOf(run))).isOne();
++
++    post("/api/v1/assessment-profiles/" + id + "/versions", selectors(p1 + "," + p2), "RUN_ASSESSMENT")
++        .andExpect(status().isCreated()).andExpect(jsonPath("$.versionNo").value(2));
++    post("/api/v1/assessment-profiles/" + id + "/versions", "{}", "CONTROL_JOBS").andExpect(status().isForbidden());
++    mvc.perform(get("/api/v1/assessment-runs/" + run).with(as("VIEW_ASSESSMENTS"))).andExpect(status().isOk())
++        .andExpect(jsonPath("$.runType").value("BASELINE")).andExpect(jsonPath("$.projects.length()").value(1))
++        .andExpect(jsonPath("$.projects[0]").value((int) p1)).andExpect(jsonPath("$.developers.length()").value(1))
++        .andExpect(jsonPath("$.developers[0]").value((int) dev))
++        .andExpect(jsonPath("$.executionState").value("QUEUED"))
++        .andExpect(jsonPath("$.publicationState").value("UNPUBLISHED"))
++        .andExpect(jsonPath("$.windowFrom").value("2025-01-01T00:00:00Z"))
++        .andExpect(jsonPath("$.sourceCutoff").value("2026-01-01T00:00:00Z"))
++        .andExpect(jsonPath("$.scopeKey").isString())
++        .andExpect(jsonPath("$.methodologyVersionId").hasJsonPath())
++        .andExpect(jsonPath("$.profileVersionId").value(jdbc.sql("SELECT id FROM profile_version WHERE profile_id = ? "
++            + "AND version_no = 1").param(id).query(Integer.class).single()));
++    mvc.perform(get("/api/v1/assessment-runs/" + run).with(as("CONTROL_JOBS"))).andExpect(status().isForbidden());
++    mvc.perform(get("/api/v1/assessment-runs/999999999").with(as("RUN_ASSESSMENT"))).andExpect(status().isNotFound());
++
++    // PR-F015: the job controls work on a started run and are audited
++    mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
++        .post("/api/v1/jobs/runs/" + run + "/pause").cookie(XSRF).header("X-XSRF-TOKEN", "t")
++        .with(as("CONTROL_JOBS"))).andExpect(status().isOk()).andExpect(jsonPath("$.tasks").value(3));
++    assertThat(audits("PAUSE", "SUCCESS", String.valueOf(run))).isOne();
++  }
++
++  List<String> taskTypes(long run) {
++    return jdbc.sql("SELECT t.task_type FROM task_subscriber s JOIN analysis_task t ON t.id = s.task_id "
++        + "WHERE s.run_id = ? AND t.task_type <> 'SCORE' ORDER BY t.id").param(run).query(String.class).list();
++  }
++
++  List<Long> collection(long run) {
++    return jdbc.sql("SELECT t.id FROM task_subscriber s JOIN analysis_task t ON t.id = s.task_id "
++        + "WHERE s.run_id = ? AND t.task_type = 'GITLAB_COLLECT' ORDER BY t.id").param(run).query(Long.class).list();
++  }
++
++  /** PR-F013/F014, AT-05: a targeted delta subscribes only to its projects and shares equivalent tasks. */
++  @Test
++  void overlappingRunsShareTasksAndATargetedDeltaRedoesNothingAlreadyDone() throws Exception {
++    long baseline = start("{\"runType\":\"BASELINE\",\"selectors\":" + selectors(p1 + "," + p2) + "}");
++    long delta = start("{\"runType\":\"TARGETED_DELTA\",\"selectors\":" + selectors(String.valueOf(p1)) + "}");
++    assertThat(taskTypes(delta)).containsExactly("GITLAB_COLLECT", "IDENTITY_ATTRIBUTE", "EXTRACT");
++    List<Long> shared = collection(delta);
++    assertThat(collection(baseline)).hasSize(2).containsAll(shared);
++    jdbc.sql("UPDATE analysis_task SET state = 'SUCCEEDED' WHERE id = ?").param(shared.get(0)).update();
++    long again = start("{\"runType\":\"TARGETED_DELTA\",\"selectors\":" + selectors(String.valueOf(p1)) + "}");
++    assertThat(collection(again)).isEqualTo(shared);
++    assertThat(jdbc.sql("SELECT state FROM analysis_task WHERE id = ?").param(shared.get(0)).query(String.class)
++        .single()).isEqualTo("SUCCEEDED"); // attached, not re-queued
++    String later = "{\"projects\":[" + p1 + "],\"from\":\"2025-01-01T00:00:00Z\",\"to\":\"2026-02-01T00:00:00Z\"}";
++    long next = start("{\"runType\":\"TARGETED_DELTA\",\"selectors\":" + later + "}");
++    assertThat(collection(next)).hasSize(1).doesNotContainAnyElementsOf(shared); // resumes from the stored cursors
++  }
++}
+diff --git a/backend/smg-app/src/test/java/com/smg/assessment/AssessmentDb.java b/backend/smg-app/src/test/java/com/smg/assessment/AssessmentDb.java
+new file mode 100644
+index 0000000..d5ba41f
+--- /dev/null
++++ b/backend/smg-app/src/test/java/com/smg/assessment/AssessmentDb.java
+@@ -0,0 +1,104 @@
++package com.smg.assessment;
++
++import com.zaxxer.hikari.HikariDataSource;
++import java.util.List;
++import java.util.UUID;
++import org.flywaydb.core.Flyway;
++import org.springframework.jdbc.core.simple.JdbcClient;
++import org.springframework.jdbc.datasource.DataSourceTransactionManager;
++import org.springframework.jdbc.support.GeneratedKeyHolder;
++import org.springframework.jdbc.support.KeyHolder;
++
++/**
++ * Fresh migrated H2 (MODE=Oracle): ACTIVE projects g/a, g/b and gx/c, an EXCLUDED project g/old, ACTIVE developers
++ * ann and bob, a MERGED developer, and the user "op".
++ */
++final class AssessmentDb implements AutoCloseable {
++  final HikariDataSource ds = new HikariDataSource();
++  final DataSourceTransactionManager txm;
++  final JdbcClient jdbc;
++  final long endpoint;
++  final long ga;
++  final long gb;
++  final long gxc;
++  final long old;
++  final long ann;
++  final long bob;
++  final long merged;
++
++  AssessmentDb() {
++    ds.setJdbcUrl("jdbc:h2:mem:as" + UUID.randomUUID() + ";MODE=Oracle;LOCK_TIMEOUT=10000");
++    ds.setUsername("sa");
++    Flyway.configure().dataSource(ds).load().migrate();
++    jdbc = JdbcClient.create(ds);
++    txm = new DataSourceTransactionManager(ds);
++    endpoint = insert("INSERT INTO source_endpoint (kind, name, base_url) VALUES ('GITLAB', 'gl', 'https://gl.example.internal')");
++    ga = project(1, "g/a", "ACTIVE");
++    gb = project(2, "g/b", "ACTIVE");
++    gxc = project(3, "gx/c", "ACTIVE");
++    old = project(4, "g/old", "EXCLUDED");
++    ann = developer(11, "ann");
++    bob = developer(12, "bob");
++    long dup = developer(13, "ann2");
++    jdbc.sql("UPDATE developer SET status = 'MERGED', merged_into_id = ? WHERE id = ?").params(ann, dup).update();
++    merged = dup;
++    insert("INSERT INTO app_user (username, display_name, password_hash) VALUES ('op', 'op', 'x')");
++  }
++
++  long project(long gitlabId, String path, String status) {
++    return insert("INSERT INTO gitlab_project (endpoint_id, gitlab_project_id, path_with_namespace, status) "
++        + "VALUES (?, ?, ?, ?)", endpoint, gitlabId, path, status);
++  }
++
++  long developer(long gitlabId, String username) {
++    return insert("INSERT INTO developer (endpoint_id, gitlab_user_id, username, display_name) VALUES (?, ?, ?, ?)",
++        endpoint, gitlabId, username, username);
++  }
++
++  private int seq;
++
++  /** A source version in {@code project} at {@code eventTime}, authored by {@code developer}. */
++  void contribution(long project, long developer, java.time.OffsetDateTime eventTime) {
++    int n = ++seq;
++    long object = insert("INSERT INTO source_object (endpoint_id, project_id, object_type, external_id) "
++        + "VALUES (?, ?, 'MERGE_REQUEST', ?)", endpoint, project, "mr-" + n);
++    long cursor = jdbc.sql("SELECT id FROM source_sync_cursor WHERE project_id = ?").param(project).query(Long.class)
++        .optional().orElseGet(() -> insert("INSERT INTO source_sync_cursor (endpoint_id, project_id, cursor_type) "
++            + "VALUES (?, ?, 'MERGE_REQUEST')", endpoint, project));
++    long batch = insert("INSERT INTO collection_batch (cursor_id, object_count, started_at, finished_at) "
++        + "VALUES (?, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)", cursor);
++    long version = insert("INSERT INTO source_object_version (source_object_id, revision, content_fingerprint, "
++        + "event_time, updated_time, batch_id, payload_json, diff_complete) VALUES (?, 1, ?, ?, CURRENT_TIMESTAMP, ?, "
++        + "'{}', 1)", object, String.format("%064d", n), eventTime, batch);
++    insert("INSERT INTO contribution_link (object_version_id, developer_id, actor_key, role, provenance, confidence) "
++        + "VALUES (?, ?, ?, 'AUTHOR', 'GITLAB_USER', 0.9)", version, developer, "DEV:" + developer);
++  }
++
++  /** An ACTIVE methodology on a fresh taxonomy. */
++  long activeMethodology() {
++    long taxonomy = insert("INSERT INTO taxonomy_version (name, status) VALUES ('t', 'DRAFT')");
++    return insert("INSERT INTO methodology_version (name, taxonomy_version_id, mapping_rule_version, params_json, "
++        + "status, active_slot, activated_at) VALUES ('m', ?, 'r', '{}', 'ACTIVE', 1, CURRENT_TIMESTAMP)", taxonomy);
++  }
++
++  List<String> members(String table, long run) {
++    String column = table.equals("run_scope_project") ? "project_id" : "developer_id";
++    return jdbc.sql("SELECT " + column + " || ':' || inclusion_reason FROM " + table + " WHERE run_id = ? ORDER BY "
++        + column).param(run).query(String.class).list();
++  }
++
++  long count(String sql, Object... params) {
++    return jdbc.sql(sql).params(List.of(params)).query(Long.class).single();
++  }
++
++  long insert(String sql, Object... params) {
++    KeyHolder key = new GeneratedKeyHolder();
++    jdbc.sql(sql).params(List.of(params)).update(key, "id");
++    return key.getKey().longValue();
++  }
++
++  @Override
++  public void close() {
++    ds.close();
++  }
++}
+diff --git a/backend/smg-app/src/test/java/com/smg/assessment/RunServiceTest.java b/backend/smg-app/src/test/java/com/smg/assessment/RunServiceTest.java
+new file mode 100644
+index 0000000..1befe6b
+--- /dev/null
++++ b/backend/smg-app/src/test/java/com/smg/assessment/RunServiceTest.java
+@@ -0,0 +1,321 @@
++package com.smg.assessment;
++
++import static com.smg.audit.AuditService.Category.JOB_CONTROL;
++import static com.smg.audit.AuditService.Outcome.FAILURE;
++import static com.smg.audit.AuditService.Outcome.SUCCESS;
++import static org.assertj.core.api.Assertions.assertThat;
++import static org.assertj.core.api.Assertions.assertThatThrownBy;
++import static org.mockito.ArgumentMatchers.any;
++import static org.mockito.ArgumentMatchers.anyLong;
++import static org.mockito.ArgumentMatchers.anySet;
++import static org.mockito.ArgumentMatchers.eq;
++import static org.mockito.Mockito.mock;
++import static org.mockito.Mockito.never;
++import static org.mockito.Mockito.verify;
++import static org.mockito.Mockito.verifyNoInteractions;
++import static org.mockito.Mockito.when;
++
++import com.smg.assessment.RunService.RunType;
++import com.smg.audit.AuditService;
++import com.smg.extract.ExtractionTask;
++import com.smg.identity.AttributionTask;
++import com.smg.ingest.gitlab.GitLabCollector;
++import com.smg.orchestration.EngineFixture;
++import com.smg.orchestration.JobService;
++import com.smg.orchestration.TaskSpec;
++import com.smg.scoring.ScoringTask;
++import java.time.Clock;
++import java.time.OffsetDateTime;
++import java.time.ZoneOffset;
++import java.util.List;
++import java.util.Map;
++import java.util.Set;
++import java.util.concurrent.atomic.AtomicLong;
++import org.junit.jupiter.api.AfterEach;
++import org.junit.jupiter.api.Test;
++import org.springframework.http.HttpStatus;
++import org.springframework.web.server.ResponseStatusException;
++
++/** Run start: selector resolution, frozen scope, window, methodology pin, chain submission, state, scheduled delta. */
++class RunServiceTest {
++  static final OffsetDateTime NOW = OffsetDateTime.of(2026, 6, 15, 10, 30, 45, 123_000, ZoneOffset.UTC);
++  static final OffsetDateTime CUTOFF = NOW.withSecond(0).withNano(0);
++
++  final AssessmentDb db = new AssessmentDb();
++  final AuditService audit = mock(AuditService.class);
++  final GitLabCollector collector = mock(GitLabCollector.class);
++  final AttributionTask attribution = mock(AttributionTask.class);
++  final ExtractionTask extraction = mock(ExtractionTask.class);
++  final ScoringTask scoring = mock(ScoringTask.class);
++  final Clock clock = Clock.fixed(NOW.toInstant(), ZoneOffset.UTC);
++  final RunService runs = new RunService(db.jdbc, db.txm, audit, collector, attribution, extraction, scoring, clock);
++  final ProfileService profiles = new ProfileService(db.jdbc, db.txm, audit);
++  final AtomicLong taskIds = new AtomicLong(100);
++
++  {
++    when(collector.submit(anyLong(), anyLong(), any(), any())).thenAnswer(i -> taskIds.incrementAndGet());
++    when(attribution.submit(anyLong(), anySet())).thenReturn(50L);
++    when(extraction.submit(anyLong(), anySet())).thenReturn(60L);
++  }
++
++  @AfterEach
++  void close() {
++    db.close();
++  }
++
++  static Selectors select(Set<String> groups, Set<Long> projects, Set<Long> developers, Set<Long> exProjects,
++      Set<Long> exDevelopers) {
++    return new Selectors(groups, projects, developers, exProjects, exDevelopers, null, null, null, false);
++  }
++
++  static Selectors window(Integer months, OffsetDateTime from, OffsetDateTime to) {
++    return new Selectors(null, null, null, null, null, months, from, to, false);
++  }
++
++  Map<String, Object> run(long id) {
++    return db.jdbc.sql("SELECT * FROM assessment_run WHERE id = ?").param(id).query().singleRow();
++  }
++
++  static void assertStatus(Runnable call, HttpStatus status, String reason) {
++    assertThatThrownBy(call::run).isInstanceOfSatisfying(ResponseStatusException.class, e -> {
++      assertThat(e.getStatusCode()).isEqualTo(status);
++      assertThat(e.getReason()).isEqualTo(reason);
++    });
++  }
++
++  @Test
++  void noSelectionMeansEveryActiveProjectAndDeveloper() {
++    long id = runs.start(RunType.BASELINE, null, select(null, null, null, null, null), "op");
++    assertThat(db.members("run_scope_project", id)).containsExactly(db.ga + ":ALL_ACTIVE", db.gb + ":ALL_ACTIVE",
++        db.gxc + ":ALL_ACTIVE");
++    assertThat(db.members("run_scope_developer", id)).isEmpty(); // contributors are frozen after attribution
++    assertThat(run(id).get("MEMBERS_FROZEN_AT")).isNull();
++    assertThat(db.count("SELECT COUNT(*) FROM run_scope_project WHERE resolved_at = ?", NOW)).isEqualTo(3);
++    assertThat(db.count("SELECT COUNT(*) FROM run_control WHERE run_id = ? AND paused = 0", id)).isOne();
++    Map<String, Object> run = run(id);
++    assertThat(run.get("RUN_TYPE")).isEqualTo("BASELINE");
++    assertThat(run.get("PROFILE_VERSION_ID")).isNull();
++    assertThat(run.get("EXECUTION_STATE")).isEqualTo("QUEUED");
++    assertThat(run.get("PUBLICATION_STATE")).isEqualTo("UNPUBLISHED");
++    verify(audit).record(JOB_CONTROL, "RUN_START", SUCCESS, "op", "RUN", String.valueOf(id), "BASELINE");
++  }
++
++  @Test
++  void groupsSelectedMembersAndExclusionsResolveWithTheirReason() {
++    long id = runs.start(RunType.TARGETED_DELTA, null,
++        select(Set.of("g"), Set.of(db.gxc), Set.of(db.bob), Set.of(db.gb), Set.of()), "op");
++    assertThat(db.members("run_scope_project", id)).containsExactly(db.ga + ":GROUP", db.gxc + ":SELECTED");
++    assertThat(db.members("run_scope_developer", id)).containsExactly(db.bob + ":SELECTED");
++    assertThat(run(id).get("MEMBERS_FROZEN_AT")).isEqualTo(NOW); // named developers are final at start
++    long exact = runs.start(RunType.TARGETED_DELTA, null,
++        select(Set.of("g/b"), Set.of(), Set.of(), Set.of(), Set.of(db.bob)), "op");
++    assertThat(db.members("run_scope_project", exact)).containsExactly(db.gb + ":GROUP");
++    assertThat(db.members("run_scope_developer", exact)).isEmpty();
++    long excludedOnly = runs.start(RunType.TARGETED_DELTA, null,
++        select(null, null, Set.of(db.bob), null, Set.of(db.bob)), "op");
++    assertThat(db.members("run_scope_developer", excludedOnly)).isEmpty();
++    assertThat(run(excludedOnly).get("MEMBERS_FROZEN_AT")).isEqualTo(NOW);
++  }
++
++  @Test
++  void inactiveOrUnknownMembersAndEmptyScopesAreRefusedAuditedAndLeaveNothing() {
++    for (Selectors bad : List.of(select(null, Set.of(db.old), null, null, null),
++        select(null, Set.of(999L), null, null, null), select(null, null, Set.of(db.merged), null, null))) {
++      assertThatThrownBy(() -> runs.start(RunType.BASELINE, null, bad, "op"))
++          .isInstanceOfSatisfying(ResponseStatusException.class, e -> {
++            assertThat(e.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
++            assertThat(e.getReason()).startsWith("Unknown or inactive member among [");
++          });
++    }
++    assertStatus(() -> runs.start(RunType.BASELINE, null, select(Set.of("nope"), null, null, null, null), "op"),
++        HttpStatus.BAD_REQUEST, "The scope has no ACTIVE project");
++    assertStatus(() -> runs.start(RunType.BASELINE, null, null, "op"), HttpStatus.BAD_REQUEST,
++        "Give either a profile or selectors");
++    long profile = profiles.create("p", select(null, null, null, null, null), "op").profileId();
++    assertStatus(() -> runs.start(RunType.BASELINE, profile, select(null, null, null, null, null), "op"),
++        HttpStatus.BAD_REQUEST, "Give either a profile or selectors");
++    assertStatus(() -> runs.start(RunType.BASELINE, 999L, null, "op"), HttpStatus.NOT_FOUND, "Unknown profile");
++    verify(audit).record(JOB_CONTROL, "RUN_START", FAILURE, "op", "RUN", null, "Unknown profile");
++    assertThat(db.count("SELECT COUNT(*) FROM assessment_run")).isZero();
++    assertThat(db.count("SELECT COUNT(*) FROM run_control")).isZero();
++    verifyNoInteractions(collector, attribution, extraction, scoring);
++  }
++
++  @Test
++  void windowsAndCutoffAreFrozenAtStart() {
++    long all = runs.start(RunType.BASELINE, null, window(null, null, null), "op");
++    assertThat(run(all).get("WINDOW_FROM")).isNull();
++    assertThat(run(all).get("SOURCE_CUTOFF")).isEqualTo(CUTOFF);
++    long months = runs.start(RunType.BASELINE, null, window(12, null, null), "op");
++    assertThat(run(months).get("WINDOW_FROM")).isEqualTo(CUTOFF.minusMonths(12));
++    OffsetDateTime from = OffsetDateTime.parse("2025-01-01T00:00:00Z");
++    long custom = runs.start(RunType.BASELINE, null, window(null, from, NOW), "op");
++    assertThat(run(custom).get("WINDOW_FROM")).isEqualTo(from);
++    assertThat(run(custom).get("SOURCE_CUTOFF")).isEqualTo(NOW);
++    long open = runs.start(RunType.BASELINE, null, window(null, from, null), "op");
++    assertThat(run(open).get("SOURCE_CUTOFF")).isEqualTo(CUTOFF);
++    assertStatus(() -> runs.start(RunType.BASELINE, null, window(null, from, NOW.plusNanos(1_000)), "op"),
++        HttpStatus.BAD_REQUEST, "The window cannot end in the future");
++    // the collection tasks get the window start and the cutoff
++    verify(collector).submit(months, db.ga, new GitLabCollector.Window(CUTOFF.minusMonths(12).toInstant()),
++        CUTOFF.toInstant());
++    verify(collector).submit(all, db.ga, GitLabCollector.Window.ALL, CUTOFF.toInstant());
++  }
++
++  @Test
++  void theChainIsSubmittedAndScoringOnlyWithAnActiveMethodology() {
++    long id = runs.start(RunType.BASELINE, null, select(null, Set.of(db.ga, db.gb), null, null, null), "op");
++    verify(collector).submit(id, db.ga, GitLabCollector.Window.ALL, CUTOFF.toInstant());
++    verify(collector).submit(id, db.gb, GitLabCollector.Window.ALL, CUTOFF.toInstant());
++    verify(attribution).submit(id, Set.of(101L, 102L));
++    verify(extraction).submit(id, Set.of(50L));
++    verify(scoring, never()).submit(anyLong(), anyLong(), anySet());
++    assertThat(run(id).get("METHODOLOGY_VERSION_ID")).isNull();
++
++    long m = db.activeMethodology();
++    long pinned = runs.start(RunType.BASELINE, null, select(null, Set.of(db.ga), null, null, null), "op");
++    assertThat(((Number) run(pinned).get("METHODOLOGY_VERSION_ID")).longValue()).isEqualTo(m);
++    verify(scoring).submit(pinned, m, Set.of(60L));
++  }
++
++  /** Invariant 10: the scope key depends on the frozen members and the window spec only. */
++  @Test
++  void equalScopesShareAScopeKeyAndDifferentOnesDoNot() {
++    String a = (String) run(runs.start(RunType.BASELINE, null, window(12, null, null), "op")).get("SCOPE_KEY");
++    Clock later = Clock.offset(clock, java.time.Duration.ofDays(1));
++    RunService tomorrow = new RunService(db.jdbc, db.txm, audit, collector, attribution, extraction, scoring, later);
++    assertThat(run(tomorrow.start(RunType.SCHEDULED_DELTA, null, window(12, null, null), "op")).get("SCOPE_KEY"))
++        .isEqualTo(a).asString().hasSize(36);
++    assertThat(run(runs.start(RunType.BASELINE, null, window(6, null, null), "op")).get("SCOPE_KEY")).isNotEqualTo(a);
++    assertThat(run(runs.start(RunType.BASELINE, null, select(null, null, null, Set.of(db.ga), null), "op"))
++        .get("SCOPE_KEY")).isNotEqualTo(run(runs.start(RunType.BASELINE, null,
++            select(null, null, null, null, Set.of(db.ann)), "op")).get("SCOPE_KEY"));
++    assertThat(RunService.scopeKey(Set.of(2L, 1L), Set.of(), Set.of(3L), "ALL"))
++        .isEqualTo(RunService.scopeKey(Set.of(1L, 2L), Set.of(), Set.of(3L), "ALL"))
++        .isNotEqualTo(RunService.scopeKey(Set.of(3L), Set.of(), Set.of(1L, 2L), "ALL"))
++        .isNotEqualTo(RunService.scopeKey(Set.of(), Set.of(1L, 2L), Set.of(3L), "ALL"));
++  }
++
++  /** AT-02, PR-F008: the run keeps its profile version and members whatever happens to the profile afterwards. */
++  @Test
++  void aFrozenScopeIsUnaffectedByLaterProfileEditsAndNewMembers() {
++    ProfileService.Created p = profiles.create("team", select(Set.of("g"), null, null, null, null), "op");
++    long id = runs.start(RunType.BASELINE, p.profileId(), null, "op");
++    long v1 = db.count("SELECT id FROM profile_version WHERE profile_id = ? AND version_no = 1", p.profileId());
++    assertThat(profiles.addVersion(p.profileId(), select(null, Set.of(db.gxc), null, null, null), "op")).isEqualTo(2);
++    db.project(9, "g/new", "ACTIVE");
++    assertThat(db.members("run_scope_project", id)).containsExactly(db.ga + ":GROUP", db.gb + ":GROUP");
++    assertThat(((Number) run(id).get("PROFILE_VERSION_ID")).longValue()).isEqualTo(v1);
++    long next = runs.start(RunType.BASELINE, p.profileId(), null, "op");
++    assertThat(db.members("run_scope_project", next)).containsExactly(db.gxc + ":SELECTED");
++    assertThat(run(next).get("SCOPE_KEY")).isNotEqualTo(run(id).get("SCOPE_KEY"));
++  }
++
++  /** PR-F012: one SCHEDULED_DELTA run per scheduled profile; one failing profile does not stop the others. */
++  @Test
++  void scheduledTickStartsARunPerScheduledProfile() {
++    Selectors scheduled = new Selectors(null, Set.of(db.ga), null, null, null, null, null, null, true);
++    profiles.create("a", scheduled, "op");
++    profiles.create("manual", select(null, Set.of(db.gb), null, null, null), "op");
++    profiles.create("broken", new Selectors(null, Set.of(db.gxc), null, null, null, null, null, null, true), "op");
++    db.jdbc.sql("UPDATE gitlab_project SET status = 'MISSING' WHERE id = ?").param(db.gxc).update();
++    profiles.create("c", scheduled, "op");
++    assertThat(runs.startScheduled()).isEqualTo(2);
++    assertThat(db.jdbc.sql("SELECT p.name FROM assessment_run r JOIN profile_version v ON v.id = r.profile_version_id "
++        + "JOIN assessment_profile p ON p.id = v.profile_id WHERE r.run_type = 'SCHEDULED_DELTA' ORDER BY r.id")
++        .query(String.class).list()).containsExactly("a", "c");
++    verify(audit).record(eq(JOB_CONTROL), eq("RUN_START"), eq(FAILURE), eq("scheduler"), eq("RUN"), eq(null), any());
++  }
++
++  JobService jobs() {
++    return new JobService(db.ds, db.txm, EngineFixture.engine(db.ds, clock), audit);
++  }
++
++  long task(JobService jobs, long run, String fp, String state, String deferred) {
++    long id = jobs.submitOrAttach(run, new TaskSpec("T", fp, 0, Set.of())).taskId();
++    boolean leased = state.equals("LEASED");
++    db.jdbc.sql("UPDATE analysis_task SET state = ?, deferred_reason = ?, pending_deps = ?, lease_owner = ?, "
++        + "lease_until = ? WHERE id = ?").params(state, deferred, state.equals("PENDING") ? 1 : 0, leased ? "w" : null,
++            leased ? NOW : null, id).update();
++    return id;
++  }
++
++  String state(String... taskStates) {
++    long run = runs.start(RunType.BASELINE, null, select(null, Set.of(db.ga), null, null, null), "op");
++    JobService jobs = jobs();
++    for (String s : taskStates) {
++      String[] parts = s.split("/");
++      task(jobs, run, run + s + taskIds.incrementAndGet(), parts[0], parts.length > 1 ? parts[1] : null);
++    }
++    String state = runs.state(run);
++    assertThat(run(run).get("EXECUTION_STATE")).isEqualTo(state);
++    return state;
++  }
++
++  @Test
++  void executionStateIsDerivedFromTheRunsTasksAndStored() {
++    assertThat(state()).isEqualTo("QUEUED");
++    assertThat(state("READY", "PENDING")).isEqualTo("QUEUED");
++    assertThat(state("READY", "LEASED")).isEqualTo("RUNNING");
++    assertThat(state("READY", "SUCCEEDED")).isEqualTo("RUNNING");
++    assertThat(state("RETRY_WAIT")).isEqualTo("RUNNING"); // a plain retry is not an external wait
++    assertThat(state("RETRY_WAIT/qwen down", "SUCCEEDED")).isEqualTo("WAITING_EXTERNAL");
++    assertThat(state("RETRY_WAIT/qwen down", "READY")).isEqualTo("RUNNING");
++    assertThat(state("READY/stale reason")).isEqualTo("QUEUED");
++    assertThat(state("SUCCEEDED", "SUCCEEDED")).isEqualTo("SUCCEEDED");
++    assertThat(state("SUCCEEDED", "QUARANTINED")).isEqualTo("SUCCEEDED_WITH_LIMITATIONS");
++    assertThat(state("FAILED_TERMINAL", "CANCELED")).isEqualTo("FAILED");
++    long run = runs.start(RunType.BASELINE, null, select(null, Set.of(db.ga), null, null, null), "op");
++    JobService jobs = jobs();
++    task(jobs, run, "c1", "READY", null);
++    task(jobs, run, "c2", "SUCCEEDED", null);
++    jobs.cancel(run, "op");
++    assertThat(runs.state(run)).isEqualTo("CANCELLED");
++    jobs.submitOrAttach(run, new TaskSpec("T", "c2", 0, Set.of())); // re-attached: no longer cancelled
++    assertThat(runs.state(run)).isEqualTo("SUCCEEDED");
++    assertStatus(() -> runs.state(999), HttpStatus.NOT_FOUND, "Unknown run");
++  }
++
++  /** Methodology activation: a RESCORE run copies the frozen scope, window and cutoff and pins the new methodology. */
++  @Test
++  void aRescoreRunCopiesTheFrozenScopeOfItsSource() {
++    long p = profiles.create("p", new Selectors(null, Set.of(db.ga), Set.of(db.bob), null, null, 12, null, null, null),
++        "op").profileId();
++    long source = runs.start(RunType.BASELINE, p, null, "op");
++    long m = db.activeMethodology();
++    long copy = new org.springframework.transaction.support.TransactionTemplate(db.txm)
++        .execute(s -> runs.rescoreRun(source, m));
++    Map<String, Object> a = run(source);
++    Map<String, Object> b = run(copy);
++    assertThat(b.get("RUN_TYPE")).isEqualTo("RESCORE");
++    assertThat(((Number) b.get("METHODOLOGY_VERSION_ID")).longValue()).isEqualTo(m);
++    for (String column : List.of("PROFILE_VERSION_ID", "SCOPE_JSON", "SCOPE_KEY", "WINDOW_FROM", "SOURCE_CUTOFF")) {
++      assertThat(b.get(column)).as(column).isEqualTo(a.get(column)).isNotNull();
++    }
++    assertThat(db.members("run_scope_project", copy)).isEqualTo(db.members("run_scope_project", source))
++        .containsExactly(db.ga + ":SELECTED");
++    assertThat(db.members("run_scope_developer", copy)).containsExactly(db.bob + ":SELECTED");
++    assertThat(db.count("SELECT COUNT(*) FROM run_control WHERE run_id = ?", copy)).isOne();
++  }
++
++  @Test
++  void profilesAreVersionedAppendOnlyAndAudited() {
++    ProfileService.Created p = profiles.create("team", select(null, null, null, null, null), "op");
++    assertThat(p.versionNo()).isOne();
++    verify(audit).record(AuditService.Category.CONFIG, "PROFILE_CREATED", SUCCESS, "op", "PROFILE",
++        String.valueOf(p.profileId()), "team");
++    assertStatus(() -> profiles.create("team", select(null, null, null, null, null), "op"), HttpStatus.CONFLICT,
++        "A profile with this name exists");
++    assertThat(profiles.addVersion(p.profileId(), window(6, null, null), "op")).isEqualTo(2);
++    assertThat(profiles.addVersion(p.profileId(), window(24, null, null), "op")).isEqualTo(3);
++    verify(audit).record(AuditService.Category.CONFIG, "PROFILE_VERSION_ADDED", SUCCESS, "op", "PROFILE",
++        String.valueOf(p.profileId()), "v3");
++    assertThat(db.jdbc.sql("SELECT v.version_no || ' ' || v.selectors_json FROM assessment_profile p "
++        + "JOIN profile_version v ON v.id = p.current_version_id WHERE p.id = ?").param(p.profileId())
++        .query(String.class).single()).startsWith("3 {").contains("\"months\":24");
++    assertThat(db.jdbc.sql("SELECT owner_id FROM assessment_profile").query(Long.class).single())
++        .isEqualTo(db.count("SELECT id FROM app_user WHERE username = 'op'"));
++    assertStatus(() -> profiles.addVersion(999, window(6, null, null), "op"), HttpStatus.NOT_FOUND, "Unknown profile");
++    assertThat(db.count("SELECT COUNT(*) FROM profile_version")).isEqualTo(3);
++  }
++}
+diff --git a/backend/smg-app/src/test/java/com/smg/assessment/ScopeFreezerTest.java b/backend/smg-app/src/test/java/com/smg/assessment/ScopeFreezerTest.java
+new file mode 100644
+index 0000000..e3a9dc3
+--- /dev/null
++++ b/backend/smg-app/src/test/java/com/smg/assessment/ScopeFreezerTest.java
+@@ -0,0 +1,101 @@
++package com.smg.assessment;
++
++import static org.assertj.core.api.Assertions.assertThat;
++import static org.mockito.ArgumentMatchers.any;
++import static org.mockito.ArgumentMatchers.anyLong;
++import static org.mockito.ArgumentMatchers.anySet;
++import static org.mockito.Mockito.mock;
++import static org.mockito.Mockito.when;
++
++import com.smg.assessment.RunService.RunType;
++import com.smg.audit.AuditService;
++import com.smg.extract.ExtractionTask;
++import com.smg.identity.AttributionTask;
++import com.smg.ingest.gitlab.GitLabCollector;
++import com.smg.scoring.ScoringTask;
++import java.time.Clock;
++import java.time.OffsetDateTime;
++import java.time.ZoneOffset;
++import java.util.Set;
++import org.junit.jupiter.api.AfterEach;
++import org.junit.jupiter.api.Test;
++
++/** AT-02, AT-03: a dynamic developer scope freezes the run's in-scope contributors once, after attribution. */
++class ScopeFreezerTest {
++  static final OffsetDateTime NOW = RunServiceTest.NOW;
++  static final OffsetDateTime FROM = OffsetDateTime.parse("2026-01-01T00:00:00Z");
++
++  final AssessmentDb db = new AssessmentDb();
++  final GitLabCollector collector = mock(GitLabCollector.class);
++  final AttributionTask attribution = mock(AttributionTask.class);
++  final ExtractionTask extraction = mock(ExtractionTask.class);
++  final Clock clock = Clock.fixed(NOW.toInstant(), ZoneOffset.UTC);
++  final RunService runs = new RunService(db.jdbc, db.txm, mock(AuditService.class), collector, attribution,
++      extraction, mock(ScoringTask.class), clock);
++  final ScopeFreezer freezer = new ScopeFreezer(db.jdbc, db.txm, Clock.offset(clock, java.time.Duration.ofHours(1)));
++
++  {
++    when(collector.submit(anyLong(), anyLong(), any(), any())).thenReturn(1L);
++    when(attribution.submit(anyLong(), anySet())).thenReturn(2L);
++  }
++
++  @AfterEach
++  void close() {
++    db.close();
++  }
++
++  long start(Set<Long> developers, Set<Long> excluded) {
++    return runs.start(RunType.BASELINE, null,
++        new Selectors(null, Set.of(db.ga, db.gb), developers, null, excluded, null, FROM, null, null), "op");
++  }
++
++  OffsetDateTime frozenAt(long run) {
++    return db.jdbc.sql("SELECT members_frozen_at FROM assessment_run WHERE id = ?").param(run)
++        .query(OffsetDateTime.class).single();
++  }
++
++  @Test
++  void contributorsOfTheFrozenProjectsInsideTheWindowBecomeMembersOnce() {
++    long run = start(Set.of(), Set.of(db.bob));
++    long carl = db.developer(21, "carl");
++    long dora = db.developer(22, "dora");
++    long eve = db.developer(23, "eve");
++    long finn = db.developer(24, "finn");
++    db.contribution(db.ga, carl, FROM); // window start is inclusive
++    db.contribution(db.gb, db.merged, FROM.plusDays(1)); // a merged duplicate counts for its canonical developer
++    db.contribution(db.gb, finn, RunServiceTest.CUTOFF); // so is the cutoff
++    db.contribution(db.ga, db.bob, FROM.plusDays(2)); // excluded
++    db.contribution(db.ga, dora, FROM.minusSeconds(1)); // before the window
++    db.contribution(db.ga, dora, RunServiceTest.CUTOFF.plusSeconds(1)); // after the cutoff
++    db.contribution(db.gxc, eve, FROM.plusDays(3)); // project outside the scope
++    freezer.freezeContributors(run);
++    assertThat(db.members("run_scope_developer", run)).containsExactly(db.ann + ":CONTRIBUTOR_IN_SCOPE",
++        carl + ":CONTRIBUTOR_IN_SCOPE", finn + ":CONTRIBUTOR_IN_SCOPE");
++    OffsetDateTime frozen = NOW.plusHours(1);
++    assertThat(frozenAt(run)).isEqualTo(frozen);
++    assertThat(db.count("SELECT COUNT(*) FROM run_scope_developer WHERE run_id = ? AND resolved_at = ?", run, frozen))
++        .isEqualTo(3);
++
++    db.contribution(db.gb, eve, FROM.plusDays(4)); // appears after the freeze
++    freezer.freezeContributors(run);
++    assertThat(db.members("run_scope_developer", run)).hasSize(3);
++    assertThat(frozenAt(run)).isEqualTo(frozen);
++  }
++
++  @Test
++  void namedDevelopersAreFinalAtStartAndNotTouchedLater() {
++    long run = start(Set.of(db.bob), Set.of());
++    db.contribution(db.ga, db.ann, FROM.plusDays(1));
++    freezer.freezeContributors(run);
++    assertThat(db.members("run_scope_developer", run)).containsExactly(db.bob + ":SELECTED");
++    assertThat(frozenAt(run)).isEqualTo(NOW);
++  }
++
++  @Test
++  void aDynamicScopeWithoutContributorsIsFrozenEmpty() {
++    long run = start(Set.of(), Set.of());
++    freezer.freezeContributors(run);
++    assertThat(db.members("run_scope_developer", run)).isEmpty();
++    assertThat(frozenAt(run)).isNotNull();
++  }
++}
+diff --git a/backend/smg-app/src/test/java/com/smg/assessment/SelectorsTest.java b/backend/smg-app/src/test/java/com/smg/assessment/SelectorsTest.java
+new file mode 100644
+index 0000000..c83478b
+--- /dev/null
++++ b/backend/smg-app/src/test/java/com/smg/assessment/SelectorsTest.java
+@@ -0,0 +1,58 @@
++package com.smg.assessment;
++
++import static org.assertj.core.api.Assertions.assertThat;
++import static org.assertj.core.api.Assertions.assertThatThrownBy;
++
++import java.time.OffsetDateTime;
++import java.util.Set;
++import org.junit.jupiter.api.Test;
++
++/** PR-F009 windows: 6/12/24 months, a custom range or all history, and their stable spec. */
++class SelectorsTest {
++  static final OffsetDateTime T = OffsetDateTime.parse("2026-01-01T00:00:00Z");
++
++  static Selectors window(Integer months, OffsetDateTime from, OffsetDateTime to) {
++    return new Selectors(null, null, null, null, null, months, from, to, false);
++  }
++
++  @Test
++  void nullSetsBecomeEmptyAndSetsAreCopied() {
++    Selectors s = window(null, null, null);
++    assertThat(s.groups()).isEmpty();
++    assertThat(s.projects()).isEmpty();
++    assertThat(s.developers()).isEmpty();
++    assertThat(s.excludeProjects()).isEmpty();
++    assertThat(s.excludeDevelopers()).isEmpty();
++    assertThat(new Selectors(null, null, null, null, null, null, null, null, null).scheduled()).isFalse();
++    Selectors full = new Selectors(Set.of("g"), Set.of(1L), Set.of(2L), Set.of(3L), Set.of(4L), null, null, null, true);
++    assertThat(full).extracting(Selectors::groups, Selectors::projects, Selectors::developers,
++        Selectors::excludeProjects, Selectors::excludeDevelopers, Selectors::scheduled)
++        .containsExactly(Set.of("g"), Set.of(1L), Set.of(2L), Set.of(3L), Set.of(4L), true);
++  }
++
++  @Test
++  void windowsAndTheirSpecs() {
++    for (int months : new int[] {6, 12, 24}) {
++      assertThat(window(months, null, null).windowSpec()).isEqualTo("M" + months);
++      assertThat(window(months, null, null).windowFrom(T)).isEqualTo(T.minusMonths(months));
++    }
++    assertThat(window(null, null, null).windowSpec()).isEqualTo("ALL");
++    assertThat(window(null, null, null).windowFrom(T)).isNull();
++    assertThat(window(null, T, null).windowSpec()).isEqualTo("C2026-01-01T00:00:00Z/open");
++    assertThat(window(null, T, null).windowFrom(T.plusDays(9))).isEqualTo(T);
++    // equal instants in other offsets give the same spec
++    assertThat(window(null, T.withOffsetSameInstant(java.time.ZoneOffset.ofHours(2)),
++        OffsetDateTime.parse("2026-02-01T02:00:00+02:00")).windowSpec())
++        .isEqualTo("C2026-01-01T00:00:00Z/2026-02-01T00:00:00Z");
++  }
++
++  @Test
++  void invalidWindowsAreRefused() {
++    for (Runnable bad : new Runnable[] {() -> window(3, null, null), () -> window(0, null, null),
++        () -> window(12, T, null), () -> window(null, null, T), () -> window(null, T, T),
++        () -> window(null, T, T.minusSeconds(1))}) {
++      assertThatThrownBy(bad::run).isInstanceOf(IllegalArgumentException.class);
++    }
++    assertThat(window(null, T, T.plusNanos(1)).to()).isEqualTo(T.plusNanos(1));
++  }
++}
+diff --git a/backend/smg-app/src/test/java/com/smg/assessment/TestRuns.java b/backend/smg-app/src/test/java/com/smg/assessment/TestRuns.java
+new file mode 100644
+index 0000000..b8bca75
+--- /dev/null
++++ b/backend/smg-app/src/test/java/com/smg/assessment/TestRuns.java
+@@ -0,0 +1,41 @@
++package com.smg.assessment;
++
++import com.smg.audit.AuditService;
++import com.smg.scoring.ScoringTask;
++import java.time.Clock;
++import org.springframework.jdbc.core.simple.JdbcClient;
++import org.springframework.transaction.PlatformTransactionManager;
++
++/** Test fixture: run rows are created by run start only, so tests that need a bare run id insert one here. */
++public interface TestRuns {
++  /**
++   * Run {@code id} with its run_control row, frozen on every ACTIVE project and no developer, no window. Safe in the
++   * shared test database: other classes wipe developers, so a shared-context run never references one.
++   */
++  static long create(JdbcClient jdbc, long id) {
++    jdbc.sql("INSERT INTO assessment_run (id, scope_json, scope_key, run_type, source_cutoff, members_frozen_at) "
++        + "VALUES (?, '{}', ?, 'BASELINE', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)").params(id, "test-" + id).update();
++    jdbc.sql("INSERT INTO run_control (run_id) VALUES (?)").param(id).update();
++    jdbc.sql("INSERT INTO run_scope_project (run_id, project_id, inclusion_reason, resolved_at) "
++        + "SELECT ?, id, 'ALL_ACTIVE', CURRENT_TIMESTAMP FROM gitlab_project WHERE status = 'ACTIVE'").param(id).update();
++    return id;
++  }
++
++  /** {@link #create}, plus every ACTIVE developer present as a member (own-database tests only). */
++  static long scoped(JdbcClient jdbc, long id) {
++    create(jdbc, id);
++    jdbc.sql("INSERT INTO run_scope_developer (run_id, developer_id, inclusion_reason, resolved_at) "
++        + "SELECT ?, id, 'SELECTED', CURRENT_TIMESTAMP FROM developer WHERE status = 'ACTIVE'").param(id).update();
++    return id;
++  }
++
++  static ScopeFreezer freezer(JdbcClient jdbc, PlatformTransactionManager txm, Clock clock) {
++    return new ScopeFreezer(jdbc, txm, clock);
++  }
++
++  /** A RunService for callers that only open RESCORE runs (no collection chain). */
++  static RunService rescoreOnly(JdbcClient jdbc, PlatformTransactionManager txm, AuditService audit,
++      ScoringTask scoring, Clock clock) {
++    return new RunService(jdbc, txm, audit, null, null, null, scoring, clock);
++  }
++}
+diff --git a/backend/smg-app/src/test/java/com/smg/events/EventsTest.java b/backend/smg-app/src/test/java/com/smg/events/EventsTest.java
+index 787b2f9..6420c5a 100644
+--- a/backend/smg-app/src/test/java/com/smg/events/EventsTest.java
++++ b/backend/smg-app/src/test/java/com/smg/events/EventsTest.java
+@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
+ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
+ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+ 
++import com.smg.assessment.TestRuns;
+ import com.smg.orchestration.JobService;
+ import com.smg.orchestration.Lease;
+ import com.smg.orchestration.TaskEngine;
+@@ -133,7 +134,7 @@ class EventsTest {
+   }
+ 
+   long run() {
+-    return RUNS.incrementAndGet();
++    return TestRuns.create(jdbc, RUNS.incrementAndGet());
+   }
+ 
+   void insert(long run, String type) {
+@@ -569,7 +570,8 @@ class EventsTest {
+     insert(run, "E");
+     mvc.perform(get("/api/v1/events").param("runId", "" + run).with(viewer())).andExpect(status().isOk())
+         .andExpect(jsonPath("$.events.length()").value(1));
+-    mvc.perform(get("/api/v1/runs/" + run + "/status").with(viewer())).andExpect(status().isNotFound());
++    mvc.perform(get("/api/v1/runs/" + RUNS.incrementAndGet() + "/status").with(viewer()))
++        .andExpect(status().isNotFound());
+     jobs.submitOrAttach(run, new TaskSpec("T", "s" + run, prio(), Set.of()));
+     mvc.perform(get("/api/v1/runs/" + run + "/status").with(viewer())).andExpect(status().isOk())
+         .andExpect(jsonPath("$.paused").value(false)).andExpect(jsonPath("$.tasks.READY").value(1));
+diff --git a/backend/smg-app/src/test/java/com/smg/evidence/EvidenceAnalysisTaskTest.java b/backend/smg-app/src/test/java/com/smg/evidence/EvidenceAnalysisTaskTest.java
+index ca2f346..e75a49d 100644
+--- a/backend/smg-app/src/test/java/com/smg/evidence/EvidenceAnalysisTaskTest.java
++++ b/backend/smg-app/src/test/java/com/smg/evidence/EvidenceAnalysisTaskTest.java
+@@ -12,6 +12,7 @@ import static org.mockito.Mockito.times;
+ import static org.mockito.Mockito.verify;
+ import static org.mockito.Mockito.when;
+ 
++import com.smg.assessment.TestRuns;
+ import com.smg.ai.FallbackRouter;
+ import com.smg.ai.FallbackService;
+ import com.smg.ai.PrimaryUnavailable;
+@@ -37,6 +38,12 @@ import tools.jackson.databind.node.ObjectNode;
+ /** ANALYZE: prompt, primary or routed call, validation and one-unit persistence before completion. */
+ class EvidenceAnalysisTaskTest {
+   final EvidenceDb db = new EvidenceDb();
++
++  {
++    for (long run : new long[] {7, 8, 9, 10}) {
++      TestRuns.create(db.jdbc, run);
++    }
++  }
+   final TaskEngine engine = EngineFixture.engine(db.ds, Clock.systemUTC());
+   final JobService jobs = new JobService(db.ds, db.txm, engine, mock(AuditService.class));
+   final QwenService primary = mock(QwenService.class);
+diff --git a/backend/smg-app/src/test/java/com/smg/extract/ExtractionTaskTest.java b/backend/smg-app/src/test/java/com/smg/extract/ExtractionTaskTest.java
+index 331d9ca..90126dc 100644
+--- a/backend/smg-app/src/test/java/com/smg/extract/ExtractionTaskTest.java
++++ b/backend/smg-app/src/test/java/com/smg/extract/ExtractionTaskTest.java
+@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThat;
+ import static org.mockito.Mockito.mock;
+ import static org.mockito.Mockito.verify;
+ 
++import com.smg.assessment.TestRuns;
+ import com.smg.audit.AuditService;
+ import com.smg.evidence.EvidenceAnalysisTask;
+ import com.smg.extract.Extractor.Decision;
+@@ -30,7 +31,8 @@ class ExtractionTaskTest {
+   final TaskEngine engine = EngineFixture.engine(db.ds, Clock.systemUTC());
+   final JobService jobs = new JobService(db.ds, txm, engine, mock(AuditService.class));
+   final Extractor extractor = new Extractor(db.jdbc, new ExtractionProperties(1500, List.of()));
+-  final ExtractionTask task = new ExtractionTask(db.jdbc, extractor, txm, engine, jobs, Optional.empty());
++  final ExtractionTask task = new ExtractionTask(db.jdbc, extractor, txm, engine, jobs, Optional.empty(),
++      TestRuns.freezer(db.jdbc, txm, java.time.Clock.systemUTC()));
+ 
+   @AfterEach
+   void close() {
+@@ -38,6 +40,7 @@ class ExtractionTaskTest {
+   }
+ 
+   String run(long runId) {
++    TestRuns.create(db.jdbc, runId);
+     long taskId = task.submit(runId, Set.of());
+     assertThat(task.submit(runId, Set.of())).isEqualTo(taskId);
+     Lease lease = engine.claimNext("w1", Duration.ofMinutes(5)).orElseThrow();
+@@ -62,12 +65,24 @@ class ExtractionTaskTest {
+     assertThat(db.count("SELECT COUNT(*) FROM extraction_result")).isEqualTo(3);
+   }
+ 
++  /** Collection and attribution are done when extraction starts: a dynamic developer scope is frozen first. */
++  @Test
++  void extractionFreezesADynamicDeveloperScopeFirst() {
++    TestRuns.create(db.jdbc, 9);
++    db.jdbc.sql("UPDATE assessment_run SET members_frozen_at = NULL WHERE id = 9").update();
++    task.submit(9, Set.of());
++    task.run(engine.claimNext("w1", Duration.ofMinutes(5)).orElseThrow());
++    assertThat(db.jdbc.sql("SELECT COUNT(*) FROM assessment_run WHERE id = 9 AND members_frozen_at IS NOT NULL")
++        .query(Long.class).single()).isOne();
++  }
++
+   @Test
+   void handsOffToEvidenceAnalysisWhenQwenIsConfigured() {
+     EvidenceAnalysisTask analysis = mock(EvidenceAnalysisTask.class);
+-    ExtractionTask withAnalysis = new ExtractionTask(db.jdbc, extractor, txm, engine, jobs, Optional.of(analysis));
++    ExtractionTask withAnalysis = new ExtractionTask(db.jdbc, extractor, txm, engine, jobs, Optional.of(analysis),
++        TestRuns.freezer(db.jdbc, txm, java.time.Clock.systemUTC()));
+     long version = db.mr(mr(List.of(file("A.java", "+abcdefg"))));
+-    withAnalysis.submit(42, Set.of());
++    withAnalysis.submit(TestRuns.create(db.jdbc, 42), Set.of());
+     withAnalysis.run(engine.claimNext("w1", Duration.ofMinutes(5)).orElseThrow());
+     verify(analysis).submit(42, extractor.version(), List.of(version));
+   }
+diff --git a/backend/smg-app/src/test/java/com/smg/identity/AttributionTaskTest.java b/backend/smg-app/src/test/java/com/smg/identity/AttributionTaskTest.java
+index fc1e950..1076627 100644
+--- a/backend/smg-app/src/test/java/com/smg/identity/AttributionTaskTest.java
++++ b/backend/smg-app/src/test/java/com/smg/identity/AttributionTaskTest.java
+@@ -4,6 +4,7 @@ import static com.smg.identity.IdentityDb.commit;
+ import static org.assertj.core.api.Assertions.assertThat;
+ import static org.mockito.Mockito.mock;
+ 
++import com.smg.assessment.TestRuns;
+ import com.smg.audit.AuditService;
+ import com.smg.orchestration.EngineFixture;
+ import com.smg.orchestration.JobService;
+@@ -37,6 +38,7 @@ class AttributionTaskTest {
+     db.version(project, "COMMIT", commit("A", "a@x.io", "c@x.io", "x").toString());
+     db.version(project, "COMMIT", commit("B", "b@x.io", "b@x.io", "x").toString());
+     assertThat(task.taskType()).isEqualTo("IDENTITY_ATTRIBUTE");
++    TestRuns.create(db.jdbc, 7);
+     long taskId = task.submit(7, Set.of());
+     assertThat(task.submit(7, Set.of())).isEqualTo(taskId);
+     Lease lease = engine.claimNext("w1", Duration.ofMinutes(5)).orElseThrow();
+diff --git a/backend/smg-app/src/test/java/com/smg/ingest/gitlab/GitLabCollectorTest.java b/backend/smg-app/src/test/java/com/smg/ingest/gitlab/GitLabCollectorTest.java
+index c076344..8546299 100644
+--- a/backend/smg-app/src/test/java/com/smg/ingest/gitlab/GitLabCollectorTest.java
++++ b/backend/smg-app/src/test/java/com/smg/ingest/gitlab/GitLabCollectorTest.java
+@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.assertThat;
+ import static org.assertj.core.api.Assertions.assertThatThrownBy;
+ import static org.mockito.Mockito.mock;
+ 
++import com.smg.assessment.TestRuns;
+ import com.smg.audit.AuditService;
+ import com.smg.ingest.gitlab.GitLabCollector.Window;
+ import com.smg.ingest.gitlab.GitLabStub.Reply;
+@@ -33,6 +34,12 @@ class GitLabCollectorTest {
+ 
+   final GitLabStub stub = GitLabClientTest.stub();
+   final IngestDb db = new IngestDb(stub.base());
++
++  {
++    for (long run : new long[] {1, 2}) {
++      TestRuns.create(db.jdbc, run);
++    }
++  }
+   final DataSourceTransactionManager txm = new DataSourceTransactionManager(db.ds);
+   final TaskEngine engine = EngineFixture.engine(db.ds, db.clock);
+   final JobService jobs = new JobService(db.ds, txm, engine, mock(AuditService.class));
+diff --git a/backend/smg-app/src/test/java/com/smg/orchestration/DeltaSchedulerTest.java b/backend/smg-app/src/test/java/com/smg/orchestration/DeltaSchedulerTest.java
+index 28d2a66..e8d5d8a 100644
+--- a/backend/smg-app/src/test/java/com/smg/orchestration/DeltaSchedulerTest.java
++++ b/backend/smg-app/src/test/java/com/smg/orchestration/DeltaSchedulerTest.java
+@@ -10,6 +10,7 @@ import static org.mockito.Mockito.times;
+ import static org.mockito.Mockito.verify;
+ import static org.mockito.Mockito.when;
+ 
++import com.smg.assessment.RunService;
+ import java.time.Duration;
+ import java.time.Instant;
+ import java.time.OffsetDateTime;
+@@ -30,7 +31,7 @@ class DeltaSchedulerTest {
+   static final Duration LEASE = Duration.ofMinutes(15);
+ 
+   final TestDb db = new TestDb();
+-  final RefreshService refresh = mock(RefreshService.class);
++  final RunService runs = mock(RunService.class);
+ 
+   @AfterEach
+   void close() {
+@@ -38,7 +39,7 @@ class DeltaSchedulerTest {
+   }
+ 
+   DeltaScheduler scheduler(String holder) {
+-    return new DeltaScheduler(db.ds, new DataSourceTransactionManager(db.ds), refresh, holder, LEASE, db.clock);
++    return new DeltaScheduler(db.ds, new DataSourceTransactionManager(db.ds), runs, holder, LEASE, db.clock);
+   }
+ 
+   String holder() {
+@@ -53,14 +54,13 @@ class DeltaSchedulerTest {
+ 
+   @Test
+   void onlyOneOfTwoSchedulersSubmitsAndTheHolderRenews() {
+-    when(refresh.refresh(anyLong(), isNull(), eq(Set.of()), eq("scheduler"))).thenReturn(List.of(7L, 8L));
++    when(runs.startScheduled()).thenReturn(2);
+     DeltaScheduler a = scheduler("A");
+     DeltaScheduler b = scheduler("B");
+-    long run = -db.clock.instant().getEpochSecond();
+ 
+     assertThat(a.tick()).isEqualTo(2);
+     assertThat(b.tick()).isZero();
+-    verify(refresh, times(1)).refresh(run, null, Set.of(), "scheduler");
++    verify(runs, times(1)).startScheduled();
+     assertThat(holder()).isEqualTo("A");
+     assertThat(leaseUntil().toInstant()).isEqualTo(db.clock.instant().plus(LEASE));
+ 
+@@ -87,18 +87,14 @@ class DeltaSchedulerTest {
+ 
+   @Test
+   void missedTicksAreNotReplayed() {
+-    when(refresh.refresh(anyLong(), isNull(), eq(Set.of()), eq("scheduler"))).thenReturn(List.of(1L));
+     DeltaScheduler a = scheduler("A");
+-    Instant day1 = db.clock.instant();
+     a.tick();
+ 
+     db.clock.advance(Duration.ofDays(3)); // the node was down for three cron firings
+-    verify(refresh, times(1)).refresh(anyLong(), isNull(), eq(Set.of()), eq("scheduler"));
++    verify(runs, times(1)).startScheduled();
+     a.tick();
+ 
+-    verify(refresh, times(2)).refresh(anyLong(), isNull(), eq(Set.of()), eq("scheduler"));
+-    verify(refresh).refresh(-day1.getEpochSecond(), null, Set.of(), "scheduler");
+-    verify(refresh).refresh(-day1.plus(Duration.ofDays(3)).getEpochSecond(), null, Set.of(), "scheduler");
++    verify(runs, times(2)).startScheduled(); // one catch-up run, whose collection reads from the stored cursors
+   }
+ 
+   @Test
+@@ -131,9 +127,9 @@ class DeltaSchedulerTest {
+ 
+   @Test
+   void leaseMustBePositive() {
+-    assertThatThrownBy(() -> new DeltaScheduler(db.ds, new DataSourceTransactionManager(db.ds), refresh, "A",
++    assertThatThrownBy(() -> new DeltaScheduler(db.ds, new DataSourceTransactionManager(db.ds), runs, "A",
+         Duration.ZERO, db.clock)).isInstanceOf(IllegalArgumentException.class);
+-    assertThat(new DeltaScheduler(db.ds, new DataSourceTransactionManager(db.ds), refresh, "A", Duration.ofMillis(1),
++    assertThat(new DeltaScheduler(db.ds, new DataSourceTransactionManager(db.ds), runs, "A", Duration.ofMillis(1),
+         db.clock).acquire()).isTrue();
+   }
+ }
+diff --git a/backend/smg-app/src/test/java/com/smg/orchestration/JobControllerTest.java b/backend/smg-app/src/test/java/com/smg/orchestration/JobControllerTest.java
+index df8f4ca..12bcaab 100644
+--- a/backend/smg-app/src/test/java/com/smg/orchestration/JobControllerTest.java
++++ b/backend/smg-app/src/test/java/com/smg/orchestration/JobControllerTest.java
+@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
+ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+ 
++import com.smg.assessment.TestRuns;
+ import jakarta.servlet.http.Cookie;
+ import java.time.Duration;
+ import java.util.Set;
+@@ -53,7 +54,7 @@ class JobControllerTest {
+   }
+ 
+   long newRun(String... fingerprints) {
+-    long run = RUNS.incrementAndGet();
++    long run = TestRuns.create(jdbc, RUNS.incrementAndGet());
+     for (String fp : fingerprints) {
+       jobs.submitOrAttach(run, new TaskSpec("EXTRACT", fp + run, 0, Set.of()));
+     }
+diff --git a/backend/smg-app/src/test/java/com/smg/orchestration/JobServiceTest.java b/backend/smg-app/src/test/java/com/smg/orchestration/JobServiceTest.java
+index d2d0015..5004767 100644
+--- a/backend/smg-app/src/test/java/com/smg/orchestration/JobServiceTest.java
++++ b/backend/smg-app/src/test/java/com/smg/orchestration/JobServiceTest.java
+@@ -10,6 +10,7 @@ import static org.mockito.Mockito.mock;
+ import static org.mockito.Mockito.spy;
+ import static org.mockito.Mockito.verify;
+ 
++import com.smg.assessment.TestRuns;
+ import com.smg.audit.AuditService;
+ import java.time.Duration;
+ import java.util.ArrayList;
+@@ -46,6 +47,9 @@ class JobServiceTest {
+     engine = db.engine();
+     audit = mock(AuditService.class);
+     jobs = jobs(engine);
++    for (long run = 1; run <= 8; run++) {
++      TestRuns.create(db.jdbc, run);
++    }
+   }
+ 
+   @AfterEach
+@@ -467,7 +471,6 @@ class JobServiceTest {
+   void cancelPublishesTaskEventsForItsTasksAndForOrphansOfOtherRuns() {
+     long d = submit(1, "d");
+     long x = engine.create("x", "T", 0, Set.of(d));
+-    db.jdbc.sql("INSERT INTO run_control (run_id) VALUES (2)").update();
+     db.jdbc.sql("INSERT INTO task_subscriber (task_id, run_id, status) VALUES (?, 2, 'ACTIVE')").param(x).update();
+     db.clock.advance(Duration.ofSeconds(1));
+     jobs.cancel(1, "alice");
+@@ -585,6 +588,9 @@ class JobServiceTest {
+       verify(audit).record(AuditService.Category.JOB_CONTROL, action, AuditService.Outcome.FAILURE, "bob", "RUN", "9",
+           "run not found");
+     }
+-    assertThat(count("SELECT COUNT(*) FROM run_control")).isZero();
++    // R3 #5: submits do not register unknown runs either; only run start creates run rows.
++    assertThatThrownBy(() -> submit(9, "fp")).isInstanceOf(RunNotFoundException.class);
++    assertThat(count("SELECT COUNT(*) FROM run_control WHERE run_id = 9")).isZero();
++    assertThat(count("SELECT COUNT(*) FROM analysis_task")).isZero();
+   }
+ }
+diff --git a/backend/smg-app/src/test/java/com/smg/orchestration/RefreshTest.java b/backend/smg-app/src/test/java/com/smg/orchestration/RefreshTest.java
+index 17da205..9dec39e 100644
+--- a/backend/smg-app/src/test/java/com/smg/orchestration/RefreshTest.java
++++ b/backend/smg-app/src/test/java/com/smg/orchestration/RefreshTest.java
+@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
+ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+ 
++import com.smg.assessment.TestRuns;
+ import com.smg.audit.AuditService;
+ import com.smg.ingest.gitlab.GitLabCollector;
+ import jakarta.servlet.http.Cookie;
+@@ -43,6 +44,10 @@ class RefreshTest {
+ 
+   final TestDb.MutableClock clock = new TestDb.MutableClock(java.time.Instant.parse("2026-03-01T10:00:10Z"));
+ 
++  long newRun() {
++    return TestRuns.create(jdbc, RUNS.incrementAndGet());
++  }
++
+   RefreshService service() {
+     return new RefreshService(ds, collector, audit, clock);
+   }
+@@ -73,8 +78,8 @@ class RefreshTest {
+     long p1 = project(ep, "ACTIVE");
+     long p2 = project(ep, "ACTIVE");
+     project(ep, "EXCLUDED");
+-    long other = project(endpoint(), "ACTIVE");
+-    long run = RUNS.incrementAndGet();
++    project(endpoint(), "ACTIVE"); // another endpoint's project is not refreshed
++    long run = newRun();
+     RefreshService service = service();
+ 
+     List<Long> tasks = service.refresh(run, ep, Set.of(), "ops");
+@@ -85,14 +90,13 @@ class RefreshTest {
+     assertThat(jdbc.sql("SELECT compatibility_fingerprint FROM analysis_task WHERE id IN (?, ?)")
+         .params(tasks.get(0), tasks.get(1)).query(String.class).list())
+         .allMatch(f -> f.endsWith(":all:" + clock.instant().getEpochSecond() / 60 * 60))
+-        .anyMatch(f -> f.contains(":" + p1 + ":")).anyMatch(f -> f.contains(":" + p2 + ":"))
+-        .noneMatch(f -> f.contains(":" + other + ":"));
++        .extracting(f -> Long.parseLong(f.split(":")[2])).containsExactlyInAnyOrder(p1, p2); // gitlab:ep:project:..
+     assertThat(audits(run, "SUCCESS", "tasks=2")).isEqualTo(1);
+ 
+     clock.advance(Duration.ofSeconds(49));
+-    assertThat(service.refresh(run + 1, ep, Set.of(), "ops")).as("same minute, shared tasks").isEqualTo(tasks);
++    assertThat(service.refresh(newRun(), ep, Set.of(), "ops")).as("same minute, shared tasks").isEqualTo(tasks);
+     clock.advance(Duration.ofSeconds(1));
+-    List<Long> later = service.refresh(run + 2, ep, Set.of(), "ops");
++    List<Long> later = service.refresh(newRun(), ep, Set.of(), "ops");
+     assertThat(later).hasSize(2).doesNotContainAnyElementsOf(tasks);
+   }
+ 
+@@ -103,10 +107,10 @@ class RefreshTest {
+     project(ep, "ACTIVE");
+     RefreshService service = service();
+ 
+-    assertThat(service.refresh(RUNS.incrementAndGet(), null, Set.of(p1), "ops")).hasSize(1);
+-    assertThat(service.refresh(RUNS.incrementAndGet(), ep, Set.of(p1), "ops")).hasSize(1);
+-    assertThat(service.refresh(RUNS.incrementAndGet(), null, Set.of(), "ops").size()).isGreaterThanOrEqualTo(2);
+-    long empty = RUNS.incrementAndGet();
++    assertThat(service.refresh(newRun(), null, Set.of(p1), "ops")).hasSize(1);
++    assertThat(service.refresh(newRun(), ep, Set.of(p1), "ops")).hasSize(1);
++    assertThat(service.refresh(newRun(), null, Set.of(), "ops").size()).isGreaterThanOrEqualTo(2);
++    long empty = newRun();
+     assertThat(service.refresh(empty, endpoint(), Set.of(), "ops")).isEmpty();
+     assertThat(audits(empty, "SUCCESS", "tasks=0")).isEqualTo(1);
+   }
+@@ -118,7 +122,7 @@ class RefreshTest {
+     long foreign = project(endpoint(), "ACTIVE");
+     RefreshService service = service();
+     for (long bad : new long[] {excluded, foreign, 999_999_999L}) {
+-      long run = RUNS.incrementAndGet();
++      long run = newRun();
+       Long endpointId = bad == foreign ? Long.valueOf(ep) : null;
+       assertThatThrownBy(() -> service.refresh(run, endpointId, Set.of(bad), "ops"))
+           .isInstanceOf(IllegalArgumentException.class);
+@@ -147,7 +151,7 @@ class RefreshTest {
+   void restRefreshReturnsTaskIdsAndIsAudited() throws Exception {
+     long ep = endpoint();
+     long p1 = project(ep, "ACTIVE");
+-    long run = RUNS.incrementAndGet();
++    long run = newRun();
+ 
+     refresh("{\"runId\":" + run + ",\"endpointId\":" + ep + "}", runner()).andExpect(status().isOk())
+         .andExpect(jsonPath("$.taskIds.length()").value(1));
+@@ -155,14 +159,14 @@ class RefreshTest {
+     assertThat(jdbc.sql("SELECT COUNT(*) FROM audit_event WHERE action = 'REFRESH' AND actor_name = 'runner' "
+         + "AND target_id = ?").param(String.valueOf(run)).query(Long.class).single()).isEqualTo(1);
+ 
+-    long run2 = RUNS.incrementAndGet();
++    long run2 = newRun();
+     refresh("{\"runId\":" + run2 + ",\"projectIds\":[" + p1 + "]}", runner()).andExpect(status().isOk())
+         .andExpect(jsonPath("$.taskIds.length()").value(1));
+   }
+ 
+   @Test
+   void restRejectsBadProjectsAndBadInput() throws Exception {
+-    long run = RUNS.incrementAndGet();
++    long run = newRun();
+     refresh("{\"runId\":" + run + ",\"projectIds\":[999999999]}", runner()).andExpect(status().isBadRequest())
+         .andExpect(jsonPath("$.detail").value("unknown, inactive or out-of-scope project among [999999999]"));
+     assertThat(audits(run, "FAILURE", "unknown, inactive or out-of-scope project among [999999999]")).isEqualTo(1);
+@@ -172,6 +176,19 @@ class RefreshTest {
+     }
+   }
+ 
++  /** R3 #5: only runs created by run start accept tasks; the refusal is audited. */
++  @Test
++  void anUnknownRunIsRejectedWith404AndAudited() throws Exception {
++    long unknown = RUNS.incrementAndGet();
++    assertThatThrownBy(() -> service().refresh(unknown, endpoint(), Set.of(), "ops"))
++        .isInstanceOf(RunNotFoundException.class);
++    assertThat(audits(unknown, "FAILURE", "404 NOT_FOUND \"Run " + unknown + " not found\"")).isEqualTo(1);
++    long unknown2 = RUNS.incrementAndGet();
++    refresh("{\"runId\":" + unknown2 + "}", runner()).andExpect(status().isNotFound());
++    assertThat(jdbc.sql("SELECT COUNT(*) FROM run_control WHERE run_id IN (?, ?)").params(unknown, unknown2)
++        .query(Long.class).single()).isZero();
++  }
++
+   @Test
+   void restRequiresRunAssessment() throws Exception {
+     refresh("{\"runId\":1}", user("viewer").authorities(() -> "CONTROL_JOBS")).andExpect(status().isForbidden());
+diff --git a/backend/smg-app/src/test/java/com/smg/scoring/ExplanationTest.java b/backend/smg-app/src/test/java/com/smg/scoring/ExplanationTest.java
+index e4ccea7..346b101 100644
+--- a/backend/smg-app/src/test/java/com/smg/scoring/ExplanationTest.java
++++ b/backend/smg-app/src/test/java/com/smg/scoring/ExplanationTest.java
+@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
+ import static org.assertj.core.api.Assertions.assertThatThrownBy;
+ import static org.mockito.Mockito.mock;
+ 
++import com.smg.assessment.TestRuns;
+ import com.smg.scoring.ScoringController.EciRow;
+ import com.smg.scoring.ScoringController.EvidenceRef;
+ import com.smg.scoring.ScoringController.Explanation;
+@@ -43,14 +44,14 @@ class ExplanationTest {
+     reference(o1, "src/A.java", 10);
+     reference(o2, "src/ATest.java", 3);
+     reference(other, "src/Other.java", 1);
+-    new ScoringTask(db.jdbc, db.txm, null, null, ScoringTaskTest.CLOCK).score(Methodology.load(db.jdbc, m), "ORG",
++    new ScoringTask(db.jdbc, db.txm, null, null, ScoringTaskTest.CLOCK).score(Methodology.load(db.jdbc, m), TestRuns.scoped(db.jdbc, 7),
+         ScoringTaskTest.T1);
+ 
+     Explanation c = controller.explanation(score(db.competencyC));
+     assertThat(c.scoreId()).isEqualTo(score(db.competencyC));
+     assertThat(c.developerId()).isEqualTo(db.ann);
+     assertThat(c.competency()).isEqualTo("C");
+-    assertThat(c.scopeKey()).isEqualTo("ORG");
++    assertThat(c.scopeKey()).isEqualTo("test-7");
+     assertThat(c.asOf()).isEqualTo(ScoringTaskTest.T1);
+     assertThat(c.evidenceState()).isEqualTo("VERIFIED");
+     assertThat(c.proficiency()).isEqualByComparingTo("3.75");
+@@ -79,7 +80,7 @@ class ExplanationTest {
+     long m = db.methodology("tech", MethodologyTest.BASE.replace("\"eci\":{", "\"eci\":{\"SQL\":"
+         + ScoringDb.ECI.replaceFirst("\\{\"EVIDENCE_COVERAGE\".*?}", "{\"RECENCY\":2}") + ","));
+     db.observation(db.source(db.project1), "PARAMETERIZED_SQL", db.ann, 1, "VERIFIED");
+-    new ScoringTask(db.jdbc, db.txm, null, null, ScoringTaskTest.CLOCK).score(Methodology.load(db.jdbc, m), "ORG",
++    new ScoringTask(db.jdbc, db.txm, null, null, ScoringTaskTest.CLOCK).score(Methodology.load(db.jdbc, m), TestRuns.scoped(db.jdbc, 7),
+         ScoringTaskTest.T1);
+     assertThat(controller.explanation(score(db.competencyD)).eciBreakdown()).extracting(EciRow::weight)
+         .containsExactly(0.0, 0.0, 0.0, 2.0, 0.0);
+diff --git a/backend/smg-app/src/test/java/com/smg/scoring/MethodologyServiceTest.java b/backend/smg-app/src/test/java/com/smg/scoring/MethodologyServiceTest.java
+index 11cefd4..6724d79 100644
+--- a/backend/smg-app/src/test/java/com/smg/scoring/MethodologyServiceTest.java
++++ b/backend/smg-app/src/test/java/com/smg/scoring/MethodologyServiceTest.java
+@@ -17,6 +17,8 @@ import static org.mockito.Mockito.verify;
+ import static org.mockito.Mockito.verifyNoInteractions;
+ 
+ import com.smg.ai.QwenService;
++import com.smg.assessment.RunService;
++import com.smg.assessment.TestRuns;
+ import com.smg.audit.AuditService;
+ import com.smg.orchestration.EngineFixture;
+ import com.smg.orchestration.JobService;
+@@ -39,7 +41,9 @@ class MethodologyServiceTest {
+   final AuditService audit = mock(AuditService.class);
+   final JobService jobs = new JobService(db.ds, db.txm, engine, mock(AuditService.class));
+   final ScoringTask scoring = new ScoringTask(db.jdbc, db.txm, engine, jobs, ScoringTaskTest.CLOCK);
+-  final MethodologyService service = new MethodologyService(db.jdbc, db.txm, audit, scoring, ScoringTaskTest.CLOCK);
++  final RunService runs = TestRuns.rescoreOnly(db.jdbc, db.txm, audit, scoring, ScoringTaskTest.CLOCK);
++  final MethodologyService service = new MethodologyService(db.jdbc, db.txm, audit, scoring, runs,
++      ScoringTaskTest.CLOCK);
+   final long author = db.user("author");
+   final long approver = db.user("approver");
+ 
+@@ -126,19 +130,20 @@ class MethodologyServiceTest {
+   @Test
+   void aFailingReScoreEnqueueRollsBackTheActivation() {
+     ScoringTask failing = spy(scoring);
+-    doThrow(new IllegalStateException("enqueue failed")).when(failing).enqueue(anyLong(), anyLong(), anyString());
+-    MethodologyService atomic = new MethodologyService(db.jdbc, db.txm, audit, failing, ScoringTaskTest.CLOCK);
++    doThrow(new IllegalStateException("enqueue failed")).when(failing).enqueue(anyLong(), anyLong());
++    MethodologyService atomic = new MethodologyService(db.jdbc, db.txm, audit, failing, runs, ScoringTaskTest.CLOCK);
+     long m1 = db.methodology();
+     long m2 = db.methodology("m2", ScoringDb.params(ScoringDb.RULES, ScoringDb.GATE, ScoringDb.WEIGHTS));
+     atomic.submit(m1, "author");
+     atomic.approve(m1, "approver");
+-    scoring.submit(7, m1, "ORG");
++    db.observation(db.source(db.project1), "PARAMETERIZED_SQL", db.ann, 1, "VERIFIED");
++    scoring.score(Methodology.load(db.jdbc, m1), TestRuns.scoped(db.jdbc, 7), ScoringTaskTest.T1);
+     atomic.submit(m2, "author");
+     assertThatThrownBy(() -> atomic.approve(m2, "approver")).hasMessage("enqueue failed");
+     assertThat(List.of(status(m1), status(m2))).containsExactly("ACTIVE", "PENDING");
+     assertThat(db.count("method_approval")).isOne();
+-    assertThat(db.jdbc.sql("SELECT COUNT(*) FROM analysis_task WHERE compatibility_fingerprint LIKE ?")
+-        .param("%:" + m2 + ":%").query(Long.class).single()).isZero();
++    assertThat(db.count("analysis_task")).isZero();
++    assertThat(db.count("assessment_run")).isOne(); // the RESCORE run rolled back too
+   }
+ 
+   @Test
+@@ -161,34 +166,46 @@ class MethodologyServiceTest {
+     verify(audit).record(CONFIG, "METHODOLOGY_ACTIVATED", SUCCESS, "author", "METHODOLOGY", String.valueOf(m2), "m2");
+   }
+ 
+-  /** PR-F042, invariant 17: activation re-scores each scored scope from stored observations; Qwen is never called. */
++  /**
++   * PR-F042, invariant 17: activation opens one RESCORE run per scored scope, a copy of that scope's latest run, and
++   * re-scores from stored observations; Qwen is never called.
++   */
+   @Test
+-  void activationEnqueuesReScoringOfEachScopeOnItsLatestRunWithZeroQwenCalls() {
++  void activationOpensAReScoreRunPerScoredScopeWithZeroQwenCalls() {
+     QwenService qwen = mock(QwenService.class, i -> {
+       throw new AssertionError("Qwen must not be called");
+     });
+     long m1 = db.methodology();
+     long m2 = db.methodology("m2", ScoringDb.params(ScoringDb.RULES, ScoringDb.GATE, "{\"BREADTH\":1}"));
+     db.observation(db.source(db.project1), "PARAMETERIZED_SQL", db.ann, 1, "VERIFIED");
+-    scoring.submit(9, m1, "ORG");
+-    scoring.submit(7, m1, "ORG");
+-    scoring.submit(8, m1, "PROJECT:" + db.project1);
++    Methodology method1 = Methodology.load(db.jdbc, m1);
++    scoring.score(method1, TestRuns.scoped(db.jdbc, 7), ScoringTaskTest.T1);
++    TestRuns.scoped(db.jdbc, 9); // same scope as 7, later, never scored itself
++    db.jdbc.sql("UPDATE assessment_run SET scope_key = 'test-7', window_from = ? WHERE id = 9")
++        .param(ScoringDb.EVENT_TIME.minusDays(1)).update();
++    long project1Only = TestRuns.scoped(db.jdbc, 8);
++    db.jdbc.sql("DELETE FROM run_scope_project WHERE run_id = 8 AND project_id <> ?").param(db.project1).update();
++    db.jdbc.sql("DELETE FROM run_scope_developer WHERE run_id = 8 AND developer_id <> ?").param(db.ann).update();
++    scoring.score(method1, project1Only, ScoringTaskTest.T1);
++    TestRuns.scoped(db.jdbc, 10); // never scored: no re-score
+     long observations = db.count("technical_observation");
+     service.submit(m2, "author");
+     assertThat(service.approve(m2, "approver")).isEqualTo(2);
+-    assertThat(db.jdbc.sql("SELECT t.compatibility_fingerprint FROM analysis_task t JOIN task_subscriber s "
+-        + "ON s.task_id = t.id WHERE t.compatibility_fingerprint LIKE ? ORDER BY 1").param("score:%:" + m2 + ":%")
+-        .query(String.class).list())
+-        .containsExactly("score:8:" + m2 + ":PROJECT:" + db.project1, "score:9:" + m2 + ":ORG");
+-    // A ticking clock: the two old ORG tasks for m1 also run and must not share an as_of.
+-    ScoringTask worker = new ScoringTask(db.jdbc, db.txm, engine, jobs, Clock.systemUTC());
++    assertThat(db.jdbc.sql("SELECT scope_key || ' ' || run_type || ' ' || methodology_version_id || ' ' "
++        + "|| COALESCE(TO_CHAR(window_from, 'YYYY-MM-DD'), '-') || ' ' || (SELECT COUNT(*) FROM run_scope_developer d "
++        + "WHERE d.run_id = r.id) || ' ' || (SELECT COUNT(*) FROM run_scope_project p WHERE p.run_id = r.id) "
++        + "FROM assessment_run r WHERE run_type = 'RESCORE' ORDER BY scope_key").query(String.class).list())
++        .containsExactly("test-7 RESCORE " + m2 + " 2025-11-30 2 2", "test-8 RESCORE " + m2 + " - 1 1");
++    assertThat(db.jdbc.sql("SELECT COUNT(*) FROM analysis_task t JOIN task_subscriber s ON s.task_id = t.id "
++        + "JOIN assessment_run r ON r.id = s.run_id WHERE r.run_type = 'RESCORE' AND t.compatibility_fingerprint = "
++        + "'score:' || r.id || ':' || ?").param(m2).query(Long.class).single()).isEqualTo(2);
+     for (Lease lease; (lease = engine.claimNext("w", Duration.ofMinutes(5)).orElse(null)) != null; ) {
+-      worker.run(lease);
++      scoring.run(lease);
+     }
+     verifyNoInteractions(qwen);
+     assertThat(db.count("technical_observation")).isEqualTo(observations);
+     assertThat(db.jdbc.sql("SELECT DISTINCT scope_key FROM competency_score WHERE methodology_version_id = ? "
+-        + "ORDER BY 1").param(m2).query(String.class).list()).containsExactly("ORG", "PROJECT:" + db.project1);
++        + "ORDER BY 1").param(m2).query(String.class).list()).containsExactly("test-7", "test-8");
+     assertThat(List.of(status(m1), status(m2))).containsExactly("DRAFT", "ACTIVE");
+   }
+ }
+diff --git a/backend/smg-app/src/test/java/com/smg/scoring/ScoringTaskTest.java b/backend/smg-app/src/test/java/com/smg/scoring/ScoringTaskTest.java
+index 44c21b0..94de7d2 100644
+--- a/backend/smg-app/src/test/java/com/smg/scoring/ScoringTaskTest.java
++++ b/backend/smg-app/src/test/java/com/smg/scoring/ScoringTaskTest.java
+@@ -10,16 +10,19 @@ import static org.mockito.Mockito.spy;
+ import static org.mockito.Mockito.verifyNoInteractions;
+ 
+ import com.smg.ai.QwenService;
++import com.smg.assessment.TestRuns;
+ import com.smg.audit.AuditService;
+ import com.smg.orchestration.EngineFixture;
+ import com.smg.orchestration.JobService;
+ import com.smg.orchestration.Lease;
+ import com.smg.orchestration.TaskEngine;
++import com.smg.orchestration.TaskSpec;
+ import java.time.Clock;
+ import java.time.Duration;
+ import java.time.OffsetDateTime;
+ import java.time.ZoneOffset;
+ import java.util.List;
++import java.util.Set;
+ import org.junit.jupiter.api.AfterEach;
+ import org.junit.jupiter.api.Test;
+ import org.springframework.dao.DataIntegrityViolationException;
+@@ -60,16 +63,16 @@ class ScoringTaskTest {
+     long m = db.methodology();
+     evidence();
+     assertThat(task.taskType()).isEqualTo("SCORE");
+-    task.submit(7, m, "ORG");
++    task.submit(TestRuns.scoped(db.jdbc, 7), m, Set.of());
+     Lease lease = engine.claimNext("w", Duration.ofMinutes(5)).orElseThrow();
+-    assertThat(lease.fingerprint()).isEqualTo("score:7:" + m + ":ORG");
++    assertThat(lease.fingerprint()).isEqualTo("score:7:" + m);
+     task.run(lease);
+     assertThat(db.jdbc.sql("SELECT state || ' ' || result_json FROM analysis_task WHERE id = ?").param(lease.taskId())
+         .query(String.class).single()).isEqualTo("SUCCEEDED {\"scores\":4,\"insufficient\":3}");
+     assertThat(db.jdbc.sql("SELECT COUNT(*) FROM progress_event WHERE run_id = 7 AND state_json LIKE "
+         + "'%SUCCEEDED%'").query(Long.class).single()).isOne();
+-    assertThat(scores()).containsExactly("ann C ORG " + m + " 3.75 VERIFIED", "ann D ORG " + m + " NULL INSUFFICIENT",
+-        "bob C ORG " + m + " NULL INSUFFICIENT", "bob D ORG " + m + " NULL INSUFFICIENT");
++    assertThat(scores()).containsExactly("ann C test-7 " + m + " 3.75 VERIFIED", "ann D test-7 " + m + " NULL INSUFFICIENT",
++        "bob C test-7 " + m + " NULL INSUFFICIENT", "bob D test-7 " + m + " NULL INSUFFICIENT");
+     assertThat(db.jdbc.sql("SELECT met FROM sufficiency_result ORDER BY developer_id, competency_id")
+         .query(Integer.class).list()).containsExactly(1, 0, 0, 0);
+     assertThat(db.jdbc.sql("SELECT DISTINCT mapping_rule_version FROM observation_competency_map").query(String.class)
+@@ -93,7 +96,7 @@ class ScoringTaskTest {
+   void eciAndItsBreakdownArePersistedWithEachScore() {
+     long m = db.methodology();
+     evidence();
+-    task.submit(7, m, "ORG");
++    task.submit(TestRuns.scoped(db.jdbc, 7), m, Set.of());
+     task.run(engine.claimNext("w", Duration.ofMinutes(5)).orElseThrow());
+     assertThat(db.jdbc.sql("SELECT DISTINCT as_of FROM competency_score").query(OffsetDateTime.class).single())
+         .isEqualTo(T1);
+@@ -116,9 +119,9 @@ class ScoringTaskTest {
+     evidence();
+     Clock later = Clock.offset(CLOCK, Duration.ofDays(5 * 365));
+     ScoringTask agedTask = new ScoringTask(db.jdbc, db.txm, engine, jobs, later);
+-    task.submit(7, m, "ORG");
++    task.submit(TestRuns.scoped(db.jdbc, 7), m, Set.of());
+     task.run(engine.claimNext("w", Duration.ofMinutes(5)).orElseThrow());
+-    agedTask.submit(8, m, "ORG");
++    agedTask.submit(TestRuns.scoped(db.jdbc, 8), m, Set.of());
+     agedTask.run(engine.claimNext("w", Duration.ofMinutes(5)).orElseThrow());
+     assertThat(ecis()).filteredOn(s -> s.startsWith("ann C")).containsExactly("ann C 2026 3.75 92.71",
+         "ann C 2030 3.75 40.00");
+@@ -132,8 +135,9 @@ class ScoringTaskTest {
+     long m = db.methodology();
+     evidence();
+     Methodology method = Methodology.load(db.jdbc, m);
+-    assertThat(task.score(method, "ORG", T1)).containsExactly(4, 3);
+-    assertThat(task.score(method, "ORG", T2)).containsExactly(4, 3);
++    long run = TestRuns.scoped(db.jdbc, 7);
++    assertThat(task.score(method, run, T1)).containsExactly(4, 3);
++    assertThat(task.score(method, run, T2)).containsExactly(4, 3);
+     assertThat(db.count("observation_competency_map")).isEqualTo(3);
+     assertThat(db.count("competency_contribution")).isEqualTo(5);
+     assertThat(db.count("competency_score")).isEqualTo(8);
+@@ -147,7 +151,7 @@ class ScoringTaskTest {
+     long s = db.source(db.project1);
+     db.observation(s, "LIBRARY_IMPORT", db.ann, 1, "VERIFIED");
+     db.observation(s, "SQL_STRING_CONCATENATION", db.ann, 1, "VERIFIED");
+-    assertThat(task.score(Methodology.load(db.jdbc, m), "ORG", T1)).containsExactly(0, 0);
++    assertThat(task.score(Methodology.load(db.jdbc, m), TestRuns.scoped(db.jdbc, 7), T1)).containsExactly(0, 0);
+     assertThat(db.count("observation_competency_map")).isZero();
+     assertThat(db.count("competency_score")).isZero();
+   }
+@@ -173,7 +177,7 @@ class ScoringTaskTest {
+     db.attribute(current, s, db.ann, 1);
+     db.validate(current, "QUARANTINED");
+     db.validate(current, "PARTIALLY_SUPPORTED");
+-    task.score(Methodology.load(db.jdbc, m), "ORG", T1);
++    task.score(Methodology.load(db.jdbc, m), TestRuns.scoped(db.jdbc, 7), T1);
+     assertThat(db.jdbc.sql("SELECT DISTINCT observation_id FROM observation_competency_map").query(Long.class).list())
+         .containsExactly(current);
+   }
+@@ -187,25 +191,86 @@ class ScoringTaskTest {
+     long m1 = db.methodology();
+     long m2 = db.methodology("m2", ScoringDb.params(ScoringDb.RULES, ScoringDb.GATE, "{\"BREADTH\":1}"));
+     evidence();
+-    task.score(Methodology.load(db.jdbc, m1), "ORG", T1);
+-    task.score(Methodology.load(db.jdbc, m2), "ORG", T2);
++    long run = TestRuns.scoped(db.jdbc, 7);
++    task.score(Methodology.load(db.jdbc, m1), run, T1);
++    task.score(Methodology.load(db.jdbc, m2), run, T2);
+     verifyNoInteractions(qwen);
+     assertThat(db.count("task_attempt")).isZero();
+     assertThat(db.count("observation_competency_map")).isEqualTo(3);
+-    assertThat(scores()).contains("ann C ORG " + m1 + " 3.75 VERIFIED", "ann C ORG " + m2 + " 10.00 VERIFIED");
++    assertThat(scores()).contains("ann C test-7 " + m1 + " 3.75 VERIFIED", "ann C test-7 " + m2 + " 10.00 VERIFIED");
+   }
+ 
+-  /** Invariant 10: each scope_key gets its own score. */
++  /** Invariant 10: each run scope (scope_key) gets its own score. */
+   @Test
+   void differentScopesGiveSeparateScores() {
+     long m = db.methodology();
+     evidence();
+     db.observation(db.source(db.project2), "KAFKA_MANUAL_COMMIT", db.ann, 1, "VERIFIED");
+     Methodology method = Methodology.load(db.jdbc, m);
+-    task.score(method, "ORG", T1);
+-    task.score(method, "PROJECT:" + db.project2, T1);
+-    assertThat(scores()).filteredOn(s -> s.startsWith("ann C")).containsExactly("ann C ORG " + m + " 5.00 VERIFIED",
+-        "ann C PROJECT:" + db.project2 + " " + m + " 2.50 VERIFIED");
++    task.score(method, TestRuns.scoped(db.jdbc, 7), T1);
++    long project2Only = TestRuns.scoped(db.jdbc, 8);
++    db.jdbc.sql("DELETE FROM run_scope_project WHERE run_id = 8 AND project_id = ?").param(db.project1).update();
++    task.score(method, project2Only, T1);
++    assertThat(scores()).filteredOn(s -> s.startsWith("ann C")).containsExactly("ann C test-7 " + m + " 5.00 VERIFIED",
++        "ann C test-8 " + m + " 2.50 VERIFIED");
++  }
++
++  /** AT-03: only source events inside the run's window and before its cutoff, of its frozen developers, count. */
++  @Test
++  void onlyInWindowEvidenceOfFrozenMembersIsScored() {
++    long m = db.methodology();
++    evidence(); // all at EVENT_TIME
++    long run = TestRuns.scoped(db.jdbc, 7);
++    String window = "UPDATE assessment_run SET window_from = ?, source_cutoff = ? WHERE id = 7";
++    db.jdbc.sql(window).params(ScoringDb.EVENT_TIME.plusSeconds(1), ScoringDb.EVENT_TIME.plusDays(1)).update();
++    assertThat(task.score(Methodology.load(db.jdbc, m), run, T1)).containsExactly(0, 0);
++    db.jdbc.sql(window).params(ScoringDb.EVENT_TIME.minusDays(1), ScoringDb.EVENT_TIME.minusSeconds(1)).update();
++    assertThat(task.score(Methodology.load(db.jdbc, m), run, T1)).containsExactly(0, 0);
++    db.jdbc.sql(window).params(ScoringDb.EVENT_TIME, ScoringDb.EVENT_TIME.plusDays(1)).update(); // from inclusive
++    db.jdbc.sql("DELETE FROM run_scope_developer WHERE run_id = 7 AND developer_id = ?").param(db.bob).update();
++    assertThat(task.score(Methodology.load(db.jdbc, m), run, T1)).containsExactly(2, 1);
++    db.jdbc.sql(window).params(null, ScoringDb.EVENT_TIME).update(); // all history, cutoff inclusive
++    assertThat(task.score(Methodology.load(db.jdbc, m), run, T2)).containsExactly(2, 1);
++  }
++
++  /** AT-03 on an empty scope: contributors found by attribution are frozen into the run, then scored. */
++  @Test
++  void aDynamicRunScoresTheContributorsFrozenAfterAttribution() {
++    long m = db.methodology();
++    long run = TestRuns.scoped(db.jdbc, 7);
++    db.jdbc.sql("DELETE FROM run_scope_developer WHERE run_id = 7").update();
++    db.jdbc.sql("UPDATE assessment_run SET members_frozen_at = NULL WHERE id = 7").update();
++    evidence(); // collection and attribution: ann and bob contribute
++    TestRuns.freezer(db.jdbc, db.txm, CLOCK).freezeContributors(run);
++    assertThat(task.score(Methodology.load(db.jdbc, m), run, T1)).containsExactly(4, 3);
++    assertThat(scores()).extracting(s -> s.split(" ")[0]).containsOnly("ann", "bob");
++  }
++
++  /** SCORE waits (deferred, not failed) while the run's other work is unfinished; other runs' work does not count. */
++  @Test
++  void scoringWaitsForTheRunsOtherWork() {
++    long m = db.methodology();
++    evidence();
++    long run = TestRuns.scoped(db.jdbc, 7);
++    TestRuns.scoped(db.jdbc, 8);
++    long analysis = jobs.submitOrAttach(run, new TaskSpec("ANALYZE", "a", 0, Set.of())).taskId();
++    jobs.submitOrAttach(8, new TaskSpec("ANALYZE", "other", 0, Set.of()));
++    db.jdbc.sql("UPDATE analysis_task SET priority = -1 WHERE task_type = 'ANALYZE'").update();
++    task.submit(run, m, Set.of());
++    Lease lease = engine.claimNext("w", Duration.ofMinutes(5)).orElseThrow();
++    task.run(lease);
++    assertThat(db.jdbc.sql("SELECT state || ' ' || deferred_reason FROM analysis_task WHERE id = ?")
++        .param(lease.taskId()).query(String.class).single()).isEqualTo("RETRY_WAIT waiting for the run's analysis");
++    assertThat(db.count("competency_score")).isZero();
++    db.jdbc.sql("UPDATE analysis_task SET state = 'CANCELED' WHERE id = ?").param(analysis).update();
++    db.jdbc.sql("UPDATE analysis_task SET state = 'READY', lease_until = NULL WHERE id = ?").param(lease.taskId())
++        .update();
++    Lease again = engine.claimNext("w", Duration.ofMinutes(5)).orElseThrow();
++    assertThat(again.taskId()).isEqualTo(lease.taskId());
++    task.run(again);
++    assertThat(db.jdbc.sql("SELECT state FROM analysis_task WHERE id = ?").param(lease.taskId()).query(String.class)
++        .single()).isEqualTo("SUCCEEDED");
++    assertThat(db.count("competency_score")).isEqualTo(4);
+   }
+ 
+   @Test
+@@ -215,7 +280,7 @@ class ScoringTaskTest {
+     ScoringTask t = new ScoringTask(db.jdbc, db.txm, failing, jobs, CLOCK);
+     long m = db.methodology();
+     evidence();
+-    t.submit(7, m, "ORG");
++    t.submit(TestRuns.scoped(db.jdbc, 7), m, Set.of());
+     Lease lease = failing.claimNext("w", Duration.ofMinutes(5)).orElseThrow();
+     assertThatThrownBy(() -> t.run(lease)).hasMessage("boom");
+     for (String table : List.of("observation_competency_map", "competency_contribution", "sufficiency_result",
+@@ -229,18 +294,17 @@ class ScoringTaskTest {
+     long m = db.methodology("bad", ScoringDb.params(ScoringDb.RULES.replace("C/B", "C/Z"), ScoringDb.GATE,
+         ScoringDb.WEIGHTS));
+     evidence();
+-    assertThatThrownBy(() -> task.score(Methodology.load(db.jdbc, m), "ORG", T1))
++    assertThatThrownBy(() -> task.score(Methodology.load(db.jdbc, m), TestRuns.scoped(db.jdbc, 7), T1))
+         .isInstanceOf(IllegalStateException.class).hasMessageContaining("C/Z");
+   }
+ 
+   @Test
+-  void onlyOrgOrAProjectScopeIsAccepted() {
+-    for (String bad : List.of("", "org", "PROJECT:", "PROJECT:0", "PROJECT:x", "ORG:1", "PROJECT:1 ")) {
+-      assertThatThrownBy(() -> task.submit(7, 1, bad)).as(bad).isInstanceOf(IllegalArgumentException.class);
+-    }
+-    task.submit(7, 1, "PROJECT:12");
+-    assertThat(db.jdbc.sql("SELECT compatibility_fingerprint FROM analysis_task").query(String.class).single())
+-        .isEqualTo("score:7:1:PROJECT:12");
++  void theScoreTaskIsKeyedByRunAndMethodologyAndWaitsForItsDependencies() {
++    long run = TestRuns.scoped(db.jdbc, 7);
++    long dep = jobs.submitOrAttach(run, new TaskSpec("EXTRACT", "x", 0, Set.of())).taskId();
++    task.submit(run, 1, Set.of(dep));
++    assertThat(db.jdbc.sql("SELECT compatibility_fingerprint || ' ' || state FROM analysis_task WHERE task_type = "
++        + "'SCORE'").query(String.class).single()).isEqualTo("score:7:1 PENDING");
+   }
+ 
+   @Test
+diff --git a/backend/smg-app/src/test/java/com/smg/webhook/WebhookDrainTest.java b/backend/smg-app/src/test/java/com/smg/webhook/WebhookDrainTest.java
+index ea5cf78..71fbfcb 100644
+--- a/backend/smg-app/src/test/java/com/smg/webhook/WebhookDrainTest.java
++++ b/backend/smg-app/src/test/java/com/smg/webhook/WebhookDrainTest.java
+@@ -13,7 +13,8 @@ import static org.mockito.Mockito.times;
+ import static org.mockito.Mockito.verify;
+ import static org.mockito.Mockito.when;
+ 
+-import com.smg.orchestration.RefreshService;
++import com.smg.assessment.RunService;
++import com.smg.assessment.Selectors;
+ import java.time.Clock;
+ import java.time.OffsetDateTime;
+ import java.util.List;
+@@ -37,11 +38,15 @@ class WebhookDrainTest {
+   @Autowired JdbcClient jdbc;
+   @Autowired WebhookDrain drain;
+   @Autowired Clock clock;
+-  @MockitoBean RefreshService refresh;
++  @MockitoBean RunService runs;
++
++  static Selectors only(long project) {
++    return new Selectors(null, Set.of(project), null, null, null, null, null, null, false);
++  }
+ 
+   @BeforeEach
+   void clean() {
+-    reset(refresh);
++    reset(runs);
+     jdbc.sql("DELETE FROM source_event").update(); // other classes share the database; this test owns the whole inbox
+   }
+ 
+@@ -86,10 +91,10 @@ class WebhookDrainTest {
+     long b = event(ep, gl);
+     long c = event(ep, gl);
+     assertThat(drain.drain()).isEqualTo(3);
+-    verify(refresh, times(1)).refresh(longThat(runId -> runId < 0), eq(ep), eq(Set.of(project)), eq("webhook")); // like the scheduler
++    verify(runs, times(1)).start(RunService.RunType.TARGETED_DELTA, null, only(project), "webhook");
+     assertThat(List.of(row(a), row(b), row(c))).containsOnly(new Row("PROCESSED", "delta sync submitted for 3 events"));
+     assertThat(drain.drain()).isZero(); // nothing left, nothing resubmitted
+-    verify(refresh, times(1)).refresh(anyLong(), anyLong(), eq(Set.of(project)), eq("webhook"));
++    verify(runs, times(1)).start(RunService.RunType.TARGETED_DELTA, null, only(project), "webhook");
+   }
+ 
+   @Test
+@@ -103,8 +108,8 @@ class WebhookDrainTest {
+     event(ep, g2);
+     event(ep, g1); // later event of the first project joins its group
+     assertThat(drain.drain()).isEqualTo(3);
+-    verify(refresh).refresh(anyLong(), eq(ep), eq(Set.of(p1)), eq("webhook"));
+-    verify(refresh).refresh(anyLong(), eq(ep), eq(Set.of(p2)), eq("webhook"));
++    verify(runs).start(RunService.RunType.TARGETED_DELTA, null, only(p1), "webhook");
++    verify(runs).start(RunService.RunType.TARGETED_DELTA, null, only(p2), "webhook");
+     assertThat(row(a).reason()).isEqualTo("delta sync submitted for 2 events");
+     long solo = event(ep, g2);
+     drain.drain();
+@@ -120,8 +125,8 @@ class WebhookDrainTest {
+     project(ep2, gl, "ACTIVE");
+     event(ep1, gl);
+     drain.drain();
+-    verify(refresh).refresh(anyLong(), eq(ep1), eq(Set.of(p1)), eq("webhook"));
+-    verify(refresh, never()).refresh(anyLong(), eq(ep2), org.mockito.ArgumentMatchers.anySet(), eq("webhook"));
++    verify(runs, times(1)).start(any(), any(), any(), any());
++    verify(runs).start(RunService.RunType.TARGETED_DELTA, null, only(p1), "webhook");
+   }
+ 
+   @Test
+@@ -129,7 +134,7 @@ class WebhookDrainTest {
+     long ep = endpoint();
+     long gl = GITLAB_IDS.incrementAndGet();
+     long project = project(ep, gl, "ACTIVE");
+-    when(refresh.refresh(anyLong(), eq(ep), eq(Set.of(project)), eq("webhook")))
++    when(runs.start(RunService.RunType.TARGETED_DELTA, null, only(project), "webhook"))
+         .thenThrow(new IllegalStateException("x".repeat(500)));
+     long a = event(ep, gl);
+     long b = event(ep, gl);
+@@ -144,7 +149,7 @@ class WebhookDrainTest {
+     long ep = endpoint();
+     long gl = GITLAB_IDS.incrementAndGet();
+     long project = project(ep, gl, "ACTIVE");
+-    when(refresh.refresh(anyLong(), eq(ep), eq(Set.of(project)), eq("webhook"))).thenThrow(new IllegalStateException("boom"));
++    when(runs.start(RunService.RunType.TARGETED_DELTA, null, only(project), "webhook")).thenThrow(new IllegalStateException("boom"));
+     long a = event(ep, gl);
+     drain.drain();
+     assertThat(row(a)).isEqualTo(new Row("FAILED", "IllegalStateException: boom"));
+@@ -162,7 +167,7 @@ class WebhookDrainTest {
+     assertThat(row(none)).isEqualTo(new Row("IGNORED", "no project in payload"));
+     assertThat(row(unknown)).isEqualTo(new Row("IGNORED", "project not tracked"));
+     assertThat(row(gone)).isEqualTo(new Row("IGNORED", "project not tracked"));
+-    verify(refresh, never()).refresh(anyLong(), anyLong(), org.mockito.ArgumentMatchers.anySet(), eq("webhook"));
++    verify(runs, never()).start(any(), any(), any(), any());
+   }
+ 
+   @Test
+@@ -196,7 +201,7 @@ class WebhookDrainTest {
+     project(ep, gl, "ACTIVE");
+     long lost = event(ep, gl);
+     long won = event(ep, gl);
+-    WebhookDrain racing = spy(new WebhookDrain(jdbc, refresh, clock));
++    WebhookDrain racing = spy(new WebhookDrain(jdbc, runs, clock));
+     doReturn(false).when(racing).claim(eq(lost), any(), any());
+     assertThat(racing.drain()).isEqualTo(1);
+     assertThat(row(lost).status()).isEqualTo("RECEIVED");
+diff --git a/backend/smg-db/src/main/resources/db/migration/V21__assessment_scope.sql b/backend/smg-db/src/main/resources/db/migration/V21__assessment_scope.sql
+new file mode 100644
+index 0000000..bafd057
+--- /dev/null
++++ b/backend/smg-db/src/main/resources/db/migration/V21__assessment_scope.sql
+@@ -0,0 +1,85 @@
++-- T23 assessment profiles, runs and their frozen scope (data-model "Assessment scope"; PR-F003, F007-F009, F012-F015).
++-- Profile versions are append-only (no update path), so a version a run used never changes. A run's members are
++-- copied into run_scope_* at start and never rewritten.
++
++CREATE TABLE assessment_profile (
++  id                 NUMBER(19) GENERATED BY DEFAULT AS IDENTITY,
++  name               VARCHAR2(200 CHAR) NOT NULL,
++  owner_id           NUMBER(19) NOT NULL,
++  current_version_id NUMBER(19),
++  created_at         TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL,
++  CONSTRAINT pk_assessment_profile PRIMARY KEY (id),
++  CONSTRAINT uq_assessment_profile_name UNIQUE (name),
++  CONSTRAINT fk_profile_owner FOREIGN KEY (owner_id) REFERENCES app_user (id)
++);
++
++CREATE TABLE profile_version (
++  id             NUMBER(19) GENERATED BY DEFAULT AS IDENTITY,
++  profile_id     NUMBER(19) NOT NULL,
++  version_no     NUMBER(10) NOT NULL,
++  selectors_json CLOB NOT NULL,
++  created_at     TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL,
++  CONSTRAINT pk_profile_version PRIMARY KEY (id),
++  CONSTRAINT uq_profile_version UNIQUE (profile_id, version_no),
++  CONSTRAINT fk_pv_profile FOREIGN KEY (profile_id) REFERENCES assessment_profile (id),
++  CONSTRAINT ck_pv_version_no CHECK (version_no >= 1)
++);
++ALTER TABLE assessment_profile ADD CONSTRAINT fk_profile_current FOREIGN KEY (current_version_id)
++  REFERENCES profile_version (id);
++
++-- profile_version_id NULL = ad hoc run (scope_json only). scope_key is derived from the frozen members and the window
++-- spec, so equal scopes share score keys. methodology_version_id NULL = no ACTIVE methodology at start (no SCORE).
++-- members_frozen_at: when run_scope_developer became final (at start for named developers; for a dynamic scope once
++-- the run's collection and attribution are done, before extraction and SCORE).
++CREATE TABLE assessment_run (
++  id                     NUMBER(19) GENERATED BY DEFAULT AS IDENTITY,
++  profile_version_id     NUMBER(19),
++  scope_json             CLOB NOT NULL,
++  scope_key              VARCHAR2(100 CHAR) NOT NULL,
++  run_type               VARCHAR2(20 CHAR) NOT NULL,
++  window_from            TIMESTAMP WITH TIME ZONE,
++  source_cutoff          TIMESTAMP WITH TIME ZONE NOT NULL,
++  methodology_version_id NUMBER(19),
++  members_frozen_at      TIMESTAMP WITH TIME ZONE,
++  execution_state        VARCHAR2(30 CHAR) DEFAULT 'QUEUED' NOT NULL,
++  publication_state      VARCHAR2(20 CHAR) DEFAULT 'UNPUBLISHED' NOT NULL,
++  created_at             TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL,
++  CONSTRAINT pk_assessment_run PRIMARY KEY (id),
++  CONSTRAINT fk_run_profile_version FOREIGN KEY (profile_version_id) REFERENCES profile_version (id),
++  CONSTRAINT fk_run_methodology FOREIGN KEY (methodology_version_id) REFERENCES methodology_version (id),
++  CONSTRAINT ck_run_type CHECK (run_type IN ('BASELINE', 'SCHEDULED_DELTA', 'TARGETED_DELTA', 'RESCORE')),
++  CONSTRAINT ck_run_execution_state CHECK (execution_state IN ('QUEUED', 'RUNNING', 'WAITING_EXTERNAL', 'SUCCEEDED',
++    'SUCCEEDED_WITH_LIMITATIONS', 'FAILED', 'CANCELLED')),
++  CONSTRAINT ck_run_publication_state CHECK (publication_state IN ('UNPUBLISHED', 'PARTIALLY_PUBLISHED', 'FINALIZED')),
++  CONSTRAINT ck_run_window CHECK (window_from IS NULL OR window_from < source_cutoff)
++);
++CREATE INDEX ix_run_state ON assessment_run (execution_state, created_at);
++CREATE INDEX ix_run_scope_key ON assessment_run (scope_key);
++CREATE INDEX ix_run_profile_version ON assessment_run (profile_version_id);
++
++CREATE TABLE run_scope_developer (
++  run_id           NUMBER(19) NOT NULL,
++  developer_id     NUMBER(19) NOT NULL,
++  inclusion_reason VARCHAR2(20 CHAR) NOT NULL,
++  resolved_at      TIMESTAMP WITH TIME ZONE NOT NULL,
++  CONSTRAINT pk_run_scope_developer PRIMARY KEY (run_id, developer_id),
++  CONSTRAINT fk_rsd_run FOREIGN KEY (run_id) REFERENCES assessment_run (id),
++  CONSTRAINT fk_rsd_developer FOREIGN KEY (developer_id) REFERENCES developer (id),
++  CONSTRAINT ck_rsd_reason CHECK (inclusion_reason IN ('SELECTED', 'CONTRIBUTOR_IN_SCOPE'))
++);
++
++CREATE TABLE run_scope_project (
++  run_id           NUMBER(19) NOT NULL,
++  project_id       NUMBER(19) NOT NULL,
++  inclusion_reason VARCHAR2(20 CHAR) NOT NULL,
++  resolved_at      TIMESTAMP WITH TIME ZONE NOT NULL,
++  CONSTRAINT pk_run_scope_project PRIMARY KEY (run_id, project_id),
++  CONSTRAINT fk_rsp_run FOREIGN KEY (run_id) REFERENCES assessment_run (id),
++  CONSTRAINT fk_rsp_project FOREIGN KEY (project_id) REFERENCES gitlab_project (id),
++  CONSTRAINT ck_rsp_reason CHECK (inclusion_reason IN ('SELECTED', 'GROUP', 'ALL_ACTIVE'))
++);
++
++-- Run references created before this migration (V5, V15) now point at real runs. task_subscriber reaches
++-- assessment_run through run_control. Pre-release: no deployed database holds run_control or run-bound events yet.
++ALTER TABLE run_control ADD CONSTRAINT fk_run_control_run FOREIGN KEY (run_id) REFERENCES assessment_run (id);
++ALTER TABLE progress_event ADD CONSTRAINT fk_progress_event_run FOREIGN KEY (run_id) REFERENCES assessment_run (id);
+diff --git a/backend/smg-db/src/test/resources/expected-tables.txt b/backend/smg-db/src/test/resources/expected-tables.txt
+index 3a390a6..51cca39 100644
+--- a/backend/smg-db/src/test/resources/expected-tables.txt
++++ b/backend/smg-db/src/test/resources/expected-tables.txt
+@@ -5,6 +5,8 @@ APP_ROLE
+ APP_ROLE_PERMISSION
+ APP_USER
+ APP_USER_ROLE
++ASSESSMENT_PROFILE
++ASSESSMENT_RUN
+ ATTRIBUTION_STATE
+ AUDIT_EVENT
+ CLAIM_VALIDATION
+@@ -31,11 +33,14 @@ METHOD_APPROVAL
+ MODEL_CONFIG_VERSION
+ OBSERVATION_ATTRIBUTION
+ OBSERVATION_COMPETENCY_MAP
++PROFILE_VERSION
+ PROGRESS_EVENT
+ PROGRESS_EVENT_LOCK
+ QUARANTINED_FINDING
+ ROLE_TARGET
+ RUN_CONTROL
++RUN_SCOPE_DEVELOPER
++RUN_SCOPE_PROJECT
+ SCHEDULER_LOCK
+ SKILL_CANDIDATE
+ SONAR_CAPABILITY
+diff --git a/docs/execution/reports/T23.md b/docs/execution/reports/T23.md
+new file mode 100644
+index 0000000..adf27fd
+--- /dev/null
++++ b/docs/execution/reports/T23.md
+@@ -0,0 +1,26 @@
++# T23 report (agent-c)
++- **Task**: T23 profiles, frozen scope, baseline, scheduled and targeted delta
++- **Parent**: P6
++- **Status**: TESTING
++- **Progress %**: 95
++- **Commit**: d40b4c2 on `task/T23` (from fc8f0be), not pushed
++- **Tests**: `mvn -B verify -pl backend/smg-app -am -Dpit.skip=true` exit 0. smg-db: 79 tests, smg-app: 923 tests, 0 failures. JaCoCo: all checks met; every touched class has 0 missed lines and 0 missed branches. PIT `com.smg.assessment.*`: 109/109 killed, lines 214/214. ExtractionTask and ScoringTask: 34/34. PIT on MethodologyService, RefreshService, DeltaScheduler and WebhookDrain: 0 survivors. PIT on JobService (with EventsTest): 52/52.
++- **Acceptance**: 9/9.
++  - V21 adds 5 tables and FKs from `run_control` and `progress_event` to `assessment_run`.
++  - Runs: profile/version API and run start (RUN_ASSESSMENT, audited), projects and named developers frozen at start, window, cutoff, ACTIVE methodology, chain through JobService.
++  - A dynamic developer scope is frozen when extraction starts, after collection and attribution: contributors become CONTRIBUTOR_IN_SCOPE minus exclusions, recorded in `members_frozen_at`.
++  - Scheduler: SCHEDULED_DELTA per `scheduled` profile.
++  - Execution state derived on GET.
++  - Unknown runs get 404.
++  - RESCORE run opened per scored scope.
++- **Deviations**:
++  - Profiles use RUN_ASSESSMENT; MANAGE_ASSESSMENTS does not exist.
++  - Added `assessment_run.scope_key` and run_type RESCORE.
++  - `methodology_version_id` is nullable (no ACTIVE means no SCORE).
++  - SCORE defers until the run's other tasks are finished.
++  - The webhook starts TARGETED_DELTA runs.
++  - FKs assume no legacy run rows (pre-release).
++- **Blockers**: none
++- **New task requests**: none
++- **Next action**: lead runs `scripts/gate.sh T23`
++- **Last update**: 2026-12-01 (two-step developer freeze)

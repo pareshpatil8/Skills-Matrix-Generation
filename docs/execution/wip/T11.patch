@@ -1,0 +1,1151 @@
+diff --git a/api/openapi.json b/api/openapi.json
+index adc6ab6..0d4ade8 100644
+--- a/api/openapi.json
++++ b/api/openapi.json
+@@ -2299,6 +2299,54 @@
+         }
+       }
+     },
++    "/api/v1/competency-results/{scoreId}/evidence" : {
++      "get" : {
++        "tags" : [ "evidence-controller" ],
++        "operationId" : "evidence",
++        "parameters" : [ {
++          "name" : "scoreId",
++          "in" : "path",
++          "required" : true,
++          "schema" : {
++            "type" : "integer",
++            "format" : "int64"
++          }
++        }, {
++          "name" : "page",
++          "in" : "query",
++          "required" : false,
++          "schema" : {
++            "type" : "integer",
++            "format" : "int32",
++            "default" : 0,
++            "minimum" : 0
++          }
++        }, {
++          "name" : "size",
++          "in" : "query",
++          "required" : false,
++          "schema" : {
++            "type" : "integer",
++            "format" : "int32",
++            "default" : 50,
++            "maximum" : 200,
++            "minimum" : 1
++          }
++        } ],
++        "responses" : {
++          "200" : {
++            "description" : "OK",
++            "content" : {
++              "*/*" : {
++                "schema" : {
++                  "$ref" : "#/components/schemas/Evidence"
++                }
++              }
++            }
++          }
++        }
++      }
++    },
+     "/api/v1/auth/me" : {
+       "get" : {
+         "tags" : [ "auth-controller" ],
+@@ -3634,6 +3682,137 @@
+           }
+         }
+       },
++      "Attribution" : {
++        "type" : "object",
++        "properties" : {
++          "developerId" : {
++            "type" : "integer",
++            "format" : "int64"
++          },
++          "role" : {
++            "type" : "string"
++          },
++          "confidence" : {
++            "type" : "number",
++            "format" : "double"
++          }
++        }
++      },
++      "Contribution" : {
++        "type" : "object",
++        "properties" : {
++          "indicator" : {
++            "type" : "string"
++          },
++          "amount" : {
++            "type" : "number",
++            "format" : "double"
++          }
++        }
++      },
++      "Evidence" : {
++        "type" : "object",
++        "properties" : {
++          "scoreId" : {
++            "type" : "integer",
++            "format" : "int64"
++          },
++          "page" : {
++            "type" : "integer",
++            "format" : "int32"
++          },
++          "size" : {
++            "type" : "integer",
++            "format" : "int32"
++          },
++          "total" : {
++            "type" : "integer",
++            "format" : "int64"
++          },
++          "rationale" : {
++            "$ref" : "#/components/schemas/JsonNode"
++          },
++          "items" : {
++            "type" : "array",
++            "items" : {
++              "$ref" : "#/components/schemas/Item"
++            }
++          }
++        }
++      },
++      "Item" : {
++        "type" : "object",
++        "properties" : {
++          "observationId" : {
++            "type" : "integer",
++            "format" : "int64"
++          },
++          "claimType" : {
++            "type" : "string"
++          },
++          "validation" : {
++            "$ref" : "#/components/schemas/Validation"
++          },
++          "attribution" : {
++            "$ref" : "#/components/schemas/Attribution"
++          },
++          "references" : {
++            "type" : "array",
++            "items" : {
++              "$ref" : "#/components/schemas/Reference"
++            }
++          },
++          "contributions" : {
++            "type" : "array",
++            "items" : {
++              "$ref" : "#/components/schemas/Contribution"
++            }
++          }
++        }
++      },
++      "Reference" : {
++        "type" : "object",
++        "properties" : {
++          "system" : {
++            "type" : "string"
++          },
++          "projectRef" : {
++            "type" : "string"
++          },
++          "objectExternalId" : {
++            "type" : "string"
++          },
++          "revision" : {
++            "type" : "integer",
++            "format" : "int32"
++          },
++          "path" : {
++            "type" : "string"
++          },
++          "lineFrom" : {
++            "type" : "integer",
++            "format" : "int32"
++          },
++          "lineTo" : {
++            "type" : "integer",
++            "format" : "int32"
++          },
++          "sourceAvailable" : {
++            "type" : "boolean"
++          }
++        }
++      },
++      "Validation" : {
++        "type" : "object",
++        "properties" : {
++          "outcome" : {
++            "type" : "string"
++          },
++          "validatorVersion" : {
++            "type" : "string"
++          }
++        }
++      },
+       "Me" : {
+         "type" : "object",
+         "properties" : {
+diff --git a/backend/smg-app/src/main/java/com/smg/assessment/RunService.java b/backend/smg-app/src/main/java/com/smg/assessment/RunService.java
+index 99cbba2..4117e27 100644
+--- a/backend/smg-app/src/main/java/com/smg/assessment/RunService.java
++++ b/backend/smg-app/src/main/java/com/smg/assessment/RunService.java
+@@ -6,11 +6,13 @@ import com.smg.audit.AuditService;
+ import com.smg.extract.ExtractionTask;
+ import com.smg.identity.AttributionTask;
+ import com.smg.ingest.gitlab.GitLabCollector;
++import com.smg.ingest.sonar.SonarCollectTask;
+ import com.smg.scoring.ScoringTask;
+ import java.nio.charset.StandardCharsets;
+ import java.time.Clock;
+ import java.time.OffsetDateTime;
+ import java.time.temporal.ChronoUnit;
++import java.util.HashSet;
+ import java.util.LinkedHashMap;
+ import java.util.List;
+ import java.util.Map;
+@@ -59,17 +61,19 @@ public class RunService {
+   private final TransactionTemplate tx;
+   private final AuditService audit;
+   private final GitLabCollector collector;
++  private final SonarCollectTask sonar;
+   private final AttributionTask attribution;
+   private final ExtractionTask extraction;
+   private final ScoringTask scoring;
+   private final Clock clock;
+ 
+   RunService(JdbcClient jdbc, PlatformTransactionManager txManager, AuditService audit, GitLabCollector collector,
+-      AttributionTask attribution, ExtractionTask extraction, ScoringTask scoring, Clock clock) {
++      SonarCollectTask sonar, AttributionTask attribution, ExtractionTask extraction, ScoringTask scoring, Clock clock) {
+     this.jdbc = jdbc;
+     this.tx = new TransactionTemplate(txManager);
+     this.audit = audit;
+     this.collector = collector;
++    this.sonar = sonar;
+     this.attribution = attribution;
+     this.extraction = extraction;
+     this.scoring = scoring;
+@@ -246,8 +250,11 @@ public class RunService {
+   private void submitChain(Opened run) {
+     GitLabCollector.Window window = new GitLabCollector.Window(run.windowFrom() == null ? null
+         : run.windowFrom().toInstant());
+-    Set<Long> collection = run.projects().stream()
+-        .map(p -> collector.submit(run.id(), p, window, run.cutoff().toInstant())).collect(Collectors.toSet());
++    Set<Long> collection = new HashSet<>();
++    for (long p : run.projects()) {
++      collection.add(collector.submit(run.id(), p, window, run.cutoff().toInstant()));
++      collection.addAll(sonar.submit(run.id(), p, run.cutoff().toInstant())); // before attribution: SONAR_AUTHOR links
++    }
+     long extract = extraction.submit(run.id(), Set.of(attribution.submit(run.id(), collection)));
+     if (run.methodology() != null) {
+       scoring.submit(run.id(), run.methodology(), Set.of(extract));
+diff --git a/backend/smg-app/src/main/java/com/smg/ingest/sonar/SonarCollectTask.java b/backend/smg-app/src/main/java/com/smg/ingest/sonar/SonarCollectTask.java
+new file mode 100644
+index 0000000..9471e6c
+--- /dev/null
++++ b/backend/smg-app/src/main/java/com/smg/ingest/sonar/SonarCollectTask.java
+@@ -0,0 +1,72 @@
++package com.smg.ingest.sonar;
++
++import com.smg.ingest.sonar.SonarModel.Coverage;
++import com.smg.orchestration.JobService;
++import com.smg.orchestration.Lease;
++import com.smg.orchestration.TaskEngine;
++import com.smg.orchestration.TaskHandler;
++import com.smg.orchestration.TaskSpec;
++import java.time.Instant;
++import java.util.List;
++import java.util.Set;
++import java.util.stream.Collectors;
++import org.springframework.jdbc.core.simple.JdbcClient;
++import org.springframework.stereotype.Component;
++import org.springframework.web.server.ResponseStatusException;
++
++/**
++ * Collects the SonarQube project linked to a frozen GitLab project as an engine task (PR-F010), before attribution so
++ * SONAR_AUTHOR links are derived. Capability negotiation stays in {@link SonarCollector}: an unsupported capability
++ * is a coverage limitation on the result, not a failure; only an unreachable server fails (and retries) the task.
++ * Collection is cursor-based, so the run window does not bound it; scoring filters by event time.
++ */
++@Component
++public class SonarCollectTask implements TaskHandler {
++  public static final String TASK_TYPE = "SONAR_COLLECT";
++
++  private record Link(long endpointId, String sonarProjectKey) {}
++
++  private final SonarCollector collector;
++  private final JdbcClient jdbc;
++  private final TaskEngine engine;
++  private final JobService jobs;
++
++  SonarCollectTask(SonarCollector collector, JdbcClient jdbc, TaskEngine engine, JobService jobs) {
++    this.collector = collector;
++    this.jdbc = jdbc;
++    this.engine = engine;
++    this.jobs = jobs;
++  }
++
++  /**
++   * Subscribes the run to the collection of the Sonar project linked to {@code projectId}; empty when it has no link.
++   * Runs with the same as-of instant share one task, like GitLab collection.
++   */
++  public Set<Long> submit(long runId, long projectId, Instant asOf) {
++    return jdbc.sql("SELECT l.id FROM sonar_project_link l JOIN gitlab_project g "
++        + "ON g.path_with_namespace = l.gitlab_project_ref WHERE g.id = ?").param(projectId).query(Long.class).list()
++        .stream().map(link -> jobs.submitOrAttach(runId, new TaskSpec(TASK_TYPE, "sonar:" + link + ":"
++            + asOf.getEpochSecond(), 0, Set.of())).taskId()).collect(Collectors.toSet());
++  }
++
++  @Override
++  public String taskType() {
++    return TASK_TYPE;
++  }
++
++  @Override
++  public void run(Lease lease) {
++    long linkId = Long.parseLong(lease.fingerprint().split(":")[1]);
++    engine.start(lease);
++    Link link = jdbc.sql("SELECT endpoint_id, sonar_project_key FROM sonar_project_link WHERE id = ?").param(linkId)
++        .query(Link.class).single();
++    try {
++      List<Coverage> coverage = collector.collect(link.endpointId(), link.sonarProjectKey(), "system");
++      engine.beginValidation(lease);
++      engine.complete(lease, "{\"limitations\":" + coverage.stream().filter(c -> !c.status().equals("AVAILABLE")).count()
++          + "}");
++    } catch (ResponseStatusException e) { // negotiation failed: the server is unreachable or answered nonsense
++      engine.fail(lease, e.getReason(), true);
++    }
++  }
++}
+diff --git a/backend/smg-app/src/main/java/com/smg/scoring/EvidenceController.java b/backend/smg-app/src/main/java/com/smg/scoring/EvidenceController.java
+new file mode 100644
+index 0000000..6eb4d27
+--- /dev/null
++++ b/backend/smg-app/src/main/java/com/smg/scoring/EvidenceController.java
+@@ -0,0 +1,129 @@
++package com.smg.scoring;
++
++import jakarta.validation.constraints.Max;
++import jakarta.validation.constraints.Min;
++import java.util.List;
++import java.util.Map;
++import java.util.function.Function;
++import java.util.stream.Collectors;
++import org.springframework.http.HttpStatus;
++import org.springframework.jdbc.core.simple.JdbcClient;
++import org.springframework.security.access.prepost.PreAuthorize;
++import org.springframework.web.bind.annotation.GetMapping;
++import org.springframework.web.bind.annotation.PathVariable;
++import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.RequestParam;
++import org.springframework.web.bind.annotation.RestController;
++import org.springframework.web.server.ResponseStatusException;
++import tools.jackson.databind.JsonNode;
++
++/**
++ * Evidence behind one competency result (DRD §10; PR-F010, F011): the accepted observations that fed the score with
++ * validation, exact references, attribution and contribution. Never source text. A reference whose GitLab project was
++ * last seen MISSING (deleted or access revoked, DRD §12) still shows, flagged {@code sourceAvailable=false}.
++ */
++@RestController
++@RequestMapping("/api/v1")
++class EvidenceController {
++  record Reference(String system, String projectRef, String objectExternalId, int revision, String path, int lineFrom,
++      int lineTo, boolean sourceAvailable) {
++  }
++
++  record Validation(String outcome, String validatorVersion) {
++  }
++
++  record Attribution(long developerId, String role, double confidence) {
++  }
++
++  record Contribution(String indicator, double amount) {
++  }
++
++  record Item(long observationId, String claimType, Validation validation, Attribution attribution,
++      List<Reference> references, List<Contribution> contributions) {
++  }
++
++  record Evidence(long scoreId, int page, int size, long total, JsonNode rationale, List<Item> items) {
++  }
++
++  private record Score(long developerId, String explanationJson) {
++  }
++
++  private record Observation(long id, String claimType, String outcome, String validatorVersion) {
++  }
++
++  private record Ref(long observationId, String system, String projectRef, String objectExternalId, int revision,
++      String path, int lineFrom, int lineTo, String projectStatus) {
++  }
++
++  private record Link(long observationId, long developerId, String role, double confidence) {
++  }
++
++  private record Part(long observationId, String indicator, double amount) {
++  }
++
++  private final JdbcClient jdbc;
++
++  EvidenceController(JdbcClient jdbc) {
++    this.jdbc = jdbc;
++  }
++
++  @GetMapping("/competency-results/{scoreId}/evidence")
++  @PreAuthorize("hasAuthority('VIEW_ASSESSMENTS')")
++  Evidence evidence(@PathVariable("scoreId") long scoreId, @RequestParam(name = "page", defaultValue = "0") @Min(0) int page,
++      @RequestParam(name = "size", defaultValue = "50") @Min(1) @Max(200) int size) {
++    Score score = jdbc.sql("SELECT developer_id, explanation_json FROM competency_score WHERE id = ?").param(scoreId)
++        .query(Score.class).optional()
++        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown competency result"));
++    JsonNode rationale = Scorer.JSON.readTree(score.explanationJson());
++    List<Long> contributions = rationale.path("contributions").valueStream().map(JsonNode::asLong).toList();
++    if (contributions.isEmpty()) {
++      return new Evidence(scoreId, page, size, 0, rationale, List.of());
++    }
++    String fed = " FROM competency_contribution c JOIN observation_competency_map m ON m.id = c.map_id "
++        + "WHERE c.id IN (:contributions)";
++    long total = jdbc.sql("SELECT COUNT(DISTINCT m.observation_id)" + fed).param("contributions", contributions)
++        .query(Long.class).single();
++    List<Long> ids = jdbc.sql("SELECT DISTINCT m.observation_id" + fed + " ORDER BY m.observation_id OFFSET :skip ROWS "
++        + "FETCH NEXT :size ROWS ONLY").param("contributions", contributions).param("skip", (long) page * size)
++        .param("size", size).query(Long.class).list();
++    if (ids.isEmpty()) {
++      return new Evidence(scoreId, page, size, total, rationale, List.of());
++    }
++    Map<Long, Observation> observations = by(jdbc.sql("SELECT o.id, o.claim_type, v.outcome, v.validator_version "
++        + "FROM technical_observation o JOIN claim_validation v ON v.id = "
++        + "(SELECT MAX(l.id) FROM claim_validation l WHERE l.observation_id = o.id) WHERE o.id IN (:ids)")
++        .param("ids", ids).query(Observation.class).list(), Observation::id);
++    Map<Long, List<Ref>> refs = jdbc.sql("SELECT r.observation_id, r.source_system AS system, r.project_ref, "
++        + "r.object_external_id, r.revision, r.path, r.line_from, r.line_to, g.status AS project_status "
++        + "FROM evidence_reference r JOIN technical_observation o ON o.id = r.observation_id "
++        + "JOIN source_object_version sv ON sv.id = o.object_version_id "
++        + "JOIN source_object so ON so.id = sv.source_object_id JOIN gitlab_project g ON g.id = so.project_id "
++        + "WHERE r.observation_id IN (:ids) ORDER BY r.path, r.line_from, r.id").param("ids", ids).query(Ref.class)
++        .list().stream().collect(Collectors.groupingBy(Ref::observationId));
++    Map<Long, Link> links = by(jdbc.sql("SELECT a.observation_id, a.developer_id, l.role, a.confidence "
++        + "FROM observation_attribution a JOIN contribution_link l ON l.id = a.contribution_link_id "
++        + "WHERE a.observation_id IN (:ids) AND a.developer_id = :developer").param("ids", ids)
++        .param("developer", score.developerId()).query(Link.class).list(), Link::observationId);
++    Map<Long, List<Part>> parts = jdbc.sql("SELECT m.observation_id, k.code || '/' || i.code AS indicator, "
++        + "c.contribution_value AS amount FROM competency_contribution c "
++        + "JOIN observation_competency_map m ON m.id = c.map_id JOIN competency_indicator i ON i.id = m.indicator_id "
++        + "JOIN competency k ON k.id = c.competency_id WHERE c.id IN (:contributions) AND m.observation_id IN (:ids) "
++        + "ORDER BY c.id").param("contributions", contributions).param("ids", ids).query(Part.class).list().stream()
++        .collect(Collectors.groupingBy(Part::observationId));
++    List<Item> items = ids.stream().map(id -> {
++      Observation o = observations.get(id);
++      Link link = links.get(id);
++      return new Item(id, o.claimType(), new Validation(o.outcome(), o.validatorVersion()),
++          new Attribution(link.developerId(), link.role(), link.confidence()),
++          refs.getOrDefault(id, List.of()).stream().map(r -> new Reference(r.system(), r.projectRef(),
++              r.objectExternalId(), r.revision(), r.path(), r.lineFrom(), r.lineTo(),
++              !r.projectStatus().equals("MISSING"))).toList(),
++          parts.get(id).stream().map(p -> new Contribution(p.indicator(), p.amount())).toList());
++    }).toList();
++    return new Evidence(scoreId, page, size, total, rationale, items);
++  }
++
++  private static <K, V> Map<K, V> by(List<V> rows, Function<V, K> key) {
++    return rows.stream().collect(Collectors.toMap(key, Function.identity()));
++  }
++}
+diff --git a/backend/smg-app/src/test/java/com/smg/assessment/RunServiceTest.java b/backend/smg-app/src/test/java/com/smg/assessment/RunServiceTest.java
+index 1befe6b..584ea8f 100644
+--- a/backend/smg-app/src/test/java/com/smg/assessment/RunServiceTest.java
++++ b/backend/smg-app/src/test/java/com/smg/assessment/RunServiceTest.java
+@@ -20,6 +20,7 @@ import com.smg.audit.AuditService;
+ import com.smg.extract.ExtractionTask;
+ import com.smg.identity.AttributionTask;
+ import com.smg.ingest.gitlab.GitLabCollector;
++import com.smg.ingest.sonar.SonarCollectTask;
+ import com.smg.orchestration.EngineFixture;
+ import com.smg.orchestration.JobService;
+ import com.smg.orchestration.TaskSpec;
+@@ -44,16 +45,18 @@ class RunServiceTest {
+   final AssessmentDb db = new AssessmentDb();
+   final AuditService audit = mock(AuditService.class);
+   final GitLabCollector collector = mock(GitLabCollector.class);
++  final SonarCollectTask sonar = mock(SonarCollectTask.class);
+   final AttributionTask attribution = mock(AttributionTask.class);
+   final ExtractionTask extraction = mock(ExtractionTask.class);
+   final ScoringTask scoring = mock(ScoringTask.class);
+   final Clock clock = Clock.fixed(NOW.toInstant(), ZoneOffset.UTC);
+-  final RunService runs = new RunService(db.jdbc, db.txm, audit, collector, attribution, extraction, scoring, clock);
++  final RunService runs = new RunService(db.jdbc, db.txm, audit, collector, sonar, attribution, extraction, scoring, clock);
+   final ProfileService profiles = new ProfileService(db.jdbc, db.txm, audit);
+   final AtomicLong taskIds = new AtomicLong(100);
+ 
+   {
+     when(collector.submit(anyLong(), anyLong(), any(), any())).thenAnswer(i -> taskIds.incrementAndGet());
++    when(sonar.submit(anyLong(), eq(db.ga), any())).thenReturn(Set.of(900L)); // only g/a has a Sonar link
+     when(attribution.submit(anyLong(), anySet())).thenReturn(50L);
+     when(extraction.submit(anyLong(), anySet())).thenReturn(60L);
+   }
+@@ -138,7 +141,7 @@ class RunServiceTest {
+     verify(audit).record(JOB_CONTROL, "RUN_START", FAILURE, "op", "RUN", null, "Unknown profile");
+     assertThat(db.count("SELECT COUNT(*) FROM assessment_run")).isZero();
+     assertThat(db.count("SELECT COUNT(*) FROM run_control")).isZero();
+-    verifyNoInteractions(collector, attribution, extraction, scoring);
++    verifyNoInteractions(collector, sonar, attribution, extraction, scoring);
+   }
+ 
+   @Test
+@@ -167,7 +170,9 @@ class RunServiceTest {
+     long id = runs.start(RunType.BASELINE, null, select(null, Set.of(db.ga, db.gb), null, null, null), "op");
+     verify(collector).submit(id, db.ga, GitLabCollector.Window.ALL, CUTOFF.toInstant());
+     verify(collector).submit(id, db.gb, GitLabCollector.Window.ALL, CUTOFF.toInstant());
+-    verify(attribution).submit(id, Set.of(101L, 102L));
++    verify(sonar).submit(id, db.ga, CUTOFF.toInstant());
++    verify(sonar).submit(id, db.gb, CUTOFF.toInstant());
++    verify(attribution).submit(id, Set.of(101L, 102L, 900L)); // both GitLab tasks and the linked Sonar project's
+     verify(extraction).submit(id, Set.of(50L));
+     verify(scoring, never()).submit(anyLong(), anyLong(), anySet());
+     assertThat(run(id).get("METHODOLOGY_VERSION_ID")).isNull();
+@@ -183,7 +188,7 @@ class RunServiceTest {
+   void equalScopesShareAScopeKeyAndDifferentOnesDoNot() {
+     String a = (String) run(runs.start(RunType.BASELINE, null, window(12, null, null), "op")).get("SCOPE_KEY");
+     Clock later = Clock.offset(clock, java.time.Duration.ofDays(1));
+-    RunService tomorrow = new RunService(db.jdbc, db.txm, audit, collector, attribution, extraction, scoring, later);
++    RunService tomorrow = new RunService(db.jdbc, db.txm, audit, collector, sonar, attribution, extraction, scoring, later);
+     assertThat(run(tomorrow.start(RunType.SCHEDULED_DELTA, null, window(12, null, null), "op")).get("SCOPE_KEY"))
+         .isEqualTo(a).asString().hasSize(36);
+     assertThat(run(runs.start(RunType.BASELINE, null, window(6, null, null), "op")).get("SCOPE_KEY")).isNotEqualTo(a);
+diff --git a/backend/smg-app/src/test/java/com/smg/assessment/ScopeFreezerTest.java b/backend/smg-app/src/test/java/com/smg/assessment/ScopeFreezerTest.java
+index e3a9dc3..7a7a4f1 100644
+--- a/backend/smg-app/src/test/java/com/smg/assessment/ScopeFreezerTest.java
++++ b/backend/smg-app/src/test/java/com/smg/assessment/ScopeFreezerTest.java
+@@ -12,6 +12,7 @@ import com.smg.audit.AuditService;
+ import com.smg.extract.ExtractionTask;
+ import com.smg.identity.AttributionTask;
+ import com.smg.ingest.gitlab.GitLabCollector;
++import com.smg.ingest.sonar.SonarCollectTask;
+ import com.smg.scoring.ScoringTask;
+ import java.time.Clock;
+ import java.time.OffsetDateTime;
+@@ -30,7 +31,7 @@ class ScopeFreezerTest {
+   final AttributionTask attribution = mock(AttributionTask.class);
+   final ExtractionTask extraction = mock(ExtractionTask.class);
+   final Clock clock = Clock.fixed(NOW.toInstant(), ZoneOffset.UTC);
+-  final RunService runs = new RunService(db.jdbc, db.txm, mock(AuditService.class), collector, attribution,
++  final RunService runs = new RunService(db.jdbc, db.txm, mock(AuditService.class), collector, mock(SonarCollectTask.class), attribution,
+       extraction, mock(ScoringTask.class), clock);
+   final ScopeFreezer freezer = new ScopeFreezer(db.jdbc, db.txm, Clock.offset(clock, java.time.Duration.ofHours(1)));
+ 
+diff --git a/backend/smg-app/src/test/java/com/smg/assessment/TestRuns.java b/backend/smg-app/src/test/java/com/smg/assessment/TestRuns.java
+index b8bca75..4de8005 100644
+--- a/backend/smg-app/src/test/java/com/smg/assessment/TestRuns.java
++++ b/backend/smg-app/src/test/java/com/smg/assessment/TestRuns.java
+@@ -36,6 +36,6 @@ public interface TestRuns {
+   /** A RunService for callers that only open RESCORE runs (no collection chain). */
+   static RunService rescoreOnly(JdbcClient jdbc, PlatformTransactionManager txm, AuditService audit,
+       ScoringTask scoring, Clock clock) {
+-    return new RunService(jdbc, txm, audit, null, null, null, scoring, clock);
++    return new RunService(jdbc, txm, audit, null, null, null, null, scoring, clock);
+   }
+ }
+diff --git a/backend/smg-app/src/test/java/com/smg/ingest/sonar/SonarCollectTaskTest.java b/backend/smg-app/src/test/java/com/smg/ingest/sonar/SonarCollectTaskTest.java
+new file mode 100644
+index 0000000..c56f355
+--- /dev/null
++++ b/backend/smg-app/src/test/java/com/smg/ingest/sonar/SonarCollectTaskTest.java
+@@ -0,0 +1,135 @@
++package com.smg.ingest.sonar;
++
++import static org.assertj.core.api.Assertions.assertThat;
++import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
++import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
++import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
++
++import com.smg.assessment.TestRuns;
++import com.smg.orchestration.Lease;
++import com.smg.orchestration.TaskEngine;
++import jakarta.servlet.http.Cookie;
++import java.time.Duration;
++import java.time.Instant;
++import java.util.Set;
++import org.junit.jupiter.api.AfterEach;
++import org.junit.jupiter.api.Test;
++import org.springframework.beans.factory.annotation.Autowired;
++import org.springframework.boot.test.context.SpringBootTest;
++import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
++import org.springframework.http.MediaType;
++import org.springframework.jdbc.core.simple.JdbcClient;
++import org.springframework.security.core.GrantedAuthority;
++import org.springframework.test.context.ActiveProfiles;
++import org.springframework.test.web.servlet.MockMvc;
++import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
++
++/** SONAR_COLLECT: linked projects only, shared by as-of, limitations are not failures, an unreachable server retries. */
++@SpringBootTest(classes = com.smg.app.SmgApplication.class, properties = {
++    "spring.datasource.url=jdbc:h2:mem:t11-sonar-task;MODE=Oracle;DB_CLOSE_DELAY=-1",
++    "smg.sources.allow-plaintext-http=true"})
++@AutoConfigureMockMvc
++@ActiveProfiles("test")
++class SonarCollectTaskTest {
++  static final Instant AS_OF = Instant.parse("2026-06-01T00:00:00Z");
++
++  @Autowired MockMvc mvc;
++  @Autowired JdbcClient jdbc;
++  @Autowired SonarCollectTask task;
++  @Autowired TaskEngine engine;
++  SonarStub stub;
++
++  @AfterEach
++  void stop() {
++    stub.close();
++    jdbc.sql("UPDATE analysis_task SET state = 'CANCELED', lease_owner = NULL, lease_until = NULL "
++        + "WHERE state IN ('PENDING', 'READY')").update(); // nothing may stay claimable for the next test
++  }
++
++  static MockHttpServletRequestBuilder as(MockHttpServletRequestBuilder b) {
++    return b.with(user("admin").authorities((GrantedAuthority) () -> "MANAGE_SOURCES"))
++        .cookie(new Cookie("XSRF-TOKEN", "t")).header("X-XSRF-TOKEN", "t").contentType(MediaType.APPLICATION_JSON);
++  }
++
++  /** A Sonar endpoint on the stub, GitLab project {@code path} linked to key {@code key}, and run {@code run}. */
++  void setUp(String webservices, String path, long run) throws Exception {
++    stub = new SonarStub(webservices);
++    String loc = mvc.perform(as(post("/api/v1/credentials")).content("{\"alias\":\"t11-" + run + "\",\"secret\":\"tok\"}"))
++        .andExpect(status().isCreated()).andReturn().getResponse().getHeader("Location");
++    String credential = loc.substring(loc.lastIndexOf('/') + 1);
++    loc = mvc.perform(as(post("/api/v1/sources")).content("{\"kind\":\"SONARQUBE\",\"name\":\"t11-" + run + "\",\"baseUrl\":\""
++        + stub.url() + "\",\"credentialAliasId\":" + credential + ",\"secret\":\"tok\",\"enabled\":true}"))
++        .andExpect(status().isCreated()).andReturn().getResponse().getHeader("Location");
++    long endpoint = Long.parseLong(loc.substring(loc.lastIndexOf('/') + 1));
++    jdbc.sql("INSERT INTO app_user (username, display_name, password_hash) VALUES (?, 'op', 'x')").param("t11-" + run).update();
++    jdbc.sql("INSERT INTO source_endpoint (kind, name, base_url) VALUES ('GITLAB', ?, ?)")
++        .params("gl-" + run, "https://gl-" + run + ".example.internal").update();
++    long gitlab = jdbc.sql("SELECT id FROM source_endpoint WHERE name = ?").param("gl-" + run).query(Long.class).single();
++    jdbc.sql("INSERT INTO gitlab_project (endpoint_id, gitlab_project_id, path_with_namespace, status) "
++        + "VALUES (?, ?, ?, 'ACTIVE')").params(gitlab, run, path).update();
++    jdbc.sql("INSERT INTO sonar_project_link (endpoint_id, gitlab_project_ref, sonar_project_key, created_by) VALUES "
++        + "(?, ?, ?, (SELECT id FROM app_user WHERE username = ?))").params(endpoint, "linked/" + run, "key:" + run, "t11-" + run)
++        .update();
++    TestRuns.create(jdbc, run);
++  }
++
++  long project(String path) {
++    return jdbc.sql("SELECT id FROM gitlab_project WHERE path_with_namespace = ?").param(path).query(Long.class).single();
++  }
++
++  String state(long taskId) {
++    return jdbc.sql("SELECT state || ' ' || COALESCE(result_json, last_error, '-') FROM analysis_task WHERE id = ?")
++        .param(taskId).query(String.class).single();
++  }
++
++  @Test
++  void onlyALinkedProjectGetsATaskAndRunsWithTheSameAsOfShareIt() throws Exception {
++    setUp("webservices-list.json", "linked/21", 21);
++    TestRuns.create(jdbc, 22);
++    jdbc.sql("INSERT INTO gitlab_project (endpoint_id, gitlab_project_id, path_with_namespace, status) "
++        + "SELECT endpoint_id, 2100, 'unlinked/21', 'ACTIVE' FROM gitlab_project WHERE path_with_namespace = 'linked/21'")
++        .update();
++    assertThat(task.taskType()).isEqualTo("SONAR_COLLECT");
++    assertThat(task.submit(21, project("unlinked/21"), AS_OF)).isEmpty();
++    Set<Long> first = task.submit(21, project("linked/21"), AS_OF);
++    assertThat(first).hasSize(1);
++    assertThat(task.submit(22, project("linked/21"), AS_OF)).isEqualTo(first);
++    assertThat(task.submit(22, project("linked/21"), AS_OF.plusSeconds(60))).isNotEqualTo(first);
++    assertThat(jdbc.sql("SELECT compatibility_fingerprint FROM analysis_task WHERE id = ?").param(first.iterator().next())
++        .query(String.class).single()).matches("sonar:\\d+:" + AS_OF.getEpochSecond());
++    assertThat(jdbc.sql("SELECT COUNT(*) FROM task_subscriber WHERE task_id = ?").param(first.iterator().next())
++        .query(Long.class).single()).isEqualTo(2);
++  }
++
++  @Test
++  void anUnsupportedCapabilityIsALimitationNotAFailure() throws Exception {
++    setUp("webservices-list.community.json", "linked/23", 23);
++    long id = task.submit(23, project("linked/23"), AS_OF).iterator().next();
++    Lease lease = engine.claimNext("w", Duration.ofMinutes(5)).orElseThrow();
++    assertThat(lease.taskId()).isEqualTo(id);
++    task.run(lease);
++    assertThat(state(id)).isEqualTo("SUCCEEDED {\"limitations\":1}");
++    assertThat(stub.count("/api/issues/search")).isEqualTo(1);
++  }
++
++  @Test
++  void aFullyCapableServerHasNoLimitations() throws Exception {
++    setUp("webservices-list.developer.json", "linked/24", 24);
++    long id = task.submit(24, project("linked/24"), AS_OF).iterator().next();
++    Lease lease = engine.claimNext("w", Duration.ofMinutes(5)).orElseThrow();
++    assertThat(lease.taskId()).isEqualTo(id);
++    task.run(lease);
++    assertThat(state(id)).isEqualTo("SUCCEEDED {\"limitations\":0}");
++  }
++
++  @Test
++  void anUnreachableServerFailsTheAttemptForRetry() throws Exception {
++    setUp("webservices-list.json", "linked/25", 25);
++    stub.status.put("/api/server/version", 500);
++    long id = task.submit(25, project("linked/25"), AS_OF).iterator().next();
++    Lease lease = engine.claimNext("w", Duration.ofMinutes(5)).orElseThrow();
++    assertThat(lease.taskId()).isEqualTo(id);
++    task.run(lease);
++    assertThat(state(id)).startsWith("RETRY_WAIT SonarQube request failed");
++  }
++}
+diff --git a/backend/smg-app/src/test/java/com/smg/orchestration/SchedulingWiringTest.java b/backend/smg-app/src/test/java/com/smg/orchestration/SchedulingWiringTest.java
+index 4eca823..168ed39 100644
+--- a/backend/smg-app/src/test/java/com/smg/orchestration/SchedulingWiringTest.java
++++ b/backend/smg-app/src/test/java/com/smg/orchestration/SchedulingWiringTest.java
+@@ -30,7 +30,7 @@ class SchedulingWiringTest {
+     Map<String, TaskHandler> handlers = ctx.getBeansOfType(TaskHandler.class);
+     assertThat(handlers.values()).extracting(TaskHandler::taskType)
+         .containsExactlyInAnyOrder(GitLabCollector.TASK_TYPE, com.smg.identity.AttributionTask.TASK_TYPE,
+-            com.smg.extract.ExtractionTask.TASK_TYPE, "GIT_FETCH_DIFF", com.smg.scoring.ScoringTask.TASK_TYPE);
++            com.smg.extract.ExtractionTask.TASK_TYPE, "GIT_FETCH_DIFF", com.smg.ingest.sonar.SonarCollectTask.TASK_TYPE, com.smg.scoring.ScoringTask.TASK_TYPE);
+     assertThat(ctx.getBean(TaskWorkers.class).isRunning()).isTrue();
+ 
+     long id = engine.create("wiring", "NO_SUCH_TYPE", 0, java.util.Set.of());
+diff --git a/backend/smg-app/src/test/java/com/smg/scoring/EvidenceApiTest.java b/backend/smg-app/src/test/java/com/smg/scoring/EvidenceApiTest.java
+new file mode 100644
+index 0000000..9e08092
+--- /dev/null
++++ b/backend/smg-app/src/test/java/com/smg/scoring/EvidenceApiTest.java
+@@ -0,0 +1,41 @@
++package com.smg.scoring;
++
++import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
++import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
++import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
++
++import org.junit.jupiter.api.Test;
++import org.springframework.beans.factory.annotation.Autowired;
++import org.springframework.boot.test.context.SpringBootTest;
++import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
++import org.springframework.test.context.ActiveProfiles;
++import org.springframework.test.web.servlet.MockMvc;
++import org.springframework.test.web.servlet.ResultActions;
++
++/** HTTP boundary of the evidence API: VIEW_ASSESSMENTS only, bounded paging. Creates no rows. */
++@SpringBootTest(classes = com.smg.app.SmgApplication.class)
++@AutoConfigureMockMvc
++@ActiveProfiles("test")
++class EvidenceApiTest {
++  @Autowired MockMvc mvc;
++
++  ResultActions fetch(String query, String permission) throws Exception {
++    return mvc.perform(get("/api/v1/competency-results/999999999/evidence" + query)
++        .with(user("t11-viewer").authorities(() -> permission)));
++  }
++
++  @Test
++  void needsViewAssessmentsAndAnUnknownResultIsNotFound() throws Exception {
++    mvc.perform(get("/api/v1/competency-results/1/evidence")).andExpect(status().isUnauthorized());
++    fetch("", "RUN_ASSESSMENT").andExpect(status().isForbidden());
++    fetch("", "VIEW_ASSESSMENTS").andExpect(status().isNotFound());
++    fetch("?page=0&size=200", "VIEW_ASSESSMENTS").andExpect(status().isNotFound());
++  }
++
++  @Test
++  void pagingIsBounded() throws Exception {
++    for (String bad : new String[] {"?page=-1", "?size=0", "?size=201"}) {
++      fetch(bad, "VIEW_ASSESSMENTS").andExpect(status().isBadRequest());
++    }
++  }
++}
+diff --git a/backend/smg-app/src/test/java/com/smg/scoring/EvidenceTest.java b/backend/smg-app/src/test/java/com/smg/scoring/EvidenceTest.java
+new file mode 100644
+index 0000000..8932d36
+--- /dev/null
++++ b/backend/smg-app/src/test/java/com/smg/scoring/EvidenceTest.java
+@@ -0,0 +1,121 @@
++package com.smg.scoring;
++
++import static org.assertj.core.api.Assertions.assertThat;
++import static org.assertj.core.api.Assertions.assertThatThrownBy;
++
++import com.smg.assessment.TestRuns;
++import com.smg.scoring.EvidenceController.Attribution;
++import com.smg.scoring.EvidenceController.Contribution;
++import com.smg.scoring.EvidenceController.Evidence;
++import com.smg.scoring.EvidenceController.Item;
++import com.smg.scoring.EvidenceController.Reference;
++import com.smg.scoring.EvidenceController.Validation;
++import java.util.List;
++import org.junit.jupiter.api.AfterEach;
++import org.junit.jupiter.api.Test;
++import org.springframework.web.server.ResponseStatusException;
++
++/** The evidence API: observations behind a score with exact references, attribution, validation and availability. */
++class EvidenceTest {
++  final ScoringDb db = new ScoringDb();
++  final EvidenceController controller = new EvidenceController(db.jdbc);
++  long sql;
++  long test;
++  long other;
++
++  @AfterEach
++  void close() {
++    db.close();
++  }
++
++  long score(long competency) {
++    return db.jdbc.sql("SELECT id FROM competency_score WHERE developer_id = ? AND competency_id = ?")
++        .params(db.ann, competency).query(Long.class).single();
++  }
++
++  void reference(long observation, String path, int from) {
++    db.insert("INSERT INTO evidence_reference (observation_id, source_system, project_ref, object_external_id, "
++        + "revision, path, line_from, line_to) VALUES (?, 'GITLAB', 'g/x', 'mr', 3, ?, ?, ?)", observation, path, from,
++        from + 4);
++  }
++
++  /** o1 (g/a) and o2 (g/b) feed competency C; an unmapped claim in g/a feeds nothing. Scored for ann. */
++  void scored() {
++    long m = db.methodology();
++    sql = db.observation(db.source(db.project1), "PARAMETERIZED_SQL", db.ann, 1, "VERIFIED");
++    test = db.observation(db.source(db.project2), "UNIT_TEST_ADDED", db.ann, 0.8, "PARTIALLY_SUPPORTED");
++    other = db.observation(db.source(db.project1), "LIBRARY_IMPORT", db.ann, 1, "VERIFIED");
++    reference(sql, "src/B.java", 20);
++    reference(sql, "src/A.java", 10);
++    reference(other, "src/Other.java", 1);
++    new ScoringTask(db.jdbc, db.txm, null, null, ScoringTaskTest.CLOCK).score(Methodology.load(db.jdbc, m),
++        TestRuns.scoped(db.jdbc, 7), ScoringTaskTest.T1);
++  }
++
++  @Test
++  void listsOnlyTheObservationsThatFedTheScoreWithTheirProvenance() {
++    scored();
++    long score = score(db.competencyC);
++    Evidence e = controller.evidence(score, 0, 50);
++    assertThat(e.scoreId()).isEqualTo(score);
++    assertThat(e.total()).isEqualTo(2);
++    assertThat(e.page()).isZero();
++    assertThat(e.size()).isEqualTo(50);
++    assertThat(e.rationale().path("technology").asString()).isEqualTo("JAVA");
++    assertThat(e.items()).extracting(Item::observationId).containsExactly(sql, test);
++    Item first = e.items().get(0);
++    assertThat(first.claimType()).isEqualTo("PARAMETERIZED_SQL");
++    assertThat(first.validation()).isEqualTo(new Validation("VERIFIED", "v1"));
++    assertThat(first.attribution()).isEqualTo(new Attribution(db.ann, "AUTHOR", 1.0));
++    assertThat(first.references()).containsExactly(new Reference("GITLAB", "g/x", "mr", 3, "src/A.java", 10, 14, true),
++        new Reference("GITLAB", "g/x", "mr", 3, "src/B.java", 20, 24, true));
++    assertThat(first.contributions()).containsExactly(new Contribution("C/A", 1.0));
++    Item second = e.items().get(1);
++    assertThat(second.validation()).isEqualTo(new Validation("PARTIALLY_SUPPORTED", "v1"));
++    assertThat(second.attribution().confidence()).isEqualTo(0.8);
++    assertThat(second.references()).isEmpty();
++    assertThat(second.contributions()).extracting(Contribution::indicator).containsExactly("C/B");
++  }
++
++  @Test
++  void aSourceWhoseProjectWentMissingKeepsItsReferenceFlaggedUnavailable() {
++    scored();
++    reference(test, "src/T.java", 1);
++    db.jdbc.sql("UPDATE gitlab_project SET status = 'MISSING' WHERE id = ?").param(db.project2).update();
++    List<Item> items = controller.evidence(score(db.competencyC), 0, 50).items();
++    assertThat(items.get(0).references()).extracting(Reference::sourceAvailable).containsExactly(true, true);
++    assertThat(items.get(1).references()).extracting(Reference::sourceAvailable, Reference::path)
++        .containsExactly(org.assertj.core.groups.Tuple.tuple(false, "src/T.java"));
++  }
++
++  @Test
++  void pagesOverObservationsAndAnEmptyPageStillReportsTheTotal() {
++    scored();
++    long score = score(db.competencyC);
++    Evidence one = controller.evidence(score, 1, 1);
++    assertThat(one.items()).extracting(Item::observationId).containsExactly(test);
++    assertThat(one.total()).isEqualTo(2);
++    Evidence beyond = controller.evidence(score, 2, 1);
++    assertThat(beyond.items()).isEmpty();
++    assertThat(beyond.total()).isEqualTo(2);
++    assertThat(beyond.page()).isEqualTo(2);
++    assertThat(controller.evidence(score, 1, 2).items()).isEmpty(); // the offset is page * size
++    assertThat(controller.evidence(score, 0, 2).items()).hasSize(2);
++  }
++
++  @Test
++  void aResultWithoutContributionsHasNoItems() {
++    scored();
++    db.jdbc.sql("UPDATE competency_score SET explanation_json = '{\"contributions\":[]}' WHERE id = ?")
++        .param(score(db.competencyC)).update();
++    Evidence e = controller.evidence(score(db.competencyC), 0, 50);
++    assertThat(e.items()).isEmpty();
++    assertThat(e.total()).isZero();
++  }
++
++  @Test
++  void anUnknownResultIsNotFound() {
++    assertThatThrownBy(() -> controller.evidence(999_999, 0, 50)).isInstanceOf(ResponseStatusException.class)
++        .hasMessageContaining("404");
++  }
++}
+diff --git a/backend/smg-app/src/test/java/com/smg/webhook/EvidenceSliceTest.java b/backend/smg-app/src/test/java/com/smg/webhook/EvidenceSliceTest.java
+new file mode 100644
+index 0000000..c6d3327
+--- /dev/null
++++ b/backend/smg-app/src/test/java/com/smg/webhook/EvidenceSliceTest.java
+@@ -0,0 +1,241 @@
++package com.smg.webhook;
++
++import static org.assertj.core.api.Assertions.assertThat;
++import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
++import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
++import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
++import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
++
++import com.sun.net.httpserver.HttpExchange;
++import com.sun.net.httpserver.HttpServer;
++import jakarta.servlet.http.Cookie;
++import java.io.IOException;
++import java.net.InetSocketAddress;
++import java.nio.charset.StandardCharsets;
++import java.nio.file.Files;
++import java.nio.file.Path;
++import java.time.Instant;
++import java.time.temporal.ChronoUnit;
++import java.util.concurrent.Executors;
++import java.util.function.Supplier;
++import org.junit.jupiter.api.AfterAll;
++import org.junit.jupiter.api.BeforeAll;
++import org.junit.jupiter.api.Test;
++import org.springframework.beans.factory.annotation.Autowired;
++import org.springframework.boot.test.context.SpringBootTest;
++import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
++import org.springframework.http.MediaType;
++import org.springframework.jdbc.core.simple.JdbcClient;
++import org.springframework.security.core.GrantedAuthority;
++import org.springframework.test.context.ActiveProfiles;
++import org.springframework.test.context.DynamicPropertyRegistry;
++import org.springframework.test.context.DynamicPropertySource;
++import org.springframework.test.web.servlet.MockMvc;
++import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
++import tools.jackson.databind.JsonNode;
++import tools.jackson.databind.json.JsonMapper;
++import tools.jackson.databind.node.ObjectNode;
++
++/**
++ * T11 evidence slice: a webhook push starts a targeted run; GitLab and Sonar collection, attribution, extraction,
++ * Qwen analysis and scoring run on the real workers against HTTP stubs; the evidence API then shows the accepted
++ * observation with exact provenance. Own database and context (workers on), so no shared-test rows are touched.
++ */
++@SpringBootTest(classes = com.smg.app.SmgApplication.class, properties = {
++    "spring.datasource.url=jdbc:h2:mem:t11-slice;MODE=Oracle;DB_CLOSE_DELAY=-1", "smg.worker.enabled=true",
++    "smg.sources.allow-plaintext-http=true", "smg.ai.qwen.allow-plaintext-http=true", "smg.ai.qwen.model=qwen-test"})
++@AutoConfigureMockMvc
++@ActiveProfiles("test")
++class EvidenceSliceTest {
++  static final JsonMapper JSON = JsonMapper.builder().build();
++  static final Path SONAR = Path.of("../../contracts/sonarqube");
++  static final String PATH = "src/main/java/Repo.java";
++  static final String DIFF = "@@ -1,2 +1,4 @@\n class Repo {\n+  String q = \"SELECT * FROM t WHERE id = ?\";\n"
++      + "+  void c() { }\n }";
++  static final long GITLAB_PROJECT = 15; // the push fixture's project id
++  static final long AUTHOR = 501;
++  static Stubs stubs;
++
++  /** One server: GitLab under /gl, SonarQube (Community: no pull requests) under /sq and Qwen. */
++  static final class Stubs implements AutoCloseable {
++    final HttpServer server;
++    volatile Supplier<String> qwen = () -> "{\"findings\":[]}";
++
++    Stubs() throws IOException {
++      server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
++      server.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
++      server.createContext("/", this::handle);
++      server.start();
++    }
++
++    String url() {
++      return "http://127.0.0.1:" + server.getAddress().getPort();
++    }
++
++    static String fixture(String name) throws IOException {
++      return Files.readString(SONAR.resolve(name));
++    }
++
++    private String reply(String path) throws IOException {
++      String when = Instant.now().minus(5, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS).toString();
++      return switch (path) {
++        case "/gl/api/v4/projects/15/merge_requests" -> "[{\"id\":5001,\"iid\":7,\"state\":\"opened\",\"created_at\":\""
++            + when + "\",\"updated_at\":\"" + when + "\",\"author\":{\"id\":" + AUTHOR
++            + ",\"username\":\"ann\",\"name\":\"Ann Dev\"}}]";
++        case "/gl/api/v4/projects/15/merge_requests/7/commits" ->
++            "[{\"id\":\"c0ffee\",\"author_name\":\"Ann Dev\",\"author_email\":\"ann@example.test\"}]";
++        case "/gl/api/v4/projects/15/merge_requests/7/changes" -> JSON.createObjectNode().set("changes",
++            JSON.createArrayNode().add(JSON.createObjectNode().put("old_path", PATH).put("new_path", PATH)
++                .put("diff", DIFF))).toString();
++        case "/gl/api/v4/projects/15/merge_requests/7/approvals" -> "{\"approved_by\":[]}";
++        case "/gl/api/v4/projects/15/merge_requests/7/discussions", "/gl/api/v4/projects/15/repository/commits",
++            "/gl/api/v4/projects/15/pipelines" -> "[]";
++        case "/sq/api/server/version" -> fixture("server-version.txt");
++        case "/sq/api/webservices/list" -> fixture("webservices-list.community.json");
++        case "/sq/api/measures/component" -> fixture("measures-component.json");
++        case "/sq/api/issues/search" -> fixture("issues-search.json");
++        case "/sq/api/project_branches/list" -> fixture("project-branches-list.json");
++        case "/v1/chat/completions" -> JSON.createObjectNode().put("id", "chatcmpl-1").set("choices",
++            JSON.createArrayNode().add(JSON.createObjectNode().set("message", JSON.createObjectNode()
++                .put("role", "assistant").put("content", qwen.get())).put("finish_reason", "stop")))
++            .toString().replaceFirst("\\}$", ",\"usage\":{\"prompt_tokens\":1,\"completion_tokens\":1}}");
++        default -> null;
++      };
++    }
++
++    private void handle(HttpExchange ex) throws IOException {
++      ex.getRequestBody().readAllBytes();
++      String body = reply(ex.getRequestURI().getPath());
++      byte[] bytes = (body == null ? "{}" : body).getBytes(StandardCharsets.UTF_8);
++      ex.getResponseHeaders().add("Content-Type", "application/json");
++      ex.sendResponseHeaders(body == null ? 404 : 200, bytes.length);
++      ex.getResponseBody().write(bytes);
++      ex.close();
++    }
++
++    @Override
++    public void close() {
++      server.stop(0);
++    }
++  }
++
++  @BeforeAll
++  static void start() throws IOException {
++    stubs = new Stubs();
++  }
++
++  @AfterAll
++  static void stop() {
++    stubs.close();
++  }
++
++  @DynamicPropertySource
++  static void qwen(DynamicPropertyRegistry registry) throws IOException {
++    start();
++    registry.add("smg.ai.qwen.base-url", stubs::url);
++  }
++
++  @Autowired MockMvc mvc;
++  @Autowired JdbcClient jdbc;
++  @Autowired WebhookSecrets secrets;
++  @Autowired WebhookDrain drain;
++
++  static MockHttpServletRequestBuilder as(MockHttpServletRequestBuilder b, String permission) {
++    return b.with(user("admin").authorities((GrantedAuthority) () -> permission)).cookie(new Cookie("XSRF-TOKEN", "t"))
++        .header("X-XSRF-TOKEN", "t").contentType(MediaType.APPLICATION_JSON);
++  }
++
++  long source(String kind, String url) throws Exception {
++    String loc = mvc.perform(as(post("/api/v1/credentials"), "MANAGE_SOURCES")
++        .content("{\"alias\":\"slice-" + kind + "\",\"secret\":\"token-" + kind + "\"}")).andExpect(status().isCreated())
++        .andReturn().getResponse().getHeader("Location");
++    String credential = loc.substring(loc.lastIndexOf('/') + 1);
++    loc = mvc.perform(as(post("/api/v1/sources"), "MANAGE_SOURCES").content("{\"kind\":\"" + kind + "\",\"name\":\"slice-"
++        + kind + "\",\"baseUrl\":\"" + url + "\",\"credentialAliasId\":" + credential + ",\"secret\":\"token-" + kind
++        + "\",\"enabled\":true}"))
++        .andExpect(status().isCreated()).andReturn().getResponse().getHeader("Location");
++    return Long.parseLong(loc.substring(loc.lastIndexOf('/') + 1));
++  }
++
++  long count(String sql, Object... params) {
++    return jdbc.sql(sql).params(params).query(Long.class).single();
++  }
++
++  /** Waits (bounded) until the run's work is finished; the assertions below are on the final state only. */
++  void awaitQuiet() throws InterruptedException {
++    String open = "SELECT COUNT(*) FROM analysis_task WHERE state NOT IN ('SUCCEEDED', 'FAILED_TERMINAL', 'QUARANTINED', "
++        + "'CANCELED')";
++    for (int i = 0; i < 600 && (count(open) > 0 || count("SELECT COUNT(*) FROM analysis_task WHERE task_type = 'SCORE'") == 0); i++) {
++      Thread.sleep(200);
++    }
++  }
++
++  @Test
++  void aWebhookPushYieldsAcceptedEvidenceWithExactProvenance() throws Exception {
++    jdbc.sql("INSERT INTO app_user (username, display_name, password_hash) VALUES ('slice-op', 'op', 'x')").update();
++    long gitlab = source("GITLAB", stubs.url() + "/gl");
++    long sonar = source("SONARQUBE", stubs.url() + "/sq");
++    secrets.set(gitlab, WebhookFixtures.SECRET, "admin");
++    jdbc.sql("INSERT INTO gitlab_project (endpoint_id, gitlab_project_id, path_with_namespace, status) "
++        + "VALUES (?, ?, 'slice/app', 'ACTIVE')").params(gitlab, GITLAB_PROJECT).update();
++    jdbc.sql("INSERT INTO sonar_project_link (endpoint_id, gitlab_project_ref, sonar_project_key, created_by) "
++        + "VALUES (?, 'slice/app', 'slice:app', (SELECT id FROM app_user WHERE username = 'slice-op'))").params(sonar).update();
++    // the pilot taxonomy and methodology (V11, V18) are DRAFT: activate them for this database
++    jdbc.sql("UPDATE taxonomy_version SET status = 'ACTIVE', active_slot = 1, activated_at = CURRENT_TIMESTAMP, "
++        + "approved_by = (SELECT id FROM app_user WHERE username = 'slice-op') WHERE status = 'DRAFT'").update();
++    jdbc.sql("UPDATE methodology_version SET status = 'ACTIVE', active_slot = 1, activated_at = CURRENT_TIMESTAMP "
++        + "WHERE status = 'DRAFT'").update();
++    stubs.qwen = () -> {
++      long version = count("SELECT v.id FROM source_object_version v JOIN source_object o ON o.id = v.source_object_id "
++          + "WHERE o.object_type = 'MERGE_REQUEST'");
++      long developer = count("SELECT id FROM developer WHERE gitlab_user_id = ?", AUTHOR);
++      long competency = count("SELECT c.id FROM competency c WHERE c.code = 'JAVA_SPRING_BOOT_ENGINEERING'");
++      long taxonomy = count("SELECT taxonomy_version_id FROM competency WHERE id = ?", competency);
++      ObjectNode finding = JSON.createObjectNode().put("objectVersionId", version).put("path", PATH).put("lineFrom", 1)
++          .put("lineTo", 2).put("developerId", developer).put("contributionType", "AUTHOR")
++          .put("technology", "language:java").put("competencyId", competency).put("taxonomyVersionId", taxonomy)
++          .put("claimType", "PARAMETERIZED_SQL").put("action", "Binds the id as a JDBC placeholder")
++          .put("complexityRationale", "simple").put("corroboration", "language:java").put("confidence", 0.8)
++          .put("limitations", "");
++      return JSON.createObjectNode().set("findings", JSON.createArrayNode().add(finding)).toString();
++    };
++
++    mvc.perform(WebhookFixtures.delivery(gitlab, "push", WebhookFixtures.SECRET)).andExpect(status().isAccepted());
++    assertThat(drain.drain()).isEqualTo(1);
++    awaitQuiet();
++
++    // Sonar was collected in the run chain; the Community server has no pull requests: a limitation, not a failure
++    assertThat(jdbc.sql("SELECT state || ' ' || COALESCE(result_json, last_error) FROM analysis_task WHERE task_type = 'SONAR_COLLECT'")
++        .query(String.class).list()).containsExactly("SUCCEEDED {\"limitations\":1}");
++    assertThat(jdbc.sql("SELECT evidence || ' ' || status FROM sonar_coverage WHERE project_key = 'slice:app' "
++        + "ORDER BY evidence").query(String.class).list()).containsExactly("BRANCHES AVAILABLE", "ISSUES AVAILABLE",
++        "MEASURES AVAILABLE", "PULL_REQUESTS UNAVAILABLE");
++    // attribution: the MR author and the Sonar issue's SCM author
++    assertThat(jdbc.sql("SELECT o.object_type || ' ' || l.role FROM contribution_link l JOIN source_object_version v "
++        + "ON v.id = l.object_version_id JOIN source_object o ON o.id = v.source_object_id "
++        + "WHERE o.object_type IN ('MERGE_REQUEST', 'SONAR_ISSUE') ORDER BY 1").query(String.class).list())
++        .containsExactly("MERGE_REQUEST AUTHOR", "SONAR_ISSUE SONAR_AUTHOR");
++    assertThat(count("SELECT COUNT(*) FROM technical_observation")).isOne();
++    assertThat(jdbc.sql("SELECT outcome FROM claim_validation").query(String.class).list()).containsExactly("VERIFIED");
++
++    long score = count("SELECT s.id FROM competency_score s JOIN competency c ON c.id = s.competency_id "
++        + "WHERE c.code = 'JAVA_SPRING_BOOT_ENGINEERING'");
++    long developer = count("SELECT id FROM developer WHERE gitlab_user_id = ?", AUTHOR);
++    JsonNode evidence = JSON.readTree(mvc.perform(as(get("/api/v1/competency-results/" + score + "/evidence"),
++        "VIEW_ASSESSMENTS")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
++    assertThat(evidence.path("total").asLong()).isOne();
++    JsonNode item = evidence.path("items").path(0);
++    assertThat(item.path("claimType").asString()).isEqualTo("PARAMETERIZED_SQL");
++    assertThat(item.path("validation").path("outcome").asString()).isEqualTo("VERIFIED");
++    assertThat(item.path("attribution").path("developerId").asLong()).isEqualTo(developer);
++    assertThat(item.path("attribution").path("role").asString()).isEqualTo("AUTHOR");
++    JsonNode ref = item.path("references").path(0);
++    assertThat(ref.path("system").asString()).isEqualTo("GITLAB");
++    assertThat(ref.path("path").asString()).isEqualTo(PATH);
++    assertThat(ref.path("lineFrom").asInt()).isEqualTo(1);
++    assertThat(ref.path("lineTo").asInt()).isEqualTo(2);
++    assertThat(ref.path("revision").asInt()).isEqualTo(1);
++    assertThat(ref.path("sourceAvailable").asBoolean()).isTrue();
++    assertThat(evidence.toString()).doesNotContain("SELECT * FROM t"); // references only, never source text
++  }
++}
+diff --git a/docs/execution/reports/T11.md b/docs/execution/reports/T11.md
+new file mode 100644
+index 0000000..f66cadf
+--- /dev/null
++++ b/docs/execution/reports/T11.md
+@@ -0,0 +1,13 @@
++# T11 report
++- Task: T11 Evidence vertical slice. Parent: P2. Status: DONE (pending lead gate)
++- Progress: 100%. Commit: code at c12b8b2 on task/T11 (report commit follows it).
++- Tests: `mvn -q -B test -pl backend/smg-app -am` ran once: 953 tests, 1 failure (SchedulingWiringTest, handler list lacked SONAR_COLLECT); fixed, re-ran that class with EvidenceTest, EvidenceApiTest, IdentityApiTest and AssessmentApiTest: all pass. Not re-run in full after the fix.
++- PIT (RunService, SonarCollectTask, EvidenceController, package-scoped): 92/92 killed, strength 100%.
++- JaCoCo: 0 missed lines and branches for those classes.
++- Acceptance 3/3:
++  1. `SonarCollectTask` (SONAR_COLLECT) is in `submitChain` before attribution, one task per linked frozen project, shared by as-of. Unsupported capabilities become coverage limitations (result `limitations`); an unreachable server retries. The manual endpoint is unchanged.
++  2. `GET /api/v1/competency-results/{scoreId}/evidence?page=&size=` (VIEW_ASSESSMENTS, size 1..200): observations, validation, references (no source text), attribution, contributions, rationale. `sourceAvailable=false` when the project is MISSING. `api/openapi.json` regenerated.
++  3. `EvidenceSliceTest`: push webhook, run, GitLab and Sonar stubs, attribution (AUTHOR and SONAR_AUTHOR), extraction, Qwen stub, VERIFIED observation, score, evidence API with path, lines 1-2, revision 1. The Sonar PULL_REQUESTS limitation is asserted.
++- Blockers: none. No migration (V25 unused); publication untouched.
++- New task requests: none. Notes: Sonar collection is cursor-based, so the run window does not bound it. Deleted or revoked Sonar sources are not tracked (only GitLab project MISSING). New tests use isolated H2 contexts, not the shared DB.
++- Next action: lead gate. Last update: 2026-12-01.
