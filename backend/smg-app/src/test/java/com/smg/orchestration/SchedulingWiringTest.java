@@ -28,7 +28,8 @@ class SchedulingWiringTest {
   @Test
   void gitlabIsRegisteredAndWorkersRunAndTheCronIsOnlyActiveWhenConfigured() throws Exception {
     Map<String, TaskHandler> handlers = ctx.getBeansOfType(TaskHandler.class);
-    assertThat(handlers.values()).extracting(TaskHandler::taskType).containsExactly(GitLabCollector.TASK_TYPE);
+    assertThat(handlers.values()).extracting(TaskHandler::taskType)
+        .containsExactlyInAnyOrder(GitLabCollector.TASK_TYPE, com.smg.identity.AttributionTask.TASK_TYPE);
     assertThat(ctx.getBean(TaskWorkers.class).isRunning()).isTrue();
 
     long id = engine.create("wiring", "NO_SUCH_TYPE", 0, java.util.Set.of());

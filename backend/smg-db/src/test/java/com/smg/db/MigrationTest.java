@@ -79,12 +79,12 @@ class MigrationTest {
     }
     tables.remove("FLYWAY_SCHEMA_HISTORY");
     assertEquals(List.of("ANALYSIS_TASK", "API_SLOT_LEASE", "APP_PERMISSION", "APP_ROLE", "APP_ROLE_PERMISSION", "APP_USER", "APP_USER_ROLE",
-        "AUDIT_EVENT", "COLLECTION_BATCH", "COLLECTION_COVERAGE", "COMPETENCY", "COMPETENCY_INDICATOR",
-        "CREDENTIAL_ALIAS", "EXECUTION_DOMAIN", "GITLAB_PROJECT", "MODEL_CONFIG_VERSION", "ROLE_TARGET", "RUN_CONTROL",
+        "ATTRIBUTION_STATE", "AUDIT_EVENT", "COLLECTION_BATCH", "COLLECTION_COVERAGE", "COMPETENCY", "COMPETENCY_INDICATOR",
+        "CONTRIBUTION_LINK", "CREDENTIAL_ALIAS", "DEVELOPER", "DEVELOPER_ALIAS", "EXECUTION_DOMAIN", "GITLAB_PROJECT", "MODEL_CONFIG_VERSION", "ROLE_TARGET", "RUN_CONTROL",
         "SCHEDULER_LOCK", "SKILL_CANDIDATE", "SONAR_CAPABILITY", "SONAR_COVERAGE", "SONAR_CURSOR",
         "SONAR_PROJECT_LINK", "SOURCE_ENDPOINT", "SOURCE_OBJECT", "SOURCE_OBJECT_VERSION", "SOURCE_SYNC_CURSOR",
         "SPRING_SESSION", "SPRING_SESSION_ATTRIBUTES", "TASK_ATTEMPT", "TASK_DEPENDENCY", "TASK_SUBSCRIBER",
-        "TAXONOMY_VERSION", "TECHNOLOGY"), tables.stream().sorted().toList());
+        "TAXONOMY_VERSION", "TEAM", "TEAM_MEMBER", "TECHNOLOGY"), tables.stream().sorted().toList());
   }
 
   /** D-03: the pilot taxonomy (Java/Spring Boot, Angular, Oracle SQL) is seeded as an EXPERIMENTAL DRAFT, never ACTIVE. */
@@ -243,6 +243,82 @@ class MigrationTest {
         assertTrue(rs.next());
         assertEquals(0, rs.getInt(1));
       }
+      c.rollback();
+    }
+  }
+
+  /** T10 (V12): one profile per GitLab user, at most one VERIFIED owner per alias value, immutable link shape. */
+  @Test
+  void identityTablesEnforceTheirRules() throws SQLException {
+    try (Connection c = connect(); Statement s = c.createStatement()) {
+      s.executeUpdate("INSERT INTO source_endpoint (id, kind, name, base_url) VALUES (900001, 'GITLAB', 'gl', 'https://gl')");
+      s.executeUpdate("INSERT INTO developer (id, endpoint_id, gitlab_user_id, username, display_name) "
+          + "VALUES (900001, 900001, 1, 'a', 'A')");
+      s.executeUpdate("INSERT INTO developer (id, endpoint_id, gitlab_user_id, username, display_name) "
+          + "VALUES (900002, 900001, 2, 'b', 'B')");
+      s.executeUpdate("INSERT INTO developer_alias (developer_id, alias_type, alias_value, verification, verified_key, basis) "
+          + "VALUES (900001, 'EMAIL', 'a@x', 'VERIFIED', 'EMAIL:a@x', 'GITLAB_PROFILE')");
+      s.executeUpdate("INSERT INTO developer_alias (developer_id, alias_type, alias_value, verification, basis) "
+          + "VALUES (NULL, 'EMAIL', 'n@x', 'UNVERIFIED', 'SIGHTING')");
+      s.executeUpdate("INSERT INTO team (id, name) VALUES (900001, 't')");
+      s.executeUpdate("INSERT INTO team_member (team_id, developer_id, valid_from) VALUES (900001, 900001, DATE '2026-01-01')");
+      for (String sql : List.of(
+          "INSERT INTO developer (endpoint_id, gitlab_user_id, username, display_name) VALUES (900001, 1, 'dup', 'D')",
+          "INSERT INTO developer (endpoint_id, gitlab_user_id, username, display_name, status) VALUES (900001, 3, 'c', 'C', 'MERGED')",
+          "UPDATE developer SET status = 'MERGED', merged_into_id = 900001 WHERE id = 900001",
+          "INSERT INTO developer_alias (developer_id, alias_type, alias_value, verification, verified_key, basis) "
+              + "VALUES (900002, 'EMAIL', 'a@x', 'VERIFIED', 'EMAIL:a@x', 'MANUAL')",
+          "INSERT INTO developer_alias (developer_id, alias_type, alias_value, verification, basis) "
+              + "VALUES (NULL, 'EMAIL', 'v@x', 'VERIFIED', 'MANUAL')",
+          "INSERT INTO developer_alias (developer_id, alias_type, alias_value, verification, verified_key, basis) "
+              + "VALUES (900002, 'EMAIL', 'u@x', 'UNVERIFIED', 'EMAIL:u@x', 'MANUAL')",
+          "INSERT INTO developer_alias (developer_id, alias_type, alias_value, verification, basis) "
+              + "VALUES (900002, 'NAME', 'b', 'UNVERIFIED', 'MANUAL')",
+          "INSERT INTO developer_alias (developer_id, alias_type, alias_value, verification, basis) "
+              + "VALUES (900002, 'EMAIL', 'b@x', 'MAYBE', 'MANUAL')",
+          "INSERT INTO developer_alias (developer_id, alias_type, alias_value, verification, basis) "
+              + "VALUES (900001, 'EMAIL', 'a@x', 'UNVERIFIED', 'GUESS')",
+          "INSERT INTO team (name) VALUES ('t')",
+          "INSERT INTO team_member (team_id, developer_id, valid_from) VALUES (900001, 900001, DATE '2026-01-01')",
+          "INSERT INTO team_member (team_id, developer_id, valid_from, valid_to) VALUES (900001, 900002, DATE '2026-01-01', DATE '2026-01-01')",
+          "INSERT INTO contribution_link (object_version_id, developer_id, actor_key, role, provenance, confidence) "
+              + "VALUES (424242, 900001, 'DEV:900001', 'AUTHOR', 'GITLAB_USER', 1)",
+          "INSERT INTO attribution_state (object_version_id, link_count) VALUES (424242, 0)")) {
+        SQLException e = assertThrows(SQLException.class, () -> s.executeUpdate(sql), sql);
+        assertTrue(e.getSQLState().startsWith("23"), e.getSQLState() + " " + sql);
+      }
+      c.rollback();
+    }
+  }
+
+  /** contribution_link CHECKs need a real version row. */
+  @ParameterizedTest
+  @ValueSource(strings = {
+      "VALUES (1, 900001, 'DEV:900002', 'AUTHOR', 'GITLAB_USER', 1)",
+      "VALUES (1, NULL, 'DEV:900001', 'AUTHOR', 'GITLAB_USER', 1)",
+      "VALUES (1, 900001, 'DEV:900001', 'OWNER', 'GITLAB_USER', 1)",
+      "VALUES (1, 900001, 'DEV:900001', 'AUTHOR', 'GUESS', 1)",
+      "VALUES (1, 900001, 'DEV:900001', 'AUTHOR', 'GITLAB_USER', 0)",
+      "VALUES (1, NULL, 'EMAIL:a@x', 'AUTHOR', 'COMMIT_METADATA', 1.5)"})
+  void contributionLinkChecks(String values) throws SQLException {
+    try (Connection c = connect(); Statement s = c.createStatement()) {
+      s.executeUpdate("INSERT INTO source_endpoint (id, kind, name, base_url) VALUES (900001, 'GITLAB', 'gl', 'https://gl')");
+      s.executeUpdate("INSERT INTO gitlab_project (id, endpoint_id, gitlab_project_id, path_with_namespace, status) "
+          + "VALUES (900001, 900001, 1, 'g/p', 'ACTIVE')");
+      s.executeUpdate("INSERT INTO source_sync_cursor (id, endpoint_id, project_id, cursor_type) VALUES (900001, 900001, 900001, 'COMMIT')");
+      s.executeUpdate("INSERT INTO collection_batch (id, cursor_id, object_count, started_at, finished_at) "
+          + "VALUES (900001, 900001, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)");
+      s.executeUpdate("INSERT INTO source_object (id, endpoint_id, project_id, object_type, external_id) "
+          + "VALUES (900001, 900001, 900001, 'COMMIT', 'c')");
+      s.executeUpdate("INSERT INTO source_object_version (id, source_object_id, revision, content_fingerprint, event_time, "
+          + "updated_time, batch_id, payload_json) VALUES (1, 900001, 1, 'f', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 900001, '{}')");
+      s.executeUpdate("INSERT INTO developer (id, endpoint_id, gitlab_user_id, username, display_name) "
+          + "VALUES (900001, 900001, 1, 'a', 'A')");
+      s.executeUpdate("INSERT INTO contribution_link (object_version_id, developer_id, actor_key, role, provenance, confidence) "
+          + "VALUES (1, NULL, 'EMAIL:ok@x', 'AUTHOR', 'COMMIT_METADATA', 0.9)");
+      SQLException e = assertThrows(SQLException.class, () -> s.executeUpdate("INSERT INTO contribution_link "
+          + "(object_version_id, developer_id, actor_key, role, provenance, confidence) " + values));
+      assertTrue(e.getSQLState().startsWith("23") || e.getSQLState().startsWith("22"), e.getSQLState() + " " + values);
       c.rollback();
     }
   }
