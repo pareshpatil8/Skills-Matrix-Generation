@@ -5,6 +5,7 @@ import com.smg.orchestration.Lease;
 import com.smg.orchestration.TaskEngine;
 import com.smg.orchestration.TaskHandler;
 import com.smg.orchestration.TaskSpec;
+import com.smg.publication.Publication;
 import com.smg.scoring.Methodology.Rule;
 import com.smg.scoring.Scorer.Contribution;
 import com.smg.scoring.Scorer.Result;
@@ -15,6 +16,7 @@ import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -31,8 +33,8 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * SCORE: one task per run and methodology, over the run's frozen scope and window (T23).
  * It waits until the run's other work (collection to analysis) is finished. Maps the scope's scoring-input observations to indicators, then
- * writes contributions, sufficiency results and scores and completes the task (its progress_event) in ONE transaction
- * (data-model transaction 5). It reads stored observations only and never calls Qwen (invariant 17).
+ * writes contributions, sufficiency results and scores, completes the task (its progress_event) and publishes the run
+ * ({@link Publication}) in ONE transaction (data-model transactions 5 and 6). It reads stored observations only and never calls Qwen (invariant 17).
  */
 @Component
 public class ScoringTask implements TaskHandler {
@@ -73,13 +75,16 @@ public class ScoringTask implements TaskHandler {
   private final TransactionTemplate tx;
   private final TaskEngine engine;
   private final JobService jobs;
+  private final Publication publication;
   private final Clock clock;
 
-  ScoringTask(JdbcClient jdbc, PlatformTransactionManager txManager, TaskEngine engine, JobService jobs, Clock clock) {
+  ScoringTask(JdbcClient jdbc, PlatformTransactionManager txManager, TaskEngine engine, JobService jobs,
+      Publication publication, Clock clock) {
     this.jdbc = jdbc;
     this.tx = new TransactionTemplate(txManager);
     this.engine = engine;
     this.jobs = jobs;
+    this.publication = publication;
     this.clock = clock;
   }
 
@@ -109,9 +114,11 @@ public class ScoringTask implements TaskHandler {
     Methodology m = Methodology.load(jdbc, Long.parseLong(key[2]));
     engine.start(lease);
     engine.beginValidation(lease);
+    OffsetDateTime asOf = OffsetDateTime.now(clock).truncatedTo(ChronoUnit.MICROS); // as stored, for publication
     tx.executeWithoutResult(s -> {
-      int[] counts = score(m, run, OffsetDateTime.now(clock));
+      int[] counts = score(m, run, asOf);
       engine.complete(lease, "{\"scores\":" + counts[0] + ",\"insufficient\":" + counts[1] + "}");
+      publication.publish(run, m.id(), asOf); // after complete: the run state counts this task as SUCCEEDED
     });
   }
 

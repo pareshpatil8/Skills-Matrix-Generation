@@ -38,7 +38,7 @@ class MethodologyServiceTest {
   final TaskEngine engine = EngineFixture.engine(db.ds, Clock.systemUTC());
   final AuditService audit = mock(AuditService.class);
   final JobService jobs = new JobService(db.ds, db.txm, engine, mock(AuditService.class));
-  final ScoringTask scoring = new ScoringTask(db.jdbc, db.txm, engine, jobs, ScoringTaskTest.CLOCK);
+  final ScoringTask scoring = new ScoringTask(db.jdbc, db.txm, engine, jobs, mock(com.smg.publication.Publication.class), ScoringTaskTest.CLOCK);
   final RunService runs = TestRuns.rescoreOnly(db.jdbc, db.txm, audit, scoring, ScoringTaskTest.CLOCK);
   final MethodologyService service = new MethodologyService(db.jdbc, db.txm, audit, scoring, runs,
       ScoringTaskTest.CLOCK);

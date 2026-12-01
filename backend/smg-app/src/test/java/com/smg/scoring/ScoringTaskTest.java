@@ -3,10 +3,12 @@ package com.smg.scoring;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.verify;
 
 import com.smg.assessment.TestRuns;
 import com.smg.audit.AuditService;
@@ -15,6 +17,7 @@ import com.smg.orchestration.JobService;
 import com.smg.orchestration.Lease;
 import com.smg.orchestration.TaskEngine;
 import com.smg.orchestration.TaskSpec;
+import com.smg.publication.Publication;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
@@ -35,7 +38,8 @@ class ScoringTaskTest {
   final ScoringDb db = new ScoringDb();
   final TaskEngine engine = EngineFixture.engine(db.ds, Clock.systemUTC());
   final JobService jobs = new JobService(db.ds, db.txm, engine, mock(AuditService.class));
-  final ScoringTask task = new ScoringTask(db.jdbc, db.txm, engine, jobs, CLOCK);
+  final Publication publication = mock(Publication.class);
+  final ScoringTask task = new ScoringTask(db.jdbc, db.txm, engine, jobs, publication, CLOCK);
 
   @AfterEach
   void close() {
@@ -68,6 +72,7 @@ class ScoringTaskTest {
     task.run(lease);
     assertThat(db.jdbc.sql("SELECT state || ' ' || result_json FROM analysis_task WHERE id = ?").param(lease.taskId())
         .query(String.class).single()).isEqualTo("SUCCEEDED {\"scores\":4,\"insufficient\":3}");
+    verify(publication).publish(7, m, T1);
     assertThat(db.jdbc.sql("SELECT COUNT(*) FROM progress_event WHERE run_id = 7 AND state_json LIKE "
         + "'%SUCCEEDED%'").query(Long.class).single()).isOne();
     assertThat(scores()).containsExactly("ann C test-7 " + m + " 3.75 VERIFIED", "ann D test-7 " + m + " NULL INSUFFICIENT",
@@ -117,7 +122,7 @@ class ScoringTaskTest {
     long m = db.methodology();
     evidence();
     Clock later = Clock.offset(CLOCK, Duration.ofDays(5 * 365));
-    ScoringTask agedTask = new ScoringTask(db.jdbc, db.txm, engine, jobs, later);
+    ScoringTask agedTask = new ScoringTask(db.jdbc, db.txm, engine, jobs, publication, later);
     task.submit(TestRuns.scoped(db.jdbc, 7), m, Set.of());
     task.run(engine.claimNext("w", Duration.ofMinutes(5)).orElseThrow());
     agedTask.submit(TestRuns.scoped(db.jdbc, 8), m, Set.of());
@@ -284,7 +289,7 @@ class ScoringTaskTest {
   void aFailureBeforeCommitLeavesNoScoringRows() {
     TaskEngine failing = spy(engine);
     doThrow(new IllegalStateException("boom")).when(failing).complete(any(), anyString());
-    ScoringTask t = new ScoringTask(db.jdbc, db.txm, failing, jobs, CLOCK);
+    ScoringTask t = new ScoringTask(db.jdbc, db.txm, failing, jobs, publication, CLOCK);
     long m = db.methodology();
     evidence();
     t.submit(TestRuns.scoped(db.jdbc, 7), m, Set.of());
@@ -294,6 +299,42 @@ class ScoringTaskTest {
         "competency_score")) {
       assertThat(db.count(table)).as(table).isZero();
     }
+  }
+
+  /** CR-08: SCORE has no task dependency, so it still scores when a collection failed and orphaned extraction. */
+  @Test
+  void scoringRunsOnceTheRunsOtherWorkIsTerminalEvenWhenItFailed() {
+    long m = db.methodology();
+    evidence();
+    long run = TestRuns.scoped(db.jdbc, 7);
+    long collect = jobs.submitOrAttach(run, new TaskSpec("COLLECT", "c", 1, Set.of())).taskId();
+    long extract = jobs.submitOrAttach(run, new TaskSpec("EXTRACT", "e", 1, Set.of(collect))).taskId();
+    task.submit(run, m, Set.of());
+    Lease c = engine.claimNext("w", Duration.ofMinutes(5)).orElseThrow();
+    assertThat(c.taskId()).isEqualTo(collect);
+    engine.fail(c, "source down", false);
+    assertThat(db.jdbc.sql("SELECT state FROM analysis_task WHERE id = ?").param(extract).query(String.class).single())
+        .isEqualTo("FAILED_TERMINAL");
+    Lease score = engine.claimNext("w", Duration.ofMinutes(5)).orElseThrow();
+    task.run(score);
+    assertThat(db.jdbc.sql("SELECT state FROM analysis_task WHERE id = ?").param(score.taskId()).query(String.class)
+        .single()).isEqualTo("SUCCEEDED");
+    assertThat(db.count("competency_score")).isEqualTo(4);
+    verify(publication).publish(7, m, T1);
+  }
+
+  /** Publication shares the SCORE transaction: if it fails, scores and the task completion roll back. */
+  @Test
+  void aFailedPublicationRollsBackTheScores() {
+    long m = db.methodology();
+    evidence();
+    task.submit(TestRuns.scoped(db.jdbc, 7), m, Set.of());
+    doThrow(new IllegalStateException("publish")).when(publication).publish(anyLong(), anyLong(), any());
+    Lease lease = engine.claimNext("w", Duration.ofMinutes(5)).orElseThrow();
+    assertThatThrownBy(() -> task.run(lease)).hasMessage("publish");
+    assertThat(db.count("competency_score")).isZero();
+    assertThat(db.jdbc.sql("SELECT state FROM analysis_task WHERE id = ?").param(lease.taskId()).query(String.class)
+        .single()).isNotEqualTo("SUCCEEDED");
   }
 
   @Test

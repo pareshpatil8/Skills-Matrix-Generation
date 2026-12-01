@@ -51,12 +51,6 @@ public class RunService {
       Set<Long> projects) {
   }
 
-  private record TaskRow(String state, String deferredReason, String subscription) {
-    boolean finished() {
-      return Set.of("SUCCEEDED", "FAILED_TERMINAL", "QUARANTINED", "CANCELED").contains(state);
-    }
-  }
-
   private final JdbcClient jdbc;
   private final TransactionTemplate tx;
   private final AuditService audit;
@@ -130,36 +124,9 @@ public class RunService {
     return id;
   }
 
-  /** Derives the run's execution state from its tasks, stores and returns it. */
+  /** Derives the run's execution state from its tasks (CR-08, {@link RunStates}), stores and returns it. */
   public String state(long runId) {
-    List<TaskRow> rows = jdbc.sql("SELECT t.state, t.deferred_reason, s.status AS subscription FROM task_subscriber s "
-        + "JOIN analysis_task t ON t.id = s.task_id WHERE s.run_id = ?").param(runId).query(TaskRow.class).list();
-    String state = derive(rows);
-    if (jdbc.sql("UPDATE assessment_run SET execution_state = ? WHERE id = ?").params(state, runId).update() == 0) {
-      throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown run");
-    }
-    return state;
-  }
-
-  static String derive(List<TaskRow> rows) {
-    if (rows.isEmpty()) {
-      return "QUEUED";
-    }
-    List<TaskRow> live = rows.stream().filter(r -> r.subscription().equals("ACTIVE")).toList();
-    if (live.isEmpty()) {
-      return "CANCELLED";
-    }
-    List<TaskRow> open = live.stream().filter(r -> !r.finished()).toList();
-    if (!open.isEmpty()) {
-      if (open.stream().allMatch(r -> r.deferredReason() != null && r.state().equals("RETRY_WAIT"))) {
-        return "WAITING_EXTERNAL";
-      }
-      boolean untouched = open.size() == live.size()
-          && open.stream().allMatch(r -> r.state().equals("PENDING") || r.state().equals("READY"));
-      return untouched ? "QUEUED" : "RUNNING";
-    }
-    long ok = live.stream().filter(r -> r.state().equals("SUCCEEDED")).count();
-    return ok == live.size() ? "SUCCEEDED" : ok > 0 ? "SUCCEEDED_WITH_LIMITATIONS" : "FAILED";
+    return RunStates.of(jdbc, runId).state();
   }
 
   /**
@@ -255,9 +222,10 @@ public class RunService {
       collection.add(collector.submit(run.id(), p, window, run.cutoff().toInstant()));
       collection.addAll(sonar.submit(run.id(), p, run.cutoff().toInstant())); // before attribution: SONAR_AUTHOR links
     }
-    long extract = extraction.submit(run.id(), Set.of(attribution.submit(run.id(), collection)));
+    extraction.submit(run.id(), Set.of(attribution.submit(run.id(), collection)));
     if (run.methodology() != null) {
-      scoring.submit(run.id(), run.methodology(), Set.of(extract));
+      // No task dependency: SCORE waits until every other task of the run is terminal, failed ones included (CR-08).
+      scoring.submit(run.id(), run.methodology(), Set.of());
     }
   }
 

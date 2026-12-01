@@ -180,7 +180,7 @@ class RunServiceTest {
     long m = db.activeMethodology();
     long pinned = runs.start(RunType.BASELINE, null, select(null, Set.of(db.ga), null, null, null), "op");
     assertThat(((Number) run(pinned).get("METHODOLOGY_VERSION_ID")).longValue()).isEqualTo(m);
-    verify(scoring).submit(pinned, m, Set.of(60L));
+    verify(scoring).submit(pinned, m, Set.of()); // no dependency: SCORE runs after failed work too
   }
 
   /** Invariant 10: the scope key depends on the frozen members and the window spec only. */
@@ -237,7 +237,11 @@ class RunServiceTest {
   }
 
   long task(JobService jobs, long run, String fp, String state, String deferred) {
-    long id = jobs.submitOrAttach(run, new TaskSpec("T", fp, 0, Set.of())).taskId();
+    return task(jobs, run, "T", fp, state, deferred);
+  }
+
+  long task(JobService jobs, long run, String type, String fp, String state, String deferred) {
+    long id = jobs.submitOrAttach(run, new TaskSpec(type, fp, 0, Set.of())).taskId();
     boolean leased = state.equals("LEASED");
     db.jdbc.sql("UPDATE analysis_task SET state = ?, deferred_reason = ?, pending_deps = ?, lease_owner = ?, "
         + "lease_until = ? WHERE id = ?").params(state, deferred, state.equals("PENDING") ? 1 : 0, leased ? "w" : null,
@@ -279,6 +283,53 @@ class RunServiceTest {
     jobs.submitOrAttach(run, new TaskSpec("T", "c2", 0, Set.of())); // re-attached: no longer cancelled
     assertThat(runs.state(run)).isEqualTo("SUCCEEDED");
     assertStatus(() -> runs.state(999), HttpStatus.NOT_FOUND, "Unknown run");
+  }
+
+  /** CR-08: every task succeeded but a frozen project was only partly collected, so the run has limitations. */
+  @Test
+  void aLimitedSourceGivesSucceededWithLimitations() {
+    long run = runs.start(RunType.BASELINE, null, select(null, Set.of(db.ga), null, null, null), "op");
+    long t = task(jobs(), run, "lim", "SUCCEEDED", null);
+    db.jdbc.sql("INSERT INTO collection_coverage (project_id, item, status, task_id, updated_at) "
+        + "VALUES (?, 'COMMIT', 'COLLECTED', ?, ?)").params(db.ga, t, NOW).update();
+    db.jdbc.sql("INSERT INTO collection_coverage (project_id, item, status, task_id, updated_at) "
+        + "VALUES (?, 'PIPELINE', 'TRUNCATED', ?, ?)").params(db.gb, t, NOW).update();
+    assertThat(RunStates.of(db.jdbc, run)).isEqualTo(new RunStates.Completion("SUCCEEDED", 1, 1, Map.of(), List.of()));
+    db.jdbc.sql("UPDATE collection_coverage SET project_id = ? WHERE item = 'PIPELINE'").param(db.ga).update();
+    RunStates.Completion limited = RunStates.of(db.jdbc, run);
+    assertThat(limited).isEqualTo(new RunStates.Completion("SUCCEEDED_WITH_LIMITATIONS", 1, 1, Map.of(),
+        List.of("g/a PIPELINE TRUNCATED")));
+    assertThat(limited.complete()).isTrue();
+    assertThat(limited.coverageJson()).isEqualTo("{\"executionState\":\"SUCCEEDED_WITH_LIMITATIONS\",\"tasks\":1,"
+        + "\"succeeded\":1,\"failedTasks\":{},\"limitedSources\":[\"g/a PIPELINE TRUNCATED\"]}");
+    assertThat(new RunStates.Completion("FAILED", 1, 0, Map.of(), List.of()).complete()).isFalse();
+    assertThat(new RunStates.Completion("RUNNING", 1, 0, Map.of(), List.of()).complete()).isFalse();
+  }
+
+  RunStates.Completion completion(String... typedStates) {
+    long run = runs.start(RunType.BASELINE, null, select(null, Set.of(db.ga), null, null, null), "op");
+    JobService jobs = jobs();
+    for (String s : typedStates) {
+      String[] p = s.split("/");
+      task(jobs, run, p[0], run + s + taskIds.incrementAndGet(), p[1], p.length > 2 ? p[2] : null);
+    }
+    return RunStates.of(db.jdbc, run);
+  }
+
+  /** CR-08 with SCORE: failed work limits the run, no successful work fails it, SCORE's own wait is internal. */
+  @Test
+  void scoreDoesNotCountAsTheRunsWork() {
+    RunStates.Completion limited = completion("ANALYZE/SUCCEEDED", "ANALYZE/FAILED_TERMINAL", "SCORE/SUCCEEDED");
+    assertThat(limited.state()).isEqualTo("SUCCEEDED_WITH_LIMITATIONS");
+    assertThat(limited.failedTasks()).isEqualTo(Map.of("ANALYZE", 1L));
+    assertThat(completion("COLLECT/FAILED_TERMINAL", "EXTRACT/CANCELED", "SCORE/SUCCEEDED"))
+        .isEqualTo(new RunStates.Completion("FAILED", 3, 1, Map.of("COLLECT", 1L, "EXTRACT", 1L), List.of()));
+    assertThat(completion("SCORE/SUCCEEDED").state()).isEqualTo("SUCCEEDED"); // a RESCORE run has only SCORE
+    assertThat(completion("SCORE/FAILED_TERMINAL").state()).isEqualTo("FAILED");
+    assertThat(completion("ANALYZE/SUCCEEDED", "SCORE/RETRY_WAIT/waiting").state()).isEqualTo("RUNNING");
+    assertThat(completion("ANALYZE/RETRY_WAIT/qwen down", "SCORE/RETRY_WAIT/waiting").state())
+        .isEqualTo("WAITING_EXTERNAL");
+    assertThat(completion("ANALYZE/RETRY_WAIT/qwen down", "ANALYZE/SUCCEEDED").state()).isEqualTo("WAITING_EXTERNAL");
   }
 
   /** Methodology activation: a RESCORE run copies the frozen scope, window and cutoff and pins the new methodology. */

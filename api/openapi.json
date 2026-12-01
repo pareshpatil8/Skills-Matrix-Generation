@@ -2032,6 +2032,96 @@
         }
       }
     },
+    "/api/v1/snapshots" : {
+      "get" : {
+        "tags" : [ "publication-controller" ],
+        "operationId" : "snapshots",
+        "parameters" : [ {
+          "name" : "page",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 0,
+            "maximum" : 1000000,
+            "minimum" : 0
+          }
+        }, {
+          "name" : "size",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PageSnapshot"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/snapshots/{id}/results" : {
+      "get" : {
+        "tags" : [ "publication-controller" ],
+        "operationId" : "snapshotResults",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }, {
+          "name" : "page",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 0,
+            "maximum" : 1000000,
+            "minimum" : 0
+          }
+        }, {
+          "name" : "size",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PageResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/runs/{runId}/status" : {
       "get" : {
         "tags" : [ "event-controller" ],
@@ -2053,6 +2143,114 @@
               "*/*" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/RunStatus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/runs/{id}/results" : {
+      "get" : {
+        "tags" : [ "publication-controller" ],
+        "operationId" : "runResults",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }, {
+          "name" : "page",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 0,
+            "maximum" : 1000000,
+            "minimum" : 0
+          }
+        }, {
+          "name" : "size",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RunResults"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/profiles/current" : {
+      "get" : {
+        "tags" : [ "publication-controller" ],
+        "operationId" : "current",
+        "parameters" : [ {
+          "name" : "developerId",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64",
+            "exclusiveMinimum" : 0
+          }
+        }, {
+          "name" : "competencyId",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64",
+            "exclusiveMinimum" : 0
+          }
+        }, {
+          "name" : "page",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 0,
+            "maximum" : 1000000,
+            "minimum" : 0
+          }
+        }, {
+          "name" : "size",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PageCurrent"
                 }
               }
             }
@@ -3414,6 +3612,53 @@
           }
         }
       },
+      "JsonNode" : { },
+      "PageSnapshot" : {
+        "type" : "object",
+        "properties" : {
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Snapshot"
+            }
+          },
+          "total" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "page" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "size" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "PageResult" : {
+        "type" : "object",
+        "properties" : {
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Result"
+            }
+          },
+          "total" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "page" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "size" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
       "RunStatus" : {
         "type" : "object",
         "properties" : {
@@ -3434,6 +3679,89 @@
               "type" : "integer",
               "format" : "int64"
             }
+          }
+        }
+      },
+      "RunResults" : {
+        "type" : "object",
+        "properties" : {
+          "runId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "scopeKey" : {
+            "type" : "string"
+          },
+          "executionState" : {
+            "type" : "string"
+          },
+          "publicationState" : {
+            "type" : "string"
+          },
+          "provisional" : {
+            "type" : "boolean"
+          },
+          "coverage" : {
+            "$ref" : "#/components/schemas/JsonNode"
+          },
+          "results" : {
+            "$ref" : "#/components/schemas/PageResult"
+          }
+        }
+      },
+      "Current" : {
+        "type" : "object",
+        "properties" : {
+          "result" : {
+            "$ref" : "#/components/schemas/Result"
+          },
+          "runId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "publicationState" : {
+            "type" : "string"
+          },
+          "provisional" : {
+            "type" : "boolean"
+          },
+          "coverage" : {
+            "$ref" : "#/components/schemas/JsonNode"
+          },
+          "sourceWatermark" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "analysisWatermark" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "publishedWatermark" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
+      "PageCurrent" : {
+        "type" : "object",
+        "properties" : {
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Current"
+            }
+          },
+          "total" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "page" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "size" : {
+            "type" : "integer",
+            "format" : "int32"
           }
         }
       },
@@ -3663,7 +3991,6 @@
           }
         }
       },
-      "JsonNode" : { },
       "Method" : {
         "type" : "object",
         "properties" : {

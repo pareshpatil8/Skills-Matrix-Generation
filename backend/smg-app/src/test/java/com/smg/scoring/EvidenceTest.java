@@ -48,7 +48,7 @@ class EvidenceTest {
     reference(sql, "src/B.java", 20);
     reference(sql, "src/A.java", 10);
     reference(other, "src/Other.java", 1);
-    new ScoringTask(db.jdbc, db.txm, null, null, ScoringTaskTest.CLOCK).score(Methodology.load(db.jdbc, m),
+    new ScoringTask(db.jdbc, db.txm, null, null, null, ScoringTaskTest.CLOCK).score(Methodology.load(db.jdbc, m),
         TestRuns.scoped(db.jdbc, 7), ScoringTaskTest.T1);
   }
 
