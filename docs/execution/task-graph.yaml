@@ -247,13 +247,13 @@ tasks:
     title: Deterministic source extraction and filtering
     depends_on: [T07, T08, T10]
     effort: 5
-    status: BLOCKED
+    status: RUNNING
     external: false
-    owner: null
-    branch: null
-    base_commit: null
+    owner: agent-a
+    branch: task/T16
+    base_commit: 4ad4eb168d57cdca14be8634e92da6e03702545a
     head_commit: null
-    lease_expires_at: null
+    lease_expires_at: '2026-12-01T05:59:33Z'
     retry_count: 0
   - id: T17
     parent: P4
@@ -663,7 +663,7 @@ tasks:
     title: GitLab pipeline collection includes triggering user (for PIPELINE_TRIGGER attribution)
     depends_on: [T07]
     effort: 1
-    status: BLOCKED
+    status: READY
     external: false
     owner: null
     branch: null
