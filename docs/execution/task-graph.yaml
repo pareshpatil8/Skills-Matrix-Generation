@@ -136,7 +136,7 @@ tasks:
     branch: task/T08
     base_commit: c9a72b635c341025bfba8c6513c142867c8cba4b
     head_commit: null
-    lease_expires_at: '2026-12-01T02:05:47Z'
+    lease_expires_at: '2026-12-01T03:58:18Z'
     retry_count: 0
   - id: T09
     parent: P2
@@ -656,5 +656,5 @@ tasks:
     branch: task/T38
     base_commit: 7ed49a88ea23e60468b65bbc8838a0b4280ec20b
     head_commit: null
-    lease_expires_at: '2026-12-01T03:42:35Z'
+    lease_expires_at: '2026-12-01T03:58:19Z'
     retry_count: 0
