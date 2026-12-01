@@ -286,13 +286,13 @@ tasks:
     title: Attribution, typed observations, claim validators, quarantine
     depends_on: [T10, T16, T17, T18, T37]
     effort: 5
-    status: READY
+    status: RUNNING
     external: false
-    owner: null
-    branch: null
-    base_commit: null
+    owner: agent-c
+    branch: task/T19
+    base_commit: 7e23c09dab22392de703ef4133d85e7e4e016a16
     head_commit: null
-    lease_expires_at: null
+    lease_expires_at: '2026-12-01T09:34:28Z'
     retry_count: 0
   - id: T20
     parent: P5
