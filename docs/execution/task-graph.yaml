@@ -169,13 +169,13 @@ tasks:
     title: Canonical identities, aliases, attribution, coverage
     depends_on: [T07, T08]
     effort: 4
-    status: TESTING
+    status: DONE
     external: false
     owner: agent-a
     branch: task/T10
     base_commit: d1773411af34e5b8d7582d150e1f550488bd1892
-    head_commit: null
-    lease_expires_at: '2026-12-01T05:23:18Z'
+    head_commit: 860bb54ddedec665a714dc0d8a30bbc688498a2f
+    lease_expires_at: null
     retry_count: 0
   - id: T11
     parent: P2
