@@ -12486,7 +12486,7 @@ index 0000000..fae2797
 +3. Worker dispatcher claiming engine tasks by task_type (GITLAB_COLLECT → GitLabCollector.run). Parent P2; deps T12/T13/T07; blocks running collection outside tests; effort S.
 diff --git a/docs/execution/reports/T08.md b/docs/execution/reports/T08.md
 new file mode 100644
-index 0000000..6c31b44
+index 0000000..1a9ba57
 --- /dev/null
 +++ b/docs/execution/reports/T08.md
 @@ -0,0 +1,19 @@
@@ -12502,7 +12502,7 @@ index 0000000..6c31b44
 +Next action: lead merges T07 first, then reconciles the notes below
 +
 +Notes for the merge (T07 V8 not available in this tree)
-+- RECONCILED to T07 V8: V8's source_object/version/cursor are gitlab_project-keyed (NOT NULL project_id, batch_id; type CHECKs), so T08 uses its own V9 tables sonar_object, sonar_object_version, sonar_cursor (keyed by Sonar project key). Test stub R__t07_stub deleted. V8 and T07 code untouched. Full `mvn verify` passes (100% line/branch, PIT 100%).
++- RECONCILED to T07 V8 (lead design): Sonar evidence uses T07's single lineage source_object/source_object_version/collection_batch. V9 makes source_object.project_id nullable, adds sonar_project_link_id (FK) + exactly-one CHECK, widens external_id to 700, recreates ck_source_object_type with SONAR_* types; collection_batch gets nullable cursor_id + sonar_cursor_id (FK) + exactly-one CHECK. sonar_cursor stays separate. Collect now requires an existing link (409 otherwise, before any network call). event_time falls back to collection time when Sonar has none. CHECK tests added. Full `mvn verify` passes (100%/100%). V8 and T07 code untouched.
 +- MigrationTest's planned-table list gained 3 SONAR_* names: expect a trivial conflict with T07.
 +- V9: sonar_capability, sonar_project_link, sonar_coverage (ON DELETE CASCADE from source_endpoint). gitlab_project_ref is a plain string (no FK, gitlab_project is V8).
 +- API under /api/v1/sources/{id}/sonar: negotiate, capabilities, links (POST/GET), projects/{key}/collect, projects/{key}/coverage. Writes and outbound calls need MANAGE_SOURCES; denials are audited by the existing handler.
