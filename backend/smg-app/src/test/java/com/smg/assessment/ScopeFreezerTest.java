@@ -12,6 +12,7 @@ import com.smg.audit.AuditService;
 import com.smg.extract.ExtractionTask;
 import com.smg.identity.AttributionTask;
 import com.smg.ingest.gitlab.GitLabCollector;
+import com.smg.ingest.sonar.SonarCollectTask;
 import com.smg.scoring.ScoringTask;
 import java.time.Clock;
 import java.time.OffsetDateTime;
@@ -30,7 +31,7 @@ class ScopeFreezerTest {
   final AttributionTask attribution = mock(AttributionTask.class);
   final ExtractionTask extraction = mock(ExtractionTask.class);
   final Clock clock = Clock.fixed(NOW.toInstant(), ZoneOffset.UTC);
-  final RunService runs = new RunService(db.jdbc, db.txm, mock(AuditService.class), collector, attribution,
+  final RunService runs = new RunService(db.jdbc, db.txm, mock(AuditService.class), collector, mock(SonarCollectTask.class), attribution,
       extraction, mock(ScoringTask.class), clock);
   final ScopeFreezer freezer = new ScopeFreezer(db.jdbc, db.txm, Clock.offset(clock, java.time.Duration.ofHours(1)));
 

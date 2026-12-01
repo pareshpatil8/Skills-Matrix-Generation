@@ -2299,6 +2299,54 @@
         }
       }
     },
+    "/api/v1/competency-results/{scoreId}/evidence" : {
+      "get" : {
+        "tags" : [ "evidence-controller" ],
+        "operationId" : "evidence",
+        "parameters" : [ {
+          "name" : "scoreId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }, {
+          "name" : "page",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 0,
+            "minimum" : 0
+          }
+        }, {
+          "name" : "size",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Evidence"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/auth/me" : {
       "get" : {
         "tags" : [ "auth-controller" ],
@@ -3631,6 +3679,137 @@
           },
           "experimental" : {
             "type" : "boolean"
+          }
+        }
+      },
+      "Attribution" : {
+        "type" : "object",
+        "properties" : {
+          "developerId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "role" : {
+            "type" : "string"
+          },
+          "confidence" : {
+            "type" : "number",
+            "format" : "double"
+          }
+        }
+      },
+      "Contribution" : {
+        "type" : "object",
+        "properties" : {
+          "indicator" : {
+            "type" : "string"
+          },
+          "amount" : {
+            "type" : "number",
+            "format" : "double"
+          }
+        }
+      },
+      "Evidence" : {
+        "type" : "object",
+        "properties" : {
+          "scoreId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "page" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "size" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "total" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "rationale" : {
+            "$ref" : "#/components/schemas/JsonNode"
+          },
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Item"
+            }
+          }
+        }
+      },
+      "Item" : {
+        "type" : "object",
+        "properties" : {
+          "observationId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "claimType" : {
+            "type" : "string"
+          },
+          "validation" : {
+            "$ref" : "#/components/schemas/Validation"
+          },
+          "attribution" : {
+            "$ref" : "#/components/schemas/Attribution"
+          },
+          "references" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Reference"
+            }
+          },
+          "contributions" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Contribution"
+            }
+          }
+        }
+      },
+      "Reference" : {
+        "type" : "object",
+        "properties" : {
+          "system" : {
+            "type" : "string"
+          },
+          "projectRef" : {
+            "type" : "string"
+          },
+          "objectExternalId" : {
+            "type" : "string"
+          },
+          "revision" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "path" : {
+            "type" : "string"
+          },
+          "lineFrom" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "lineTo" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "sourceAvailable" : {
+            "type" : "boolean"
+          }
+        }
+      },
+      "Validation" : {
+        "type" : "object",
+        "properties" : {
+          "outcome" : {
+            "type" : "string"
+          },
+          "validatorVersion" : {
+            "type" : "string"
           }
         }
       },

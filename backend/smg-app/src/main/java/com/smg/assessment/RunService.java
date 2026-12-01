@@ -6,11 +6,13 @@ import com.smg.audit.AuditService;
 import com.smg.extract.ExtractionTask;
 import com.smg.identity.AttributionTask;
 import com.smg.ingest.gitlab.GitLabCollector;
+import com.smg.ingest.sonar.SonarCollectTask;
 import com.smg.scoring.ScoringTask;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -59,17 +61,19 @@ public class RunService {
   private final TransactionTemplate tx;
   private final AuditService audit;
   private final GitLabCollector collector;
+  private final SonarCollectTask sonar;
   private final AttributionTask attribution;
   private final ExtractionTask extraction;
   private final ScoringTask scoring;
   private final Clock clock;
 
   RunService(JdbcClient jdbc, PlatformTransactionManager txManager, AuditService audit, GitLabCollector collector,
-      AttributionTask attribution, ExtractionTask extraction, ScoringTask scoring, Clock clock) {
+      SonarCollectTask sonar, AttributionTask attribution, ExtractionTask extraction, ScoringTask scoring, Clock clock) {
     this.jdbc = jdbc;
     this.tx = new TransactionTemplate(txManager);
     this.audit = audit;
     this.collector = collector;
+    this.sonar = sonar;
     this.attribution = attribution;
     this.extraction = extraction;
     this.scoring = scoring;
@@ -246,8 +250,11 @@ public class RunService {
   private void submitChain(Opened run) {
     GitLabCollector.Window window = new GitLabCollector.Window(run.windowFrom() == null ? null
         : run.windowFrom().toInstant());
-    Set<Long> collection = run.projects().stream()
-        .map(p -> collector.submit(run.id(), p, window, run.cutoff().toInstant())).collect(Collectors.toSet());
+    Set<Long> collection = new HashSet<>();
+    for (long p : run.projects()) {
+      collection.add(collector.submit(run.id(), p, window, run.cutoff().toInstant()));
+      collection.addAll(sonar.submit(run.id(), p, run.cutoff().toInstant())); // before attribution: SONAR_AUTHOR links
+    }
     long extract = extraction.submit(run.id(), Set.of(attribution.submit(run.id(), collection)));
     if (run.methodology() != null) {
       scoring.submit(run.id(), run.methodology(), Set.of(extract));

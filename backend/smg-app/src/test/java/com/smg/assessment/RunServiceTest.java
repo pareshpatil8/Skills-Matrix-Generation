@@ -20,6 +20,7 @@ import com.smg.audit.AuditService;
 import com.smg.extract.ExtractionTask;
 import com.smg.identity.AttributionTask;
 import com.smg.ingest.gitlab.GitLabCollector;
+import com.smg.ingest.sonar.SonarCollectTask;
 import com.smg.orchestration.EngineFixture;
 import com.smg.orchestration.JobService;
 import com.smg.orchestration.TaskSpec;
@@ -44,16 +45,18 @@ class RunServiceTest {
   final AssessmentDb db = new AssessmentDb();
   final AuditService audit = mock(AuditService.class);
   final GitLabCollector collector = mock(GitLabCollector.class);
+  final SonarCollectTask sonar = mock(SonarCollectTask.class);
   final AttributionTask attribution = mock(AttributionTask.class);
   final ExtractionTask extraction = mock(ExtractionTask.class);
   final ScoringTask scoring = mock(ScoringTask.class);
   final Clock clock = Clock.fixed(NOW.toInstant(), ZoneOffset.UTC);
-  final RunService runs = new RunService(db.jdbc, db.txm, audit, collector, attribution, extraction, scoring, clock);
+  final RunService runs = new RunService(db.jdbc, db.txm, audit, collector, sonar, attribution, extraction, scoring, clock);
   final ProfileService profiles = new ProfileService(db.jdbc, db.txm, audit);
   final AtomicLong taskIds = new AtomicLong(100);
 
   {
     when(collector.submit(anyLong(), anyLong(), any(), any())).thenAnswer(i -> taskIds.incrementAndGet());
+    when(sonar.submit(anyLong(), eq(db.ga), any())).thenReturn(Set.of(900L)); // only g/a has a Sonar link
     when(attribution.submit(anyLong(), anySet())).thenReturn(50L);
     when(extraction.submit(anyLong(), anySet())).thenReturn(60L);
   }
@@ -138,7 +141,7 @@ class RunServiceTest {
     verify(audit).record(JOB_CONTROL, "RUN_START", FAILURE, "op", "RUN", null, "Unknown profile");
     assertThat(db.count("SELECT COUNT(*) FROM assessment_run")).isZero();
     assertThat(db.count("SELECT COUNT(*) FROM run_control")).isZero();
-    verifyNoInteractions(collector, attribution, extraction, scoring);
+    verifyNoInteractions(collector, sonar, attribution, extraction, scoring);
   }
 
   @Test
@@ -167,7 +170,9 @@ class RunServiceTest {
     long id = runs.start(RunType.BASELINE, null, select(null, Set.of(db.ga, db.gb), null, null, null), "op");
     verify(collector).submit(id, db.ga, GitLabCollector.Window.ALL, CUTOFF.toInstant());
     verify(collector).submit(id, db.gb, GitLabCollector.Window.ALL, CUTOFF.toInstant());
-    verify(attribution).submit(id, Set.of(101L, 102L));
+    verify(sonar).submit(id, db.ga, CUTOFF.toInstant());
+    verify(sonar).submit(id, db.gb, CUTOFF.toInstant());
+    verify(attribution).submit(id, Set.of(101L, 102L, 900L)); // both GitLab tasks and the linked Sonar project's
     verify(extraction).submit(id, Set.of(50L));
     verify(scoring, never()).submit(anyLong(), anyLong(), anySet());
     assertThat(run(id).get("METHODOLOGY_VERSION_ID")).isNull();
@@ -183,7 +188,7 @@ class RunServiceTest {
   void equalScopesShareAScopeKeyAndDifferentOnesDoNot() {
     String a = (String) run(runs.start(RunType.BASELINE, null, window(12, null, null), "op")).get("SCOPE_KEY");
     Clock later = Clock.offset(clock, java.time.Duration.ofDays(1));
-    RunService tomorrow = new RunService(db.jdbc, db.txm, audit, collector, attribution, extraction, scoring, later);
+    RunService tomorrow = new RunService(db.jdbc, db.txm, audit, collector, sonar, attribution, extraction, scoring, later);
     assertThat(run(tomorrow.start(RunType.SCHEDULED_DELTA, null, window(12, null, null), "op")).get("SCOPE_KEY"))
         .isEqualTo(a).asString().hasSize(36);
     assertThat(run(runs.start(RunType.BASELINE, null, window(6, null, null), "op")).get("SCOPE_KEY")).isNotEqualTo(a);

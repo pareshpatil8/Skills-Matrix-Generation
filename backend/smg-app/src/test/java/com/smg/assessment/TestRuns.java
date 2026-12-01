@@ -36,6 +36,6 @@ public interface TestRuns {
   /** A RunService for callers that only open RESCORE runs (no collection chain). */
   static RunService rescoreOnly(JdbcClient jdbc, PlatformTransactionManager txm, AuditService audit,
       ScoringTask scoring, Clock clock) {
-    return new RunService(jdbc, txm, audit, null, null, null, scoring, clock);
+    return new RunService(jdbc, txm, audit, null, null, null, null, scoring, clock);
   }
 }
