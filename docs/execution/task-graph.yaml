@@ -253,7 +253,7 @@ tasks:
     branch: task/T16
     base_commit: 4ad4eb168d57cdca14be8634e92da6e03702545a
     head_commit: null
-    lease_expires_at: '2026-12-01T05:59:33Z'
+    lease_expires_at: '2026-12-01T06:58:30Z'
     retry_count: 0
   - id: T17
     parent: P4
