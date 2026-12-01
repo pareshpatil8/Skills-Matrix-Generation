@@ -14,7 +14,7 @@ import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 /** Fresh migrated H2 (MODE=Oracle) per test, or real Oracle when SMG_ORACLE_URL is set (throwaway schema). */
 final class TestDb implements AutoCloseable {
   static final OrchestrationProperties PROPS =
-      new OrchestrationProperties(3, Duration.ofSeconds(10), Duration.ofMinutes(10));
+      new OrchestrationProperties(3, Duration.ofSeconds(10), Duration.ofMinutes(10), 20);
 
   final HikariDataSource ds = new HikariDataSource();
   final JdbcClient jdbc;

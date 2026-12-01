@@ -1,11 +1,16 @@
 package com.smg.events;
 
+import jakarta.annotation.PreDestroy;
 import java.io.IOException;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executor;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.http.HttpStatus;
@@ -26,6 +31,8 @@ public class EventStream {
     final String user;
     final long runId;
     final SseEmitter emitter;
+    final AtomicBoolean busy = new AtomicBoolean();
+    volatile Instant sendStarted; // null while no send is in progress
     long cursor;
     Instant lastSent;
 
@@ -41,17 +48,31 @@ public class EventStream {
   private final EventService events;
   private final EventProperties props;
   private final Clock clock;
+  private final Executor sender;
   private final Set<Subscription> subscriptions = ConcurrentHashMap.newKeySet();
 
   @Autowired
   EventStream(EventService events, EventProperties props) {
-    this(events, props, Clock.systemUTC());
+    this(events, props, Clock.systemUTC(), Executors.newFixedThreadPool(props.sendThreads(), r -> {
+      Thread t = new Thread(r, "smg-sse");
+      t.setDaemon(true);
+      return t;
+    }));
   }
 
-  EventStream(EventService events, EventProperties props, Clock clock) {
+  /** {@code sender} runs the scheduled pumps; it is the only place a slow client can block. */
+  EventStream(EventService events, EventProperties props, Clock clock, Executor sender) {
     this.events = events;
     this.props = props;
     this.clock = clock;
+    this.sender = sender;
+  }
+
+  @PreDestroy
+  void close() {
+    if (sender instanceof ExecutorService pool) {
+      pool.shutdownNow();
+    }
   }
 
   /** Streams the run's events after {@code lastEventId}, or only new ones when it is null. */
@@ -79,9 +100,25 @@ public class EventStream {
     return subscriptions.size();
   }
 
+  /** Hands each idle subscriber to the sender pool and returns at once, so the scheduler thread never blocks. */
   @Scheduled(fixedDelayString = "${smg.events.poll-interval:PT1S}")
   public void dispatch() {
-    subscriptions.forEach(this::pump);
+    Instant now = clock.instant();
+    for (Subscription sub : subscriptions) {
+      Instant started = sub.sendStarted;
+      if (started != null && started.plus(props.sendTimeout()).compareTo(now) <= 0) {
+        subscriptions.remove(sub); // the stuck pump keeps its busy flag, so nothing else queues behind it
+        sender.execute(sub.emitter::complete);
+      } else if (sub.busy.compareAndSet(false, true)) {
+        sender.execute(() -> {
+          try {
+            pump(sub);
+          } finally {
+            sub.busy.set(false);
+          }
+        });
+      }
+    }
   }
 
   /** The subscription lock keeps the request thread and the scheduler from interleaving events. */
@@ -92,19 +129,28 @@ public class EventStream {
         do {
           page = events.after(sub.runId, sub.cursor, props.pageSize());
           for (ProgressEvent e : page) {
-            sub.emitter.send(SseEmitter.event().id(String.valueOf(e.id())).name(e.type()).data(e.state()));
+            send(sub, SseEmitter.event().id(String.valueOf(e.id())).name(e.type()).data(e.state()));
             sub.cursor = e.id();
             sub.lastSent = clock.instant();
           }
         } while (page.size() == props.pageSize());
         if (sub.lastSent.plus(props.heartbeat()).compareTo(clock.instant()) <= 0) {
-          sub.emitter.send(SseEmitter.event().comment("heartbeat"));
+          send(sub, SseEmitter.event().comment("heartbeat"));
           sub.lastSent = clock.instant();
         }
       } catch (IOException | IllegalStateException gone) {
         subscriptions.remove(sub);
         sub.emitter.complete();
       }
+    }
+  }
+
+  private void send(Subscription sub, SseEmitter.SseEventBuilder event) throws IOException {
+    sub.sendStarted = clock.instant();
+    try {
+      sub.emitter.send(event);
+    } finally {
+      sub.sendStarted = null;
     }
   }
 }

@@ -239,22 +239,77 @@ class TaskWorkersTest {
   }
 
   @Test
-  void aFailingHeartbeatIsLoggedAndDoesNotKillTheTask() throws Exception {
+  void lostLeaseInterruptsTheHandlerAndNothingIsSettled() throws Exception {
+    AtomicReference<Boolean> interrupted = new AtomicReference<>(false);
     Fake a = new Fake("A");
     a.action = l -> {
-      engine.fail(l, "gone", false); // the lease is released, so the next heartbeat is rejected
+      engine.fail(l, "own failure", false); // the lease is released, so the next heartbeat is rejected
       try {
-        Thread.sleep(LEASE.toMillis());
+        Thread.sleep(LEASE.toMillis() * 10);
       } catch (InterruptedException e) {
-        throw new IllegalStateException(e);
+        interrupted.set(true);
+        throw new IllegalStateException("interrupted");
       }
     };
     long id = task("a", "A");
     try (LogCapture logs = new LogCapture()) {
       assertThat(workers(a).runOnce("w")).isTrue();
-      assertThat(logs.text()).contains("WARN heartbeat for task " + id + " failed | " + LeaseLostException.class.getName());
+      assertThat(logs.text()).contains("WARN lease of task " + id + " lost; interrupting its handler")
+          .doesNotContain("already settled");
     }
+    assertThat(interrupted.get()).isTrue();
     assertThat(db.state(id)).isEqualTo("FAILED_TERMINAL");
+    assertThat(lastError(id)).isEqualTo("own failure");
+    assertThat(Thread.currentThread().isInterrupted()).isFalse();
+  }
+
+  @Test
+  void theInterruptIsClearedWhenTheHandlerReturnsWithoutNoticingIt() throws Exception {
+    Fake a = new Fake("A");
+    a.action = l -> {
+      engine.fail(l, "own failure", false); // the next heartbeat finds the lease gone
+      long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+      while (!Thread.currentThread().isInterrupted() && System.nanoTime() < deadline) {
+        Thread.onSpinWait();
+      }
+    };
+    task("a", "A");
+    assertThat(workers(a).runOnce("w")).isTrue();
+    assertThat(Thread.currentThread().isInterrupted()).isFalse();
+  }
+
+  @Test
+  void aHeartbeatFailureOtherThanALostLeaseIsLoggedAndDoesNotKillTheTask() throws Exception {
+    TaskEngine flaky = new TaskEngine(db.ds, new DataSourceTransactionManager(db.ds), TestDb.PROPS, Clock.systemUTC()) {
+      @Override
+      public void heartbeat(Lease lease) {
+        throw new IllegalStateException("db down");
+      }
+    };
+    Fake a = new Fake("A");
+    a.action = l -> {
+      try {
+        Thread.sleep(LEASE.toMillis() / 2 + 50); // past one heartbeat, inside the lease
+      } catch (InterruptedException e) {
+        throw new IllegalStateException(e);
+      }
+      a.complete(l);
+    };
+    long id = task("a", "A");
+    try (LogCapture logs = new LogCapture()) {
+      assertThat(new TaskWorkers(flaky, List.of(a), throttle, PROPS, "test-node").runOnce("w")).isTrue();
+      assertThat(logs.text()).contains("WARN heartbeat for task " + id + " failed | " + IllegalStateException.class.getName());
+    }
+    assertThat(db.state(id)).isEqualTo("SUCCEEDED");
+  }
+
+  @Test
+  void aLateLeaseLossNeverInterruptsAFinishedAttempt() {
+    TaskWorkers.Attempt attempt = new TaskWorkers.Attempt(Thread.currentThread());
+    attempt.finish();
+    attempt.leaseLost();
+    assertThat(attempt.lost()).isTrue();
+    assertThat(Thread.currentThread().isInterrupted()).isFalse();
   }
 
   @Test

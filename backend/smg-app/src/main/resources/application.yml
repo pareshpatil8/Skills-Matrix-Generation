@@ -16,3 +16,5 @@ management:
 springdoc:
   api-docs.path: /v3/api-docs
 logging.pattern.level: "%5p [%X{requestId:-}]"
+# Recovery, delta ticks and fallback re-checks share the scheduler; keep it wider than one thread.
+spring.task.scheduling.pool.size: 4

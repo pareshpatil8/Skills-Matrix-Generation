@@ -2,6 +2,7 @@ package com.smg.events;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -24,6 +25,11 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -66,10 +72,10 @@ class EventsTest {
   @Autowired EventStream bean;
 
   /** Records frames instead of writing to a response; can simulate a disconnected client. */
-  static final class Recorder extends SseEmitter {
+  static class Recorder extends SseEmitter {
     final List<String> sent = new ArrayList<>();
     IOException failWith;
-    int completed;
+    volatile int completed;
 
     Recorder() {
       super(0L);
@@ -117,7 +123,8 @@ class EventsTest {
   }
 
   static EventProperties props(int maxPerUser, int pageSize) {
-    return new EventProperties(Duration.ofSeconds(15), Duration.ofMinutes(1), maxPerUser, pageSize);
+    return new EventProperties(Duration.ofSeconds(15), Duration.ofMinutes(1), maxPerUser, pageSize,
+        Duration.ofSeconds(10), 1);
   }
 
   /** Each test's tasks outrank every earlier leftover, so claimNext returns the test's own task. */
@@ -251,7 +258,7 @@ class EventsTest {
     insert(run, "E2");
     insert(run, "E3");
     List<ProgressEvent> all = events.after(run, 0, 10);
-    EventStream stream = new EventStream(events, props(5, 100), new TestClock());
+    EventStream stream = new EventStream(events, props(5, 100), new TestClock(), Runnable::run);
     Recorder r = new Recorder();
     stream.subscribe("u", run, all.get(0).id(), r);
     assertThat(r.ids()).containsExactly(all.get(1).id(), all.get(2).id());
@@ -267,7 +274,7 @@ class EventsTest {
   void withoutLastEventIdOnlyNewEventsAreSent() {
     long run = run();
     insert(run, "OLD");
-    EventStream stream = new EventStream(events, props(5, 100), new TestClock());
+    EventStream stream = new EventStream(events, props(5, 100), new TestClock(), Runnable::run);
     Recorder r = new Recorder();
     stream.subscribe("u", run, null, r);
     assertThat(r.sent).isEmpty();
@@ -279,7 +286,7 @@ class EventsTest {
   @Test
   void reconnectLosesNothingAndProcessingNeverWaitsForTheClient() {
     long run = run();
-    EventStream stream = new EventStream(events, props(5, 100), new TestClock());
+    EventStream stream = new EventStream(events, props(5, 100), new TestClock(), Runnable::run);
     Recorder first = new Recorder();
     stream.subscribe("u", run, null, first);
     insert(run, "E1");
@@ -307,7 +314,7 @@ class EventsTest {
     for (int i = 0; i < 5; i++) {
       insert(run, "E");
     }
-    EventStream stream = new EventStream(events, props(5, 2), new TestClock());
+    EventStream stream = new EventStream(events, props(5, 2), new TestClock(), Runnable::run);
     Recorder r = new Recorder();
     stream.subscribe("u", run, 0L, r);
     assertThat(r.ids()).hasSize(5);
@@ -321,7 +328,7 @@ class EventsTest {
   void heartbeatsOnlyWhenIdleForTheInterval() {
     long run = run();
     TestClock clock = new TestClock();
-    EventStream stream = new EventStream(events, props(5, 100), clock);
+    EventStream stream = new EventStream(events, props(5, 100), clock, Runnable::run);
     Recorder r = new Recorder();
     stream.subscribe("u", run, null, r);
     clock.now = clock.now.plusSeconds(14);
@@ -343,7 +350,7 @@ class EventsTest {
   @Test
   void streamsPerUserAreBounded() {
     long run = run();
-    EventStream stream = new EventStream(events, props(2, 100), new TestClock());
+    EventStream stream = new EventStream(events, props(2, 100), new TestClock(), Runnable::run);
     stream.subscribe("u", run, null, new Recorder());
     stream.subscribe("u", run, null, new Recorder());
     stream.subscribe("v", run, null, new Recorder());
@@ -355,7 +362,7 @@ class EventsTest {
   @Test
   void aClosedEmitterIsDroppedWithoutLeakingTheException() {
     long run = run();
-    EventStream stream = new EventStream(events, props(5, 100), new TestClock());
+    EventStream stream = new EventStream(events, props(5, 100), new TestClock(), Runnable::run);
     Recorder r = new Recorder();
     stream.subscribe("u", run, null, r);
     r.failWith = new IOException("x");
@@ -368,9 +375,123 @@ class EventsTest {
 
   @Test
   void defaultSubscribeUsesTheConfiguredTimeout() {
-    EventStream stream = new EventStream(events, props(5, 100), new TestClock());
+    EventStream stream = new EventStream(events, props(5, 100), new TestClock(), Runnable::run);
     assertThat(stream.subscribe("u", run(), null).getTimeout()).isEqualTo(60_000L);
     assertThat(stream.subscribers()).isEqualTo(1);
+  }
+
+  /** A client that stops reading: send blocks until released. */
+  static final class Stuck extends Recorder {
+    final CountDownLatch entered = new CountDownLatch(1);
+    final CountDownLatch release = new CountDownLatch(1);
+    volatile boolean block;
+
+    @Override
+    public void send(SseEventBuilder builder) throws IOException {
+      if (block) {
+        entered.countDown();
+        try {
+          release.await();
+        } catch (InterruptedException e) {
+          throw new IOException(e);
+        }
+      }
+      super.send(builder);
+    }
+  }
+
+  @Test
+  void aStalledClientNeverBlocksTheSchedulerAndIsDroppedAfterTheSendTimeout() throws Exception {
+    long run = run();
+    TestClock clock = new TestClock();
+    ExecutorService pool = Executors.newFixedThreadPool(2);
+    AtomicInteger submitted = new AtomicInteger();
+    EventStream stream = new EventStream(events, props(5, 100), clock, r -> {
+      submitted.incrementAndGet();
+      pool.execute(r);
+    });
+    Stuck stuck = new Stuck();
+    try {
+      stream.subscribe("u", run, null, stuck);
+      stuck.block = true;
+      insert(run, "E1");
+      Instant before = clock.instant();
+      // inline dispatch would hang on the stuck send; the scheduler's other jobs must still run
+      assertTimeoutPreemptively(Duration.ofSeconds(5), () -> {
+        stream.dispatch();
+        engine.recoverExpiredLeases();
+      });
+      assertThat(stuck.entered.await(5, TimeUnit.SECONDS)).isTrue();
+      assertThat(submitted).hasValue(1);
+
+      stream.dispatch(); // still sending: not queued again, not yet timed out
+      clock.now = before.plusSeconds(9);
+      stream.dispatch();
+      assertThat(submitted).hasValue(1);
+      assertThat(stream.subscribers()).isEqualTo(1);
+
+      clock.now = before.plusSeconds(10);
+      stream.dispatch();
+      assertThat(stream.subscribers()).isZero();
+      stuck.release.countDown();
+      long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+      while (stuck.completed == 0 && System.nanoTime() < deadline) {
+        Thread.sleep(10);
+      }
+      assertThat(stuck.completed).isEqualTo(1);
+    } finally {
+      stuck.release.countDown();
+      pool.shutdownNow();
+    }
+  }
+
+  @Test
+  void theDefaultSenderPoolUsesNamedDaemonThreads() throws Exception {
+    long run = run();
+    EventStream stream = new EventStream(events, props(5, 100));
+    java.util.concurrent.atomic.AtomicReference<Thread> sender = new java.util.concurrent.atomic.AtomicReference<>();
+    Recorder r = new Recorder() {
+      @Override
+      public void send(SseEventBuilder builder) throws IOException {
+        sender.set(Thread.currentThread());
+        super.send(builder);
+      }
+    };
+    try {
+      stream.subscribe("u", run, null, r);
+      sender.set(null);
+      insert(run, "E");
+      stream.dispatch();
+      long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+      while (sender.get() == null && System.nanoTime() < deadline) {
+        Thread.sleep(10);
+      }
+      assertThat(sender.get().getName()).isEqualTo("smg-sse");
+      assertThat(sender.get().isDaemon()).isTrue();
+    } finally {
+      stream.close();
+    }
+  }
+
+  @Test
+  void aCompletedSendResetsTheStallClock() {
+    long run = run();
+    TestClock clock = new TestClock();
+    EventStream stream = new EventStream(events, props(5, 100), clock, Runnable::run);
+    stream.subscribe("u", run, null, new Recorder());
+    insert(run, "E");
+    stream.dispatch();
+    clock.now = clock.now.plusSeconds(3600);
+    stream.dispatch();
+    assertThat(stream.subscribers()).isEqualTo(1);
+  }
+
+  @Test
+  void closeStopsTheSenderPoolOnlyWhenOwnedAsAPool() {
+    ExecutorService pool = Executors.newFixedThreadPool(1);
+    new EventStream(events, props(5, 100), new TestClock(), pool).close();
+    assertThat(pool.isShutdown()).isTrue();
+    new EventStream(events, props(5, 100), new TestClock(), Runnable::run).close();
   }
 
   @Test
@@ -379,13 +500,17 @@ class EventsTest {
     for (EventProperties bad : new EventProperties[0]) {
       assertThat(bad).isNull();
     }
-    assertThatThrownBy(() -> new EventProperties(Duration.ZERO, Duration.ofSeconds(1), 1, 1))
+    assertThatThrownBy(() -> new EventProperties(Duration.ZERO, Duration.ofSeconds(1), 1, 1, Duration.ofSeconds(1), 1))
         .isInstanceOf(IllegalArgumentException.class);
-    assertThatThrownBy(() -> new EventProperties(Duration.ofSeconds(1), Duration.ZERO, 1, 1))
+    assertThatThrownBy(() -> new EventProperties(Duration.ofSeconds(1), Duration.ZERO, 1, 1, Duration.ofSeconds(1), 1))
         .isInstanceOf(IllegalArgumentException.class);
-    assertThatThrownBy(() -> new EventProperties(Duration.ofSeconds(1), Duration.ofSeconds(1), 0, 1))
+    assertThatThrownBy(() -> new EventProperties(Duration.ofSeconds(1), Duration.ofSeconds(1), 0, 1, Duration.ofSeconds(1), 1))
         .isInstanceOf(IllegalArgumentException.class);
-    assertThatThrownBy(() -> new EventProperties(Duration.ofSeconds(1), Duration.ofSeconds(1), 1, 0))
+    assertThatThrownBy(() -> new EventProperties(Duration.ofSeconds(1), Duration.ofSeconds(1), 1, 0, Duration.ofSeconds(1), 1))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> new EventProperties(Duration.ofSeconds(1), Duration.ofSeconds(1), 1, 1, Duration.ZERO, 1))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> new EventProperties(Duration.ofSeconds(1), Duration.ofSeconds(1), 1, 1, Duration.ofSeconds(1), 0))
         .isInstanceOf(IllegalArgumentException.class);
   }
 
@@ -420,7 +545,7 @@ class EventsTest {
     assertThat(rest).hasSize(5);
 
     Recorder r = new Recorder();
-    new EventStream(events, props(5, 100), new TestClock()).subscribe("u", run, 0L, r);
+    new EventStream(events, props(5, 100), new TestClock(), Runnable::run).subscribe("u", run, 0L, r);
     assertThat(r.sent).hasSameSizeAs(rest);
     for (int i = 0; i < rest.size(); i++) {
       Matcher m = FRAME.matcher(r.sent.get(i));

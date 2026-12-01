@@ -42,6 +42,9 @@ class SchedulingWiringTest {
       Thread.sleep(50);
     }
 
+    assertThat(ctx.getBean(org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler.class)
+        .getScheduledThreadPoolExecutor().getCorePoolSize()).isGreaterThanOrEqualTo(4);
+
     List<String> crons = scheduled.getScheduledTasks().stream().map(ScheduledTask::getTask)
         .filter(CronTask.class::isInstance).map(t -> ((CronTask) t).getExpression()).toList();
     assertThat(crons).containsExactly("0 0 3 * * *");

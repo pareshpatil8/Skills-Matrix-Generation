@@ -11,7 +11,7 @@ class OrchestrationPropertiesTest {
 
   @Test
   void backoffDoublesUpToMax() {
-    OrchestrationProperties p = new OrchestrationProperties(5, Duration.ofSeconds(10), Duration.ofSeconds(70));
+    OrchestrationProperties p = new OrchestrationProperties(5, Duration.ofSeconds(10), Duration.ofSeconds(70), 20);
     assertThat(p.backoffAfter(1)).isEqualTo(Duration.ofSeconds(10));
     assertThat(p.backoffAfter(2)).isEqualTo(Duration.ofSeconds(20));
     assertThat(p.backoffAfter(3)).isEqualTo(Duration.ofSeconds(40));
@@ -21,15 +21,16 @@ class OrchestrationPropertiesTest {
 
   @Test
   void acceptsBoundaryValues() {
-    assertThat(new OrchestrationProperties(1, S1, S1).maxAttempts()).isEqualTo(1);
+    assertThat(new OrchestrationProperties(1, S1, S1, 1).maxAttempts()).isEqualTo(1);
   }
 
   @Test
   void rejectsInvalidValues() {
-    assertThatThrownBy(() -> new OrchestrationProperties(0, S1, S1)).isInstanceOf(IllegalArgumentException.class);
-    assertThatThrownBy(() -> new OrchestrationProperties(1, Duration.ZERO, S1))
+    assertThatThrownBy(() -> new OrchestrationProperties(0, S1, S1, 1)).isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> new OrchestrationProperties(1, Duration.ZERO, S1, 1))
         .isInstanceOf(IllegalArgumentException.class);
-    assertThatThrownBy(() -> new OrchestrationProperties(1, S1, Duration.ofMillis(999)))
+    assertThatThrownBy(() -> new OrchestrationProperties(1, S1, Duration.ofMillis(999), 1))
         .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> new OrchestrationProperties(2, S1, S1, 1)).isInstanceOf(IllegalArgumentException.class);
   }
 }

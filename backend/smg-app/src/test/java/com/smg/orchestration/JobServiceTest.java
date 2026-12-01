@@ -374,6 +374,89 @@ class JobServiceTest {
     assertThat(db.state(x)).isEqualTo("FAILED_TERMINAL");
   }
 
+  List<String> events(long run) {
+    return db.jdbc.sql("SELECT state_json FROM progress_event WHERE run_id = ? AND event_type = 'TASK_STATUS' "
+        + "ORDER BY id").param(run).query(String.class).list();
+  }
+
+  String lastError(long id) {
+    return db.jdbc.sql("SELECT last_error FROM analysis_task WHERE id = ?").param(id).query(String.class).single();
+  }
+
+  @Test
+  void dependentsOfATaskThatFailedForGoodFailTransitivelyWithEventsAndRetryRevivesThem() {
+    long d = submit(1, "d");
+    long x = jobs.submitOrAttach(1, child("x", d)).taskId();
+    long y = jobs.submitOrAttach(1, child("y", x)).taskId();
+    engine.fail(engine.claimNext("w", LEASE).orElseThrow(), "boom", false);
+
+    for (long t : new long[] {x, y}) {
+      assertThat(db.state(t)).isEqualTo("FAILED_TERMINAL");
+      assertThat(lastError(t)).isEqualTo("DEPENDENCY_FAILED");
+      assertThat(events(1)).contains("{\"taskId\":" + t + ",\"state\":\"FAILED_TERMINAL\"}");
+    }
+    assertThat(jobs.retry(1, "alice")).isEqualTo(1); // only d: its dependents are not requeued on their own
+    assertThat(db.state(d)).isEqualTo("READY");
+    assertThat(db.state(x)).isEqualTo("PENDING");
+    assertThat(db.state(y)).isEqualTo("PENDING");
+    assertThat(events(1)).contains("{\"taskId\":" + y + ",\"state\":\"PENDING\"}");
+    assertThat(db.jdbc.sql("SELECT pending_deps FROM analysis_task WHERE id = ?").param(y).query(Integer.class)
+        .single()).isEqualTo(1);
+    Lease l = engine.claimNext("w", LEASE).orElseThrow();
+    engine.start(l);
+    engine.beginValidation(l);
+    engine.complete(l, "{}");
+    assertThat(db.state(x)).isEqualTo("READY");
+  }
+
+  @Test
+  void aRetryableFailurePublishesTheTaskStateWithoutTouchingDependents() {
+    long d = submit(1, "d");
+    long x = jobs.submitOrAttach(1, child("x", d)).taskId();
+    engine.fail(engine.claimNext("w", LEASE).orElseThrow(), "flaky", true);
+    assertThat(events(1)).last().isEqualTo("{\"taskId\":" + d + ",\"state\":\"RETRY_WAIT\"}");
+    assertThat(db.state(x)).isEqualTo("PENDING");
+  }
+
+  @Test
+  void aDependentStaysFailedWhileOneOfItsParentsStillFails() {
+    long a = submit(1, "a");
+    long b = submit(1, "b");
+    long x = jobs.submitOrAttach(1, child("x", a, b)).taskId();
+    engine.fail(engine.claimNext("w", LEASE).orElseThrow(), "boom", false);
+    engine.fail(engine.claimNext("w", LEASE).orElseThrow(), "boom", false);
+    assertThat(db.state(x)).isEqualTo("FAILED_TERMINAL");
+    db.jdbc.sql("UPDATE analysis_task SET manual_retries = ? WHERE id = ?").params(JobService.MAX_MANUAL_RETRIES, b)
+        .update();
+    assertThat(jobs.retry(1, "alice")).isEqualTo(1); // a is requeued, b is out of retries
+    assertThat(db.state(x)).isEqualTo("FAILED_TERMINAL");
+    assertThat(lastError(x)).isEqualTo("DEPENDENCY_FAILED");
+  }
+
+  @Test
+  void expiredLeaseWithNoBudgetFailsDependentsToo() {
+    long d = submit(1, "d");
+    long x = jobs.submitOrAttach(1, child("x", d)).taskId();
+    db.jdbc.sql("UPDATE analysis_task SET max_attempts = 1 WHERE id = ?").param(d).update();
+    engine.claimNext("w", LEASE).orElseThrow();
+    db.clock.advance(LEASE.plusSeconds(1));
+    assertThat(engine.recoverExpiredLeases()).isEqualTo(1);
+    assertThat(db.state(x)).isEqualTo("FAILED_TERMINAL");
+    assertThat(events(1)).contains("{\"taskId\":" + x + ",\"state\":\"FAILED_TERMINAL\"}");
+  }
+
+  @Test
+  void cancelPublishesTaskEventsForItsTasksAndForOrphansOfOtherRuns() {
+    long d = submit(1, "d");
+    long x = engine.create("x", "T", 0, Set.of(d));
+    db.jdbc.sql("INSERT INTO run_control (run_id) VALUES (2)").update();
+    db.jdbc.sql("INSERT INTO task_subscriber (task_id, run_id, status) VALUES (?, 2, 'ACTIVE')").param(x).update();
+    db.clock.advance(Duration.ofSeconds(1));
+    jobs.cancel(1, "alice");
+    assertThat(events(1)).last().isEqualTo("{\"taskId\":" + d + ",\"state\":\"CANCELED\"}");
+    assertThat(events(2)).last().isEqualTo("{\"taskId\":" + x + ",\"state\":\"FAILED_TERMINAL\"}");
+  }
+
   // ---- pause / resume --------------------------------------------------------------------------------------
 
   @Test

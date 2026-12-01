@@ -6,6 +6,8 @@ import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Deque;
 import java.util.List;
 import java.util.Optional;
@@ -30,18 +32,13 @@ public class JobService {
   /** Operator retries allowed per task, on top of the automatic attempts. */
   static final int MAX_MANUAL_RETRIES = 3;
   static final String DEPENDENCY_CANCELLED = "DEPENDENCY_CANCELLED";
+  static final String DEPENDENCY_FAILED = "DEPENDENCY_FAILED";
 
   public record Attachment(long taskId, boolean created) {}
 
   private record Row(long id, String state, String lastError) {}
 
   private static final String RUN_TASKS = "(SELECT task_id FROM task_subscriber WHERE run_id = ? AND status = 'ACTIVE')";
-
-  // Repeated until stable: a failed dependent orphans its own dependents. Operator retry cannot revive these.
-  private static final String FAIL_ORPHANS = "UPDATE analysis_task SET state = 'FAILED_TERMINAL', last_error = ?, "
-      + "updated_at = ? WHERE state = 'PENDING' AND EXISTS (SELECT 1 FROM task_dependency d "
-      + "JOIN analysis_task p ON p.id = d.depends_on_id WHERE d.task_id = analysis_task.id AND (p.state = 'CANCELED' "
-      + "OR p.state = 'FAILED_TERMINAL' AND p.last_error = ?))";
 
   private final JdbcClient jdbc;
   private final Outbox outbox;
@@ -97,30 +94,43 @@ public class JobService {
   /** Returns the number of tasks actually cancelled; tasks other runs still need keep running. */
   public int cancel(long runId, String actor) {
     return control("CANCEL", runId, actor, now -> {
-      jdbc.sql("SELECT id FROM analysis_task WHERE id IN " + RUN_TASKS + " ORDER BY id FOR UPDATE")
-          .param(runId).query(Long.class).list();
+      lockInOrder(jdbc.sql("SELECT id FROM analysis_task WHERE id IN " + RUN_TASKS + " ORDER BY id").param(runId)
+          .query(Long.class).list());
       int cancelled = jdbc.sql("UPDATE analysis_task SET state = 'CANCELED', lease_owner = NULL, lease_until = NULL, "
               + "updated_at = ? WHERE id IN " + RUN_TASKS + " AND state NOT IN ('SUCCEEDED', 'FAILED_TERMINAL', "
               + "'QUARANTINED', 'CANCELED') AND NOT EXISTS (SELECT 1 FROM task_subscriber s "
               + "WHERE s.task_id = analysis_task.id AND s.status = 'ACTIVE' AND s.run_id <> ?)")
           .params(now, runId, runId).update();
+      // Safety net (the attach invariant normally prevents it): never leave a dependent waiting on a cancelled task.
+      engine.failOrphans(now);
+      // While the subscriptions are still ACTIVE, so this run's followers (and the other runs' failed orphans) see it.
+      outbox.publishTasks(now, now);
       jdbc.sql("UPDATE task_subscriber SET status = 'CANCELLED' WHERE run_id = ? AND status = 'ACTIVE'")
           .param(runId).update();
-      // Safety net (the attach invariant normally prevents it): never leave a dependent waiting on a cancelled task.
-      while (jdbc.sql(FAIL_ORPHANS).params(DEPENDENCY_CANCELLED, now, DEPENDENCY_CANCELLED).update() > 0) {
-        continue;
-      }
       return cancelled;
     });
   }
 
-  /** Re-queues the run's FAILED_TERMINAL tasks that still have operator retries left; returns how many. */
+  /**
+   * Re-queues the run's FAILED_TERMINAL tasks that still have operator retries left; returns how many. Dependents
+   * that failed only because of such a parent wait for it again.
+   */
   public int retry(long runId, String actor) {
     return control("RETRY", runId, actor, now -> {
       int requeued = jdbc.sql("UPDATE analysis_task SET state = 'READY', "
               + "attempt_count = 0, manual_retries = manual_retries + 1, updated_at = ? WHERE state = 'FAILED_TERMINAL' "
-              + "AND manual_retries < ? AND (last_error IS NULL OR last_error <> ?) AND id IN " + RUN_TASKS)
-          .params(now, MAX_MANUAL_RETRIES, DEPENDENCY_CANCELLED, runId).update();
+              + "AND manual_retries < ? AND (last_error IS NULL OR last_error NOT IN (?, ?)) AND id IN " + RUN_TASKS)
+          .params(now, MAX_MANUAL_RETRIES, DEPENDENCY_CANCELLED, DEPENDENCY_FAILED, runId).update();
+      // Dependents failed below a parent that is no longer failed wait again (their own dependents next round).
+      while (jdbc.sql("UPDATE analysis_task SET state = 'PENDING', attempt_count = 0, last_error = NULL, "
+          + "pending_deps = (SELECT COUNT(*) FROM task_dependency d JOIN analysis_task p ON p.id = d.depends_on_id "
+          + "WHERE d.task_id = analysis_task.id AND p.state <> 'SUCCEEDED'), updated_at = ? "
+          + "WHERE state = 'FAILED_TERMINAL' AND last_error = ? AND id IN " + RUN_TASKS
+          + " AND NOT EXISTS (SELECT 1 FROM task_dependency d JOIN analysis_task p ON p.id = d.depends_on_id "
+          + "WHERE d.task_id = analysis_task.id AND p.state IN ('FAILED_TERMINAL', 'CANCELED'))")
+          .params(now, DEPENDENCY_FAILED, runId).update() > 0) {
+        continue;
+      }
       outbox.publishTasks(now, now);
       return requeued;
     });
@@ -163,9 +173,7 @@ public class JobService {
     Optional<Long> existing = jdbc.sql("SELECT id FROM analysis_task WHERE compatibility_fingerprint = ?")
         .param(spec.fingerprint()).query(Long.class).optional();
     Set<Long> closure = closure(existing.isPresent() ? Set.of(existing.get()) : spec.dependsOn());
-    List<Row> locked = closure.isEmpty() ? List.of()
-        : jdbc.sql("SELECT id, state, last_error FROM analysis_task WHERE id IN (:ids) ORDER BY id FOR UPDATE")
-            .param("ids", closure).query((rs, n) -> new Row(rs.getLong(1), rs.getString(2), rs.getString(3))).list();
+    List<Row> locked = lockInOrder(closure);
     OffsetDateTime now = now();
     Long createdId = existing.isPresent() ? null
         : engine.create(spec.fingerprint(), spec.taskType(), spec.priority(), spec.dependsOn());
@@ -184,6 +192,16 @@ public class JobService {
       outbox.publishTask(row.id(), now); // the run's initial state for every task it now follows
     }
     return new Attachment(createdId != null ? createdId : existing.get(), createdId != null);
+  }
+
+  /** One row at a time in id order: Oracle does not lock a multi-row FOR UPDATE in ORDER BY order. */
+  private List<Row> lockInOrder(Collection<Long> ids) {
+    List<Row> rows = new ArrayList<>();
+    for (Long id : new TreeSet<>(ids)) { // an unknown id yields no row; TaskEngine.create rejects it
+      rows.addAll(jdbc.sql("SELECT id, state, last_error FROM analysis_task WHERE id = ? FOR UPDATE").param(id)
+          .query((rs, n) -> new Row(rs.getLong(1), rs.getString(2), rs.getString(3))).list());
+    }
+    return rows;
   }
 
   /** The tasks themselves plus everything they transitively depend on. */

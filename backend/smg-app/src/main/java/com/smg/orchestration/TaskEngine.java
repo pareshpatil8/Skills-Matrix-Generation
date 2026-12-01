@@ -56,7 +56,7 @@ public class TaskEngine {
       + "last_error = CASE WHEN attempt_count < max_attempts THEN last_error "
       + "ELSE 'lease expired; retry budget exhausted' END, "
       + "lease_owner = NULL, lease_until = NULL, updated_at = ? "
-      + "WHERE state IN ('LEASED', 'RUNNING', 'VALIDATING') AND lease_until <= ?";
+      + "WHERE state IN ('LEASED', 'RUNNING', 'VALIDATING', 'FALLBACK_RUNNING') AND lease_until <= ?";
   private static final JsonMapper JSON = JsonMapper.builder().build();
 
   private record Held(TaskState state, String owner, int attempt, int maxAttempts, OffsetDateTime until) {
@@ -187,14 +187,20 @@ public class TaskEngine {
           .params(retry ? RETRY_WAIT.name() : FAILED_TERMINAL.name(),
               retry ? now.plus(props.backoffAfter(held.attempt())) : null, bounded, now, lease.taskId())
           .update();
-      outbox.publishTask(lease.taskId(), now);
+      if (retry) {
+        outbox.publishTask(lease.taskId(), now);
+      } else {
+        failOrphans(now);
+        outbox.publishTasks(now, now); // this task and the dependents it failed
+      }
     });
   }
 
   /**
    * The task cannot run now for a reason that is not its fault (for example the primary model is down and the work
    * may not go to the fallback): RETRY_WAIT until {@code retryAfter} has passed, with {@code reason} stored in
-   * deferred_reason. The checkpoint is kept and the attempt does not count against the retry budget.
+   * deferred_reason. The checkpoint is kept and the attempt does not count against the retry budget, until
+   * max_attempts reaches the configured ceiling; after that deferrals wait without growing it.
    */
   public void defer(Lease lease, String reason, Duration retryAfter) {
     if (reason.isBlank() || !retryAfter.isPositive()) {
@@ -204,8 +210,11 @@ public class TaskEngine {
     inTxVoid(now -> {
       lockHeld(lease, now);
       jdbc.sql("UPDATE analysis_task SET state = 'RETRY_WAIT', lease_owner = NULL, lease_until = ?, "
-              + "max_attempts = max_attempts + 1, deferred_reason = ?, updated_at = ? WHERE id = ?")
-          .params(now.plus(retryAfter), bounded, now, lease.taskId()).update();
+              + "max_attempts = CASE WHEN max_attempts < ? THEN max_attempts + 1 ELSE max_attempts END, "
+              + "attempt_count = CASE WHEN max_attempts < ? THEN attempt_count ELSE attempt_count - 1 END, "
+              + "deferred_reason = ?, updated_at = ? WHERE id = ?")
+          .params(now.plus(retryAfter), props.maxAttemptsCeiling(), props.maxAttemptsCeiling(), bounded, now,
+              lease.taskId()).update();
       outbox.publishTask(lease.taskId(), now);
     });
   }
@@ -216,10 +225,33 @@ public class TaskEngine {
     return inTx(now -> {
       int recovered = jdbc.sql(RECOVER_SQL).params(now, now).update();
       if (recovered > 0) {
+        failOrphans(now);
         outbox.publishTasks(now, now);
       }
       return recovered;
     });
+  }
+
+  /**
+   * Fails PENDING dependents of a task that can no longer succeed, until stable (a failed dependent orphans its own
+   * dependents): DEPENDENCY_CANCELLED below a cancelled task, DEPENDENCY_FAILED below a failed one. An operator
+   * retry of the failed parent revives the second kind.
+   */
+  void failOrphans(OffsetDateTime now) {
+    int changed;
+    do {
+      changed = orphans(JobService.DEPENDENCY_CANCELLED, "p.state = 'CANCELED' OR p.state = 'FAILED_TERMINAL' "
+          + "AND p.last_error = '" + JobService.DEPENDENCY_CANCELLED + "'", now)
+          + orphans(JobService.DEPENDENCY_FAILED, "p.state = 'FAILED_TERMINAL' AND (p.last_error IS NULL OR p.last_error <> '"
+          + JobService.DEPENDENCY_CANCELLED + "')", now);
+    } while (changed > 0);
+  }
+
+  private int orphans(String error, String parentCondition, OffsetDateTime now) {
+    return jdbc.sql("UPDATE analysis_task SET state = 'FAILED_TERMINAL', last_error = ?, updated_at = ? "
+            + "WHERE state = 'PENDING' AND EXISTS (SELECT 1 FROM task_dependency d JOIN analysis_task p "
+            + "ON p.id = d.depends_on_id WHERE d.task_id = analysis_task.id AND (" + parentCondition + "))")
+        .params(error, now).update();
   }
 
   private void advance(Lease lease, TaskState to) {

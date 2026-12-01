@@ -374,6 +374,31 @@ class TaskEngineTest {
         .optional()).isEmpty();
   }
 
+  @Test
+  void deferStopsGrowingMaxAttemptsAtTheCeilingAndGivesTheAttemptBackInstead() {
+    long id = task("t", 0);
+    int ceiling = TestDb.PROPS.maxAttemptsCeiling();
+    for (int i = 0; i < ceiling + 2; i++) {
+      engine.defer(claim("w"), "down", Duration.ofSeconds(1));
+      db.clock.advance(Duration.ofSeconds(1));
+    }
+    assertThat(db.state(id)).isEqualTo("RETRY_WAIT");
+    assertThat(db.jdbc.sql("SELECT max_attempts FROM analysis_task WHERE id = ?").param(id).query(Integer.class)
+        .single()).isEqualTo(ceiling);
+    assertThat(claim("w").attempt()).isLessThanOrEqualTo(ceiling); // still claimable, still within ck_task_attempts
+  }
+
+  @Test
+  void expiredFallbackRunningLeaseIsRecovered() {
+    long id = task("t", 0);
+    Lease lease = claim("w");
+    db.jdbc.sql("UPDATE analysis_task SET state = 'FALLBACK_RUNNING' WHERE id = ?").param(id).update();
+    db.clock.advance(LEASE);
+    assertThat(engine.recoverExpiredLeases()).isEqualTo(1);
+    assertThat(db.state(id)).isEqualTo("READY");
+    assertThat(lease.attempt()).isEqualTo(1);
+  }
+
   @ParameterizedTest
   @ValueSource(strings = {" ", ""})
   void deferRejectsBlankReason(String reason) {

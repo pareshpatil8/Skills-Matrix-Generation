@@ -136,19 +136,55 @@ public class TaskWorkers implements SmartLifecycle {
       return;
     }
     long every = props.leaseDuration().toMillis() / 3;
-    ScheduledFuture<?> beat = heartbeats.scheduleAtFixedRate(() -> heartbeat(lease), every, every, TimeUnit.MILLISECONDS);
+    Attempt attempt = new Attempt(Thread.currentThread());
+    ScheduledFuture<?> beat =
+        heartbeats.scheduleAtFixedRate(() -> heartbeat(lease, attempt), every, every, TimeUnit.MILLISECONDS);
     try {
       handler.run(lease);
     } catch (RuntimeException e) {
-      settle(lease, e.toString(), true);
+      if (!attempt.lost()) {
+        settle(lease, e.toString(), true);
+      }
     } finally {
       beat.cancel(false);
+      attempt.finish();
     }
   }
 
-  private void heartbeat(Lease lease) {
+  /** The handler's thread, interrupted when the lease is lost; the interrupt never outlives the attempt. */
+  static final class Attempt {
+    private final Thread handler;
+    private boolean lost;
+    private boolean finished;
+
+    Attempt(Thread handler) {
+      this.handler = handler;
+    }
+
+    synchronized void leaseLost() {
+      lost = true;
+      if (!finished) {
+        handler.interrupt();
+      }
+    }
+
+    synchronized boolean lost() {
+      return lost;
+    }
+
+    /** Called on the handler thread: clears a late interrupt so the worker loop is not affected. */
+    synchronized void finish() {
+      finished = true;
+      Thread.interrupted();
+    }
+  }
+
+  private void heartbeat(Lease lease, Attempt attempt) {
     try {
       engine.heartbeat(lease);
+    } catch (LeaseLostException e) {
+      LOG.warn("lease of task {} lost; interrupting its handler", lease.taskId());
+      attempt.leaseLost();
     } catch (RuntimeException e) {
       LOG.warn("heartbeat for task {} failed", lease.taskId(), e);
     }
