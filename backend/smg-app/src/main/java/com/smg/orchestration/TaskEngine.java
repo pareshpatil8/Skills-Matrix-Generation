@@ -6,6 +6,7 @@ import static com.smg.orchestration.TaskState.RUNNING;
 import static com.smg.orchestration.TaskState.SUCCEEDED;
 import static com.smg.orchestration.TaskState.VALIDATING;
 
+import com.smg.events.Outbox;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.OffsetDateTime;
@@ -62,6 +63,7 @@ public class TaskEngine {
   }
 
   private final JdbcClient jdbc;
+  private final Outbox outbox;
   private final JdbcTemplate claimQuery;
   private final TransactionTemplate tx;
   private final OrchestrationProperties props;
@@ -74,6 +76,7 @@ public class TaskEngine {
 
   TaskEngine(DataSource dataSource, PlatformTransactionManager txManager, OrchestrationProperties props, Clock clock) {
     this.jdbc = JdbcClient.create(dataSource);
+    this.outbox = new Outbox(dataSource);
     this.claimQuery = new JdbcTemplate(dataSource);
     this.claimQuery.setMaxRows(1);
     this.tx = new TransactionTemplate(txManager);
@@ -121,6 +124,7 @@ public class TaskEngine {
       jdbc.sql("UPDATE analysis_task SET state = 'LEASED', lease_owner = ?, lease_until = ?, "
               + "attempt_count = attempt_count + 1, deferred_reason = NULL, updated_at = ? WHERE id = ?")
           .params(workerId, now.plus(leaseDuration), now, id).update();
+      outbox.publishTask(id, now);
       return Optional.of(jdbc.sql("SELECT compatibility_fingerprint, task_type, attempt_count, checkpoint_json "
               + "FROM analysis_task WHERE id = ?").param(id)
           .query((rs, n) -> new Lease(id, workerId, rs.getInt(3), leaseDuration, rs.getString(1), rs.getString(2),
@@ -167,6 +171,7 @@ public class TaskEngine {
               + "result_json = ?, updated_at = ? WHERE id = ?")
           .params(result, now, lease.taskId()).update();
       jdbc.sql(RELEASE_SQL).params(now, lease.taskId()).update();
+      outbox.publishTasks(now, now); // this task and the dependents it released
     });
   }
 
@@ -182,6 +187,7 @@ public class TaskEngine {
           .params(retry ? RETRY_WAIT.name() : FAILED_TERMINAL.name(),
               retry ? now.plus(props.backoffAfter(held.attempt())) : null, bounded, now, lease.taskId())
           .update();
+      outbox.publishTask(lease.taskId(), now);
     });
   }
 
@@ -200,14 +206,20 @@ public class TaskEngine {
       jdbc.sql("UPDATE analysis_task SET state = 'RETRY_WAIT', lease_owner = NULL, lease_until = ?, "
               + "max_attempts = max_attempts + 1, deferred_reason = ?, updated_at = ? WHERE id = ?")
           .params(now.plus(retryAfter), bounded, now, lease.taskId()).update();
+      outbox.publishTask(lease.taskId(), now);
     });
   }
 
   /** Expired leases become READY again (the attempt was counted at claim), or FAILED_TERMINAL with no budget left. */
   @Scheduled(fixedDelayString = "${smg.orchestration.recovery-interval:PT30S}")
   public int recoverExpiredLeases() {
-    OffsetDateTime now = now();
-    return jdbc.sql(RECOVER_SQL).params(now, now).update();
+    return inTx(now -> {
+      int recovered = jdbc.sql(RECOVER_SQL).params(now, now).update();
+      if (recovered > 0) {
+        outbox.publishTasks(now, now);
+      }
+      return recovered;
+    });
   }
 
   private void advance(Lease lease, TaskState to) {
@@ -215,6 +227,7 @@ public class TaskEngine {
       requireTransition(lease, lockHeld(lease, now).state(), to);
       jdbc.sql("UPDATE analysis_task SET state = ?, updated_at = ? WHERE id = ?")
           .params(to.name(), now, lease.taskId()).update();
+      outbox.publishTask(lease.taskId(), now);
     });
   }
 

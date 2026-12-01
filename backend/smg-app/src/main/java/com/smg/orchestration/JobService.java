@@ -1,6 +1,7 @@
 package com.smg.orchestration;
 
 import com.smg.audit.AuditService;
+import com.smg.events.Outbox;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.time.temporal.ChronoUnit;
@@ -43,6 +44,7 @@ public class JobService {
       + "OR p.state = 'FAILED_TERMINAL' AND p.last_error = ?))";
 
   private final JdbcClient jdbc;
+  private final Outbox outbox;
   private final TransactionTemplate tx;
   private final TaskEngine engine;
   private final AuditService audit;
@@ -57,6 +59,7 @@ public class JobService {
   JobService(DataSource dataSource, PlatformTransactionManager txManager, TaskEngine engine, AuditService audit,
       Clock clock) {
     this.jdbc = JdbcClient.create(dataSource);
+    this.outbox = new Outbox(dataSource);
     this.tx = new TransactionTemplate(txManager);
     this.engine = engine;
     this.audit = audit;
@@ -113,10 +116,14 @@ public class JobService {
 
   /** Re-queues the run's FAILED_TERMINAL tasks that still have operator retries left; returns how many. */
   public int retry(long runId, String actor) {
-    return control("RETRY", runId, actor, now -> jdbc.sql("UPDATE analysis_task SET state = 'READY', "
-            + "attempt_count = 0, manual_retries = manual_retries + 1, updated_at = ? WHERE state = 'FAILED_TERMINAL' "
-            + "AND manual_retries < ? AND (last_error IS NULL OR last_error <> ?) AND id IN " + RUN_TASKS)
-        .params(now, MAX_MANUAL_RETRIES, DEPENDENCY_CANCELLED, runId).update());
+    return control("RETRY", runId, actor, now -> {
+      int requeued = jdbc.sql("UPDATE analysis_task SET state = 'READY', "
+              + "attempt_count = 0, manual_retries = manual_retries + 1, updated_at = ? WHERE state = 'FAILED_TERMINAL' "
+              + "AND manual_retries < ? AND (last_error IS NULL OR last_error <> ?) AND id IN " + RUN_TASKS)
+          .params(now, MAX_MANUAL_RETRIES, DEPENDENCY_CANCELLED, runId).update();
+      outbox.publishTasks(now, now);
+      return requeued;
+    });
   }
 
   /** Sets the claim priority of the run's unclaimed tasks (higher first); returns how many changed. */
@@ -131,7 +138,10 @@ public class JobService {
     try {
       affected = tx.execute(s -> {
         lockRun(runId);
-        return work.applyAsInt(now());
+        OffsetDateTime now = now();
+        int changed = work.applyAsInt(now);
+        outbox.publishRun(runId, Outbox.RUN_CONTROL, "{\"action\":\"" + action + "\",\"tasks\":" + changed + "}", now);
+        return changed;
       });
     } catch (RunNotFoundException e) {
       audit.record(AuditService.Category.JOB_CONTROL, action, AuditService.Outcome.FAILURE, actor, "RUN",
@@ -156,17 +166,22 @@ public class JobService {
     List<Row> locked = closure.isEmpty() ? List.of()
         : jdbc.sql("SELECT id, state, last_error FROM analysis_task WHERE id IN (:ids) ORDER BY id FOR UPDATE")
             .param("ids", closure).query((rs, n) -> new Row(rs.getLong(1), rs.getString(2), rs.getString(3))).list();
+    OffsetDateTime now = now();
     Long createdId = existing.isPresent() ? null
         : engine.create(spec.fingerprint(), spec.taskType(), spec.priority(), spec.dependsOn());
     for (Row row : locked) {
       if (row.state().equals(TaskState.CANCELED.name())
           || DEPENDENCY_CANCELLED.equals(row.lastError())) { // only ever set on FAILED_TERMINAL; revive clears it
-        revive(row.id());
+        revive(row.id(), now);
       }
       subscribe(row.id(), runId);
     }
     if (createdId != null) {
       subscribe(createdId, runId);
+      outbox.publishTask(createdId, now);
+    }
+    for (Row row : locked) {
+      outbox.publishTask(row.id(), now); // the run's initial state for every task it now follows
     }
     return new Attachment(createdId != null ? createdId : existing.get(), createdId != null);
   }
@@ -195,12 +210,12 @@ public class JobService {
     }
   }
 
-  private void revive(long taskId) {
+  private void revive(long taskId, OffsetDateTime now) {
     long unfinished = jdbc.sql("SELECT COUNT(*) FROM task_dependency d JOIN analysis_task p ON p.id = d.depends_on_id "
         + "WHERE d.task_id = ? AND p.state <> 'SUCCEEDED'").param(taskId).query(Long.class).single();
     jdbc.sql("UPDATE analysis_task SET state = ?, pending_deps = ?, attempt_count = 0, manual_retries = 0, "
             + "last_error = NULL, updated_at = ? WHERE id = ?")
-        .params(unfinished > 0 ? "PENDING" : "READY", unfinished, now(), taskId).update();
+        .params(unfinished > 0 ? "PENDING" : "READY", unfinished, now, taskId).update();
   }
 
   /** Own transaction: a lost insert race must not poison the caller's. */

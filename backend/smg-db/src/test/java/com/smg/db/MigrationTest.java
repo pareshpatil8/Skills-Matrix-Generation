@@ -322,6 +322,18 @@ class MigrationTest {
     }
   }
 
+  /** progress_event_lock (T15) is exactly one row; event types and payloads are mandatory. */
+  @Test
+  void progressEventOutboxConstraints() throws SQLException {
+    try (Connection c = connect(); Statement s = c.createStatement()) {
+      assertThrows(SQLException.class, () -> s.executeUpdate("INSERT INTO progress_event_lock (id) VALUES (2)"));
+      assertThrows(SQLException.class, () -> s.executeUpdate("INSERT INTO progress_event_lock (id) VALUES (1)"));
+      assertThrows(SQLException.class, () -> s.executeUpdate(
+          "INSERT INTO progress_event (run_id, event_type, state_json, created_at) VALUES (1, NULL, '{}', CURRENT_TIMESTAMP)"));
+      c.rollback();
+    }
+  }
+
   /** extraction_result (T16): one row per part and extractor version; SKIP carries reasons, only AI_ELIGIBLE has tokens. */
   @ParameterizedTest
   @ValueSource(strings = {
