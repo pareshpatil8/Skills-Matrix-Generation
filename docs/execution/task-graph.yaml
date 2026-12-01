@@ -331,7 +331,7 @@ tasks:
     branch: task/T22
     base_commit: f8697d6
     head_commit: null
-    lease_expires_at: '2026-12-01T12:57:34Z'
+    lease_expires_at: '2026-12-01T12:58:25Z'
     retry_count: 0
   - id: T23
     parent: P6
@@ -474,7 +474,7 @@ tasks:
     branch: null
     base_commit: 7fedd4d93c53820fb9faeedc544807d6ebf00eef
     head_commit: null
-    lease_expires_at: '2026-12-01T11:26:38Z'
+    lease_expires_at: '2026-12-01T12:58:25Z'
     retry_count: 0
   - id: R4
     parent: P4
@@ -487,7 +487,7 @@ tasks:
     branch: null
     base_commit: 7fedd4d93c53820fb9faeedc544807d6ebf00eef
     head_commit: null
-    lease_expires_at: '2026-12-01T11:26:38Z'
+    lease_expires_at: '2026-12-01T12:58:25Z'
     retry_count: 0
   - id: R5
     parent: P5
