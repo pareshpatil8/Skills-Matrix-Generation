@@ -247,13 +247,13 @@ tasks:
     title: Deterministic source extraction and filtering
     depends_on: [T07, T08, T10]
     effort: 5
-    status: TESTING
+    status: DONE
     external: false
     owner: agent-a
     branch: task/T16
     base_commit: 4ad4eb168d57cdca14be8634e92da6e03702545a
-    head_commit: null
-    lease_expires_at: '2026-12-01T07:05:08Z'
+    head_commit: 9ac7f8b5e4a883f7e96b7d02103a8a287d0d3968
+    lease_expires_at: null
     retry_count: 0
   - id: T17
     parent: P4
