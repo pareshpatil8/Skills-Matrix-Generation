@@ -4,11 +4,11 @@ import static com.smg.audit.AuditService.Category.CONFIG;
 import static com.smg.audit.AuditService.Outcome.DENIED;
 import static com.smg.audit.AuditService.Outcome.SUCCESS;
 
+import com.smg.assessment.RunService;
 import com.smg.audit.AuditService;
 import java.time.Clock;
 import java.time.OffsetDateTime;
-import java.util.Map;
-import java.util.TreeMap;
+import java.util.List;
 import java.util.function.ToIntBiFunction;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -33,14 +33,16 @@ class MethodologyService {
   private final TransactionTemplate tx;
   private final AuditService audit;
   private final ScoringTask scoring;
+  private final RunService runs;
   private final Clock clock;
 
   MethodologyService(JdbcClient jdbc, PlatformTransactionManager txManager, AuditService audit, ScoringTask scoring,
-      Clock clock) {
+      RunService runs, Clock clock) {
     this.jdbc = jdbc;
     this.tx = new TransactionTemplate(txManager);
     this.audit = audit;
     this.scoring = scoring;
+    this.runs = runs;
     this.clock = clock;
   }
 
@@ -116,18 +118,14 @@ class MethodologyService {
   }
 
   /**
-   * One SCORE task per scope already scored, attached to that scope's latest run, in the activation transaction.
-   * shortcut: reuses the latest run until T23 adds assessment_run; then activation should open its own re-score run.
+   * One RESCORE run per scope already scored, copying the frozen scope of that scope's latest run, each with its SCORE
+   * task, all in the activation transaction.
    */
   private int rescore(long id) {
-    Map<String, Long> latestRun = new TreeMap<>();
-    jdbc.sql("SELECT s.run_id, t.compatibility_fingerprint FROM analysis_task t "
-        + "JOIN task_subscriber s ON s.task_id = t.id WHERE t.task_type = ?").param(ScoringTask.TASK_TYPE)
-        .query(rs -> {
-          latestRun.merge(rs.getString(2).split(":", 4)[3], rs.getLong(1), Math::max);
-        });
-    latestRun.forEach((scope, run) -> scoring.enqueue(run, id, scope));
-    return latestRun.size();
+    List<Long> sources = jdbc.sql("SELECT MAX(r.id) FROM assessment_run r WHERE EXISTS (SELECT 1 FROM competency_score "
+        + "s WHERE s.scope_key = r.scope_key) GROUP BY r.scope_key").query(Long.class).list();
+    sources.forEach(source -> scoring.enqueue(runs.rescoreRun(source, id), id));
+    return sources.size();
   }
 
   private Version lock(long id) {

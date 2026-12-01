@@ -17,6 +17,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 import com.smg.ai.QwenService;
+import com.smg.assessment.RunService;
+import com.smg.assessment.TestRuns;
 import com.smg.audit.AuditService;
 import com.smg.orchestration.EngineFixture;
 import com.smg.orchestration.JobService;
@@ -39,7 +41,9 @@ class MethodologyServiceTest {
   final AuditService audit = mock(AuditService.class);
   final JobService jobs = new JobService(db.ds, db.txm, engine, mock(AuditService.class));
   final ScoringTask scoring = new ScoringTask(db.jdbc, db.txm, engine, jobs, ScoringTaskTest.CLOCK);
-  final MethodologyService service = new MethodologyService(db.jdbc, db.txm, audit, scoring, ScoringTaskTest.CLOCK);
+  final RunService runs = TestRuns.rescoreOnly(db.jdbc, db.txm, audit, scoring, ScoringTaskTest.CLOCK);
+  final MethodologyService service = new MethodologyService(db.jdbc, db.txm, audit, scoring, runs,
+      ScoringTaskTest.CLOCK);
   final long author = db.user("author");
   final long approver = db.user("approver");
 
@@ -126,19 +130,20 @@ class MethodologyServiceTest {
   @Test
   void aFailingReScoreEnqueueRollsBackTheActivation() {
     ScoringTask failing = spy(scoring);
-    doThrow(new IllegalStateException("enqueue failed")).when(failing).enqueue(anyLong(), anyLong(), anyString());
-    MethodologyService atomic = new MethodologyService(db.jdbc, db.txm, audit, failing, ScoringTaskTest.CLOCK);
+    doThrow(new IllegalStateException("enqueue failed")).when(failing).enqueue(anyLong(), anyLong());
+    MethodologyService atomic = new MethodologyService(db.jdbc, db.txm, audit, failing, runs, ScoringTaskTest.CLOCK);
     long m1 = db.methodology();
     long m2 = db.methodology("m2", ScoringDb.params(ScoringDb.RULES, ScoringDb.GATE, ScoringDb.WEIGHTS));
     atomic.submit(m1, "author");
     atomic.approve(m1, "approver");
-    scoring.submit(7, m1, "ORG");
+    db.observation(db.source(db.project1), "PARAMETERIZED_SQL", db.ann, 1, "VERIFIED");
+    scoring.score(Methodology.load(db.jdbc, m1), TestRuns.create(db.jdbc, 7), ScoringTaskTest.T1);
     atomic.submit(m2, "author");
     assertThatThrownBy(() -> atomic.approve(m2, "approver")).hasMessage("enqueue failed");
     assertThat(List.of(status(m1), status(m2))).containsExactly("ACTIVE", "PENDING");
     assertThat(db.count("method_approval")).isOne();
-    assertThat(db.jdbc.sql("SELECT COUNT(*) FROM analysis_task WHERE compatibility_fingerprint LIKE ?")
-        .param("%:" + m2 + ":%").query(Long.class).single()).isZero();
+    assertThat(db.count("analysis_task")).isZero();
+    assertThat(db.count("assessment_run")).isOne(); // the RESCORE run rolled back too
   }
 
   @Test
@@ -161,34 +166,46 @@ class MethodologyServiceTest {
     verify(audit).record(CONFIG, "METHODOLOGY_ACTIVATED", SUCCESS, "author", "METHODOLOGY", String.valueOf(m2), "m2");
   }
 
-  /** PR-F042, invariant 17: activation re-scores each scored scope from stored observations; Qwen is never called. */
+  /**
+   * PR-F042, invariant 17: activation opens one RESCORE run per scored scope, a copy of that scope's latest run, and
+   * re-scores from stored observations; Qwen is never called.
+   */
   @Test
-  void activationEnqueuesReScoringOfEachScopeOnItsLatestRunWithZeroQwenCalls() {
+  void activationOpensAReScoreRunPerScoredScopeWithZeroQwenCalls() {
     QwenService qwen = mock(QwenService.class, i -> {
       throw new AssertionError("Qwen must not be called");
     });
     long m1 = db.methodology();
     long m2 = db.methodology("m2", ScoringDb.params(ScoringDb.RULES, ScoringDb.GATE, "{\"BREADTH\":1}"));
     db.observation(db.source(db.project1), "PARAMETERIZED_SQL", db.ann, 1, "VERIFIED");
-    scoring.submit(9, m1, "ORG");
-    scoring.submit(7, m1, "ORG");
-    scoring.submit(8, m1, "PROJECT:" + db.project1);
+    Methodology method1 = Methodology.load(db.jdbc, m1);
+    scoring.score(method1, TestRuns.create(db.jdbc, 7), ScoringTaskTest.T1);
+    TestRuns.create(db.jdbc, 9); // same scope as 7, later, never scored itself
+    db.jdbc.sql("UPDATE assessment_run SET scope_key = 'test-7', window_from = ? WHERE id = 9")
+        .param(ScoringDb.EVENT_TIME.minusDays(1)).update();
+    long project1Only = TestRuns.create(db.jdbc, 8);
+    db.jdbc.sql("DELETE FROM run_scope_project WHERE run_id = 8 AND project_id <> ?").param(db.project1).update();
+    db.jdbc.sql("DELETE FROM run_scope_developer WHERE run_id = 8 AND developer_id <> ?").param(db.ann).update();
+    scoring.score(method1, project1Only, ScoringTaskTest.T1);
+    TestRuns.create(db.jdbc, 10); // never scored: no re-score
     long observations = db.count("technical_observation");
     service.submit(m2, "author");
     assertThat(service.approve(m2, "approver")).isEqualTo(2);
-    assertThat(db.jdbc.sql("SELECT t.compatibility_fingerprint FROM analysis_task t JOIN task_subscriber s "
-        + "ON s.task_id = t.id WHERE t.compatibility_fingerprint LIKE ? ORDER BY 1").param("score:%:" + m2 + ":%")
-        .query(String.class).list())
-        .containsExactly("score:8:" + m2 + ":PROJECT:" + db.project1, "score:9:" + m2 + ":ORG");
-    // A ticking clock: the two old ORG tasks for m1 also run and must not share an as_of.
-    ScoringTask worker = new ScoringTask(db.jdbc, db.txm, engine, jobs, Clock.systemUTC());
+    assertThat(db.jdbc.sql("SELECT scope_key || ' ' || run_type || ' ' || methodology_version_id || ' ' "
+        + "|| COALESCE(TO_CHAR(window_from, 'YYYY-MM-DD'), '-') || ' ' || (SELECT COUNT(*) FROM run_scope_developer d "
+        + "WHERE d.run_id = r.id) || ' ' || (SELECT COUNT(*) FROM run_scope_project p WHERE p.run_id = r.id) "
+        + "FROM assessment_run r WHERE run_type = 'RESCORE' ORDER BY scope_key").query(String.class).list())
+        .containsExactly("test-7 RESCORE " + m2 + " 2025-11-30 2 2", "test-8 RESCORE " + m2 + " - 1 1");
+    assertThat(db.jdbc.sql("SELECT COUNT(*) FROM analysis_task t JOIN task_subscriber s ON s.task_id = t.id "
+        + "JOIN assessment_run r ON r.id = s.run_id WHERE r.run_type = 'RESCORE' AND t.compatibility_fingerprint = "
+        + "'score:' || r.id || ':' || ?").param(m2).query(Long.class).single()).isEqualTo(2);
     for (Lease lease; (lease = engine.claimNext("w", Duration.ofMinutes(5)).orElse(null)) != null; ) {
-      worker.run(lease);
+      scoring.run(lease);
     }
     verifyNoInteractions(qwen);
     assertThat(db.count("technical_observation")).isEqualTo(observations);
     assertThat(db.jdbc.sql("SELECT DISTINCT scope_key FROM competency_score WHERE methodology_version_id = ? "
-        + "ORDER BY 1").param(m2).query(String.class).list()).containsExactly("ORG", "PROJECT:" + db.project1);
+        + "ORDER BY 1").param(m2).query(String.class).list()).containsExactly("test-7", "test-8");
     assertThat(List.of(status(m1), status(m2))).containsExactly("DRAFT", "ACTIVE");
   }
 }

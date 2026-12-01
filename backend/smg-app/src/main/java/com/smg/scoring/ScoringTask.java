@@ -11,13 +11,13 @@ import com.smg.scoring.Scorer.Result;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.regex.Pattern;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.jdbc.support.KeyHolder;
@@ -27,26 +27,34 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * SCORE: one task per run, methodology and scope. Maps the scope's scoring-input observations to indicators, then
+ * SCORE: one task per run and methodology, over the run's frozen scope and window (T23).
+ * It waits until the run's other work (collection to analysis) is finished. Maps the scope's scoring-input observations to indicators, then
  * writes contributions, sufficiency results and scores and completes the task (its progress_event) in ONE transaction
  * (data-model transaction 5). It reads stored observations only and never calls Qwen (invariant 17).
  */
 @Component
 public class ScoringTask implements TaskHandler {
   public static final String TASK_TYPE = "SCORE";
-  /** ORG: every project; PROJECT:id: one GitLab project. Different scopes give separate scores (invariant 10). */
-  static final Pattern SCOPE = Pattern.compile("ORG|PROJECT:[1-9]\\d{0,17}");
+  static final Duration WAIT = Duration.ofMinutes(1);
   private static final JsonMapper JSON = JsonMapper.builder().build();
-  // Scoring input (T19): latest validation VERIFIED/PARTIALLY_SUPPORTED, accepted attribution, not superseded.
+  // Scoring input (T19): latest validation VERIFIED/PARTIALLY_SUPPORTED, accepted attribution, not superseded; only
+  // the run's frozen projects and developers, with the source event inside its window and cutoff.
   private static final String INPUT = "SELECT o.id, o.claim_type, o.facts_json, o.object_version_id, a.developer_id, "
       + "a.confidence, v.outcome, sv.event_time FROM technical_observation o "
       + "JOIN observation_attribution a ON a.observation_id = o.id "
       + "JOIN claim_validation v ON v.id = (SELECT MAX(l.id) FROM claim_validation l WHERE l.observation_id = o.id) "
       + "JOIN source_object_version sv ON sv.id = o.object_version_id "
       + "JOIN source_object so ON so.id = sv.source_object_id "
+      + "JOIN assessment_run r ON r.id = ? "
+      + "JOIN run_scope_project rp ON rp.run_id = r.id AND rp.project_id = so.project_id "
+      + "JOIN run_scope_developer rd ON rd.run_id = r.id AND rd.developer_id = a.developer_id "
       + "WHERE v.outcome IN ('VERIFIED', 'PARTIALLY_SUPPORTED') "
       + "AND NOT EXISTS (SELECT 1 FROM technical_observation n WHERE n.supersedes_id = o.id) "
-      + "AND (? = 0 OR so.project_id = ?) ORDER BY o.id, a.developer_id";
+      + "AND sv.event_time <= r.source_cutoff AND (r.window_from IS NULL OR sv.event_time >= r.window_from) "
+      + "ORDER BY o.id, a.developer_id";
+  private static final String OPEN_WORK = "SELECT COUNT(*) FROM task_subscriber s JOIN analysis_task t "
+      + "ON t.id = s.task_id WHERE s.run_id = ? AND s.status = 'ACTIVE' AND t.task_type <> 'SCORE' "
+      + "AND t.state NOT IN ('SUCCEEDED', 'FAILED_TERMINAL', 'QUARANTINED', 'CANCELED')";
 
   private record Indicator(long id, long competencyId, String technology) {
   }
@@ -72,21 +80,14 @@ public class ScoringTask implements TaskHandler {
     this.clock = clock;
   }
 
-  /** Subscribes the run to its SCORE task for this methodology and scope. */
-  public void submit(long runId, long methodologyId, String scopeKey) {
-    if (!SCOPE.matcher(scopeKey).matches()) {
-      throw new IllegalArgumentException("scope must be ORG or PROJECT:<id>");
-    }
-    jobs.submitOrAttach(runId, spec(runId, methodologyId, scopeKey));
+  /** Subscribes the run to its SCORE task for this methodology, started once {@code dependsOn} are done. */
+  public void submit(long runId, long methodologyId, Set<Long> dependsOn) {
+    jobs.submitOrAttach(runId, new TaskSpec(TASK_TYPE, "score:" + runId + ":" + methodologyId, 0, dependsOn));
   }
 
-  /** Re-score enqueue for an existing run, in the caller's transaction (methodology activation). */
-  void enqueue(long runId, long methodologyId, String scopeKey) {
-    jobs.attachInTransaction(runId, spec(runId, methodologyId, scopeKey));
-  }
-
-  private static TaskSpec spec(long runId, long methodologyId, String scopeKey) {
-    return new TaskSpec(TASK_TYPE, "score:" + runId + ":" + methodologyId + ":" + scopeKey, 0, Set.of());
+  /** Re-score enqueue for a RESCORE run, in the caller's transaction (methodology activation). */
+  void enqueue(long runId, long methodologyId) {
+    jobs.attachInTransaction(runId, new TaskSpec(TASK_TYPE, "score:" + runId + ":" + methodologyId, 0, Set.of()));
   }
 
   @Override
@@ -96,19 +97,25 @@ public class ScoringTask implements TaskHandler {
 
   @Override
   public void run(Lease lease) {
-    String[] key = lease.fingerprint().split(":", 4);
+    String[] key = lease.fingerprint().split(":");
+    long run = Long.parseLong(key[1]);
+    if (jdbc.sql(OPEN_WORK).param(run).query(Long.class).single() > 0) {
+      engine.defer(lease, "waiting for the run's analysis", WAIT); // analysis tasks appear after extraction
+      return;
+    }
     Methodology m = Methodology.load(jdbc, Long.parseLong(key[2]));
-    String scope = key[3];
     engine.start(lease);
     engine.beginValidation(lease);
     tx.executeWithoutResult(s -> {
-      int[] counts = score(m, scope, OffsetDateTime.now(clock));
+      int[] counts = score(m, run, OffsetDateTime.now(clock));
       engine.complete(lease, "{\"scores\":" + counts[0] + ",\"insufficient\":" + counts[1] + "}");
     });
   }
 
   /** Returns {scores written, of which INSUFFICIENT}. */
-  int[] score(Methodology m, String scope, OffsetDateTime asOf) {
+  int[] score(Methodology m, long run, OffsetDateTime asOf) {
+    String scope = jdbc.sql("SELECT scope_key FROM assessment_run WHERE id = ?").param(run).query(String.class)
+        .single();
     Map<String, Indicator> indicators = new LinkedHashMap<>();
     Map<Long, Integer> perCompetency = new LinkedHashMap<>();
     jdbc.sql("SELECT c.code || '/' || i.code, i.id, c.id, t.code FROM competency_indicator i "
@@ -117,8 +124,7 @@ public class ScoringTask implements TaskHandler {
           indicators.put(rs.getString(1), new Indicator(rs.getLong(2), rs.getLong(3), rs.getString(4)));
           perCompetency.merge(rs.getLong(3), 1, Integer::sum);
         });
-    long project = scope.equals("ORG") ? 0 : Long.parseLong(scope.substring("PROJECT:".length()));
-    List<Row> rows = jdbc.sql(INPUT).params(project, project).query((rs, n) -> new Row(rs.getLong(1),
+    List<Row> rows = jdbc.sql(INPUT).param(run).query((rs, n) -> new Row(rs.getLong(1),
         rs.getString(2), JSON.readTree(rs.getString(3)).path("technology").asString(), rs.getLong(4), rs.getLong(5),
         rs.getDouble(6), rs.getString(7).equals("VERIFIED"), rs.getObject(8, OffsetDateTime.class))).list();
     Map<Key, List<Contribution>> groups = new LinkedHashMap<>();

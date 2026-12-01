@@ -10,6 +10,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 
+import com.smg.assessment.TestRuns;
 import com.smg.audit.AuditService;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -46,6 +47,9 @@ class JobServiceTest {
     engine = db.engine();
     audit = mock(AuditService.class);
     jobs = jobs(engine);
+    for (long run = 1; run <= 8; run++) {
+      TestRuns.create(db.jdbc, run);
+    }
   }
 
   @AfterEach
@@ -467,7 +471,6 @@ class JobServiceTest {
   void cancelPublishesTaskEventsForItsTasksAndForOrphansOfOtherRuns() {
     long d = submit(1, "d");
     long x = engine.create("x", "T", 0, Set.of(d));
-    db.jdbc.sql("INSERT INTO run_control (run_id) VALUES (2)").update();
     db.jdbc.sql("INSERT INTO task_subscriber (task_id, run_id, status) VALUES (?, 2, 'ACTIVE')").param(x).update();
     db.clock.advance(Duration.ofSeconds(1));
     jobs.cancel(1, "alice");
@@ -585,6 +588,9 @@ class JobServiceTest {
       verify(audit).record(AuditService.Category.JOB_CONTROL, action, AuditService.Outcome.FAILURE, "bob", "RUN", "9",
           "run not found");
     }
-    assertThat(count("SELECT COUNT(*) FROM run_control")).isZero();
+    // R3 #5: submits do not register unknown runs either; only run start creates run rows.
+    assertThatThrownBy(() -> submit(9, "fp")).isInstanceOf(RunNotFoundException.class);
+    assertThat(count("SELECT COUNT(*) FROM run_control WHERE run_id = 9")).isZero();
+    assertThat(count("SELECT COUNT(*) FROM analysis_task")).isZero();
   }
 }

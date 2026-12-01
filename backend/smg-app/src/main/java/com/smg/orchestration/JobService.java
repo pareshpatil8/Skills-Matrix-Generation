@@ -68,9 +68,9 @@ public class JobService {
    * Subscribes the run to the task with this fingerprint, creating the task only if none exists. A cancelled task is
    * revived (the fingerprint is unique, so it cannot be created again); failed ones stay failed until retried.
    * Two concurrent first submits: one insert wins, the other hits the unique constraint and attaches on retry.
+   * An unknown run (no run_control row; only run start creates one) gets RunNotFoundException (404).
    */
   public Attachment submitOrAttach(long runId, TaskSpec spec) {
-    ensureRun(runId);
     try {
       return tx.execute(s -> attachOrCreate(runId, spec));
     } catch (DuplicateKeyException lostRace) {
@@ -79,7 +79,7 @@ public class JobService {
   }
 
   /**
-   * Same as {@link #submitOrAttach} for a run that already exists, but inside the caller's transaction, so the
+   * Same as {@link #submitOrAttach}, but inside the caller's transaction, so the
    * subscription commits or rolls back with the caller's change.
    */
   public Attachment attachInTransaction(long runId, TaskSpec spec) {
@@ -246,15 +246,6 @@ public class JobService {
     jdbc.sql("UPDATE analysis_task SET state = ?, pending_deps = ?, attempt_count = 0, manual_retries = 0, "
             + "last_error = NULL, updated_at = ? WHERE id = ?")
         .params(unfinished > 0 ? "PENDING" : "READY", unfinished, now, taskId).update();
-  }
-
-  /** Own transaction: a lost insert race must not poison the caller's. */
-  private void ensureRun(long runId) {
-    try {
-      tx.executeWithoutResult(s -> jdbc.sql("INSERT INTO run_control (run_id) VALUES (?)").param(runId).update());
-    } catch (DuplicateKeyException alreadyThere) {
-      // another submit registered the run first
-    }
   }
 
   private void lockRun(long runId) {

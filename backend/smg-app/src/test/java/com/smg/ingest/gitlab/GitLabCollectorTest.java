@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
+import com.smg.assessment.TestRuns;
 import com.smg.audit.AuditService;
 import com.smg.ingest.gitlab.GitLabCollector.Window;
 import com.smg.ingest.gitlab.GitLabStub.Reply;
@@ -33,6 +34,12 @@ class GitLabCollectorTest {
 
   final GitLabStub stub = GitLabClientTest.stub();
   final IngestDb db = new IngestDb(stub.base());
+
+  {
+    for (long run : new long[] {1, 2}) {
+      TestRuns.create(db.jdbc, run);
+    }
+  }
   final DataSourceTransactionManager txm = new DataSourceTransactionManager(db.ds);
   final TaskEngine engine = EngineFixture.engine(db.ds, db.clock);
   final JobService jobs = new JobService(db.ds, txm, engine, mock(AuditService.class));

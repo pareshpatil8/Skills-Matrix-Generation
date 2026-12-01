@@ -12,6 +12,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.smg.assessment.TestRuns;
 import com.smg.ai.FallbackRouter;
 import com.smg.ai.FallbackService;
 import com.smg.ai.PrimaryUnavailable;
@@ -37,6 +38,12 @@ import tools.jackson.databind.node.ObjectNode;
 /** ANALYZE: prompt, primary or routed call, validation and one-unit persistence before completion. */
 class EvidenceAnalysisTaskTest {
   final EvidenceDb db = new EvidenceDb();
+
+  {
+    for (long run : new long[] {7, 8, 9, 10}) {
+      TestRuns.create(db.jdbc, run);
+    }
+  }
   final TaskEngine engine = EngineFixture.engine(db.ds, Clock.systemUTC());
   final JobService jobs = new JobService(db.ds, db.txm, engine, mock(AuditService.class));
   final QwenService primary = mock(QwenService.class);

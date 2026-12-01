@@ -4,6 +4,7 @@ import static com.smg.identity.IdentityDb.commit;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
+import com.smg.assessment.TestRuns;
 import com.smg.audit.AuditService;
 import com.smg.orchestration.EngineFixture;
 import com.smg.orchestration.JobService;
@@ -37,6 +38,7 @@ class AttributionTaskTest {
     db.version(project, "COMMIT", commit("A", "a@x.io", "c@x.io", "x").toString());
     db.version(project, "COMMIT", commit("B", "b@x.io", "b@x.io", "x").toString());
     assertThat(task.taskType()).isEqualTo("IDENTITY_ATTRIBUTE");
+    TestRuns.create(db.jdbc, 7);
     long taskId = task.submit(7, Set.of());
     assertThat(task.submit(7, Set.of())).isEqualTo(taskId);
     Lease lease = engine.claimNext("w1", Duration.ofMinutes(5)).orElseThrow();

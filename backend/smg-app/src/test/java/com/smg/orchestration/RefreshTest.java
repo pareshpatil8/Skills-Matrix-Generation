@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.smg.assessment.TestRuns;
 import com.smg.audit.AuditService;
 import com.smg.ingest.gitlab.GitLabCollector;
 import jakarta.servlet.http.Cookie;
@@ -43,6 +44,10 @@ class RefreshTest {
 
   final TestDb.MutableClock clock = new TestDb.MutableClock(java.time.Instant.parse("2026-03-01T10:00:10Z"));
 
+  long newRun() {
+    return TestRuns.create(jdbc, RUNS.incrementAndGet());
+  }
+
   RefreshService service() {
     return new RefreshService(ds, collector, audit, clock);
   }
@@ -74,7 +79,7 @@ class RefreshTest {
     long p2 = project(ep, "ACTIVE");
     project(ep, "EXCLUDED");
     long other = project(endpoint(), "ACTIVE");
-    long run = RUNS.incrementAndGet();
+    long run = newRun();
     RefreshService service = service();
 
     List<Long> tasks = service.refresh(run, ep, Set.of(), "ops");
@@ -90,9 +95,9 @@ class RefreshTest {
     assertThat(audits(run, "SUCCESS", "tasks=2")).isEqualTo(1);
 
     clock.advance(Duration.ofSeconds(49));
-    assertThat(service.refresh(run + 1, ep, Set.of(), "ops")).as("same minute, shared tasks").isEqualTo(tasks);
+    assertThat(service.refresh(newRun(), ep, Set.of(), "ops")).as("same minute, shared tasks").isEqualTo(tasks);
     clock.advance(Duration.ofSeconds(1));
-    List<Long> later = service.refresh(run + 2, ep, Set.of(), "ops");
+    List<Long> later = service.refresh(newRun(), ep, Set.of(), "ops");
     assertThat(later).hasSize(2).doesNotContainAnyElementsOf(tasks);
   }
 
@@ -103,10 +108,10 @@ class RefreshTest {
     project(ep, "ACTIVE");
     RefreshService service = service();
 
-    assertThat(service.refresh(RUNS.incrementAndGet(), null, Set.of(p1), "ops")).hasSize(1);
-    assertThat(service.refresh(RUNS.incrementAndGet(), ep, Set.of(p1), "ops")).hasSize(1);
-    assertThat(service.refresh(RUNS.incrementAndGet(), null, Set.of(), "ops").size()).isGreaterThanOrEqualTo(2);
-    long empty = RUNS.incrementAndGet();
+    assertThat(service.refresh(newRun(), null, Set.of(p1), "ops")).hasSize(1);
+    assertThat(service.refresh(newRun(), ep, Set.of(p1), "ops")).hasSize(1);
+    assertThat(service.refresh(newRun(), null, Set.of(), "ops").size()).isGreaterThanOrEqualTo(2);
+    long empty = newRun();
     assertThat(service.refresh(empty, endpoint(), Set.of(), "ops")).isEmpty();
     assertThat(audits(empty, "SUCCESS", "tasks=0")).isEqualTo(1);
   }
@@ -118,7 +123,7 @@ class RefreshTest {
     long foreign = project(endpoint(), "ACTIVE");
     RefreshService service = service();
     for (long bad : new long[] {excluded, foreign, 999_999_999L}) {
-      long run = RUNS.incrementAndGet();
+      long run = newRun();
       Long endpointId = bad == foreign ? Long.valueOf(ep) : null;
       assertThatThrownBy(() -> service.refresh(run, endpointId, Set.of(bad), "ops"))
           .isInstanceOf(IllegalArgumentException.class);
@@ -147,7 +152,7 @@ class RefreshTest {
   void restRefreshReturnsTaskIdsAndIsAudited() throws Exception {
     long ep = endpoint();
     long p1 = project(ep, "ACTIVE");
-    long run = RUNS.incrementAndGet();
+    long run = newRun();
 
     refresh("{\"runId\":" + run + ",\"endpointId\":" + ep + "}", runner()).andExpect(status().isOk())
         .andExpect(jsonPath("$.taskIds.length()").value(1));
@@ -155,14 +160,14 @@ class RefreshTest {
     assertThat(jdbc.sql("SELECT COUNT(*) FROM audit_event WHERE action = 'REFRESH' AND actor_name = 'runner' "
         + "AND target_id = ?").param(String.valueOf(run)).query(Long.class).single()).isEqualTo(1);
 
-    long run2 = RUNS.incrementAndGet();
+    long run2 = newRun();
     refresh("{\"runId\":" + run2 + ",\"projectIds\":[" + p1 + "]}", runner()).andExpect(status().isOk())
         .andExpect(jsonPath("$.taskIds.length()").value(1));
   }
 
   @Test
   void restRejectsBadProjectsAndBadInput() throws Exception {
-    long run = RUNS.incrementAndGet();
+    long run = newRun();
     refresh("{\"runId\":" + run + ",\"projectIds\":[999999999]}", runner()).andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.detail").value("unknown, inactive or out-of-scope project among [999999999]"));
     assertThat(audits(run, "FAILURE", "unknown, inactive or out-of-scope project among [999999999]")).isEqualTo(1);
@@ -170,6 +175,19 @@ class RefreshTest {
         "{\"runId\":1,\"projectIds\":[0]}", "nope"}) {
       refresh(body, runner()).andExpect(status().isBadRequest());
     }
+  }
+
+  /** R3 #5: only runs created by run start accept tasks; the refusal is audited. */
+  @Test
+  void anUnknownRunIsRejectedWith404AndAudited() throws Exception {
+    long unknown = RUNS.incrementAndGet();
+    assertThatThrownBy(() -> service().refresh(unknown, endpoint(), Set.of(), "ops"))
+        .isInstanceOf(RunNotFoundException.class);
+    assertThat(audits(unknown, "FAILURE", "404 NOT_FOUND \"Run " + unknown + " not found\"")).isEqualTo(1);
+    long unknown2 = RUNS.incrementAndGet();
+    refresh("{\"runId\":" + unknown2 + "}", runner()).andExpect(status().isNotFound());
+    assertThat(jdbc.sql("SELECT COUNT(*) FROM run_control WHERE run_id IN (?, ?)").params(unknown, unknown2)
+        .query(Long.class).single()).isZero();
   }
 
   @Test

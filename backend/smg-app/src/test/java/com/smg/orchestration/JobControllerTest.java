@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.smg.assessment.TestRuns;
 import jakarta.servlet.http.Cookie;
 import java.time.Duration;
 import java.util.Set;
@@ -53,7 +54,7 @@ class JobControllerTest {
   }
 
   long newRun(String... fingerprints) {
-    long run = RUNS.incrementAndGet();
+    long run = TestRuns.create(jdbc, RUNS.incrementAndGet());
     for (String fp : fingerprints) {
       jobs.submitOrAttach(run, new TaskSpec("EXTRACT", fp + run, 0, Set.of()));
     }

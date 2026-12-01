@@ -40,17 +40,20 @@ public class RefreshService {
   /**
    * Submits delta tasks for the run. {@code endpointId} (nullable) narrows to one source endpoint, {@code projectIds}
    * (may be empty) to those projects. Throws IllegalArgumentException if a project is unknown, inactive or outside
-   * the endpoint. Returns the task ids; audited either way.
+   * the endpoint, RunNotFoundException if the run does not exist. Returns the task ids; audited either way.
    */
   public List<Long> refresh(long runId, Long endpointId, Set<Long> projectIds, String actor) {
     Instant asOf = Instant.now(clock).truncatedTo(ChronoUnit.MINUTES);
     try {
+      if (jdbc.sql("SELECT COUNT(*) FROM run_control WHERE run_id = ?").param(runId).query(Long.class).single() == 0) {
+        throw new RunNotFoundException(runId);
+      }
       List<Long> tasks = projects(endpointId, projectIds).stream()
           .map(project -> collector.submit(runId, project, GitLabCollector.Window.ALL, asOf)).toList();
       audit.record(AuditService.Category.JOB_CONTROL, "REFRESH", AuditService.Outcome.SUCCESS, actor, "RUN",
           String.valueOf(runId), "tasks=" + tasks.size());
       return tasks;
-    } catch (IllegalArgumentException e) {
+    } catch (IllegalArgumentException | RunNotFoundException e) {
       audit.record(AuditService.Category.JOB_CONTROL, "REFRESH", AuditService.Outcome.FAILURE, actor, "RUN",
           String.valueOf(runId), e.getMessage());
       throw e;

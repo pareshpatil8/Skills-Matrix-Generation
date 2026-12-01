@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.smg.assessment.TestRuns;
 import com.smg.orchestration.JobService;
 import com.smg.orchestration.Lease;
 import com.smg.orchestration.TaskEngine;
@@ -133,7 +134,7 @@ class EventsTest {
   }
 
   long run() {
-    return RUNS.incrementAndGet();
+    return TestRuns.create(jdbc, RUNS.incrementAndGet());
   }
 
   void insert(long run, String type) {
@@ -569,7 +570,8 @@ class EventsTest {
     insert(run, "E");
     mvc.perform(get("/api/v1/events").param("runId", "" + run).with(viewer())).andExpect(status().isOk())
         .andExpect(jsonPath("$.events.length()").value(1));
-    mvc.perform(get("/api/v1/runs/" + run + "/status").with(viewer())).andExpect(status().isNotFound());
+    mvc.perform(get("/api/v1/runs/" + RUNS.incrementAndGet() + "/status").with(viewer()))
+        .andExpect(status().isNotFound());
     jobs.submitOrAttach(run, new TaskSpec("T", "s" + run, prio(), Set.of()));
     mvc.perform(get("/api/v1/runs/" + run + "/status").with(viewer())).andExpect(status().isOk())
         .andExpect(jsonPath("$.paused").value(false)).andExpect(jsonPath("$.tasks.READY").value(1));

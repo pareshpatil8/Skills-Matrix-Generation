@@ -1,10 +1,10 @@
 package com.smg.orchestration;
 
+import com.smg.assessment.RunService;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.time.temporal.ChronoUnit;
-import java.util.Set;
 import javax.sql.DataSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -16,10 +16,10 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Scheduled delta collection (PR-F012, N013). {@code smg.scheduler.delta-cron} has no default, so nothing runs
+ * Scheduled delta runs (PR-F012, N013): one SCHEDULED_DELTA run per scheduled profile. {@code smg.scheduler.delta-cron} has no default, so nothing runs
  * unless configured (Spring's "-" disables the trigger). Of several pods in the execution domain only the holder of
- * the {@code scheduler_lock} lease submits. A missed tick is never replayed: the next tick reads from the stored
- * cursors, so nothing is lost.
+ * the {@code scheduler_lock} lease starts runs. A missed tick is never replayed: the next run collects from the
+ * stored cursors, so it picks up every change accumulated since.
  */
 @Component
 public class DeltaScheduler {
@@ -27,38 +27,37 @@ public class DeltaScheduler {
 
   private final JdbcClient jdbc;
   private final TransactionTemplate tx;
-  private final RefreshService refresh;
+  private final RunService runs;
   private final String holder;
   private final Duration lease;
   private final Clock clock;
 
   @Autowired
-  DeltaScheduler(DataSource dataSource, PlatformTransactionManager txManager, RefreshService refresh,
+  DeltaScheduler(DataSource dataSource, PlatformTransactionManager txManager, RunService runs,
       @Value("${smg.scheduler.lock-lease:PT15M}") Duration lease) {
-    this(dataSource, txManager, refresh, OrchestrationConfig.NODE_ID, lease, Clock.systemUTC());
+    this(dataSource, txManager, runs, OrchestrationConfig.NODE_ID, lease, Clock.systemUTC());
   }
 
-  DeltaScheduler(DataSource dataSource, PlatformTransactionManager txManager, RefreshService refresh, String holder,
+  DeltaScheduler(DataSource dataSource, PlatformTransactionManager txManager, RunService runs, String holder,
       Duration lease, Clock clock) {
     if (!lease.isPositive()) {
       throw new IllegalArgumentException("smg.scheduler.lock-lease must be positive");
     }
     this.jdbc = JdbcClient.create(dataSource);
     this.tx = new TransactionTemplate(txManager);
-    this.refresh = refresh;
+    this.runs = runs;
     this.holder = holder;
     this.lease = lease;
     this.clock = clock;
   }
 
-  /** Returns how many tasks were submitted; 0 when another pod holds the lock. */
+  /** Returns how many runs were started; 0 when another pod holds the lock. */
   @Scheduled(cron = "${smg.scheduler.delta-cron:-}")
   public int tick() {
     if (!acquire()) {
       return 0;
     }
-    // Scheduled runs use negative ids so they never collide with assessment runs.
-    return refresh.refresh(-clock.instant().getEpochSecond(), null, Set.of(), "scheduler").size();
+    return runs.startScheduled();
   }
 
   /** Takes or renews the lease: allowed if free, expired or already ours. */

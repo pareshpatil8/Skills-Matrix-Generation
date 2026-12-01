@@ -1,0 +1,95 @@
+package com.smg.assessment;
+
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Size;
+import java.time.OffsetDateTime;
+import java.util.List;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+/**
+ * Profiles and runs (PR-F003, F007-F009). Denials are audited by the shared 403 handler, outcomes by the services.
+ * Pause, resume, cancel, retry and reprioritise are the job controls under /api/v1/jobs/runs/{runId} (CONTROL_JOBS).
+ */
+@RestController
+@RequestMapping("/api/v1")
+class AssessmentController {
+  record NewProfile(@NotBlank @Size(max = 200) String name, @NotNull @Valid Selectors selectors) {
+  }
+
+  record NewRun(@NotNull RunService.RunType runType, @Positive Long profileId, @Valid Selectors selectors) {
+  }
+
+  record RunId(long runId) {
+  }
+
+  record Version(int versionNo) {
+  }
+
+  record Run(long id, String runType, Long profileVersionId, String scopeKey, OffsetDateTime windowFrom,
+      OffsetDateTime sourceCutoff, Long methodologyVersionId, String executionState, String publicationState,
+      List<Long> developers, List<Long> projects) {
+  }
+
+  private final JdbcClient jdbc;
+  private final ProfileService profiles;
+  private final RunService runs;
+
+  AssessmentController(JdbcClient jdbc, ProfileService profiles, RunService runs) {
+    this.jdbc = jdbc;
+    this.profiles = profiles;
+    this.runs = runs;
+  }
+
+  @PostMapping("/assessment-profiles")
+  @PreAuthorize("hasAuthority('RUN_ASSESSMENT')")
+  @ResponseStatus(HttpStatus.CREATED)
+  ProfileService.Created createProfile(@Valid @RequestBody NewProfile body, Authentication auth) {
+    return profiles.create(body.name(), body.selectors(), auth.getName());
+  }
+
+  @PostMapping("/assessment-profiles/{id}/versions")
+  @PreAuthorize("hasAuthority('RUN_ASSESSMENT')")
+  @ResponseStatus(HttpStatus.CREATED)
+  Version addVersion(@PathVariable("id") long id, @Valid @RequestBody Selectors body, Authentication auth) {
+    return new Version(profiles.addVersion(id, body, auth.getName()));
+  }
+
+  @PostMapping("/assessment-runs")
+  @PreAuthorize("hasAuthority('RUN_ASSESSMENT')")
+  @ResponseStatus(HttpStatus.CREATED)
+  RunId start(@Valid @RequestBody NewRun body, Authentication auth) {
+    return new RunId(runs.start(body.runType(), body.profileId(), body.selectors(), auth.getName()));
+  }
+
+  /** The run with its frozen members; the execution state is derived from its tasks and stored on each read. */
+  @GetMapping("/assessment-runs/{id}")
+  @PreAuthorize("hasAnyAuthority('RUN_ASSESSMENT', 'VIEW_ASSESSMENTS')")
+  Run run(@PathVariable("id") long id) {
+    String state = runs.state(id);
+    return jdbc.sql("SELECT id, run_type, profile_version_id, scope_key, window_from, source_cutoff, "
+        + "methodology_version_id, publication_state FROM assessment_run WHERE id = ?").param(id)
+        .query((rs, n) -> new Run(rs.getLong(1), rs.getString(2), rs.getObject(3, Long.class), rs.getString(4),
+            rs.getObject(5, OffsetDateTime.class), rs.getObject(6, OffsetDateTime.class), rs.getObject(7, Long.class),
+            state, rs.getString(8), members("run_scope_developer", "developer_id", id),
+            members("run_scope_project", "project_id", id)))
+        .single();
+  }
+
+  private List<Long> members(String table, String column, long runId) {
+    return jdbc.sql("SELECT " + column + " FROM " + table + " WHERE run_id = ? ORDER BY " + column).param(runId)
+        .query(Long.class).list();
+  }
+}

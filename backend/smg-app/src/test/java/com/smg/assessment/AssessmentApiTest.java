@@ -1,0 +1,179 @@
+package com.smg.assessment;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import jakarta.servlet.http.Cookie;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicLong;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
+import tools.jackson.databind.json.JsonMapper;
+
+/** HTTP boundary: RBAC and audit on profiles and runs, frozen scope, task sharing between overlapping runs. */
+@SpringBootTest(classes = com.smg.app.SmgApplication.class)
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+class AssessmentApiTest {
+  static final Cookie XSRF = new Cookie("XSRF-TOKEN", "t");
+  static final AtomicLong IDS = new AtomicLong(90_000);
+  static final String WINDOW = "\"from\":\"2025-01-01T00:00:00Z\",\"to\":\"2026-01-01T00:00:00Z\"";
+
+  @Autowired MockMvc mvc;
+  @Autowired JdbcClient jdbc;
+  final String tag = UUID.randomUUID().toString().substring(0, 8);
+  final List<Long> runs = new ArrayList<>();
+  long endpoint;
+  long p1;
+  long p2;
+  long dev;
+
+  @BeforeEach
+  void seed() {
+    if (jdbc.sql("SELECT COUNT(*) FROM app_user WHERE username = 't23-op'").query(Long.class).single() == 0) {
+      jdbc.sql("INSERT INTO app_user (username, display_name, password_hash) VALUES ('t23-op', 'op', 'x')").update();
+    }
+    jdbc.sql("INSERT INTO source_endpoint (kind, name, base_url) VALUES ('GITLAB', ?, ?)")
+        .params("t23-" + tag, "https://t23-" + tag + ".example").update();
+    endpoint = jdbc.sql("SELECT id FROM source_endpoint WHERE name = ?").param("t23-" + tag).query(Long.class).single();
+    p1 = project("t23/" + tag + "/a");
+    p2 = project("t23/" + tag + "/b");
+    jdbc.sql("INSERT INTO developer (endpoint_id, gitlab_user_id, username, display_name) VALUES (?, ?, ?, 'D')")
+        .params(endpoint, IDS.incrementAndGet(), "t23-" + tag).update();
+    dev = jdbc.sql("SELECT id FROM developer WHERE username = ?").param("t23-" + tag).query(Long.class).single();
+  }
+
+  /** Other classes wipe methodology versions; never leave a run pointing at one. */
+  @AfterEach
+  void unpin() {
+    runs.forEach(r -> jdbc.sql("UPDATE assessment_run SET methodology_version_id = NULL WHERE id = ?").param(r)
+        .update());
+  }
+
+  long project(String path) {
+    long gitlabId = IDS.incrementAndGet();
+    jdbc.sql("INSERT INTO gitlab_project (endpoint_id, gitlab_project_id, path_with_namespace, status) "
+        + "VALUES (?, ?, ?, 'ACTIVE')").params(endpoint, gitlabId, path).update();
+    return jdbc.sql("SELECT id FROM gitlab_project WHERE endpoint_id = ? AND gitlab_project_id = ?")
+        .params(endpoint, gitlabId).query(Long.class).single();
+  }
+
+  static RequestPostProcessor as(String permission) {
+    return user("t23-op").authorities(() -> permission);
+  }
+
+  ResultActions post(String path, String json, String permission) throws Exception {
+    return mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(path).cookie(XSRF)
+        .header("X-XSRF-TOKEN", "t").contentType(MediaType.APPLICATION_JSON).content(json).with(as(permission)));
+  }
+
+  long json(ResultActions result, String field) throws Exception {
+    return JsonMapper.builder().build().readTree(result.andReturn().getResponse().getContentAsString()).path(field)
+        .asLong();
+  }
+
+  long start(String body) throws Exception {
+    long run = json(post("/api/v1/assessment-runs", body, "RUN_ASSESSMENT").andExpect(status().isCreated()), "runId");
+    runs.add(run);
+    return run;
+  }
+
+  String selectors(String projects) {
+    return "{\"projects\":[" + projects + "],\"developers\":[" + dev + "]," + WINDOW + "}";
+  }
+
+  long audits(String action, String outcome, String target) {
+    return jdbc.sql("SELECT COUNT(*) FROM audit_event WHERE action = ? AND outcome = ? AND actor_name = 't23-op' "
+        + "AND target_id = ?").params(action, outcome, target).query(Long.class).single();
+  }
+
+  /** AT-02 over HTTP: profile versions are kept, the run's members stay frozen; everything is permissioned. */
+  @Test
+  void profilesAndRunsArePermissionedAuditedAndFrozen() throws Exception {
+    String profile = "{\"name\":\"t23-" + tag + "\",\"selectors\":" + selectors(String.valueOf(p1)) + "}";
+    post("/api/v1/assessment-profiles", profile, "VIEW_ASSESSMENTS").andExpect(status().isForbidden());
+    assertThat(audits("ACCESS_DENIED", "DENIED", "POST /api/v1/assessment-profiles")).isPositive();
+    post("/api/v1/assessment-profiles", "{\"name\":\"x\",\"selectors\":{\"months\":3}}", "RUN_ASSESSMENT")
+        .andExpect(status().isBadRequest());
+    post("/api/v1/assessment-profiles", "{\"name\":\" \",\"selectors\":{}}", "RUN_ASSESSMENT")
+        .andExpect(status().isBadRequest());
+    long id = json(post("/api/v1/assessment-profiles", profile, "RUN_ASSESSMENT").andExpect(status().isCreated())
+        .andExpect(jsonPath("$.versionNo").value(1)), "profileId");
+    assertThat(audits("PROFILE_CREATED", "SUCCESS", String.valueOf(id))).isOne();
+
+    post("/api/v1/assessment-runs", "{\"runType\":\"BASELINE\",\"profileId\":" + id + "}", "CONTROL_JOBS")
+        .andExpect(status().isForbidden());
+    post("/api/v1/assessment-runs", "{\"runType\":\"BASELINE\"}", "RUN_ASSESSMENT").andExpect(status().isBadRequest());
+    post("/api/v1/assessment-runs", "{\"profileId\":" + id + "}", "RUN_ASSESSMENT").andExpect(status().isBadRequest());
+    long run = start("{\"runType\":\"BASELINE\",\"profileId\":" + id + "}");
+    assertThat(audits("RUN_START", "SUCCESS", String.valueOf(run))).isOne();
+
+    post("/api/v1/assessment-profiles/" + id + "/versions", selectors(p1 + "," + p2), "RUN_ASSESSMENT")
+        .andExpect(status().isCreated()).andExpect(jsonPath("$.versionNo").value(2));
+    post("/api/v1/assessment-profiles/" + id + "/versions", "{}", "CONTROL_JOBS").andExpect(status().isForbidden());
+    mvc.perform(get("/api/v1/assessment-runs/" + run).with(as("VIEW_ASSESSMENTS"))).andExpect(status().isOk())
+        .andExpect(jsonPath("$.runType").value("BASELINE")).andExpect(jsonPath("$.projects.length()").value(1))
+        .andExpect(jsonPath("$.projects[0]").value((int) p1)).andExpect(jsonPath("$.developers.length()").value(1))
+        .andExpect(jsonPath("$.developers[0]").value((int) dev))
+        .andExpect(jsonPath("$.executionState").value("QUEUED"))
+        .andExpect(jsonPath("$.publicationState").value("UNPUBLISHED"))
+        .andExpect(jsonPath("$.windowFrom").value("2025-01-01T00:00:00Z"))
+        .andExpect(jsonPath("$.sourceCutoff").value("2026-01-01T00:00:00Z"))
+        .andExpect(jsonPath("$.scopeKey").isString())
+        .andExpect(jsonPath("$.methodologyVersionId").hasJsonPath())
+        .andExpect(jsonPath("$.profileVersionId").value(jdbc.sql("SELECT id FROM profile_version WHERE profile_id = ? "
+            + "AND version_no = 1").param(id).query(Integer.class).single()));
+    mvc.perform(get("/api/v1/assessment-runs/" + run).with(as("CONTROL_JOBS"))).andExpect(status().isForbidden());
+    mvc.perform(get("/api/v1/assessment-runs/999999999").with(as("RUN_ASSESSMENT"))).andExpect(status().isNotFound());
+
+    // PR-F015: the job controls work on a started run and are audited
+    mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+        .post("/api/v1/jobs/runs/" + run + "/pause").cookie(XSRF).header("X-XSRF-TOKEN", "t")
+        .with(as("CONTROL_JOBS"))).andExpect(status().isOk()).andExpect(jsonPath("$.tasks").value(3));
+    assertThat(audits("PAUSE", "SUCCESS", String.valueOf(run))).isOne();
+  }
+
+  List<String> taskTypes(long run) {
+    return jdbc.sql("SELECT t.task_type FROM task_subscriber s JOIN analysis_task t ON t.id = s.task_id "
+        + "WHERE s.run_id = ? AND t.task_type <> 'SCORE' ORDER BY t.id").param(run).query(String.class).list();
+  }
+
+  List<Long> collection(long run) {
+    return jdbc.sql("SELECT t.id FROM task_subscriber s JOIN analysis_task t ON t.id = s.task_id "
+        + "WHERE s.run_id = ? AND t.task_type = 'GITLAB_COLLECT' ORDER BY t.id").param(run).query(Long.class).list();
+  }
+
+  /** PR-F013/F014, AT-05: a targeted delta subscribes only to its projects and shares equivalent tasks. */
+  @Test
+  void overlappingRunsShareTasksAndATargetedDeltaRedoesNothingAlreadyDone() throws Exception {
+    long baseline = start("{\"runType\":\"BASELINE\",\"selectors\":" + selectors(p1 + "," + p2) + "}");
+    long delta = start("{\"runType\":\"TARGETED_DELTA\",\"selectors\":" + selectors(String.valueOf(p1)) + "}");
+    assertThat(taskTypes(delta)).containsExactly("GITLAB_COLLECT", "IDENTITY_ATTRIBUTE", "EXTRACT");
+    List<Long> shared = collection(delta);
+    assertThat(collection(baseline)).hasSize(2).containsAll(shared);
+    jdbc.sql("UPDATE analysis_task SET state = 'SUCCEEDED' WHERE id = ?").param(shared.get(0)).update();
+    long again = start("{\"runType\":\"TARGETED_DELTA\",\"selectors\":" + selectors(String.valueOf(p1)) + "}");
+    assertThat(collection(again)).isEqualTo(shared);
+    assertThat(jdbc.sql("SELECT state FROM analysis_task WHERE id = ?").param(shared.get(0)).query(String.class)
+        .single()).isEqualTo("SUCCEEDED"); // attached, not re-queued
+    String later = "{\"projects\":[" + p1 + "],\"from\":\"2025-01-01T00:00:00Z\",\"to\":\"2026-02-01T00:00:00Z\"}";
+    long next = start("{\"runType\":\"TARGETED_DELTA\",\"selectors\":" + later + "}");
+    assertThat(collection(next)).hasSize(1).doesNotContainAnyElementsOf(shared); // resumes from the stored cursors
+  }
+}

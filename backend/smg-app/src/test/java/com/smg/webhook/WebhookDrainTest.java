@@ -13,7 +13,8 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.smg.orchestration.RefreshService;
+import com.smg.assessment.RunService;
+import com.smg.assessment.Selectors;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -37,11 +38,15 @@ class WebhookDrainTest {
   @Autowired JdbcClient jdbc;
   @Autowired WebhookDrain drain;
   @Autowired Clock clock;
-  @MockitoBean RefreshService refresh;
+  @MockitoBean RunService runs;
+
+  static Selectors only(long project) {
+    return new Selectors(null, Set.of(project), null, null, null, null, null, null, false);
+  }
 
   @BeforeEach
   void clean() {
-    reset(refresh);
+    reset(runs);
     jdbc.sql("DELETE FROM source_event").update(); // other classes share the database; this test owns the whole inbox
   }
 
@@ -86,10 +91,10 @@ class WebhookDrainTest {
     long b = event(ep, gl);
     long c = event(ep, gl);
     assertThat(drain.drain()).isEqualTo(3);
-    verify(refresh, times(1)).refresh(longThat(runId -> runId < 0), eq(ep), eq(Set.of(project)), eq("webhook")); // like the scheduler
+    verify(runs, times(1)).start(RunService.RunType.TARGETED_DELTA, null, only(project), "webhook");
     assertThat(List.of(row(a), row(b), row(c))).containsOnly(new Row("PROCESSED", "delta sync submitted for 3 events"));
     assertThat(drain.drain()).isZero(); // nothing left, nothing resubmitted
-    verify(refresh, times(1)).refresh(anyLong(), anyLong(), eq(Set.of(project)), eq("webhook"));
+    verify(runs, times(1)).start(RunService.RunType.TARGETED_DELTA, null, only(project), "webhook");
   }
 
   @Test
@@ -103,8 +108,8 @@ class WebhookDrainTest {
     event(ep, g2);
     event(ep, g1); // later event of the first project joins its group
     assertThat(drain.drain()).isEqualTo(3);
-    verify(refresh).refresh(anyLong(), eq(ep), eq(Set.of(p1)), eq("webhook"));
-    verify(refresh).refresh(anyLong(), eq(ep), eq(Set.of(p2)), eq("webhook"));
+    verify(runs).start(RunService.RunType.TARGETED_DELTA, null, only(p1), "webhook");
+    verify(runs).start(RunService.RunType.TARGETED_DELTA, null, only(p2), "webhook");
     assertThat(row(a).reason()).isEqualTo("delta sync submitted for 2 events");
     long solo = event(ep, g2);
     drain.drain();
@@ -120,8 +125,8 @@ class WebhookDrainTest {
     project(ep2, gl, "ACTIVE");
     event(ep1, gl);
     drain.drain();
-    verify(refresh).refresh(anyLong(), eq(ep1), eq(Set.of(p1)), eq("webhook"));
-    verify(refresh, never()).refresh(anyLong(), eq(ep2), org.mockito.ArgumentMatchers.anySet(), eq("webhook"));
+    verify(runs, times(1)).start(any(), any(), any(), any());
+    verify(runs).start(RunService.RunType.TARGETED_DELTA, null, only(p1), "webhook");
   }
 
   @Test
@@ -129,7 +134,7 @@ class WebhookDrainTest {
     long ep = endpoint();
     long gl = GITLAB_IDS.incrementAndGet();
     long project = project(ep, gl, "ACTIVE");
-    when(refresh.refresh(anyLong(), eq(ep), eq(Set.of(project)), eq("webhook")))
+    when(runs.start(RunService.RunType.TARGETED_DELTA, null, only(project), "webhook"))
         .thenThrow(new IllegalStateException("x".repeat(500)));
     long a = event(ep, gl);
     long b = event(ep, gl);
@@ -144,7 +149,7 @@ class WebhookDrainTest {
     long ep = endpoint();
     long gl = GITLAB_IDS.incrementAndGet();
     long project = project(ep, gl, "ACTIVE");
-    when(refresh.refresh(anyLong(), eq(ep), eq(Set.of(project)), eq("webhook"))).thenThrow(new IllegalStateException("boom"));
+    when(runs.start(RunService.RunType.TARGETED_DELTA, null, only(project), "webhook")).thenThrow(new IllegalStateException("boom"));
     long a = event(ep, gl);
     drain.drain();
     assertThat(row(a)).isEqualTo(new Row("FAILED", "IllegalStateException: boom"));
@@ -162,7 +167,7 @@ class WebhookDrainTest {
     assertThat(row(none)).isEqualTo(new Row("IGNORED", "no project in payload"));
     assertThat(row(unknown)).isEqualTo(new Row("IGNORED", "project not tracked"));
     assertThat(row(gone)).isEqualTo(new Row("IGNORED", "project not tracked"));
-    verify(refresh, never()).refresh(anyLong(), anyLong(), org.mockito.ArgumentMatchers.anySet(), eq("webhook"));
+    verify(runs, never()).start(any(), any(), any(), any());
   }
 
   @Test
@@ -196,7 +201,7 @@ class WebhookDrainTest {
     project(ep, gl, "ACTIVE");
     long lost = event(ep, gl);
     long won = event(ep, gl);
-    WebhookDrain racing = spy(new WebhookDrain(jdbc, refresh, clock));
+    WebhookDrain racing = spy(new WebhookDrain(jdbc, runs, clock));
     doReturn(false).when(racing).claim(eq(lost), any(), any());
     assertThat(racing.drain()).isEqualTo(1);
     assertThat(row(lost).status()).isEqualTo("RECEIVED");

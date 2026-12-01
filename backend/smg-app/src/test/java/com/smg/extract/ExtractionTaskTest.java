@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
+import com.smg.assessment.TestRuns;
 import com.smg.audit.AuditService;
 import com.smg.evidence.EvidenceAnalysisTask;
 import com.smg.extract.Extractor.Decision;
@@ -30,7 +31,8 @@ class ExtractionTaskTest {
   final TaskEngine engine = EngineFixture.engine(db.ds, Clock.systemUTC());
   final JobService jobs = new JobService(db.ds, txm, engine, mock(AuditService.class));
   final Extractor extractor = new Extractor(db.jdbc, new ExtractionProperties(1500, List.of()));
-  final ExtractionTask task = new ExtractionTask(db.jdbc, extractor, txm, engine, jobs, Optional.empty());
+  final ExtractionTask task = new ExtractionTask(db.jdbc, extractor, txm, engine, jobs, Optional.empty(),
+      TestRuns.freezer(db.jdbc, txm, java.time.Clock.systemUTC()));
 
   @AfterEach
   void close() {
@@ -38,6 +40,7 @@ class ExtractionTaskTest {
   }
 
   String run(long runId) {
+    TestRuns.create(db.jdbc, runId);
     long taskId = task.submit(runId, Set.of());
     assertThat(task.submit(runId, Set.of())).isEqualTo(taskId);
     Lease lease = engine.claimNext("w1", Duration.ofMinutes(5)).orElseThrow();
@@ -62,12 +65,24 @@ class ExtractionTaskTest {
     assertThat(db.count("SELECT COUNT(*) FROM extraction_result")).isEqualTo(3);
   }
 
+  /** Collection and attribution are done when extraction starts: a dynamic developer scope is frozen first. */
+  @Test
+  void extractionFreezesADynamicDeveloperScopeFirst() {
+    TestRuns.create(db.jdbc, 9);
+    db.jdbc.sql("UPDATE assessment_run SET members_frozen_at = NULL WHERE id = 9").update();
+    task.submit(9, Set.of());
+    task.run(engine.claimNext("w1", Duration.ofMinutes(5)).orElseThrow());
+    assertThat(db.jdbc.sql("SELECT COUNT(*) FROM assessment_run WHERE id = 9 AND members_frozen_at IS NOT NULL")
+        .query(Long.class).single()).isOne();
+  }
+
   @Test
   void handsOffToEvidenceAnalysisWhenQwenIsConfigured() {
     EvidenceAnalysisTask analysis = mock(EvidenceAnalysisTask.class);
-    ExtractionTask withAnalysis = new ExtractionTask(db.jdbc, extractor, txm, engine, jobs, Optional.of(analysis));
+    ExtractionTask withAnalysis = new ExtractionTask(db.jdbc, extractor, txm, engine, jobs, Optional.of(analysis),
+        TestRuns.freezer(db.jdbc, txm, java.time.Clock.systemUTC()));
     long version = db.mr(mr(List.of(file("A.java", "+abcdefg"))));
-    withAnalysis.submit(42, Set.of());
+    withAnalysis.submit(TestRuns.create(db.jdbc, 42), Set.of());
     withAnalysis.run(engine.claimNext("w1", Duration.ofMinutes(5)).orElseThrow());
     verify(analysis).submit(42, extractor.version(), List.of(version));
   }

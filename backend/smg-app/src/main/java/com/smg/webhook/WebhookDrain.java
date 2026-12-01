@@ -1,6 +1,7 @@
 package com.smg.webhook;
 
-import com.smg.orchestration.RefreshService;
+import com.smg.assessment.RunService;
+import com.smg.assessment.Selectors;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.OffsetDateTime;
@@ -15,7 +16,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * Inbox worker. An event is only a hint that a project changed: it is mapped to its tracked project and the existing
- * delta collection is submitted; the payload itself is never used as data. Safe on several pods: a row is claimed by a
+ * TARGETED_DELTA run for that project is started; the payload itself is never used as data. Safe on several pods: a row is claimed by a
  * compare-and-set status update, a claim older than {@code STALE} (crashed pod) can be taken over. Events of one project in
  * a batch share one submission.
  */
@@ -30,12 +31,12 @@ class WebhookDrain {
   private record Target(long endpointId, Long projectId) {}
 
   private final JdbcClient jdbc;
-  private final RefreshService refresh;
+  private final RunService runs;
   private final Clock clock;
 
-  WebhookDrain(JdbcClient jdbc, RefreshService refresh, Clock clock) {
+  WebhookDrain(JdbcClient jdbc, RunService runs, Clock clock) {
     this.jdbc = jdbc;
-    this.refresh = refresh;
+    this.runs = runs;
     this.clock = clock;
   }
 
@@ -72,7 +73,8 @@ class WebhookDrain {
       return;
     }
     try {
-      refresh.refresh(-clock.instant().getEpochSecond(), t.endpointId(), Set.of(project.get(0)), "webhook");
+      runs.start(RunService.RunType.TARGETED_DELTA, null,
+          new Selectors(null, Set.of(project.get(0)), null, null, null, null, null, null, false), "webhook");
       finish(ids, "PROCESSED", ids.size() == 1 ? "delta sync submitted" : "delta sync submitted for " + ids.size() + " events");
     } catch (RuntimeException e) {
       String why = e.getClass().getSimpleName() + ": " + e.getMessage();

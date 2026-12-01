@@ -10,16 +10,19 @@ import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 import com.smg.ai.QwenService;
+import com.smg.assessment.TestRuns;
 import com.smg.audit.AuditService;
 import com.smg.orchestration.EngineFixture;
 import com.smg.orchestration.JobService;
 import com.smg.orchestration.Lease;
 import com.smg.orchestration.TaskEngine;
+import com.smg.orchestration.TaskSpec;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -60,16 +63,16 @@ class ScoringTaskTest {
     long m = db.methodology();
     evidence();
     assertThat(task.taskType()).isEqualTo("SCORE");
-    task.submit(7, m, "ORG");
+    task.submit(TestRuns.create(db.jdbc, 7), m, Set.of());
     Lease lease = engine.claimNext("w", Duration.ofMinutes(5)).orElseThrow();
-    assertThat(lease.fingerprint()).isEqualTo("score:7:" + m + ":ORG");
+    assertThat(lease.fingerprint()).isEqualTo("score:7:" + m);
     task.run(lease);
     assertThat(db.jdbc.sql("SELECT state || ' ' || result_json FROM analysis_task WHERE id = ?").param(lease.taskId())
         .query(String.class).single()).isEqualTo("SUCCEEDED {\"scores\":4,\"insufficient\":3}");
     assertThat(db.jdbc.sql("SELECT COUNT(*) FROM progress_event WHERE run_id = 7 AND state_json LIKE "
         + "'%SUCCEEDED%'").query(Long.class).single()).isOne();
-    assertThat(scores()).containsExactly("ann C ORG " + m + " 3.75 VERIFIED", "ann D ORG " + m + " NULL INSUFFICIENT",
-        "bob C ORG " + m + " NULL INSUFFICIENT", "bob D ORG " + m + " NULL INSUFFICIENT");
+    assertThat(scores()).containsExactly("ann C test-7 " + m + " 3.75 VERIFIED", "ann D test-7 " + m + " NULL INSUFFICIENT",
+        "bob C test-7 " + m + " NULL INSUFFICIENT", "bob D test-7 " + m + " NULL INSUFFICIENT");
     assertThat(db.jdbc.sql("SELECT met FROM sufficiency_result ORDER BY developer_id, competency_id")
         .query(Integer.class).list()).containsExactly(1, 0, 0, 0);
     assertThat(db.jdbc.sql("SELECT DISTINCT mapping_rule_version FROM observation_competency_map").query(String.class)
@@ -93,7 +96,7 @@ class ScoringTaskTest {
   void eciAndItsBreakdownArePersistedWithEachScore() {
     long m = db.methodology();
     evidence();
-    task.submit(7, m, "ORG");
+    task.submit(TestRuns.create(db.jdbc, 7), m, Set.of());
     task.run(engine.claimNext("w", Duration.ofMinutes(5)).orElseThrow());
     assertThat(db.jdbc.sql("SELECT DISTINCT as_of FROM competency_score").query(OffsetDateTime.class).single())
         .isEqualTo(T1);
@@ -116,9 +119,9 @@ class ScoringTaskTest {
     evidence();
     Clock later = Clock.offset(CLOCK, Duration.ofDays(5 * 365));
     ScoringTask agedTask = new ScoringTask(db.jdbc, db.txm, engine, jobs, later);
-    task.submit(7, m, "ORG");
+    task.submit(TestRuns.create(db.jdbc, 7), m, Set.of());
     task.run(engine.claimNext("w", Duration.ofMinutes(5)).orElseThrow());
-    agedTask.submit(8, m, "ORG");
+    agedTask.submit(TestRuns.create(db.jdbc, 8), m, Set.of());
     agedTask.run(engine.claimNext("w", Duration.ofMinutes(5)).orElseThrow());
     assertThat(ecis()).filteredOn(s -> s.startsWith("ann C")).containsExactly("ann C 2026 3.75 92.71",
         "ann C 2030 3.75 40.00");
@@ -132,8 +135,9 @@ class ScoringTaskTest {
     long m = db.methodology();
     evidence();
     Methodology method = Methodology.load(db.jdbc, m);
-    assertThat(task.score(method, "ORG", T1)).containsExactly(4, 3);
-    assertThat(task.score(method, "ORG", T2)).containsExactly(4, 3);
+    long run = TestRuns.create(db.jdbc, 7);
+    assertThat(task.score(method, run, T1)).containsExactly(4, 3);
+    assertThat(task.score(method, run, T2)).containsExactly(4, 3);
     assertThat(db.count("observation_competency_map")).isEqualTo(3);
     assertThat(db.count("competency_contribution")).isEqualTo(5);
     assertThat(db.count("competency_score")).isEqualTo(8);
@@ -147,7 +151,7 @@ class ScoringTaskTest {
     long s = db.source(db.project1);
     db.observation(s, "LIBRARY_IMPORT", db.ann, 1, "VERIFIED");
     db.observation(s, "SQL_STRING_CONCATENATION", db.ann, 1, "VERIFIED");
-    assertThat(task.score(Methodology.load(db.jdbc, m), "ORG", T1)).containsExactly(0, 0);
+    assertThat(task.score(Methodology.load(db.jdbc, m), TestRuns.create(db.jdbc, 7), T1)).containsExactly(0, 0);
     assertThat(db.count("observation_competency_map")).isZero();
     assertThat(db.count("competency_score")).isZero();
   }
@@ -173,7 +177,7 @@ class ScoringTaskTest {
     db.attribute(current, s, db.ann, 1);
     db.validate(current, "QUARANTINED");
     db.validate(current, "PARTIALLY_SUPPORTED");
-    task.score(Methodology.load(db.jdbc, m), "ORG", T1);
+    task.score(Methodology.load(db.jdbc, m), TestRuns.create(db.jdbc, 7), T1);
     assertThat(db.jdbc.sql("SELECT DISTINCT observation_id FROM observation_competency_map").query(Long.class).list())
         .containsExactly(current);
   }
@@ -187,25 +191,86 @@ class ScoringTaskTest {
     long m1 = db.methodology();
     long m2 = db.methodology("m2", ScoringDb.params(ScoringDb.RULES, ScoringDb.GATE, "{\"BREADTH\":1}"));
     evidence();
-    task.score(Methodology.load(db.jdbc, m1), "ORG", T1);
-    task.score(Methodology.load(db.jdbc, m2), "ORG", T2);
+    long run = TestRuns.create(db.jdbc, 7);
+    task.score(Methodology.load(db.jdbc, m1), run, T1);
+    task.score(Methodology.load(db.jdbc, m2), run, T2);
     verifyNoInteractions(qwen);
     assertThat(db.count("task_attempt")).isZero();
     assertThat(db.count("observation_competency_map")).isEqualTo(3);
-    assertThat(scores()).contains("ann C ORG " + m1 + " 3.75 VERIFIED", "ann C ORG " + m2 + " 10.00 VERIFIED");
+    assertThat(scores()).contains("ann C test-7 " + m1 + " 3.75 VERIFIED", "ann C test-7 " + m2 + " 10.00 VERIFIED");
   }
 
-  /** Invariant 10: each scope_key gets its own score. */
+  /** Invariant 10: each run scope (scope_key) gets its own score. */
   @Test
   void differentScopesGiveSeparateScores() {
     long m = db.methodology();
     evidence();
     db.observation(db.source(db.project2), "KAFKA_MANUAL_COMMIT", db.ann, 1, "VERIFIED");
     Methodology method = Methodology.load(db.jdbc, m);
-    task.score(method, "ORG", T1);
-    task.score(method, "PROJECT:" + db.project2, T1);
-    assertThat(scores()).filteredOn(s -> s.startsWith("ann C")).containsExactly("ann C ORG " + m + " 5.00 VERIFIED",
-        "ann C PROJECT:" + db.project2 + " " + m + " 2.50 VERIFIED");
+    task.score(method, TestRuns.create(db.jdbc, 7), T1);
+    long project2Only = TestRuns.create(db.jdbc, 8);
+    db.jdbc.sql("DELETE FROM run_scope_project WHERE run_id = 8 AND project_id = ?").param(db.project1).update();
+    task.score(method, project2Only, T1);
+    assertThat(scores()).filteredOn(s -> s.startsWith("ann C")).containsExactly("ann C test-7 " + m + " 5.00 VERIFIED",
+        "ann C test-8 " + m + " 2.50 VERIFIED");
+  }
+
+  /** AT-03: only source events inside the run's window and before its cutoff, of its frozen developers, count. */
+  @Test
+  void onlyInWindowEvidenceOfFrozenMembersIsScored() {
+    long m = db.methodology();
+    evidence(); // all at EVENT_TIME
+    long run = TestRuns.create(db.jdbc, 7);
+    String window = "UPDATE assessment_run SET window_from = ?, source_cutoff = ? WHERE id = 7";
+    db.jdbc.sql(window).params(ScoringDb.EVENT_TIME.plusSeconds(1), ScoringDb.EVENT_TIME.plusDays(1)).update();
+    assertThat(task.score(Methodology.load(db.jdbc, m), run, T1)).containsExactly(0, 0);
+    db.jdbc.sql(window).params(ScoringDb.EVENT_TIME.minusDays(1), ScoringDb.EVENT_TIME.minusSeconds(1)).update();
+    assertThat(task.score(Methodology.load(db.jdbc, m), run, T1)).containsExactly(0, 0);
+    db.jdbc.sql(window).params(ScoringDb.EVENT_TIME, ScoringDb.EVENT_TIME.plusDays(1)).update(); // from inclusive
+    db.jdbc.sql("DELETE FROM run_scope_developer WHERE run_id = 7 AND developer_id = ?").param(db.bob).update();
+    assertThat(task.score(Methodology.load(db.jdbc, m), run, T1)).containsExactly(2, 1);
+    db.jdbc.sql(window).params(null, ScoringDb.EVENT_TIME).update(); // all history, cutoff inclusive
+    assertThat(task.score(Methodology.load(db.jdbc, m), run, T2)).containsExactly(2, 1);
+  }
+
+  /** AT-03 on an empty scope: contributors found by attribution are frozen into the run, then scored. */
+  @Test
+  void aDynamicRunScoresTheContributorsFrozenAfterAttribution() {
+    long m = db.methodology();
+    long run = TestRuns.create(db.jdbc, 7);
+    db.jdbc.sql("DELETE FROM run_scope_developer WHERE run_id = 7").update();
+    db.jdbc.sql("UPDATE assessment_run SET members_frozen_at = NULL WHERE id = 7").update();
+    evidence(); // collection and attribution: ann and bob contribute
+    TestRuns.freezer(db.jdbc, db.txm, CLOCK).freezeContributors(run);
+    assertThat(task.score(Methodology.load(db.jdbc, m), run, T1)).containsExactly(4, 3);
+    assertThat(scores()).extracting(s -> s.split(" ")[0]).containsOnly("ann", "bob");
+  }
+
+  /** SCORE waits (deferred, not failed) while the run's other work is unfinished; other runs' work does not count. */
+  @Test
+  void scoringWaitsForTheRunsOtherWork() {
+    long m = db.methodology();
+    evidence();
+    long run = TestRuns.create(db.jdbc, 7);
+    TestRuns.create(db.jdbc, 8);
+    long analysis = jobs.submitOrAttach(run, new TaskSpec("ANALYZE", "a", 0, Set.of())).taskId();
+    jobs.submitOrAttach(8, new TaskSpec("ANALYZE", "other", 0, Set.of()));
+    db.jdbc.sql("UPDATE analysis_task SET priority = -1 WHERE task_type = 'ANALYZE'").update();
+    task.submit(run, m, Set.of());
+    Lease lease = engine.claimNext("w", Duration.ofMinutes(5)).orElseThrow();
+    task.run(lease);
+    assertThat(db.jdbc.sql("SELECT state || ' ' || deferred_reason FROM analysis_task WHERE id = ?")
+        .param(lease.taskId()).query(String.class).single()).isEqualTo("RETRY_WAIT waiting for the run's analysis");
+    assertThat(db.count("competency_score")).isZero();
+    db.jdbc.sql("UPDATE analysis_task SET state = 'CANCELED' WHERE id = ?").param(analysis).update();
+    db.jdbc.sql("UPDATE analysis_task SET state = 'READY', lease_until = NULL WHERE id = ?").param(lease.taskId())
+        .update();
+    Lease again = engine.claimNext("w", Duration.ofMinutes(5)).orElseThrow();
+    assertThat(again.taskId()).isEqualTo(lease.taskId());
+    task.run(again);
+    assertThat(db.jdbc.sql("SELECT state FROM analysis_task WHERE id = ?").param(lease.taskId()).query(String.class)
+        .single()).isEqualTo("SUCCEEDED");
+    assertThat(db.count("competency_score")).isEqualTo(4);
   }
 
   @Test
@@ -215,7 +280,7 @@ class ScoringTaskTest {
     ScoringTask t = new ScoringTask(db.jdbc, db.txm, failing, jobs, CLOCK);
     long m = db.methodology();
     evidence();
-    t.submit(7, m, "ORG");
+    t.submit(TestRuns.create(db.jdbc, 7), m, Set.of());
     Lease lease = failing.claimNext("w", Duration.ofMinutes(5)).orElseThrow();
     assertThatThrownBy(() -> t.run(lease)).hasMessage("boom");
     for (String table : List.of("observation_competency_map", "competency_contribution", "sufficiency_result",
@@ -229,18 +294,17 @@ class ScoringTaskTest {
     long m = db.methodology("bad", ScoringDb.params(ScoringDb.RULES.replace("C/B", "C/Z"), ScoringDb.GATE,
         ScoringDb.WEIGHTS));
     evidence();
-    assertThatThrownBy(() -> task.score(Methodology.load(db.jdbc, m), "ORG", T1))
+    assertThatThrownBy(() -> task.score(Methodology.load(db.jdbc, m), TestRuns.create(db.jdbc, 7), T1))
         .isInstanceOf(IllegalStateException.class).hasMessageContaining("C/Z");
   }
 
   @Test
-  void onlyOrgOrAProjectScopeIsAccepted() {
-    for (String bad : List.of("", "org", "PROJECT:", "PROJECT:0", "PROJECT:x", "ORG:1", "PROJECT:1 ")) {
-      assertThatThrownBy(() -> task.submit(7, 1, bad)).as(bad).isInstanceOf(IllegalArgumentException.class);
-    }
-    task.submit(7, 1, "PROJECT:12");
-    assertThat(db.jdbc.sql("SELECT compatibility_fingerprint FROM analysis_task").query(String.class).single())
-        .isEqualTo("score:7:1:PROJECT:12");
+  void theScoreTaskIsKeyedByRunAndMethodologyAndWaitsForItsDependencies() {
+    long run = TestRuns.create(db.jdbc, 7);
+    long dep = jobs.submitOrAttach(run, new TaskSpec("EXTRACT", "x", 0, Set.of())).taskId();
+    task.submit(run, 1, Set.of(dep));
+    assertThat(db.jdbc.sql("SELECT compatibility_fingerprint || ' ' || state FROM analysis_task WHERE task_type = "
+        + "'SCORE'").query(String.class).single()).isEqualTo("score:7:1 PENDING");
   }
 
   @Test

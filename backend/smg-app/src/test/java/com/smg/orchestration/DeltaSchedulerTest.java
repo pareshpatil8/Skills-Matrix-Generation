@@ -10,6 +10,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.smg.assessment.RunService;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -30,7 +31,7 @@ class DeltaSchedulerTest {
   static final Duration LEASE = Duration.ofMinutes(15);
 
   final TestDb db = new TestDb();
-  final RefreshService refresh = mock(RefreshService.class);
+  final RunService runs = mock(RunService.class);
 
   @AfterEach
   void close() {
@@ -38,7 +39,7 @@ class DeltaSchedulerTest {
   }
 
   DeltaScheduler scheduler(String holder) {
-    return new DeltaScheduler(db.ds, new DataSourceTransactionManager(db.ds), refresh, holder, LEASE, db.clock);
+    return new DeltaScheduler(db.ds, new DataSourceTransactionManager(db.ds), runs, holder, LEASE, db.clock);
   }
 
   String holder() {
@@ -53,14 +54,13 @@ class DeltaSchedulerTest {
 
   @Test
   void onlyOneOfTwoSchedulersSubmitsAndTheHolderRenews() {
-    when(refresh.refresh(anyLong(), isNull(), eq(Set.of()), eq("scheduler"))).thenReturn(List.of(7L, 8L));
+    when(runs.startScheduled()).thenReturn(2);
     DeltaScheduler a = scheduler("A");
     DeltaScheduler b = scheduler("B");
-    long run = -db.clock.instant().getEpochSecond();
 
     assertThat(a.tick()).isEqualTo(2);
     assertThat(b.tick()).isZero();
-    verify(refresh, times(1)).refresh(run, null, Set.of(), "scheduler");
+    verify(runs, times(1)).startScheduled();
     assertThat(holder()).isEqualTo("A");
     assertThat(leaseUntil().toInstant()).isEqualTo(db.clock.instant().plus(LEASE));
 
@@ -87,18 +87,14 @@ class DeltaSchedulerTest {
 
   @Test
   void missedTicksAreNotReplayed() {
-    when(refresh.refresh(anyLong(), isNull(), eq(Set.of()), eq("scheduler"))).thenReturn(List.of(1L));
     DeltaScheduler a = scheduler("A");
-    Instant day1 = db.clock.instant();
     a.tick();
 
     db.clock.advance(Duration.ofDays(3)); // the node was down for three cron firings
-    verify(refresh, times(1)).refresh(anyLong(), isNull(), eq(Set.of()), eq("scheduler"));
+    verify(runs, times(1)).startScheduled();
     a.tick();
 
-    verify(refresh, times(2)).refresh(anyLong(), isNull(), eq(Set.of()), eq("scheduler"));
-    verify(refresh).refresh(-day1.getEpochSecond(), null, Set.of(), "scheduler");
-    verify(refresh).refresh(-day1.plus(Duration.ofDays(3)).getEpochSecond(), null, Set.of(), "scheduler");
+    verify(runs, times(2)).startScheduled(); // one catch-up run, whose collection reads from the stored cursors
   }
 
   @Test
@@ -131,9 +127,9 @@ class DeltaSchedulerTest {
 
   @Test
   void leaseMustBePositive() {
-    assertThatThrownBy(() -> new DeltaScheduler(db.ds, new DataSourceTransactionManager(db.ds), refresh, "A",
+    assertThatThrownBy(() -> new DeltaScheduler(db.ds, new DataSourceTransactionManager(db.ds), runs, "A",
         Duration.ZERO, db.clock)).isInstanceOf(IllegalArgumentException.class);
-    assertThat(new DeltaScheduler(db.ds, new DataSourceTransactionManager(db.ds), refresh, "A", Duration.ofMillis(1),
+    assertThat(new DeltaScheduler(db.ds, new DataSourceTransactionManager(db.ds), runs, "A", Duration.ofMillis(1),
         db.clock).acquire()).isTrue();
   }
 }
