@@ -1177,10 +1177,10 @@ index 0000000..0a78be4
 +}
 diff --git a/backend/smg-app/src/main/java/com/smg/ingest/sonar/SonarCollector.java b/backend/smg-app/src/main/java/com/smg/ingest/sonar/SonarCollector.java
 new file mode 100644
-index 0000000..7fccb29
+index 0000000..b83764d
 --- /dev/null
 +++ b/backend/smg-app/src/main/java/com/smg/ingest/sonar/SonarCollector.java
-@@ -0,0 +1,272 @@
+@@ -0,0 +1,273 @@
 +package com.smg.ingest.sonar;
 +
 +import static com.smg.audit.AuditService.Category.CONFIG;
@@ -1270,6 +1270,7 @@ index 0000000..7fccb29
 +  List<Coverage> collect(long endpointId, String projectKey, String actor) {
 +    try {
 +      Access a = access.sonar(endpointId);
++      store.linkId(endpointId, projectKey);
 +      Snapshot snapshot = negotiate(a);
 +      store.saveSnapshot(endpointId, snapshot);
 +      Map<String, Capability> caps = snapshot.capabilities().stream()
@@ -1668,10 +1669,10 @@ index 0000000..1a755c8
 +}
 diff --git a/backend/smg-app/src/main/java/com/smg/ingest/sonar/SonarStore.java b/backend/smg-app/src/main/java/com/smg/ingest/sonar/SonarStore.java
 new file mode 100644
-index 0000000..897618b
+index 0000000..61ce2a1
 --- /dev/null
 +++ b/backend/smg-app/src/main/java/com/smg/ingest/sonar/SonarStore.java
-@@ -0,0 +1,117 @@
+@@ -0,0 +1,136 @@
 +package com.smg.ingest.sonar;
 +
 +import com.smg.ingest.sonar.SonarModel.Capability;
@@ -1682,12 +1683,15 @@ index 0000000..897618b
 +import java.nio.charset.StandardCharsets;
 +import java.security.MessageDigest;
 +import java.security.NoSuchAlgorithmException;
++import java.time.OffsetDateTime;
 +import java.util.HexFormat;
 +import java.util.List;
 +import java.util.Optional;
++import org.springframework.http.HttpStatus;
 +import org.springframework.jdbc.core.simple.JdbcClient;
 +import org.springframework.stereotype.Service;
 +import org.springframework.transaction.annotation.Transactional;
++import org.springframework.web.server.ResponseStatusException;
 +
 +/** Persistence for T08. A collection run's versions, coverage and cursor commit together (data-model rule 3). */
 +@Service
@@ -1713,6 +1717,13 @@ index 0000000..897618b
 +        .param(endpointId).query(Capability.class).list();
 +  }
 +
++  /** The link that owns this project's evidence; collecting an unlinked project is refused before any network call. */
++  long linkId(long endpointId, String projectKey) {
++    return jdbc.sql("SELECT id FROM sonar_project_link WHERE endpoint_id = ? AND sonar_project_key = ?")
++        .params(endpointId, projectKey).query(Long.class).optional()
++        .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "Sonar project is not linked to a GitLab project"));
++  }
++
 +  Optional<String> cursor(long endpointId, String projectKey) {
 +    return jdbc.sql("SELECT last_successful_value FROM sonar_cursor WHERE endpoint_id = ? AND project_key = ?")
 +        .params(endpointId, projectKey).query(String.class).optional();
@@ -1726,35 +1737,53 @@ index 0000000..897618b
 +
 +  @Transactional
 +  void persist(long endpointId, String projectKey, List<Evidence> results) {
++    long linkId = linkId(endpointId, projectKey);
++    long cursorId = cursorId(endpointId, projectKey);
++    OffsetDateTime started = OffsetDateTime.now();
++    int count = results.stream().mapToInt(e -> e.items().size()).sum();
++    jdbc.sql("INSERT INTO collection_batch (sonar_cursor_id, object_count, started_at, finished_at) VALUES (?, ?, ?, ?)")
++        .params(cursorId, count, started, started).update();
++    long batchId = jdbc.sql("SELECT MAX(id) FROM collection_batch WHERE sonar_cursor_id = ?").param(cursorId)
++        .query(Long.class).single();
 +    for (Evidence e : results) {
-+      e.items().forEach(i -> saveVersion(endpointId, i));
++      e.items().forEach(i -> saveVersion(endpointId, linkId, batchId, i, started));
 +      saveCoverage(endpointId, projectKey, e);
 +      if (e.cursor() != null) {
-+        saveCursor(endpointId, projectKey, e.cursor());
++        jdbc.sql("UPDATE sonar_cursor SET last_successful_value = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
++            .params(e.cursor(), cursorId).update();
 +      }
 +    }
 +  }
 +
++  private long cursorId(long endpointId, String projectKey) {
++    String find = "SELECT id FROM sonar_cursor WHERE endpoint_id = ? AND project_key = ?";
++    return jdbc.sql(find).params(endpointId, projectKey).query(Long.class).optional().orElseGet(() -> {
++      jdbc.sql("INSERT INTO sonar_cursor (endpoint_id, project_key) VALUES (?, ?)").params(endpointId, projectKey).update();
++      return jdbc.sql(find).params(endpointId, projectKey).query(Long.class).single();
++    });
++  }
++
 +  /** Adds a revision only when the content fingerprint differs from the newest one (PR-F011). */
-+  private void saveVersion(long endpointId, Item i) {
-+    long objectId = jdbc.sql("SELECT id FROM sonar_object WHERE endpoint_id = ? AND object_type = ? AND external_id = ?")
++  private void saveVersion(long endpointId, long linkId, long batchId, Item i, OffsetDateTime collectedAt) {
++    long objectId = jdbc.sql("SELECT id FROM source_object WHERE endpoint_id = ? AND object_type = ? AND external_id = ?")
 +        .params(endpointId, i.type(), i.externalId()).query(Long.class).optional().orElseGet(() -> {
-+          jdbc.sql("INSERT INTO sonar_object (endpoint_id, object_type, external_id) VALUES (?, ?, ?)")
-+              .params(endpointId, i.type(), i.externalId()).update();
-+          return jdbc.sql("SELECT id FROM sonar_object WHERE endpoint_id = ? AND object_type = ? AND external_id = ?")
++          jdbc.sql("INSERT INTO source_object (endpoint_id, sonar_project_link_id, object_type, external_id) "
++              + "VALUES (?, ?, ?, ?)").params(endpointId, linkId, i.type(), i.externalId()).update();
++          return jdbc.sql("SELECT id FROM source_object WHERE endpoint_id = ? AND object_type = ? AND external_id = ?")
 +              .params(endpointId, i.type(), i.externalId()).query(Long.class).single();
 +        });
 +    String fingerprint = sha256(i.payload());
 +    record Latest(int revision, String fingerprint) {}
-+    Optional<Latest> latest = jdbc.sql("SELECT revision, content_fingerprint AS fingerprint FROM sonar_object_version "
-+        + "WHERE sonar_object_id = ? ORDER BY revision DESC FETCH FIRST 1 ROWS ONLY").param(objectId)
++    Optional<Latest> latest = jdbc.sql("SELECT revision, content_fingerprint AS fingerprint FROM source_object_version "
++        + "WHERE source_object_id = ? ORDER BY revision DESC FETCH FIRST 1 ROWS ONLY").param(objectId)
 +        .query(Latest.class).optional();
 +    if (latest.isPresent() && latest.get().fingerprint().equals(fingerprint)) {
 +      return;
 +    }
-+    jdbc.sql("INSERT INTO sonar_object_version (sonar_object_id, revision, content_fingerprint, event_time, payload_json) "
-+        + "VALUES (?, ?, ?, ?, ?)").params(objectId, latest.map(Latest::revision).orElse(0) + 1, fingerprint, i.eventTime(),
-+        i.payload()).update();
++    OffsetDateTime time = i.eventTime() == null ? collectedAt : i.eventTime(); // a branch never analysed has no source time
++    jdbc.sql("INSERT INTO source_object_version (source_object_id, revision, content_fingerprint, event_time, updated_time, "
++        + "batch_id, payload_json) VALUES (?, ?, ?, ?, ?, ?, ?)").params(objectId,
++        latest.map(Latest::revision).orElse(0) + 1, fingerprint, time, time, batchId, i.payload()).update();
 +  }
 +
 +  private void saveCoverage(long endpointId, String projectKey, Evidence e) {
@@ -1765,15 +1794,6 @@ index 0000000..897618b
 +      jdbc.sql("INSERT INTO sonar_coverage (endpoint_id, project_key, evidence, status, note, object_count) "
 +          + "VALUES (?, ?, ?, ?, ?, ?)").params(endpointId, projectKey, e.name(), e.status(), e.note(), e.items().size())
 +          .update();
-+    }
-+  }
-+
-+  private void saveCursor(long endpointId, String projectKey, String value) {
-+    int rows = jdbc.sql("UPDATE sonar_cursor SET last_successful_value = ?, updated_at = CURRENT_TIMESTAMP "
-+        + "WHERE endpoint_id = ? AND project_key = ?").params(value, endpointId, projectKey).update();
-+    if (rows == 0) {
-+      jdbc.sql("INSERT INTO sonar_cursor (endpoint_id, project_key, last_successful_value) VALUES (?, ?, ?)")
-+          .params(endpointId, projectKey, value).update();
 +    }
 +  }
 +
@@ -3468,13 +3488,14 @@ index 0000000..343e61a
 +}
 diff --git a/backend/smg-app/src/test/java/com/smg/ingest/sonar/SonarIngestTest.java b/backend/smg-app/src/test/java/com/smg/ingest/sonar/SonarIngestTest.java
 new file mode 100644
-index 0000000..4882223
+index 0000000..4d680e8
 --- /dev/null
 +++ b/backend/smg-app/src/test/java/com/smg/ingest/sonar/SonarIngestTest.java
-@@ -0,0 +1,531 @@
+@@ -0,0 +1,585 @@
 +package com.smg.ingest.sonar;
 +
 +import static org.assertj.core.api.Assertions.assertThat;
++import static org.assertj.core.api.Assertions.assertThatThrownBy;
 +import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 +import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 +import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -3497,6 +3518,7 @@ index 0000000..4882223
 +import org.springframework.beans.factory.annotation.Autowired;
 +import org.springframework.boot.test.context.SpringBootTest;
 +import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
++import org.springframework.dao.DataIntegrityViolationException;
 +import org.springframework.http.MediaType;
 +import org.springframework.jdbc.core.simple.JdbcClient;
 +import org.springframework.security.core.GrantedAuthority;
@@ -3567,7 +3589,16 @@ index 0000000..4882223
 +  }
 +
 +  JsonNode collect(long ep, String key) throws Exception {
++    link(ep, key);
 +    return JSON.readTree(send(post(path(ep, "/projects/" + key + "/collect")), "MANAGE_SOURCES", null, 200));
++  }
++
++  /** Collection needs a link; created once per project key and endpoint. */
++  void link(long ep, String key) throws Exception {
++    if (jdbc.sql("SELECT COUNT(*) FROM sonar_project_link WHERE endpoint_id = ? AND sonar_project_key = ?").params(ep, key)
++        .query(Long.class).single() == 0) {
++      send(post(path(ep, "/links")), "MANAGE_SOURCES", link("g/" + SEQ.incrementAndGet() + "/" + ep, key), 201);
++    }
 +  }
 +
 +  static JsonNode evidence(JsonNode coverage, String name) {
@@ -3580,12 +3611,12 @@ index 0000000..4882223
 +  }
 +
 +  long versions(long ep, String type) {
-+    return jdbc.sql("SELECT COUNT(*) FROM sonar_object_version v JOIN sonar_object o ON o.id = v.sonar_object_id "
++    return jdbc.sql("SELECT COUNT(*) FROM source_object_version v JOIN source_object o ON o.id = v.source_object_id "
 +        + "WHERE o.endpoint_id = ? AND o.object_type = ?").params(ep, type).query(Long.class).single();
 +  }
 +
 +  long objects(long ep, String type) {
-+    return jdbc.sql("SELECT COUNT(*) FROM sonar_object WHERE endpoint_id = ? AND object_type = ?").params(ep, type)
++    return jdbc.sql("SELECT COUNT(*) FROM source_object WHERE endpoint_id = ? AND object_type = ?").params(ep, type)
 +        .query(Long.class).single();
 +  }
 +
@@ -3652,6 +3683,8 @@ index 0000000..4882223
 +    assertThat(objects(ep, "SONAR_ISSUE")).isEqualTo(1);
 +    assertThat(objects(ep, "SONAR_BRANCH")).isEqualTo(2);
 +    assertThat(objects(ep, "SONAR_PR")).isEqualTo(1);
++    assertThat(jdbc.sql("SELECT b.object_count FROM collection_batch b JOIN sonar_cursor c ON c.id = b.sonar_cursor_id "
++        + "WHERE c.endpoint_id = ?").param(ep).query(Long.class).single()).isEqualTo(5);
 +    assertThat(cursor(ep, "proj:a")).isEqualTo("2013-05-13T17:55:39+02:00");
 +    assertThat(s.auth.get("/api/measures/component")).startsWith("Basic ");
 +    JsonNode again = JSON.readTree(send(get(path(ep, "/projects/proj:a/coverage")), "VIEW_ASSESSMENTS", null, 200));
@@ -3688,7 +3721,7 @@ index 0000000..4882223
 +    assertThat(versions(ep, "SONAR_MEASURES")).isEqualTo(2);
 +    assertThat(versions(ep, "SONAR_ISSUE")).isEqualTo(2);
 +    assertThat(versions(ep, "SONAR_BRANCH")).isEqualTo(2);
-+    assertThat(jdbc.sql("SELECT MAX(revision) FROM sonar_object_version v JOIN sonar_object o ON o.id = v.sonar_object_id "
++    assertThat(jdbc.sql("SELECT MAX(revision) FROM source_object_version v JOIN source_object o ON o.id = v.source_object_id "
 +        + "WHERE o.endpoint_id = ? AND o.object_type = 'SONAR_MEASURES'").param(ep).query(Integer.class).single()).isEqualTo(2);
 +  }
 +
@@ -3697,7 +3730,7 @@ index 0000000..4882223
 +    SonarStub s = stub("webservices-list.community.json");
 +    long ep = sonar(s);
 +    collect(ep, "proj:a");
-+    String payload = jdbc.sql("SELECT payload_json FROM sonar_object_version v JOIN sonar_object o ON o.id = v.sonar_object_id "
++    String payload = jdbc.sql("SELECT payload_json FROM source_object_version v JOIN source_object o ON o.id = v.source_object_id "
 +        + "WHERE o.endpoint_id = ? AND o.object_type = 'SONAR_ISSUE'").param(ep).query(String.class).single();
 +    JsonNode n = JSON.readTree(payload);
 +    assertThat(n.path("authorSource").asString()).isEqualTo("SCM_BLAME");
@@ -3851,13 +3884,13 @@ index 0000000..4882223
 +  }
 +
 +  @Test
-+  void branchWithoutAnalysisDateIsStoredWithoutEventTime() throws Exception {
++  void branchWithoutAnalysisDateFallsBackToCollectionTime() throws Exception {
 +    SonarStub s = stub("webservices-list.community.json");
 +    s.body.put("/api/project_branches/list", "{\"branches\":[{\"name\":\"never-analysed\"}]}");
 +    long ep = sonar(s);
 +    collect(ep, "proj:a");
-+    assertThat(jdbc.sql("SELECT COUNT(*) FROM sonar_object_version v JOIN sonar_object o ON o.id = v.sonar_object_id "
-+        + "WHERE o.endpoint_id = ? AND o.object_type = 'SONAR_BRANCH' AND v.event_time IS NULL").param(ep).query(Long.class)
++    assertThat(jdbc.sql("SELECT COUNT(*) FROM source_object_version v JOIN source_object o ON o.id = v.source_object_id "
++        + "WHERE o.endpoint_id = ? AND o.object_type = 'SONAR_BRANCH' AND v.event_time IS NOT NULL").param(ep).query(Long.class)
 +        .single()).isEqualTo(1);
 +  }
 +
@@ -3867,7 +3900,7 @@ index 0000000..4882223
 +    long ep = sonar(s);
 +    collect(ep, "group:app_1.x-y");
 +    assertThat(s.count("/api/measures/component")).isEqualTo(1);
-+    assertThat(jdbc.sql("SELECT COUNT(*) FROM sonar_object WHERE endpoint_id = ? AND external_id = 'measures:group:app_1.x-y'")
++    assertThat(jdbc.sql("SELECT COUNT(*) FROM source_object WHERE endpoint_id = ? AND external_id = 'measures:group:app_1.x-y'")
 +        .param(ep).query(Long.class).single()).isEqualTo(1);
 +  }
 +
@@ -3900,6 +3933,7 @@ index 0000000..4882223
 +      s.body.put(endpoint, body);
 +    }
 +    long ep = sonar(s);
++    link(ep, "proj:a");
 +    long before = audits("SONAR_COLLECTED", "FAILURE");
 +    String problem = send(post(path(ep, "/projects/proj:a/collect")), "MANAGE_SOURCES", null, 502);
 +    assertThat(problem).contains("SonarQube request failed").doesNotContain(TOKEN);
@@ -3926,6 +3960,46 @@ index 0000000..4882223
 +    jdbc.sql("UPDATE source_endpoint SET enabled = 0 WHERE id = ?").param(off).update();
 +    send(post(path(off, "/projects/proj:a/collect")), "MANAGE_SOURCES", null, 409);
 +    assertThat(s.requests).isEmpty();
++  }
++
++  @Test
++  void collectingAnUnlinkedProjectIsRefusedBeforeAnyRequest() throws Exception {
++    SonarStub s = stub("webservices-list.community.json");
++    long ep = sonar(s);
++    send(post(path(ep, "/projects/unlinked:x/collect")), "MANAGE_SOURCES", null, 409);
++    assertThat(s.requests).isEmpty();
++  }
++
++  @Test
++  void sourceRowsBelongToExactlyOneOfGitlabProjectOrSonarLink() throws Exception {
++    SonarStub s = stub("webservices-list.community.json");
++    long ep = sonar(s);
++    link(ep, "owner:k");
++    long linkId = jdbc.sql("SELECT id FROM sonar_project_link WHERE endpoint_id = ?").param(ep).query(Long.class).single();
++    jdbc.sql("INSERT INTO gitlab_project (endpoint_id, gitlab_project_id, path_with_namespace, status) VALUES (?, 1, 'g/p', 'ACTIVE')")
++        .param(ep).update();
++    long gl = jdbc.sql("SELECT id FROM gitlab_project WHERE endpoint_id = ?").param(ep).query(Long.class).single();
++    String sql = "INSERT INTO source_object (endpoint_id, project_id, sonar_project_link_id, object_type, external_id) "
++        + "VALUES (?, ?, ?, ?, ?)";
++    assertThat(jdbc.sql(sql).params(ep, gl, null, "COMMIT", "c1").update()).isOne();
++    assertThat(jdbc.sql(sql).params(ep, null, linkId, "SONAR_ISSUE", "i1").update()).isOne();
++    assertThatThrownBy(() -> jdbc.sql(sql).params(ep, gl, linkId, "COMMIT", "c2").update())
++        .isInstanceOf(DataIntegrityViolationException.class);
++    assertThatThrownBy(() -> jdbc.sql(sql).params(ep, null, null, "COMMIT", "c3").update())
++        .isInstanceOf(DataIntegrityViolationException.class);
++    assertThatThrownBy(() -> jdbc.sql(sql).params(ep, null, linkId, "OTHER", "c4").update())
++        .isInstanceOf(DataIntegrityViolationException.class);
++
++    jdbc.sql("INSERT INTO sonar_cursor (endpoint_id, project_key) VALUES (?, 'owner:k')").param(ep).update();
++    long sc = jdbc.sql("SELECT id FROM sonar_cursor WHERE endpoint_id = ?").param(ep).query(Long.class).single();
++    jdbc.sql("INSERT INTO source_sync_cursor (endpoint_id, project_id, cursor_type) VALUES (?, ?, 'COMMIT')").params(ep, gl).update();
++    long gc = jdbc.sql("SELECT id FROM source_sync_cursor WHERE endpoint_id = ?").param(ep).query(Long.class).single();
++    String batch = "INSERT INTO collection_batch (cursor_id, sonar_cursor_id, object_count, started_at, finished_at) "
++        + "VALUES (?, ?, 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)";
++    assertThat(jdbc.sql(batch).params(gc, null).update()).isOne();
++    assertThat(jdbc.sql(batch).params(null, sc).update()).isOne();
++    assertThatThrownBy(() -> jdbc.sql(batch).params(gc, sc).update()).isInstanceOf(DataIntegrityViolationException.class);
++    assertThatThrownBy(() -> jdbc.sql(batch).params(null, null).update()).isInstanceOf(DataIntegrityViolationException.class);
 +  }
 +
 +  @Test
@@ -4844,10 +4918,10 @@ index 0000000..dd2bed6
 +CREATE INDEX ix_coverage_task ON collection_coverage (task_id);
 diff --git a/backend/smg-db/src/main/resources/db/migration/V9__sonar_ingest.sql b/backend/smg-db/src/main/resources/db/migration/V9__sonar_ingest.sql
 new file mode 100644
-index 0000000..3a6ccce
+index 0000000..fac8ecb
 --- /dev/null
 +++ b/backend/smg-db/src/main/resources/db/migration/V9__sonar_ingest.sql
-@@ -0,0 +1,91 @@
+@@ -0,0 +1,87 @@
 +-- SonarQube ingestion (owner T08). source_object, source_object_version and source_sync_cursor belong to T07 (V8).
 +-- Capability snapshot: one row per endpoint and capability, replaced on every negotiation (PR-F060, CR-05).
 +CREATE TABLE sonar_capability (
@@ -4902,45 +4976,41 @@ index 0000000..3a6ccce
 +  CONSTRAINT ck_sonar_cov_count CHECK (object_count >= 0)
 +);
 +
-+-- Sonar evidence store. T07's source_object/source_object_version/source_sync_cursor (V8) are keyed by gitlab_project and
-+-- restricted to MERGE_REQUEST/COMMIT/PIPELINE, so Sonar keeps its own, keyed by Sonar project key.
-+CREATE TABLE sonar_object (
-+  id          NUMBER(19) GENERATED BY DEFAULT AS IDENTITY,
-+  endpoint_id NUMBER(19) NOT NULL,
-+  object_type VARCHAR2(32 CHAR) NOT NULL,
-+  external_id VARCHAR2(400 CHAR) NOT NULL,
-+  CONSTRAINT pk_sonar_object PRIMARY KEY (id),
-+  CONSTRAINT uq_sonar_object UNIQUE (endpoint_id, object_type, external_id),
-+  CONSTRAINT fk_sonar_object_endpoint FOREIGN KEY (endpoint_id) REFERENCES source_endpoint (id) ON DELETE CASCADE,
-+  CONSTRAINT ck_sonar_object_type CHECK (object_type IN ('SONAR_MEASURES', 'SONAR_ISSUE', 'SONAR_BRANCH', 'SONAR_PR'))
-+);
-+
-+-- A new revision only when the content fingerprint changes (PR-F011).
-+CREATE TABLE sonar_object_version (
-+  id                  NUMBER(19) GENERATED BY DEFAULT AS IDENTITY,
-+  sonar_object_id     NUMBER(19) NOT NULL,
-+  revision            NUMBER(10) NOT NULL,
-+  content_fingerprint CHAR(64 CHAR) NOT NULL,
-+  event_time          TIMESTAMP WITH TIME ZONE,
-+  payload_json        CLOB NOT NULL,
-+  CONSTRAINT pk_sonar_object_version PRIMARY KEY (id),
-+  CONSTRAINT uq_sonar_object_version UNIQUE (sonar_object_id, revision),
-+  CONSTRAINT fk_sonar_version_object FOREIGN KEY (sonar_object_id) REFERENCES sonar_object (id) ON DELETE CASCADE,
-+  CONSTRAINT ck_sonar_version_revision CHECK (revision >= 1)
-+);
-+
++-- Sonar evidence shares T07's single revision lineage (source_object -> source_object_version -> collection_batch) so that
++-- observations reference one table. Each row belongs to exactly one of: a GitLab project (T07) or a Sonar project link (T08).
 +CREATE TABLE sonar_cursor (
 +  id                    NUMBER(19) GENERATED BY DEFAULT AS IDENTITY,
 +  endpoint_id           NUMBER(19) NOT NULL,
 +  project_key           VARCHAR2(400 CHAR) NOT NULL,
-+  last_successful_value VARCHAR2(64 CHAR) NOT NULL,
++  last_successful_value VARCHAR2(64 CHAR),
 +  updated_at            TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL,
 +  CONSTRAINT pk_sonar_cursor PRIMARY KEY (id),
 +  CONSTRAINT uq_sonar_cursor UNIQUE (endpoint_id, project_key),
 +  CONSTRAINT fk_sonar_cursor_endpoint FOREIGN KEY (endpoint_id) REFERENCES source_endpoint (id) ON DELETE CASCADE
 +);
++
++ALTER TABLE source_object MODIFY project_id NULL;
++ALTER TABLE source_object MODIFY external_id VARCHAR2(700 CHAR);
++ALTER TABLE source_object ADD sonar_project_link_id NUMBER(19);
++ALTER TABLE source_object ADD CONSTRAINT fk_source_object_sonar_link FOREIGN KEY (sonar_project_link_id)
++  REFERENCES sonar_project_link (id);
++ALTER TABLE source_object ADD CONSTRAINT ck_source_object_owner CHECK (
++  (project_id IS NOT NULL AND sonar_project_link_id IS NULL) OR (project_id IS NULL AND sonar_project_link_id IS NOT NULL));
++ALTER TABLE source_object DROP CONSTRAINT ck_source_object_type;
++ALTER TABLE source_object ADD CONSTRAINT ck_source_object_type CHECK (object_type IN
++  ('MERGE_REQUEST', 'COMMIT', 'PIPELINE', 'SONAR_MEASURES', 'SONAR_ISSUE', 'SONAR_BRANCH', 'SONAR_PR'));
++CREATE INDEX ix_source_object_sonar_link ON source_object (sonar_project_link_id);
++
++-- collection_batch is keyed by the T07 cursor; a Sonar batch hangs off sonar_cursor instead.
++ALTER TABLE collection_batch MODIFY cursor_id NULL;
++ALTER TABLE collection_batch ADD sonar_cursor_id NUMBER(19);
++ALTER TABLE collection_batch ADD CONSTRAINT fk_batch_sonar_cursor FOREIGN KEY (sonar_cursor_id)
++  REFERENCES sonar_cursor (id) ON DELETE CASCADE;
++ALTER TABLE collection_batch ADD CONSTRAINT ck_batch_owner CHECK (
++  (cursor_id IS NOT NULL AND sonar_cursor_id IS NULL) OR (cursor_id IS NULL AND sonar_cursor_id IS NOT NULL));
++CREATE INDEX ix_batch_sonar_cursor ON collection_batch (sonar_cursor_id);
 diff --git a/backend/smg-db/src/test/java/com/smg/db/MigrationTest.java b/backend/smg-db/src/test/java/com/smg/db/MigrationTest.java
-index f5d7245..bdb9e24 100644
+index f5d7245..e19e1e1 100644
 --- a/backend/smg-db/src/test/java/com/smg/db/MigrationTest.java
 +++ b/backend/smg-db/src/test/java/com/smg/db/MigrationTest.java
 @@ -79,8 +79,11 @@ class MigrationTest {
@@ -4951,7 +5021,7 @@ index f5d7245..bdb9e24 100644
 -        "SPRING_SESSION", "SPRING_SESSION_ATTRIBUTES", "TASK_ATTEMPT", "TASK_DEPENDENCY", "TASK_SUBSCRIBER"), tables.stream().sorted().toList());
 +        "AUDIT_EVENT", "COLLECTION_BATCH", "COLLECTION_COVERAGE", "CREDENTIAL_ALIAS", "EXECUTION_DOMAIN",
 +        "GITLAB_PROJECT", "MODEL_CONFIG_VERSION", "RUN_CONTROL", "SCHEDULER_LOCK", "SONAR_CAPABILITY",
-+        "SONAR_COVERAGE", "SONAR_CURSOR", "SONAR_OBJECT", "SONAR_OBJECT_VERSION", "SONAR_PROJECT_LINK", "SOURCE_ENDPOINT", "SOURCE_OBJECT", "SOURCE_OBJECT_VERSION",
++        "SONAR_COVERAGE", "SONAR_CURSOR", "SONAR_PROJECT_LINK", "SOURCE_ENDPOINT", "SOURCE_OBJECT", "SOURCE_OBJECT_VERSION",
 +        "SOURCE_SYNC_CURSOR", "SPRING_SESSION", "SPRING_SESSION_ATTRIBUTES", "TASK_ATTEMPT", "TASK_DEPENDENCY",
 +        "TASK_SUBSCRIBER"), tables.stream().sorted().toList());
    }
