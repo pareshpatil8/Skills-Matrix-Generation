@@ -130,13 +130,13 @@ tasks:
     title: Capability-adaptive SonarQube connector
     depends_on: [T02a, T03, T06]
     effort: 4
-    status: TESTING
+    status: DONE
     external: false
     owner: agent-a2
     branch: task/T08
     base_commit: c9a72b635c341025bfba8c6513c142867c8cba4b
-    head_commit: null
-    lease_expires_at: '2026-12-01T04:04:48Z'
+    head_commit: b739057bac590028967fd18f868ee1e5ed87e879
+    lease_expires_at: null
     retry_count: 0
   - id: T09
     parent: P2

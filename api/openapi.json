@@ -859,6 +859,128 @@
         }
       }
     },
+    "/api/v1/sources/{endpointId}/sonar/projects/{projectKey}/collect" : {
+      "post" : {
+        "tags" : [ "sonar-controller" ],
+        "operationId" : "collect",
+        "parameters" : [ {
+          "name" : "endpointId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }, {
+          "name" : "projectKey",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/Coverage"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sources/{endpointId}/sonar/negotiate" : {
+      "post" : {
+        "tags" : [ "sonar-controller" ],
+        "operationId" : "negotiate",
+        "parameters" : [ {
+          "name" : "endpointId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Snapshot"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sources/{endpointId}/sonar/links" : {
+      "get" : {
+        "tags" : [ "sonar-controller" ],
+        "operationId" : "links",
+        "parameters" : [ {
+          "name" : "endpointId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/Link"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post" : {
+        "tags" : [ "sonar-controller" ],
+        "operationId" : "link",
+        "parameters" : [ {
+          "name" : "endpointId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/LinkRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK"
+          }
+        }
+      }
+    },
     "/api/v1/jobs/runs/{runId}/retry" : {
       "post" : {
         "tags" : [ "job-controller" ],
@@ -1184,6 +1306,73 @@
               "*/*" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/SystemInfo"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sources/{endpointId}/sonar/projects/{projectKey}/coverage" : {
+      "get" : {
+        "tags" : [ "sonar-controller" ],
+        "operationId" : "coverage",
+        "parameters" : [ {
+          "name" : "endpointId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }, {
+          "name" : "projectKey",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/Coverage"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sources/{endpointId}/sonar/capabilities" : {
+      "get" : {
+        "tags" : [ "sonar-controller" ],
+        "operationId" : "capabilities",
+        "parameters" : [ {
+          "name" : "endpointId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/Capability"
+                  }
                 }
               }
             }
@@ -1660,6 +1849,75 @@
         },
         "required" : [ "baseUrl", "enabled", "kind", "name" ]
       },
+      "Coverage" : {
+        "type" : "object",
+        "properties" : {
+          "evidence" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "note" : {
+            "type" : "string"
+          },
+          "objectCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "collectedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
+      "Capability" : {
+        "type" : "object",
+        "properties" : {
+          "capability" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "reason" : {
+            "type" : "string"
+          }
+        }
+      },
+      "Snapshot" : {
+        "type" : "object",
+        "properties" : {
+          "version" : {
+            "type" : "string"
+          },
+          "edition" : {
+            "type" : "string"
+          },
+          "capabilities" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Capability"
+            }
+          }
+        }
+      },
+      "LinkRequest" : {
+        "type" : "object",
+        "properties" : {
+          "gitlabProjectRef" : {
+            "type" : "string",
+            "maxLength" : 255,
+            "minLength" : 0
+          },
+          "sonarProjectKey" : {
+            "type" : "string",
+            "maxLength" : 400,
+            "minLength" : 0
+          }
+        },
+        "required" : [ "gitlabProjectRef", "sonarProjectKey" ]
+      },
       "Request" : {
         "type" : "object",
         "properties" : {
@@ -1876,6 +2134,29 @@
           },
           "plaintextHttp" : {
             "type" : "boolean"
+          }
+        }
+      },
+      "Link" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "endpointId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "gitlabProjectRef" : {
+            "type" : "string"
+          },
+          "sonarProjectKey" : {
+            "type" : "string"
+          },
+          "effectiveFrom" : {
+            "type" : "string",
+            "format" : "date-time"
           }
         }
       },
