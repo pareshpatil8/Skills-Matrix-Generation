@@ -143,13 +143,13 @@ tasks:
     title: Webhook inbox, all events, simulator, provisioning
     depends_on: [T06, T07, T08, D-01]
     effort: 5
-    status: READY
+    status: RUNNING
     external: false
-    owner: null
-    branch: null
-    base_commit: null
+    owner: agent-a
+    branch: task/T09
+    base_commit: 832b418c0a161a54aed329cce69f0cb68911d7d8
     head_commit: null
-    lease_expires_at: null
+    lease_expires_at: '2026-12-01T10:17:12Z'
     retry_count: 0
   - id: T09-ENV
     parent: P2
