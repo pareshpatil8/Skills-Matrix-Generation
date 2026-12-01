@@ -50,6 +50,10 @@ class ChecksTest {
     assertThat(run(c, db.finding().put("developerId", db.otherDeveloper).put("contributionType", "REVIEWER")))
         .isNull();
     assertThat(run(c, db.finding().put("developerId", 999))).isEqualTo("ATTRIBUTION_UNRESOLVED");
+    db.jdbc.sql("UPDATE contribution_link SET ambiguity_reason = 'TWO_USERS' WHERE id = ?").param(db.link).update();
+    assertThat(c.link(db.parsed(db.finding()), part).orElseThrow().id()).as("the unambiguous link").isNotEqualTo(db.link);
+    db.jdbc.sql("UPDATE contribution_link SET ambiguity_reason = 'TWO_USERS'").update();
+    assertThat(run(c, db.finding())).isEqualTo("ATTRIBUTION_UNRESOLVED");
   }
 
   @Test
@@ -62,6 +66,16 @@ class ChecksTest {
     assertThat(run(c, db.finding().put("lineFrom", 3).put("lineTo", 4))).isEqualTo("CLAIM_NOT_SUPPORTED");
     assertThat(run(c, db.finding().put("claimType", "KAFKA_MANUAL_COMMIT").put("lineFrom", 4).put("lineTo", 5)))
         .isNull();
+  }
+
+  @Test
+  void commentsEarnNoCorroboration() {
+    String diff = "@@ -1 +1,3 @@\n x\n+// consumer.commitSync(\n+// enable.auto.commit=false";
+    var changes = EvidenceDb.JSON.createObjectNode();
+    changes.putObject("changes").putArray("changes").addObject().put("new_path", EvidenceDb.SOURCE).put("diff", diff);
+    db.jdbc.sql("UPDATE source_object_version SET payload_json = ?").param(changes.toString()).update();
+    assertThat(new CorroborationCheck().check(db.parsed(db.finding().put("claimType", "KAFKA_MANUAL_COMMIT")
+        .put("lineFrom", 2).put("lineTo", 3)), db.part())).isEqualTo("CLAIM_NOT_SUPPORTED");
   }
 
   @Test

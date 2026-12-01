@@ -21,7 +21,7 @@ import tools.jackson.databind.node.ObjectNode;
 /**
  * Completes a merge request version whose API diff was truncated (CR-04, PR-F053): fetches the diff with git and
  * stores it as the next revision of the same object with {@code diff_complete = 1}. On failure the version stays
- * incomplete, the task records the reason and the coverage item {@code GIT_DIFF} becomes UNAVAILABLE. Nothing is
+ * incomplete, the task records the reason and the coverage item {@code GIT_DIFF:<object id>} becomes UNAVAILABLE. Nothing is
  * ever invented: without usable commit ids there is no fetch.
  */
 @Component
@@ -101,7 +101,7 @@ class GitFetchDiffTask implements TaskHandler {
     } catch (GitLabException e) {
       engine.fail(lease, e.getMessage(), e.retryable());
     } catch (GitFetchException e) {
-      tx.executeWithoutResult(s -> coverage(v.projectId(), "UNAVAILABLE", lease.taskId()));
+      tx.executeWithoutResult(s -> coverage(v, "UNAVAILABLE", lease.taskId()));
       engine.fail(lease, e.getMessage(), e.retryable);
     }
   }
@@ -120,15 +120,18 @@ class GitFetchDiffTask implements TaskHandler {
         .params(v.objectId(), v.revision() + 1, GitLabCollector.digest("SHA-256", text), v.event(), v.updated(),
             v.batchId(), text)
         .update();
-    coverage(v.projectId(), "COLLECTED", taskId);
+    coverage(v, "COLLECTED", taskId);
   }
 
-  private void coverage(long projectId, String status, long taskId) {
+  /** One coverage item per merge request ({@code GIT_DIFF:<object id>}): one MR's success never hides another's gap. */
+  private void coverage(Version v, String status, long taskId) {
+    long projectId = v.projectId();
+    String item = COVERAGE + ":" + v.objectId();
     OffsetDateTime now = OffsetDateTime.now(clock).truncatedTo(ChronoUnit.MICROS);
     if (jdbc.sql("UPDATE collection_coverage SET status = ?, task_id = ?, updated_at = ? "
-        + "WHERE project_id = ? AND item = ?").params(status, taskId, now, projectId, COVERAGE).update() == 0) {
+        + "WHERE project_id = ? AND item = ?").params(status, taskId, now, projectId, item).update() == 0) {
       jdbc.sql("INSERT INTO collection_coverage (project_id, item, status, task_id, updated_at) "
-          + "VALUES (?, ?, ?, ?, ?)").params(projectId, COVERAGE, status, taskId, now).update();
+          + "VALUES (?, ?, ?, ?, ?)").params(projectId, item, status, taskId, now).update();
     }
   }
 }

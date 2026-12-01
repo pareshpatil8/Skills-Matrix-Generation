@@ -53,11 +53,17 @@ class ValidatorTest {
         .isEqualTo("SOURCE_NOT_FOUND");
     assertThat(reject(db.finding().put("developerId", 999).put("technology", "x")).reason())
         .isEqualTo("ATTRIBUTION_UNRESOLVED");
-    assertThat(reject(db.finding().put("technology", "x").put("lineTo", 1))).extracting(Reject::outcome, Reject::reason)
+    assertThat(reject(db.finding().put("technology", "x").put("lineFrom", 2).put("lineTo", 2))).extracting(Reject::outcome, Reject::reason)
         .containsExactly("QUARANTINED", "NOT_CORROBORATED");
-    assertThat(reject(db.finding().put("claimType", "MAGIC").put("lineTo", 1))).extracting(Reject::outcome,
+    assertThat(reject(db.finding().put("claimType", "MAGIC").put("lineFrom", 2).put("lineTo", 2))).extracting(Reject::outcome,
         Reject::reason).containsExactly("UNVERIFIABLE", "CLAIM_TYPE_UNKNOWN");
     assertThat(reject(db.finding().put("action", "short")).reason()).isEqualTo("INSUFFICIENT");
+  }
+
+  @Test
+  void aSpanOfContextLinesOnlyIsQuarantined() {
+    assertThat(reject(db.finding().put("lineFrom", 5).put("lineTo", 5).put("developerId", 999)).reason())
+        .isEqualTo("SPAN_NO_ADDED_LINE");
   }
 
   @Test

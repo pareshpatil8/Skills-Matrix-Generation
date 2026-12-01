@@ -2,6 +2,8 @@ package com.smg.evidence;
 
 import com.smg.ai.FallbackRouter;
 import com.smg.ai.FallbackService;
+import com.smg.ai.PrimaryUnavailable;
+import com.smg.ai.QwenException;
 import com.smg.ai.QwenService;
 import com.smg.ai.QwenService.ChatResult;
 import com.smg.ai.QwenService.Message;
@@ -14,6 +16,8 @@ import com.smg.orchestration.Lease;
 import com.smg.orchestration.TaskEngine;
 import com.smg.orchestration.TaskHandler;
 import com.smg.orchestration.TaskSpec;
+import java.time.Duration;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -35,6 +39,7 @@ import tools.jackson.databind.JsonNode;
 public class EvidenceAnalysisTask implements TaskHandler {
   public static final String TASK_TYPE = "ANALYZE";
   static final String PROMPT_VERSION = "evidence-1";
+  static final Duration DEFER_FOR = Duration.ofMinutes(1);
   static final String SCHEMA_VERSION = "finding-1";
   static final String SYSTEM = "You review one GitLab merge request part for a developer competency assessment. Reply "
       + "with JSON only: {\"findings\":[...]} (an empty array when nothing qualifies). Each finding has exactly these "
@@ -66,13 +71,18 @@ public class EvidenceAnalysisTask implements TaskHandler {
     this.validator = new Validator(jdbc, evidence);
   }
 
-  /** Subscribes the run to one shared ANALYZE task per AI_ELIGIBLE part of this extractor version. */
-  public void submit(long runId, String extractorVersion) {
+  /**
+   * Subscribes the run to one shared ANALYZE task per AI_ELIGIBLE part of this extractor version, for the object
+   * versions the run's own extraction handled: a run never waits for another run's parts.
+   */
+  public void submit(long runId, String extractorVersion, Collection<Long> versionIds) {
     long config = primary.modelConfigId(PROMPT_VERSION, SCHEMA_VERSION);
-    jdbc.sql("SELECT id FROM extraction_result WHERE decision = 'AI_ELIGIBLE' AND extractor_version = ? ORDER BY id")
-        .param(extractorVersion).query(Long.class).list()
-        .forEach(id -> jobs.submitOrAttach(runId, new TaskSpec(TASK_TYPE,
-            "analyze:" + id + ":" + config + ":" + Validator.VERSION, 0, Set.of())));
+    for (long versionId : versionIds) {
+      jdbc.sql("SELECT id FROM extraction_result WHERE decision = 'AI_ELIGIBLE' AND extractor_version = ? "
+          + "AND object_version_id = ? ORDER BY id").params(extractorVersion, versionId).query(Long.class).list()
+          .forEach(id -> jobs.submitOrAttach(runId, new TaskSpec(TASK_TYPE,
+              "analyze:" + id + ":" + config + ":" + Validator.VERSION, 0, Set.of())));
+    }
   }
 
   @Override
@@ -90,8 +100,8 @@ public class EvidenceAnalysisTask implements TaskHandler {
     List<Message> prompt = prompt(part);
     Optional<ChatResult> reply = router.isPresent()
         ? router.get().semantic(lease, config, fallback.orElseThrow().modelConfigId(PROMPT_VERSION, SCHEMA_VERSION),
-            prompt, "{\"extractionResult\":" + resultId + "}")
-        : Optional.of(primary.chat(lease.taskId(), config, prompt));
+            prompt, checkpoint(resultId))
+        : unrouted(lease, config, prompt, resultId);
     if (reply.isEmpty()) {
       return; // deferred by the router; the task runs again from the start
     }
@@ -123,6 +133,21 @@ public class EvidenceAnalysisTask implements TaskHandler {
     }
     engine.complete(lease, "{\"accepted\":" + accepted + ",\"reused\":" + reused + ",\"quarantined\":" + quarantined
         + "}");
+  }
+
+  /** No fallback configured: a primary outage or slot contention defers the task, it never spends the retry budget. */
+  private Optional<ChatResult> unrouted(Lease lease, long config, List<Message> prompt, long resultId) {
+    try {
+      return Optional.of(primary.chat(lease.taskId(), config, prompt));
+    } catch (PrimaryUnavailable | QwenException e) {
+      engine.checkpoint(lease, checkpoint(resultId));
+      engine.defer(lease, FallbackRouter.waitReason(e), DEFER_FOR);
+      return Optional.empty();
+    }
+  }
+
+  private static String checkpoint(long resultId) {
+    return "{\"extractionResult\":" + resultId + "}";
   }
 
   /** System contract plus the part: version, facts, active competencies and every file's numbered new-side lines. */

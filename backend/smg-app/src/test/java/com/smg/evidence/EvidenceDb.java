@@ -104,6 +104,10 @@ final class EvidenceDb implements AutoCloseable {
         + "VALUES (?, ?, 'PRIMARY', 'SUCCEEDED', 1, CURRENT_TIMESTAMP)", task, modelConfig);
   }
 
+  List<Long> versions() {
+    return List.of(version);
+  }
+
   Part part() {
     return Part.load(jdbc, result);
   }

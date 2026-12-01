@@ -35,6 +35,8 @@ import org.springframework.stereotype.Component;
 @Component
 class GitDiffFetcher {
   static final String PREFIX = "gitfetch-";
+  private static final long POLL_MILLIS = 50;
+  static final String CAP_EXCEEDED = "fetched data exceeds the size cap";
   private static final Pattern SHA = Pattern.compile("[0-9a-f]{40}|[0-9a-f]{64}");
 
   private final Path root;
@@ -83,7 +85,7 @@ class GitDiffFetcher {
       run(dir, token, "remote", "add", "--", "origin", remote);
       run(dir, token, "fetch", "-q", "--depth=" + depth, "--filter=blob:none", "origin", base, head);
       run(dir, token, "diff", "--no-color", "--no-ext-diff", "--no-textconv", base, head);
-      checkSize(dir); // shortcut: the cap is checked after the fetch, the timeout bounds the transfer itself
+      checkSize(dir);
       return new String(Files.readAllBytes(dir.resolve(OUT)), StandardCharsets.UTF_8);
     } catch (IOException e) {
       throw new GitFetchException("git workspace error", true);
@@ -100,8 +102,8 @@ class GitDiffFetcher {
   ProcessBuilder builder(Path dir, String token, List<String> args) {
     List<String> command = new ArrayList<>(List.of("git"));
     command.addAll(args);
-    ProcessBuilder pb = new ProcessBuilder(command).directory(dir.toFile()).redirectErrorStream(true)
-        .redirectOutput(dir.resolve(OUT).toFile());
+    ProcessBuilder pb = new ProcessBuilder(command).directory(dir.toFile())
+        .redirectOutput(dir.resolve(OUT).toFile()).redirectError(ProcessBuilder.Redirect.DISCARD); // stderr is never diff text
     Map<String, String> env = pb.environment();
     env.clear();
     for (String keep : List.of("PATH", "SystemRoot")) {
@@ -116,21 +118,31 @@ class GitDiffFetcher {
     env.put("GIT_CONFIG_NOSYSTEM", "1");
     env.put("GIT_TERMINAL_PROMPT", "0");
     env.put("GIT_ALLOW_PROTOCOL", protocols);
-    env.put("GIT_CONFIG_COUNT", "2");
+    env.put("GIT_CONFIG_COUNT", "3");
     env.put("GIT_CONFIG_KEY_0", "http.extraHeader");
     env.put("GIT_CONFIG_VALUE_0", "Authorization: Basic "
         + Base64.getEncoder().encodeToString(("oauth2:" + token).getBytes(StandardCharsets.UTF_8)));
     env.put("GIT_CONFIG_KEY_1", "http.followRedirects");
     env.put("GIT_CONFIG_VALUE_1", "false");
+    env.put("GIT_CONFIG_KEY_2", "core.quotePath");
+    env.put("GIT_CONFIG_VALUE_2", "false"); // non-ASCII paths stay readable in the diff headers
     return pb;
   }
 
+  /** Runs one git call; while it runs the directory is watched, and git is killed as soon as it exceeds the cap. */
   private void run(Path dir, String token, String... args) throws IOException {
     Process process = builder(dir, token, List.of(args)).start();
     try {
-      if (!process.waitFor(timeout.toMillis(), TimeUnit.MILLISECONDS)) {
-        stop(process);
-        throw new GitFetchException("git " + args[0] + " timed out", true);
+      long deadline = System.nanoTime() + timeout.toNanos();
+      while (!process.waitFor(POLL_MILLIS, TimeUnit.MILLISECONDS)) {
+        if (size(dir.toFile()) > maxBytes) {
+          stop(process);
+          throw new GitFetchException(CAP_EXCEEDED, false);
+        }
+        if (System.nanoTime() - deadline >= 0) {
+          stop(process);
+          throw new GitFetchException("git " + args[0] + " timed out", true);
+        }
       }
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
@@ -149,14 +161,16 @@ class GitDiffFetcher {
   }
 
   /** Fetched objects and diff text together stay under the cap. */
-  private void checkSize(Path dir) throws IOException {
-    long size;
-    try (Stream<Path> files = Files.walk(dir)) {
-      size = files.map(Path::toFile).mapToLong(File::length).sum();
+  private void checkSize(Path dir) {
+    if (size(dir.toFile()) > maxBytes) {
+      throw new GitFetchException(CAP_EXCEEDED, false);
     }
-    if (size > maxBytes) {
-      throw new GitFetchException("fetched data exceeds the size cap", false);
-    }
+  }
+
+  /** Bytes of all files below {@code f}; tolerant of files git deletes while we count. */
+  static long size(File f) {
+    File[] children = f.listFiles();
+    return children == null ? f.length() : Stream.of(children).mapToLong(GitDiffFetcher::size).sum();
   }
 
   /** Best-effort delete (DRD §38.1), always audited; never throws. */

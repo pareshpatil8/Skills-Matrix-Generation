@@ -32,7 +32,7 @@ import tools.jackson.databind.node.ObjectNode;
 @EnableConfigurationProperties(ExtractionProperties.class)
 public class Extractor {
   /** Bump when detector, filter or decision logic changes. */
-  static final String RULES_VERSION = "1.0.0";
+  static final String RULES_VERSION = "1.1.0";
   private static final int CHARS_PER_TOKEN = 4; // shortcut: rough ratio, replace with the P0 benchmark's measured one
 
   public enum Decision { SKIP, DETERMINISTIC_ONLY, AI_ELIGIBLE }

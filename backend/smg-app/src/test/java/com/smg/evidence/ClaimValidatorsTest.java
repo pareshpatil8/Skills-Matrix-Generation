@@ -43,6 +43,13 @@ class ClaimValidatorsTest {
   }
 
   @Test
+  void aCallInsideAStringDoesNotCount() {
+    assertThat(check("KAFKA_MANUAL_COMMIT", "A.java", "log(\"consumer.commitSync(\");", "enable.auto.commit=false"))
+        .isFalse();
+    assertThat(check("UNIT_TEST_ADDED", "src/test/java/ATest.java", "x(\"@Test it(\");", "")).isFalse();
+  }
+
+  @Test
   void opposites() {
     assertThat(ClaimValidators.OPPOSITE).containsEntry("PARAMETERIZED_SQL", "SQL_STRING_CONCATENATION")
         .containsEntry("SQL_STRING_CONCATENATION", "PARAMETERIZED_SQL").hasSize(2);

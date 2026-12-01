@@ -1,5 +1,6 @@
 package com.smg.evidence;
 
+import com.smg.ingest.gitlab.GitDiffSplit;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
@@ -35,22 +36,32 @@ record Part(long resultId, long versionId, String extractorVersion, String input
         .single();
   }
 
-  /** The cited lines joined by newlines; the caller has checked that the span exists. */
-  String span(Finding f) {
-    Map<Integer, String> lines = files.get(f.path()).lines();
-    return IntStream.rangeClosed(f.lineFrom(), f.lineTo()).mapToObj(lines::get).collect(Collectors.joining("\n"));
+  /** True when at least one cited line is an added line: context lines alone earn no credit. */
+  boolean adds(Finding f) {
+    return IntStream.rangeClosed(f.lineFrom(), f.lineTo()).anyMatch(n -> files.get(f.path()).lines().get(n).startsWith("+"));
   }
 
-  /** All new-side lines of the part, for checks that look beyond the span (for example configuration). */
+  /** The cited added lines (no prefix, no comments) joined by newlines; the caller has checked that the span exists. */
+  String span(Finding f) {
+    Map<Integer, String> lines = files.get(f.path()).lines();
+    return Code.uncommented(f.path(), IntStream.rangeClosed(f.lineFrom(), f.lineTo()).mapToObj(lines::get)
+        .filter(l -> l.startsWith("+")).map(l -> l.substring(1)).collect(Collectors.joining("\n")));
+  }
+
+  /** All added lines of the part, comments removed, for checks that look beyond the span (for example configuration). */
   String text() {
-    return files.values().stream().flatMap(f -> f.lines().values().stream()).collect(Collectors.joining("\n"));
+    return files.entrySet().stream().map(e -> Code.uncommented(e.getKey(), e.getValue().lines().values().stream()
+        .filter(l -> l.startsWith("+")).map(l -> l.substring(1)).collect(Collectors.joining("\n"))))
+        .collect(Collectors.joining("\n"));
   }
 
   private static Map<String, FileFacts> files(String factsJson, String payload) {
+    JsonNode tree = JSON.readTree(payload);
     Map<String, String> diffs = new HashMap<>();
-    for (JsonNode c : JSON.readTree(payload).path("changes").path("changes")) {
+    for (JsonNode c : tree.path("changes").path("changes")) {
       diffs.put(c.path("new_path").asString(), c.path("diff").asString(""));
     }
+    diffs.putAll(GitDiffSplit.of(tree)); // the complete git diff replaces what GitLab truncated
     Map<String, FileFacts> files = new TreeMap<>();
     for (JsonNode f : JSON.readTree(factsJson).path("files")) {
       Set<String> facts = new TreeSet<>();

@@ -18,7 +18,7 @@ import org.springframework.scheduling.annotation.Scheduled;
  * Outage routing (AT-07, PR-F019, PR-F020). The primary is unavailable when its breaker is open or its retries are
  * exhausted. Then triage goes to the fallback; semantic work goes to the fallback only under SEMANTIC_QUALIFIED,
  * otherwise it waits (RETRY_WAIT with a reason, durable checkpoint, no score). An empty Optional means the task was
- * deferred: the handler must stop. Other primary failures (rejected, truncated, TLS) are not outages and propagate.
+ * deferred: the handler must stop. Slot contention (NO_SLOT) only waits, it never reaches the fallback. Other primary failures (rejected, truncated, TLS) are not outages and propagate.
  */
 public class FallbackRouter {
   static final String RECHECK_TYPE = "TRIAGE_RECHECK";
@@ -46,7 +46,11 @@ public class FallbackRouter {
       ChatResult r = primary.chat(lease.taskId(), primaryConfigId, Triage.prompt(item));
       return Optional.of(new TriageResult(Triage.parse(r.content()), Source.PRIMARY));
     } catch (PrimaryUnavailable | QwenException e) {
-      String down = outage(e);
+      String down = waitReason(e);
+      if (busy(e)) { // contention is not an outage: wait for a slot, never ask the fallback
+        engine.defer(lease, down, props.deferFor());
+        return Optional.empty();
+      }
       try {
         return Optional.of(fallback.triage(lease.taskId(), fallbackConfigId, item));
       } catch (QwenException f) {
@@ -65,7 +69,11 @@ public class FallbackRouter {
     try {
       return Optional.of(primary.chat(lease.taskId(), primaryConfigId, messages));
     } catch (PrimaryUnavailable | QwenException e) {
-      String down = outage(e);
+      String down = waitReason(e);
+      if (busy(e)) {
+        wait(lease, checkpointJson, down);
+        return Optional.empty();
+      }
       if (fallback.authority() == Authority.SEMANTIC_QUALIFIED) {
         try {
           return Optional.of(fallback.complete(lease.taskId(), fallbackConfigId, messages));
@@ -105,14 +113,22 @@ public class FallbackRouter {
     engine.defer(lease, reason, props.deferFor());
   }
 
-  /** The outage reason: breaker open, or the kind of the last retryable failure. Non-retryable failures are rethrown. */
-  private static String outage(RuntimeException e) {
+  /**
+   * Why the task waits: slot contention (NO_SLOT, the primary is healthy but busy), breaker open, or the kind of the
+   * last retryable failure. Non-retryable failures are rethrown.
+   */
+  public static String waitReason(RuntimeException e) {
     if (e instanceof QwenException q) {
       if (!q.kind().retryable()) {
         throw q;
       }
-      return "PRIMARY_UNAVAILABLE " + q.kind();
+      return (busy(e) ? "PRIMARY_BUSY " : "PRIMARY_UNAVAILABLE ") + q.kind();
     }
     return "PRIMARY_UNAVAILABLE BREAKER_OPEN";
+  }
+
+  /** NO_SLOT: all Qwen slots are in use. Contention, not an outage. */
+  private static boolean busy(RuntimeException e) {
+    return e instanceof QwenException q && q.kind() == QwenException.Kind.NO_SLOT;
   }
 }

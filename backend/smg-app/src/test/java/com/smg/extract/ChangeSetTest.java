@@ -40,6 +40,19 @@ class ChangeSetTest {
   }
 
   @Test
+  void theCompleteGitDiffReplacesTheTruncatedApiDiffPerFile() {
+    var p = mr(List.of(file("A.java", ""), file("B.java", "@@ -1 +1 @@\n-b\n+c"), file("C.bin", "")));
+    p.put("git_diff", "diff --git a/A.java b/A.java\n--- a/A.java\n+++ b/A.java\n@@ -1,2 +1,2 @@\n-x\n+y\n z\n"
+        + "diff --git a/C.bin b/C.bin\nBinary files a/C.bin and b/C.bin differ\n");
+    ChangeSet cs = ChangeSet.of(p, List.of());
+    assertThat(cs.files().get(0).plus()).containsExactly("y");
+    assertThat(cs.files().get(0).minus()).containsExactly("x");
+    assertThat(cs.files().get(0).hunks()).isOne();
+    assertThat(cs.files().get(1).plus()).as("not in the git diff: the API diff stays").containsExactly("c");
+    assertThat(cs.files().get(2).diff()).startsWith("Binary files ");
+  }
+
+  @Test
   void unavailableChangesGiveNoFiles() {
     var p = mr(List.of());
     p.putNull("changes");

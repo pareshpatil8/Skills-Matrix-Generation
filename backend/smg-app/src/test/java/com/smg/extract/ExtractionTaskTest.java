@@ -66,9 +66,10 @@ class ExtractionTaskTest {
   void handsOffToEvidenceAnalysisWhenQwenIsConfigured() {
     EvidenceAnalysisTask analysis = mock(EvidenceAnalysisTask.class);
     ExtractionTask withAnalysis = new ExtractionTask(db.jdbc, extractor, txm, engine, jobs, Optional.of(analysis));
+    long version = db.mr(mr(List.of(file("A.java", "+abcdefg"))));
     withAnalysis.submit(42, Set.of());
     withAnalysis.run(engine.claimNext("w1", Duration.ofMinutes(5)).orElseThrow());
-    verify(analysis).submit(42, extractor.version());
+    verify(analysis).submit(42, extractor.version(), List.of(version));
   }
 
   @Test

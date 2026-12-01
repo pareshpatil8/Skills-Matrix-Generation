@@ -89,8 +89,8 @@ class GitFetchDiffTaskTest {
   }
 
   String coverage() {
-    return db.jdbc.sql("SELECT status FROM collection_coverage WHERE project_id = ? AND item = 'GIT_DIFF'")
-        .param(projectId).query(String.class).single();
+    return db.jdbc.sql("SELECT status FROM collection_coverage WHERE project_id = ? AND item = 'GIT_DIFF:' || ?")
+        .params(projectId, objects).query(String.class).single();
   }
 
   long revisions() {
@@ -122,6 +122,23 @@ class GitFetchDiffTaskTest {
     assertThat(error(v2)).isEqualTo("git fetch failed (exit 128)");
     assertThat(revisions()).isEqualTo(3);
     assertThat(coverage()).isEqualTo("UNAVAILABLE");
+  }
+
+  @Test
+  void coverageIsPerMergeRequestSoOneSuccessNeverHidesAnotherGap() {
+    long bad = version("{\"changes\":{\"diff_refs\":" + refs(repo.base, "d".repeat(40)) + "}}", 0);
+    task.run(claim(bad));
+    long failed = objects;
+    long good = version("{\"changes\":{\"diff_refs\":" + refs(repo.base, repo.head) + "}}", 0);
+    task.run(claim(good));
+    assertThat(db.jdbc.sql("SELECT item || ' ' || status FROM collection_coverage ORDER BY item")
+        .query(String.class).list()).containsExactly("GIT_DIFF:" + failed + " UNAVAILABLE",
+        "GIT_DIFF:" + objects + " COLLECTED");
+    // the same MR fails again with a newer revision: its own row is updated in place
+    long again = addRevision(db.count("SELECT source_object_id FROM source_object_version WHERE id = ?", bad), 2,
+        "{\"changes\":{\"diff_refs\":" + refs(repo.base, "e".repeat(40)) + "}}", 0);
+    task.run(claim(again));
+    assertThat(db.count("SELECT COUNT(*) FROM collection_coverage")).isEqualTo(2);
   }
 
   @Test

@@ -6,7 +6,8 @@ import java.util.regex.Pattern;
 /** Typed claim validators keyed by claim type (CR-03): each checks its claim against the cited diff text. */
 final class ClaimValidators {
   interface ClaimValidator {
-    /** {@code span}: the cited lines; {@code text}: every new-side line of the part (for configuration). */
+    /** {@code span}: the cited added lines; {@code text}: every added line of the part (for configuration). Both
+     * arrive without comments; string literals are dropped where a claim is about code, kept for SQL and config. */
     boolean supports(String path, String span, String text);
   }
 
@@ -21,9 +22,10 @@ final class ClaimValidators {
   private static final Pattern CONCATENATION = Pattern.compile(SQL + "\"\\s*\\+\\s*[A-Za-z_]");
 
   static final Map<String, ClaimValidator> REGISTRY = Map.of(
-      "KAFKA_MANUAL_COMMIT", (path, span, text) -> COMMIT_CALL.matcher(span).find()
+      "KAFKA_MANUAL_COMMIT", (path, span, text) -> COMMIT_CALL.matcher(Code.withoutStrings(span)).find()
           && AUTO_COMMIT_OFF.matcher(text).find(),
-      "UNIT_TEST_ADDED", (path, span, text) -> TEST_PATH.matcher(path).find() && TEST_CASE.matcher(span).find(),
+      "UNIT_TEST_ADDED", (path, span, text) -> TEST_PATH.matcher(path).find()
+          && TEST_CASE.matcher(Code.withoutStrings(span)).find(),
       "PARAMETERIZED_SQL", (path, span, text) -> PLACEHOLDER.matcher(span).find()
           && !CONCATENATION.matcher(span).find(),
       "SQL_STRING_CONCATENATION", (path, span, text) -> CONCATENATION.matcher(span).find());

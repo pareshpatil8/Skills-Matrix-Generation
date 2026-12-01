@@ -1,7 +1,10 @@
 package com.smg.ai;
 
+import java.net.InetAddress;
 import java.net.URI;
+import java.net.UnknownHostException;
 import java.time.Duration;
+import java.util.regex.Pattern;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 
@@ -45,8 +48,23 @@ public record FallbackProperties(
     baseUrl = baseUrl.replaceAll("/+$", "");
   }
 
+  private static final Pattern IPV4 = Pattern.compile("\\d{1,3}(?:\\.\\d{1,3}){3}"); // URI has validated the ranges
+
+  /** localhost, or a literal loopback IP; a host name is never resolved. */
   private static boolean loopback(String host) {
-    return host.equals("localhost") || host.startsWith("127.") || host.equals("[::1]");
+    if (host.equals("localhost")) {
+      return true;
+    }
+    boolean v6 = host.startsWith("[");
+    String literal = v6 ? host.substring(1, host.length() - 1) : host;
+    if (!v6 && !IPV4.matcher(literal).matches()) {
+      return false;
+    }
+    try {
+      return InetAddress.getByName(literal).isLoopbackAddress(); // a literal: no DNS lookup
+    } catch (UnknownHostException e) {
+      return false;
+    }
   }
 
   boolean plaintext() {

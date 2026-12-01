@@ -176,6 +176,38 @@ class FallbackRouterTest {
     assertThat(modes(l.taskId())).containsOnly("PRIMARY");
   }
 
+  /** A router whose primary has every slot busy: {@code mock} chat throws NO_SLOT. */
+  FallbackRouter busyRouter() {
+    QwenService busy = org.mockito.Mockito.mock(QwenService.class);
+    org.mockito.Mockito.when(busy.chat(org.mockito.ArgumentMatchers.anyLong(), org.mockito.ArgumentMatchers.anyLong(),
+        org.mockito.ArgumentMatchers.anyList())).thenThrow(new QwenException(Kind.NO_SLOT, 0));
+    return new FallbackRouter(busy, fallback, engine, new FallbackRecheck(jdbc), props(fallbackStub.url(),
+        "authority=SEMANTIC_QUALIFIED"), Clock.systemUTC());
+  }
+
+  @Test
+  void slotContentionOnTriageWaitsAndNeverAsksTheFallback() throws Exception {
+    qualify();
+    setup(QwenStub.http(chat("x")), QwenStub.http(verdict("LOW_VALUE")), List.of(), "authority=SEMANTIC_QUALIFIED");
+    Lease l = lease();
+    assertThat(busyRouter().triage(l, primaryCfg, fallbackCfg, "item")).isEmpty();
+    assertThat(fallbackStub.requests).hasValue(0);
+    assertThat(state(l.taskId())).isEqualTo("RETRY_WAIT");
+    assertThat(column(l.taskId(), "deferred_reason").orElseThrow()).isEqualTo("PRIMARY_BUSY NO_SLOT");
+  }
+
+  @Test
+  void slotContentionOnSemanticWorkWaitsEvenForAQualifiedFallback() throws Exception {
+    qualify();
+    setup(QwenStub.http(chat("x")), QwenStub.http(chat("{\"level\":2}")), List.of(), "authority=SEMANTIC_QUALIFIED");
+    Lease l = lease();
+    assertThat(busyRouter().semantic(l, primaryCfg, fallbackCfg, SEMANTIC, CHECKPOINT)).isEmpty();
+    assertThat(fallbackStub.requests).hasValue(0);
+    assertThat(state(l.taskId())).isEqualTo("RETRY_WAIT");
+    assertThat(column(l.taskId(), "deferred_reason").orElseThrow()).isEqualTo("PRIMARY_BUSY NO_SLOT");
+    assertThat(column(l.taskId(), "checkpoint_json")).contains(CHECKPOINT);
+  }
+
   @Test
   void semanticWorkOnAHealthyPrimaryIsReturned() throws Exception {
     setup(QwenStub.http(chat("{\"level\":3}")), QwenStub.http(chat("fb")), List.of());

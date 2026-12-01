@@ -1,12 +1,15 @@
 package com.smg.extract;
 
+import com.smg.ingest.gitlab.GitDiffSplit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import tools.jackson.databind.JsonNode;
 
 /**
  * Attribution-preserving change set of one merge request version (PRD §18.2): parent MR, its commits, per-file hunks,
- * review notes and the contributors linked by attribution (T10).
+ * review notes and the contributors linked by attribution (T10). Where the version carries the complete {@code git_diff}
+ * (T37), each file's hunks come from it instead of the API diff GitLab truncated.
  */
 record ChangeSet(long mergeRequestIid, List<String> commits, List<FileChange> files, List<Review> reviews,
     List<String> contributors) {
@@ -34,8 +37,9 @@ record ChangeSet(long mergeRequestIid, List<String> commits, List<FileChange> fi
       commits.add(c.path("id").asString());
     }
     List<FileChange> files = new ArrayList<>();
+    Map<String, String> git = GitDiffSplit.of(payload); // complete, where GitLab truncated the API diff
     for (JsonNode f : payload.path("changes").path("changes")) {
-      files.add(file(f));
+      files.add(file(f, git));
     }
     List<Review> reviews = new ArrayList<>();
     for (JsonNode d : payload.path("discussions")) {
@@ -49,8 +53,9 @@ record ChangeSet(long mergeRequestIid, List<String> commits, List<FileChange> fi
     return new ChangeSet(payload.path("merge_request").path("iid").asLong(), commits, files, reviews, contributors);
   }
 
-  private static FileChange file(JsonNode f) {
-    String diff = f.path("diff").asString("");
+  private static FileChange file(JsonNode f, Map<String, String> git) {
+    String path = f.path("new_path").asString();
+    String diff = git.getOrDefault(path, f.path("diff").asString(""));
     List<String> plus = new ArrayList<>();
     List<String> minus = new ArrayList<>();
     int hunks = 0;
@@ -63,7 +68,7 @@ record ChangeSet(long mergeRequestIid, List<String> commits, List<FileChange> fi
         minus.add(line.substring(1));
       }
     }
-    return new FileChange(f.path("new_path").asString(), f.path("old_path").asString(), f.path("renamed_file").asBoolean(),
+    return new FileChange(path, f.path("old_path").asString(), f.path("renamed_file").asBoolean(),
         diff, plus, minus, hunks);
   }
 }

@@ -87,7 +87,7 @@ class GitDiffFetcherTest {
 
   @Test
   void sha256ObjectIdsAreAccepted() {
-    assertThatThrownBy(() -> fetcher(root(), Duration.ofSeconds(30), 1000, "file")
+    assertThatThrownBy(() -> fetcher(root(), Duration.ofSeconds(30), 10_000_000, "file")
         .diff("file:///missing.git", TOKEN, "b".repeat(64), "c".repeat(64)))
         .hasMessage("git fetch failed (exit 128)");
   }
@@ -129,7 +129,7 @@ class GitDiffFetcherTest {
       java.util.concurrent.atomic.AtomicBoolean flag = new java.util.concurrent.atomic.AtomicBoolean();
       Thread worker = new Thread(() -> {
         try {
-          fetcher(root(), timeout, 1000, "http").diff(remote, TOKEN, SHA, SHA);
+          fetcher(root(), timeout, 10_000_000, "http").diff(remote, TOKEN, SHA, SHA);
         } catch (RuntimeException e) {
           error.set(e);
           flag.set(Thread.currentThread().isInterrupted());
@@ -174,6 +174,75 @@ class GitDiffFetcherTest {
         second.base, second.head)).hasMessage("fetched data exceeds the size cap");
   }
 
+  /**
+   * Portable stand-in for a shell one-liner (tests also run on Windows): the current JVM in single-file source mode
+   * runs {@code body} with the arguments in {@code a}. The source lives outside the git workspace so it adds no size.
+   */
+  List<String> java(String name, String body) {
+    Path src = tmp.resolve(name + ".java");
+    try {
+      Files.writeString(src, "class " + name + " { public static void main(String[] a) throws Exception { " + body + " } }");
+    } catch (IOException e) {
+      throw new java.io.UncheckedIOException(e);
+    }
+    String jvm = ProcessHandle.current().info().command().orElseThrow();
+    return new java.util.ArrayList<>(List.of(jvm, src.toString()));
+  }
+
+  /** A fetcher whose {@code fetch} is a shell script run in the workspace; the other git calls are real. */
+  GitDiffFetcher scripted(Duration timeout, long maxBytes, java.util.function.ToLongFunction<Long> script) {
+    return new GitDiffFetcher(audit, root(), timeout, maxBytes, 2, Duration.ofHours(1), "file", Clock.systemUTC()) {
+      @Override
+      ProcessBuilder builder(Path dir, String token, List<String> args) {
+        ProcessBuilder pb = super.builder(dir, token, args);
+        if (args.get(0).equals("fetch")) {
+          long bytes = script.applyAsLong(GitDiffFetcher.size(dir.toFile()));
+          List<String> cmd = java("FillAndHang", "java.nio.file.Files.write(java.nio.file.Path.of(\"big\"),"
+              + " new byte[Integer.parseInt(a[0])]); Thread.sleep(30_000);");
+          cmd.add(String.valueOf(bytes));
+          pb.command(cmd);
+        }
+        return pb;
+      }
+    };
+  }
+
+  @Test
+  void gitIsKilledAsSoonAsTheFetchGrowsPastTheCap() throws IOException {
+    long start = System.nanoTime();
+    assertThatThrownBy(() -> scripted(Duration.ofSeconds(60), 200_000, used -> 200_000 - used + 1)
+        .diff("file:///x", TOKEN, SHA, SHA)).isInstanceOf(GitFetchException.class)
+        .hasMessage("fetched data exceeds the size cap")
+        .satisfies(e -> assertThat(((GitFetchException) e).retryable).isFalse());
+    assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(20));
+    assertThat(ProcessHandle.current().descendants().filter(h -> h.info().commandLine().orElse("").contains("FillAndHang")))
+        .isEmpty();
+    assertThat(leftovers()).isZero();
+  }
+
+  @Test
+  void aFetchExactlyAtTheCapIsNotStopped() {
+    assertThatThrownBy(() -> scripted(Duration.ofSeconds(2), 200_000, used -> 200_000 - used)
+        .diff("file:///x", TOKEN, SHA, SHA)).hasMessage("git fetch timed out");
+  }
+
+  @Test
+  void stderrIsNeverPartOfTheDiff() throws IOException {
+    GitRepo repo = new GitRepo(tmp.resolve("e"), "two");
+    GitDiffFetcher noisy = new GitDiffFetcher(audit, root(), Duration.ofSeconds(30), 10_000_000, 2, Duration.ofHours(1),
+        "file", Clock.systemUTC()) {
+      @Override
+      ProcessBuilder builder(Path dir, String token, List<String> args) {
+        ProcessBuilder pb = super.builder(dir, token, args);
+        if (args.get(0).equals("diff")) {
+          pb.command(java("Noisy", "System.err.println(\"warning: bad\"); System.out.print(\"the-diff\\n\");"));
+        }
+        return pb;
+      }
+    };
+    assertThat(noisy.diff(remote(repo), TOKEN, repo.base, repo.head)).isEqualTo("the-diff\n");
+  }
+
   /** Size of the directory after a successful run, measured by a fetcher that keeps it (delete overridden). */
   long capFor(GitRepo repo) throws IOException {
     Path keep = tmp.resolve("keep");
@@ -185,8 +254,8 @@ class GitDiffFetcherTest {
       }
     };
     probe.diff(remote(repo), TOKEN, repo.base, repo.head);
-    try (var dirs = Files.list(keep); var files = Files.walk(dirs.findFirst().orElseThrow())) {
-      return files.map(Path::toFile).mapToLong(java.io.File::length).sum();
+    try (var dirs = Files.list(keep)) {
+      return GitDiffFetcher.size(dirs.findFirst().orElseThrow().toFile());
     }
   }
 
@@ -205,12 +274,14 @@ class GitDiffFetcherTest {
     assertThat(pb.command()).containsExactly("git", "fetch", "origin");
     assertThat(String.join(" ", pb.command())).doesNotContain(TOKEN).doesNotContain(AUTH);
     assertThat(pb.directory()).isEqualTo(tmp.toFile());
-    assertThat(pb.redirectErrorStream()).isTrue();
+    assertThat(pb.redirectErrorStream()).isFalse();
+    assertThat(pb.redirectError()).isEqualTo(ProcessBuilder.Redirect.DISCARD);
     Map<String, String> env = pb.environment();
     assertThat(env).containsEntry("GIT_CONFIG_KEY_0", "http.extraHeader")
         .containsEntry("GIT_CONFIG_VALUE_0", "Authorization: " + AUTH)
         .containsEntry("GIT_CONFIG_KEY_1", "http.followRedirects").containsEntry("GIT_CONFIG_VALUE_1", "false")
-        .containsEntry("GIT_CONFIG_COUNT", "2").containsEntry("GIT_ALLOW_PROTOCOL", "https")
+        .containsEntry("GIT_CONFIG_COUNT", "3").containsEntry("GIT_CONFIG_KEY_2", "core.quotePath")
+        .containsEntry("GIT_CONFIG_VALUE_2", "false").containsEntry("GIT_ALLOW_PROTOCOL", "https")
         .containsEntry("GIT_CONFIG_NOSYSTEM", "1").containsEntry("GIT_TERMINAL_PROMPT", "0")
         .containsEntry("HOME", tmp.toString()).containsEntry("USERPROFILE", tmp.toString())
         .containsEntry("XDG_CONFIG_HOME", tmp.toString()).containsEntry("PATH", System.getenv("PATH"));
@@ -232,7 +303,7 @@ class GitDiffFetcherTest {
     root.addAppender(appender);
     try {
       String remote = "http://127.0.0.1:" + first.getAddress().getPort() + "/g/p4.git";
-      assertThatThrownBy(() -> fetcher(root(), Duration.ofSeconds(30), 1000, "http").diff(remote, TOKEN, SHA, SHA))
+      assertThatThrownBy(() -> fetcher(root(), Duration.ofSeconds(30), 10_000_000, "http").diff(remote, TOKEN, SHA, SHA))
           .hasMessage("git fetch failed (exit 128)");
       assertThat(auth).isNotEmpty().containsOnly(AUTH);
       assertThat(elsewhere).isEmpty();
@@ -265,7 +336,7 @@ class GitDiffFetcherTest {
 
   @Test
   void aFailedDeleteIsAuditedAndNeverThrown() {
-    GitDiffFetcher failing = new GitDiffFetcher(audit, root(), Duration.ofSeconds(30), 1000, 1, Duration.ofHours(1),
+    GitDiffFetcher failing = new GitDiffFetcher(audit, root(), Duration.ofSeconds(30), 10_000_000, 1, Duration.ofHours(1),
         "file", Clock.systemUTC()) {
       @Override
       void delete(Path dir) throws IOException {

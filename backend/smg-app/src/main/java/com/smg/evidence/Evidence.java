@@ -1,5 +1,7 @@
 package com.smg.evidence;
 
+import static com.smg.ingest.gitlab.GitLabCollector.digest;
+
 import com.smg.evidence.Validator.Accept;
 import com.smg.evidence.Validator.Reject;
 import com.smg.evidence.Validator.Versions;
@@ -72,11 +74,20 @@ public class Evidence {
     });
   }
 
-  /** Quarantined finding and its validation outcome: all or nothing. */
+  /**
+   * Quarantined finding and its validation outcome: all or nothing. The same finding of the same attempt is stored once
+   * (uq_quarantine_finding); asking again returns the stored row.
+   */
   long quarantine(long attemptId, Reject r, String validatorVersion) {
+    String fingerprint = digest("SHA-256", r.reason() + "\u0000" + r.findingJson());
     return tx.execute(s -> {
-      long id = insert("INSERT INTO quarantined_finding (attempt_id, reason, finding_json) VALUES (?, ?, ?)", attemptId,
-          r.reason(), r.findingJson());
+      Optional<Long> same = jdbc.sql("SELECT id FROM quarantined_finding WHERE attempt_id = ? AND finding_fingerprint = ?")
+          .params(attemptId, fingerprint).query(Long.class).optional();
+      if (same.isPresent()) {
+        return same.get();
+      }
+      long id = insert("INSERT INTO quarantined_finding (attempt_id, reason, finding_json, finding_fingerprint) "
+          + "VALUES (?, ?, ?, ?)", attemptId, r.reason(), r.findingJson(), fingerprint);
       insert("INSERT INTO claim_validation (quarantined_id, outcome, reason_codes_json, validator_version) "
           + "VALUES (?, ?, ?, ?)", id, r.outcome(), "[\"" + r.reason() + "\"]", validatorVersion);
       return id;

@@ -23,13 +23,16 @@ class FallbackPropertiesTest {
   }
 
   @ParameterizedTest
-  @ValueSource(strings = {"http://localhost:1", "http://127.0.0.1:1", "http://127.1.2.3", "http://[::1]:1"})
+  @ValueSource(strings = {"http://localhost:1", "http://127.0.0.1:1", "http://127.1.2.3", "http://[::1]:1",
+      "http://[0:0:0:0:0:0:0:1]", "http://127.0.0.199", "http://127.0.0.9", "http://127.250.0.1"})
   void plaintextIsAllowedOnLoopbackOnly(String url) {
     assertThat(props(url).plaintext()).isTrue();
   }
 
   @ParameterizedTest
-  @ValueSource(strings = {"http://llm.example", "http://10.0.0.5:8080", "http://localhostx", "http://[::2]:1"})
+  @ValueSource(strings = {"http://llm.example", "http://10.0.0.5:8080", "http://localhostx", "http://[::2]:1",
+      "http://127.evil.example", "http://127.0.0.1.evil.example",
+      "http://[::1%25zz]:1"})
   void plaintextToAnotherHostIsRefused(String url) {
     assertThatThrownBy(() -> props(url)).rootCause().isInstanceOf(IllegalStateException.class)
         .hasMessage(FallbackProperties.PLAINTEXT_REFUSED);

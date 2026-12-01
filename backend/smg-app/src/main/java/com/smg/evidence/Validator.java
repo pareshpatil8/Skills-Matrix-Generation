@@ -15,7 +15,7 @@ import tools.jackson.databind.JsonNode;
  * finding becomes an observation.
  */
 final class Validator {
-  static final String VERSION = "1.0.0";
+  static final String VERSION = "1.1.0";
 
   /** The versions an observation is valid under; equal versions and input reuse the same observation. */
   record Versions(long modelConfigId, String promptVersion, String validatorVersion) {}

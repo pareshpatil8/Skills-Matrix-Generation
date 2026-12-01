@@ -82,6 +82,31 @@ class EvidenceTest {
   }
 
   @Test
+  void quarantiningTheSameFindingAgainStoresItOnce() {
+    Reject r = new Reject("QUARANTINED", "INSUFFICIENT", "{\"a\":1}");
+    long id = db.evidence.quarantine(db.attempt, r, "v1");
+    assertThat(db.evidence.quarantine(db.attempt, r, "v1")).isEqualTo(id);
+    assertThat(db.count("quarantined_finding")).isEqualTo(1);
+    assertThat(db.count("claim_validation")).isEqualTo(1);
+    assertThat(db.evidence.quarantine(db.attempt, new Reject("QUARANTINED", "INSUFFICIENT", "{\"a\":2}"), "v1"))
+        .isNotEqualTo(id);
+    assertThat(db.evidence.quarantine(db.attempt, new Reject("QUARANTINED", "SPAN_NO_ADDED_LINE", "{\"a\":1}"), "v1"))
+        .isNotEqualTo(id);
+    long other = db.attempt(db.jdbc.sql("SELECT task_id FROM task_attempt WHERE id = ?").param(db.attempt)
+        .query(Long.class).single(), db.config);
+    assertThat(db.evidence.quarantine(other, r, "v1")).isNotEqualTo(id);
+    assertThat(db.count("quarantined_finding")).isEqualTo(4);
+  }
+
+  @Test
+  void theDatabaseRefusesADuplicateQuarantineRow() {
+    String sql = "INSERT INTO quarantined_finding (attempt_id, reason, finding_json, finding_fingerprint) "
+        + "VALUES (?, 'r', '{}', 'f')";
+    db.jdbc.sql(sql).param(db.attempt).update();
+    assertThatThrownBy(() -> db.jdbc.sql(sql).param(db.attempt).update()).isInstanceOf(DataIntegrityViolationException.class);
+  }
+
+  @Test
   void schemaRejectsAValidationWithoutOrWithBothSubjectsAndUnknownOutcomes() {
     for (String sql : new String[] {
         "INSERT INTO claim_validation (outcome, reason_codes_json, validator_version) VALUES ('QUARANTINED', '[]', 'v')",

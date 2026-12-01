@@ -35,8 +35,45 @@ class PartTest {
     assertThat(p.files().get(EvidenceDb.TEST).facts()).containsExactly("TEST", "language:java", "test:junit");
     assertThat(p.files().get(EvidenceDb.SOURCE).lines()).hasSize(5);
     assertThat(p.span(db.parsed(db.finding().put("lineFrom", 3).put("lineTo", 4))))
-        .isEqualTo("+  String bad = \"SELECT * FROM t WHERE id = \" + id;\n+  void c() { consumer.commitSync(); }");
-    assertThat(p.text()).contains("+enable.auto.commit=false").contains("+@Test").contains(" class Repo {");
+        .isEqualTo("  String bad = \"SELECT * FROM t WHERE id = \" + id;\n  void c() { consumer.commitSync(); }");
+    assertThat(p.text()).contains("enable.auto.commit=false").contains("@Test").doesNotContain("class Repo")
+        .doesNotContain("a=b").doesNotContain("old()");
+  }
+
+  @Test
+  void aSpanNeedsAnAddedLineAndOnlyAddedLinesAreCited() {
+    Part p = db.part();
+    assertThat(p.adds(db.parsed(db.finding().put("lineFrom", 1).put("lineTo", 1)))).isFalse();
+    assertThat(p.adds(db.parsed(db.finding().put("lineFrom", 5).put("lineTo", 5)))).isFalse();
+    assertThat(p.adds(db.parsed(db.finding().put("lineFrom", 1).put("lineTo", 2)))).isTrue();
+    assertThat(p.adds(db.parsed(db.finding().put("lineFrom", 4).put("lineTo", 5)))).isTrue();
+    assertThat(p.span(db.parsed(db.finding().put("lineFrom", 1).put("lineTo", 2))))
+        .isEqualTo("  String q = \"SELECT * FROM t WHERE id = ?\";");
+    assertThat(new SpanCheck().check(db.parsed(db.finding().put("lineFrom", 1).put("lineTo", 1)), p))
+        .isEqualTo("SPAN_NO_ADDED_LINE");
+  }
+
+  @Test
+  void commentsAreRemovedFromTheSpanAndTheText() {
+    String diff = "@@ -0,0 +1,2 @@\n+x(); // commitSync(\n+/* note */ y();";
+    var changes = EvidenceDb.JSON.createObjectNode();
+    changes.putObject("changes").putArray("changes").addObject().put("new_path", EvidenceDb.SOURCE).put("diff", diff);
+    db.jdbc.sql("UPDATE source_object_version SET payload_json = ?").param(changes.toString()).update();
+    Part p = db.part();
+    assertThat(p.span(db.parsed(db.finding().put("lineFrom", 1).put("lineTo", 2)))).isEqualTo("x(); \n  y();");
+    assertThat(p.text()).isEqualTo("x(); \n  y();\n\n");
+  }
+
+  @Test
+  void theCompleteGitDiffReplacesATruncatedApiDiff() {
+    var changes = EvidenceDb.JSON.createObjectNode();
+    changes.putObject("changes").putArray("changes").addObject().put("new_path", EvidenceDb.SOURCE).put("diff", "");
+    changes.put("git_diff", "diff --git a/" + EvidenceDb.SOURCE + " b/" + EvidenceDb.SOURCE + "\n--- a/x\n+++ b/"
+        + EvidenceDb.SOURCE + "\n@@ -1 +1,2 @@\n ctx\n+added\n");
+    db.jdbc.sql("UPDATE source_object_version SET payload_json = ?").param(changes.toString()).update();
+    Part p = db.part();
+    assertThat(p.files().get(EvidenceDb.SOURCE).lines()).containsEntry(1, " ctx").containsEntry(2, "+added");
+    assertThat(p.span(db.parsed(db.finding().put("lineFrom", 1).put("lineTo", 2)))).isEqualTo("added");
   }
 
   @Test

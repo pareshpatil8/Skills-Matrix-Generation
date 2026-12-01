@@ -158,7 +158,7 @@ class ExtractorTest {
     assertThat(next.version()).isNotEqualTo(extractor.version());
     assertThat(next.extract(v)).hasSize(1);
     assertThat(db.facts(v)).containsExactly(facts, facts);
-    assertThat(extractor.version()).matches("1\\.0\\.0-[0-9a-f]{12}")
+    assertThat(extractor.version()).matches("1\\.1\\.0-[0-9a-f]{12}")
         .isNotEqualTo(new Extractor(null, new ExtractionProperties(1499, List.of("**/vendor/**"))).version())
         .isEqualTo(new Extractor(null, new ExtractionProperties(1500, List.of("**/vendor/**"))).version());
   }

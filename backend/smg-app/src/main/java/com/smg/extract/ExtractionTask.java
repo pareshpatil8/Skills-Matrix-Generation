@@ -6,6 +6,7 @@ import com.smg.orchestration.Lease;
 import com.smg.orchestration.TaskEngine;
 import com.smg.orchestration.TaskHandler;
 import com.smg.orchestration.TaskSpec;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -54,14 +55,16 @@ public class ExtractionTask implements TaskHandler {
   public void run(Lease lease) {
     engine.start(lease);
     ExtractionStats stats = new ExtractionStats();
+    List<Long> extracted = new ArrayList<>();
     for (List<Long> ids = pending(); !ids.isEmpty(); ids = pending()) {
       for (long id : ids) { // the worker's timer heartbeats the lease
         tx.execute(s -> extractor.extract(id)).forEach(stats::add);
+        extracted.add(id);
       }
     }
-    // hand-off: AI analysis of every AI_ELIGIBLE part, when Qwen is configured
+    // hand-off: AI analysis of the AI_ELIGIBLE parts this run extracted, when Qwen is configured
     analysis.ifPresent(a -> a.submit(Long.parseLong(lease.fingerprint().substring("extract:".length())),
-        extractor.version()));
+        extractor.version(), extracted));
     engine.beginValidation(lease);
     engine.complete(lease, stats.json());
   }

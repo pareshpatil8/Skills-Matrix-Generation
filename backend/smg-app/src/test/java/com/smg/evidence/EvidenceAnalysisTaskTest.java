@@ -12,6 +12,8 @@ import static org.mockito.Mockito.when;
 
 import com.smg.ai.FallbackRouter;
 import com.smg.ai.FallbackService;
+import com.smg.ai.PrimaryUnavailable;
+import com.smg.ai.QwenException;
 import com.smg.ai.QwenService;
 import com.smg.ai.QwenService.ChatResult;
 import com.smg.ai.QwenService.Message;
@@ -73,9 +75,9 @@ class EvidenceAnalysisTaskTest {
   void validatesEveryFindingAndCompletesWithCounts() {
     assertThat(task.taskType()).isEqualTo("ANALYZE");
     reply(findings(db.finding(), db.finding(), db.finding().put("claimType", "MAGIC"), db.finding().put("x", 1)));
-    task.submit(7, "x1");
+    task.submit(7, "x1", db.versions());
     Lease lease = claim();
-    assertThat(lease.fingerprint()).isEqualTo("analyze:" + db.result + ":" + db.config + ":1.0.0");
+    assertThat(lease.fingerprint()).isEqualTo("analyze:" + db.result + ":" + db.config + ":1.1.0");
     task.run(lease);
     assertThat(result(lease.taskId())).isEqualTo("SUCCEEDED {\"accepted\":1,\"reused\":1,\"quarantined\":2}");
     assertThat(db.count("technical_observation")).isOne();
@@ -89,11 +91,11 @@ class EvidenceAnalysisTaskTest {
   @Test
   void anAnalysedInputIsAttachedAndNeverSentToQwenAgain() {
     reply(findings(db.finding()));
-    task.submit(7, "x1");
-    task.submit(8, "x1");
-    task.submit(9, "other-extractor");
+    task.submit(7, "x1", db.versions());
+    task.submit(8, "x1", db.versions());
+    task.submit(9, "other-extractor", db.versions());
     task.run(claim());
-    task.submit(10, "x1");
+    task.submit(10, "x1", db.versions());
     assertThat(engine.claimNext("w", Duration.ofMinutes(5))).isEmpty();
     verify(primary, times(1)).chat(anyLong(), anyLong(), anyList());
     assertThat(db.count("analysis_task")).isEqualTo(2); // the seed task and one ANALYZE
@@ -101,9 +103,18 @@ class EvidenceAnalysisTaskTest {
   }
 
   @Test
+  void aRunSubscribesOnlyToTheVersionsItsExtractionHandled() {
+    task.submit(7, "x1", List.of());
+    task.submit(8, "x1", List.of(db.version + 1000));
+    assertThat(engine.claimNext("w", Duration.ofMinutes(5))).isEmpty();
+    task.submit(9, "x1", db.versions());
+    assertThat(claim().fingerprint()).startsWith("analyze:" + db.result + ":");
+  }
+
+  @Test
   void aReplyThatIsNotTheEnvelopeIsQuarantined() {
     reply("Sure! Here is my analysis.");
-    task.submit(7, "x1");
+    task.submit(7, "x1", db.versions());
     Lease lease = claim();
     task.run(lease);
     assertThat(result(lease.taskId())).isEqualTo("SUCCEEDED {\"accepted\":0,\"reused\":0,\"quarantined\":1}");
@@ -116,7 +127,7 @@ class EvidenceAnalysisTaskTest {
     EvidenceAnalysisTask routed = new EvidenceAnalysisTask(db.jdbc, engine, jobs, primary, Optional.of(router),
         Optional.of(fallback), db.evidence);
     when(fallback.modelConfigId("evidence-1", "finding-1")).thenReturn(77L);
-    routed.submit(7, "x1");
+    routed.submit(7, "x1", db.versions());
     Lease lease = claim();
     when(router.semantic(eq(lease), eq(db.config), eq(77L), anyList(), eq("{\"extractionResult\":" + db.result + "}")))
         .thenReturn(Optional.empty());
@@ -126,6 +137,54 @@ class EvidenceAnalysisTaskTest {
     verify(primary, never()).chat(anyLong(), anyLong(), anyList());
   }
 
+  RuntimeException qwen(QwenException.Kind kind) {
+    QwenException e = mock(QwenException.class);
+    when(e.kind()).thenReturn(kind);
+    return e;
+  }
+
+  /** Runs the task with a primary that throws {@code down}; asserts it waits without spending the retry budget. */
+  String deferred(RuntimeException down) {
+    when(primary.chat(anyLong(), anyLong(), anyList())).thenThrow(down);
+    task.submit(7, "x1", db.versions());
+    Lease lease = claim();
+    String budget = "SELECT max_attempts - attempt_count FROM analysis_task WHERE id = ?";
+    long before = db.jdbc.sql(budget).param(lease.taskId()).query(Long.class).single();
+    task.run(lease);
+    assertThat(db.jdbc.sql(budget).param(lease.taskId()).query(Long.class).single()).as("budget kept")
+        .isEqualTo(before + 1);
+    assertThat(db.count("technical_observation") + db.count("quarantined_finding")).isZero();
+    assertThat(db.jdbc.sql("SELECT checkpoint_json FROM analysis_task WHERE id = ?").param(lease.taskId())
+        .query(String.class).single()).isEqualTo("{\"extractionResult\":" + db.result + "}");
+    return db.jdbc.sql("SELECT state || ' ' || deferred_reason FROM analysis_task WHERE id = ?")
+        .param(lease.taskId()).query(String.class).single();
+  }
+
+  @Test
+  void withoutAFallbackAnOpenBreakerDefersTheTask() {
+    assertThat(deferred(mock(PrimaryUnavailable.class))).isEqualTo("RETRY_WAIT PRIMARY_UNAVAILABLE BREAKER_OPEN");
+  }
+
+  @Test
+  void withoutAFallbackExhaustedRetriesDeferTheTask() {
+    assertThat(deferred(qwen(QwenException.Kind.HTTP_RETRYABLE)))
+        .isEqualTo("RETRY_WAIT PRIMARY_UNAVAILABLE HTTP_RETRYABLE");
+  }
+
+  @Test
+  void withoutAFallbackSlotContentionDefersTheTask() {
+    assertThat(deferred(qwen(QwenException.Kind.NO_SLOT))).isEqualTo("RETRY_WAIT PRIMARY_BUSY NO_SLOT");
+  }
+
+  @Test
+  void aNonRetryableFailureStillPropagates() {
+    RuntimeException rejected = qwen(QwenException.Kind.REJECTED);
+    when(primary.chat(anyLong(), anyLong(), anyList())).thenThrow(rejected);
+    task.submit(7, "x1", db.versions());
+    Lease lease = claim();
+    org.assertj.core.api.Assertions.assertThatThrownBy(() -> task.run(lease)).isSameAs(rejected);
+  }
+
   @Test
   void aRoutedReplyIsRecordedUnderTheModelThatAnswered() {
     EvidenceAnalysisTask routed = new EvidenceAnalysisTask(db.jdbc, engine, jobs, primary, Optional.of(router),
@@ -133,7 +192,7 @@ class EvidenceAnalysisTaskTest {
     long fallbackConfig = db.insert("INSERT INTO model_config_version (model_identifier, endpoint_ref, prompt_version, "
         + "schema_version, transport) VALUES ('cpu', 'https://f', 'evidence-1', 'finding-1', 'HTTPS')");
     when(fallback.modelConfigId("evidence-1", "finding-1")).thenReturn(fallbackConfig);
-    routed.submit(7, "x1");
+    routed.submit(7, "x1", db.versions());
     Lease lease = claim();
     when(router.semantic(eq(lease), eq(db.config), eq(fallbackConfig), anyList(), anyStringJson())).thenAnswer(i -> {
       db.attempt(lease.taskId(), fallbackConfig);
