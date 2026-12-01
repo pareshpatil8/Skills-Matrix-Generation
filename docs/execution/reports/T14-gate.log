@@ -4457,3 +4457,4 @@ WHERE S.PRINCIPAL_NAME = ?
 3:11:57?AM PIT >> INFO : Slowest test ([engine:junit-jupiter]/[class:com.smg.ai.QwenClientTest]/[method:untrustedCertificateIsRefused()]) took 4759 ms
 3:11:57?AM PIT >> INFO : Largest test ([engine:junit-jupiter]/[class:com.smg.ai.AiHealthControllerTest]/[method:othersAreDenied()]) covered 1271 blocks
 3:11:57?AM PIT >> INFO : Created 64 mutation test units
+/3:12:32?AM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
