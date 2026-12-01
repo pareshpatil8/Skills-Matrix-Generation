@@ -338,13 +338,13 @@ tasks:
     title: Profiles, frozen scope, baseline, scheduled and targeted delta
     depends_on: [T13, T15, T20, T21, T22]
     effort: 5
-    status: RUNNING
+    status: TESTING
     external: false
     owner: agent-c
     branch: task/T23
     base_commit: fc8f0be8bb0a2584622f82a68a83ed250d8068e1
     head_commit: null
-    lease_expires_at: '2026-12-01T15:58:35Z'
+    lease_expires_at: '2026-12-01T16:06:49Z'
     retry_count: 0
   - id: T24
     parent: P6
