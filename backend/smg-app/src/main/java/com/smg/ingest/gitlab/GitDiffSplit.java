@@ -10,11 +10,9 @@ import tools.jackson.databind.JsonNode;
  * result maps each file's new path to its diff from the first hunk (or the "Binary files" line) on, the same shape as
  * GitLab's per-file {@code diff}, so callers can use it in place of a truncated API diff.
  */
-public final class GitDiffSplit {
-  private static final String FILE = "diff --git ";
+public interface GitDiffSplit {
+  String FILE = "diff --git ";
 
-  private GitDiffSplit() {
-  }
 
   /** New path to diff body of a payload: empty when the version has no git diff. */
   public static Map<String, String> of(JsonNode payload) {

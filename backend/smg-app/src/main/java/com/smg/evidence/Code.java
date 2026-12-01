@@ -6,11 +6,9 @@ import java.util.regex.Pattern;
  * Removes what is not executable from added source before a typed validator matches it (CR-03): comments always
  * (Java, TS/JS, properties, yaml) and, on request, string literals. A comment or a string must never earn a claim.
  */
-final class Code {
-  private static final Pattern CONFIG_COMMENT = Pattern.compile("(?m)(?:^[ \\t]*[#!]|[ \\t]#).*$");
+interface Code {
+  Pattern CONFIG_COMMENT = Pattern.compile("(?m)(?:^[ \\t]*[#!]|[ \\t]#).*$");
 
-  private Code() {
-  }
 
   /** The text without comments; string literals stay. */
   static String uncommented(String path, String text) {
