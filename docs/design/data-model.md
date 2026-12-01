@@ -64,7 +64,7 @@ Qwen base URL and transport flag are application properties (D-06), not DB rows.
 ### Mapping, taxonomy, role targets — five-layer: **Mapping** (T20)
 | Table | Purpose | Key columns / constraints | Imm. | Owner | Indexes → access pattern |
 |---|---|---|---|---|---|
-| taxonomy_version | Versioned taxonomy | status ck DRAFT/ACTIVE/RETIRED; approved_by, activated_at | V | T20 | status |
+| taxonomy_version | Versioned taxonomy | status ck DRAFT/ACTIVE/RETIRED; approved_by, activated_at; created_by (V24, refuses self-activation) | V | T20 | status |
 | technology | Technology node | taxonomy_version_id FK; uq (taxonomy_version_id, code) | V | T20 | uq |
 | competency | Competency under a technology | technology_id FK; uq (taxonomy_version_id, code) | V | T20 | technology_id |
 | competency_indicator | Observable indicator of a competency | competency_id FK; uq (competency_id, code) | V | T20 | competency_id |
@@ -76,7 +76,7 @@ Qwen base URL and transport flag are application properties (D-06), not DB rows.
 | Table | Purpose | Key columns / constraints | Imm. | Owner | Indexes → access pattern |
 |---|---|---|---|---|---|
 | methodology_version | Scoring + sufficiency + ECI parameters as one immutable `params_json` (folds DRD SCORING_RULE, RULE_PARAMETER, SUFFICIENCY_POLICY, ECI_POLICY, METHOD_DEPENDENCY) | taxonomy_version_id FK; mapping_rule_version; status ck DRAFT/PENDING/ACTIVE/RETIRED; activated_at (prospective only) | V | T21 (activation T22) | (status, activated_at) → active method (F061) |
-| method_approval | Approval decision for a methodology version | methodology_version_id FK; approver FK app_user; decision; decided_at | I | T22 | methodology_version_id |
+| method_approval | Approval decision for a methodology version | methodology_version_id FK; approver FK app_user; decision ck APPROVED/REJECTED; rationale; sample_review_ref (V24, required on APPROVED, PR-F041); decided_at | I | T22 | methodology_version_id |
 | eci_dimension | ECI dimension catalog | uq code | V | T22 | uq |
 | competency_contribution | Mapped evidence → contribution under a method | map_id FK; methodology_version_id FK; developer_id FK; competency_id FK; value; uq (map_id, methodology_version_id, developer_id) | I | T21 | (developer_id, competency_id, methodology_version_id) |
 | sufficiency_result | Gate result per developer/competency/scope/method | met 0/1; explanation_json; uq (scope_key, developer_id, competency_id, methodology_version_id, as_of) | I | T21 | uq |
