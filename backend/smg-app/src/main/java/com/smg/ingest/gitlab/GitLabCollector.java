@@ -345,7 +345,7 @@ public class GitLabCollector implements TaskHandler {
         cp.has("max") ? OffsetDateTime.parse(cp.get("max").asString()) : null);
   }
 
-  static String digest(String algorithm, String text) {
+  public static String digest(String algorithm, String text) {
     try {
       return HexFormat.of().formatHex(MessageDigest.getInstance(algorithm).digest(text.getBytes(StandardCharsets.UTF_8)));
     } catch (GeneralSecurityException e) {

@@ -69,7 +69,7 @@ class MigrationTest {
   }
 
   @Test
-  void createsOnlyPlannedTables() throws SQLException {
+  void createsOnlyPlannedTables() throws Exception {
     List<String> tables = new ArrayList<>();
     try (Connection c = connect();
         ResultSet rs = c.getMetaData().getTables(null, c.getSchema(), "%", new String[] {"TABLE"})) {
@@ -78,15 +78,7 @@ class MigrationTest {
       }
     }
     tables.remove("FLYWAY_SCHEMA_HISTORY");
-    assertEquals(List.of("ANALYSIS_TASK", "API_SLOT_LEASE", "APP_PERMISSION", "APP_ROLE", "APP_ROLE_PERMISSION", "APP_USER", "APP_USER_ROLE",
-        "ATTRIBUTION_STATE", "AUDIT_EVENT", "COLLECTION_BATCH", "COLLECTION_COVERAGE", "COMPETENCY",
-        "COMPETENCY_INDICATOR", "CONTRIBUTION_LINK", "CREDENTIAL_ALIAS", "DEVELOPER", "DEVELOPER_ALIAS",
-        "EXECUTION_DOMAIN", "FALLBACK_QUALIFICATION", "FALLBACK_RECHECK", "GITLAB_PROJECT", "MODEL_CONFIG_VERSION",
-        "ROLE_TARGET", "RUN_CONTROL",
-        "SCHEDULER_LOCK", "SKILL_CANDIDATE", "SONAR_CAPABILITY", "SONAR_COVERAGE", "SONAR_CURSOR",
-        "SONAR_PROJECT_LINK", "SOURCE_ENDPOINT", "SOURCE_OBJECT", "SOURCE_OBJECT_VERSION", "SOURCE_SYNC_CURSOR",
-        "SPRING_SESSION", "SPRING_SESSION_ATTRIBUTES", "TASK_ATTEMPT", "TASK_DEPENDENCY", "TASK_SUBSCRIBER",
-        "TAXONOMY_VERSION", "TEAM", "TEAM_MEMBER", "TECHNOLOGY"), tables.stream().sorted().toList());
+    assertEquals(expectedTables(), tables.stream().sorted().toList());
   }
 
   /** D-03: the pilot taxonomy (Java/Spring Boot, Angular, Oracle SQL) is seeded as an EXPERIMENTAL DRAFT, never ACTIVE. */
@@ -330,6 +322,43 @@ class MigrationTest {
     }
   }
 
+  /** extraction_result (T16): one row per part and extractor version; SKIP carries reasons, only AI_ELIGIBLE has tokens. */
+  @ParameterizedTest
+  @ValueSource(strings = {
+      "VALUES (1, 'v1', 1, 1, 'AI_ELIGIBLE', NULL, 5, 'f', NULL, '{}')",
+      "VALUES (1, 'v1', 1, 1, 'MAYBE', NULL, 0, 'f', NULL, '{}')",
+      "VALUES (1, 'v1', 0, 1, 'SKIP', 'X', 0, 'f', NULL, '{}')",
+      "VALUES (1, 'v1', 3, 2, 'SKIP', 'X', 0, 'f', NULL, '{}')",
+      "VALUES (1, 'v1', 2, 2, 'SKIP', NULL, 0, 'f', NULL, '{}')",
+      "VALUES (1, 'v1', 2, 2, 'AI_ELIGIBLE', 'X', 1, 'f', NULL, '{}')",
+      "VALUES (1, 'v1', 2, 2, 'DETERMINISTIC_ONLY', NULL, 0, 'f', 900001, '{}')",
+      "VALUES (1, 'v1', 2, 2, 'DETERMINISTIC_ONLY', NULL, 1, 'f', NULL, '{}')",
+      "VALUES (1, 'v1', 2, 2, 'AI_ELIGIBLE', NULL, -1, 'f', NULL, '{}')",
+      "VALUES (1, 'v1', 2, 2, 'SKIP', 'DUPLICATE', 0, 'f', 424242, '{}')",
+      "VALUES (424242, 'v1', 1, 1, 'SKIP', 'X', 0, 'f', NULL, '{}')"})
+  void extractionResultChecks(String values) throws SQLException {
+    try (Connection c = connect(); Statement s = c.createStatement()) {
+      s.executeUpdate("INSERT INTO source_endpoint (id, kind, name, base_url) VALUES (900001, 'GITLAB', 'gl', 'https://gl')");
+      s.executeUpdate("INSERT INTO gitlab_project (id, endpoint_id, gitlab_project_id, path_with_namespace, status) "
+          + "VALUES (900001, 900001, 1, 'g/p', 'ACTIVE')");
+      s.executeUpdate("INSERT INTO source_sync_cursor (id, endpoint_id, project_id, cursor_type) VALUES (900001, 900001, 900001, 'COMMIT')");
+      s.executeUpdate("INSERT INTO collection_batch (id, cursor_id, object_count, started_at, finished_at) "
+          + "VALUES (900001, 900001, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)");
+      s.executeUpdate("INSERT INTO source_object (id, endpoint_id, project_id, object_type, external_id) "
+          + "VALUES (900001, 900001, 900001, 'MERGE_REQUEST', 'm')");
+      s.executeUpdate("INSERT INTO source_object_version (id, source_object_id, revision, content_fingerprint, event_time, "
+          + "updated_time, batch_id, payload_json) VALUES (1, 900001, 1, 'f', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 900001, '{}')");
+      String insert = "INSERT INTO extraction_result (object_version_id, extractor_version, part_no, part_count, decision, "
+          + "skip_reasons, est_prompt_tokens, input_fingerprint, duplicate_of_id, facts_json) ";
+      s.executeUpdate(insert + "VALUES (1, 'v1', 1, 2, 'AI_ELIGIBLE', NULL, 5, 'f', NULL, '{}')");
+      s.executeUpdate(insert + "VALUES (1, 'v2', 1, 1, 'SKIP', 'DUPLICATE', 0, 'f', "
+          + "(SELECT MIN(id) FROM extraction_result), '{}')");
+      SQLException e = assertThrows(SQLException.class, () -> s.executeUpdate(insert + values));
+      assertTrue(e.getSQLState().startsWith("23"), e.getSQLState() + " " + values);
+      c.rollback();
+    }
+  }
+
   @Test
   void executionDomainHoldsAtMostOneRow() throws SQLException {
     try (Connection c = connect(); Statement s = c.createStatement()) {
@@ -385,6 +414,13 @@ class MigrationTest {
         SQLException e = assertThrows(SQLException.class, () -> s.executeUpdate(sql));
         assertEquals("90096", e.getSQLState(), e.getMessage()); // H2 "not enough rights"
       }
+    }
+  }
+
+  /** One table per line, sorted: keeps parallel migration tasks from conflicting on one long line. */
+  static List<String> expectedTables() throws java.io.IOException {
+    try (var in = MigrationTest.class.getResourceAsStream("/expected-tables.txt")) {
+      return new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8).lines().filter(l -> !l.isBlank()).toList();
     }
   }
 }
