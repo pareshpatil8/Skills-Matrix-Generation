@@ -10,6 +10,7 @@ Java 21 · Spring Boot 4.2 (modular monolith) · Caffeine in-process cache · An
 ## Quality gate: mandatory for EVERY author (lead, agents, humans), no exemptions
 - Java: JaCoCo 100% line + 100% branch, PIT 100% mutation + 100% test strength (PIT DEFAULTS mutator set). Enforced by root `pom.xml`; a module with code but no executed tests fails. Never lower or bypass `gate.*`.
 - Angular: Vitest 100% (lines/branches/functions/statements) + Stryker 100% mutation.
+- PIT line coverage counts a private utility constructor that JaCoCo ignores: write static-only helpers as package-private `interface`s, not classes with a private constructor.
 - Only machine-generated sources may be excluded from measurement. An equivalent mutant is fixed by simplifying code, not by exclusion.
 - A task is DONE only when `scripts/gate.sh <task>` wrote `docs/execution/reports/<task>-gate.txt` = `GATE PASS <sha>`.
 
