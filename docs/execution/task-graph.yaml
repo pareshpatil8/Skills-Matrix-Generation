@@ -123,8 +123,8 @@ tasks:
     branch: task/T07
     base_commit: c9a72b635c341025bfba8c6513c142867c8cba4b
     head_commit: null
-    lease_expires_at: '2026-12-01T00:25:20Z'
-    retry_count: 0
+    lease_expires_at: '2026-12-01T01:18:00Z'
+    retry_count: 1
   - id: T08
     parent: P2
     title: Capability-adaptive SonarQube connector
@@ -136,7 +136,7 @@ tasks:
     branch: task/T08
     base_commit: c9a72b635c341025bfba8c6513c142867c8cba4b
     head_commit: null
-    lease_expires_at: '2026-12-01T00:58:15Z'
+    lease_expires_at: '2026-12-01T01:18:01Z'
     retry_count: 0
   - id: T09
     parent: P2
@@ -227,7 +227,7 @@ tasks:
     branch: task/T14
     base_commit: ed7e2a836d8d7a6f0968708dc32440e6a198ba0b
     head_commit: null
-    lease_expires_at: '2026-12-01T00:58:51Z'
+    lease_expires_at: '2026-12-01T01:18:01Z'
     retry_count: 0
   - id: T15
     parent: P3
@@ -305,7 +305,7 @@ tasks:
     branch: task/T20
     base_commit: ed7e2a836d8d7a6f0968708dc32440e6a198ba0b
     head_commit: null
-    lease_expires_at: '2026-12-01T00:58:51Z'
+    lease_expires_at: '2026-12-01T01:18:01Z'
     retry_count: 0
   - id: T21
     parent: P5
@@ -442,14 +442,14 @@ tasks:
     title: Independent review of phase P1
     depends_on: [T04, T05, T06]
     effort: 1
-    status: FIXING
+    status: TESTING
     external: false
     owner: reviewer-r1
     branch: null
     base_commit: c9a72b635c341025bfba8c6513c142867c8cba4b
     head_commit: null
-    lease_expires_at: '2026-11-30T23:53:21Z'
-    retry_count: 0
+    lease_expires_at: '2026-12-01T01:18:00Z'
+    retry_count: 1
   - id: R2
     parent: P2
     title: Independent review of phase P2

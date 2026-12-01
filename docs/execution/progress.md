@@ -11,3 +11,4 @@
 - 2026-11-30 | T06,T13,T17,T35 | DONE | gate PASS 6e6730d (447+184 mutants). T34 merged (gate pending). Claimed T07 agent-a, T08 agent-a2 (worktrees), R1 reviewer. T17 NEW_TASK (prod qwen config) folded into T29.
 - 2026-11-30 | T34 | DONE | gate PASS b21823e. R1 PASS_WITH_FIXES (Sev2 1, Sev3 5): fixes R1-fix-a (agent-a3, backend) and R1-fix-b (agent-b, frontend) in worktrees.
 - 2026-11-30 | T07 | TESTING | merged (worktree gate PASS). NEW: T37 CR-04 git fetch (blocks T19), T38 scope settings API+UI (blocks T11). Task-type dispatcher folded into T14 scope.
+- 2026-12-01 | RECOVERY | container restart: worktrees T08/T14/T20 intact (patches also pushed); interrupted T07/R1/T36 gate re-run; agents re-briefed to continue.

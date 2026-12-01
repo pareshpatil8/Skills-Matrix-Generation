@@ -1,0 +1,1704 @@
+diff --git a/api/openapi.json b/api/openapi.json
+index e7393fd..5904173 100644
+--- a/api/openapi.json
++++ b/api/openapi.json
+@@ -476,6 +476,34 @@
+         }
+       }
+     },
++    "/api/v1/jobs/refresh" : {
++      "post" : {
++        "tags" : [ "refresh-controller" ],
++        "operationId" : "refresh",
++        "requestBody" : {
++          "content" : {
++            "application/json" : {
++              "schema" : {
++                "$ref" : "#/components/schemas/Request"
++              }
++            }
++          },
++          "required" : true
++        },
++        "responses" : {
++          "200" : {
++            "description" : "OK",
++            "content" : {
++              "*/*" : {
++                "schema" : {
++                  "$ref" : "#/components/schemas/Result"
++                }
++              }
++            }
++          }
++        }
++      }
++    },
+     "/api/v1/credentials" : {
+       "get" : {
+         "tags" : [ "credential-controller" ],
+@@ -574,6 +602,24 @@
+         }
+       }
+     },
++    "/api/v1/ops/orchestration" : {
++      "get" : {
++        "tags" : [ "ops-controller" ],
++        "operationId" : "state",
++        "responses" : {
++          "200" : {
++            "description" : "OK",
++            "content" : {
++              "*/*" : {
++                "schema" : {
++                  "$ref" : "#/components/schemas/State"
++                }
++              }
++            }
++          }
++        }
++      }
++    },
+     "/api/v1/auth/me" : {
+       "get" : {
+         "tags" : [ "auth-controller" ],
+@@ -838,6 +884,30 @@
+         },
+         "required" : [ "baseUrl", "enabled", "kind", "name" ]
+       },
++      "Request" : {
++        "type" : "object",
++        "properties" : {
++          "runId" : {
++            "type" : "integer",
++            "format" : "int64",
++            "minimum" : 1
++          },
++          "endpointId" : {
++            "type" : "integer",
++            "format" : "int64",
++            "minimum" : 1
++          },
++          "projectIds" : {
++            "type" : "array",
++            "items" : {
++              "type" : "integer",
++              "format" : "int64",
++              "minimum" : 1
++            },
++            "uniqueItems" : true
++          }
++        }
++      },
+       "LoginRequest" : {
+         "type" : "object",
+         "properties" : {
+@@ -924,6 +994,30 @@
+           }
+         }
+       },
++      "State" : {
++        "type" : "object",
++        "properties" : {
++          "throttled" : {
++            "type" : "boolean"
++          },
++          "cpu" : {
++            "type" : "number",
++            "format" : "double"
++          },
++          "heap" : {
++            "type" : "number",
++            "format" : "double"
++          },
++          "cpuMax" : {
++            "type" : "number",
++            "format" : "double"
++          },
++          "heapMax" : {
++            "type" : "number",
++            "format" : "double"
++          }
++        }
++      },
+       "Me" : {
+         "type" : "object",
+         "properties" : {
+diff --git a/backend/smg-app/src/main/java/com/smg/ingest/gitlab/GitLabCollector.java b/backend/smg-app/src/main/java/com/smg/ingest/gitlab/GitLabCollector.java
+index 23f8f9c..2227939 100644
+--- a/backend/smg-app/src/main/java/com/smg/ingest/gitlab/GitLabCollector.java
++++ b/backend/smg-app/src/main/java/com/smg/ingest/gitlab/GitLabCollector.java
+@@ -7,6 +7,7 @@ import static com.smg.ingest.gitlab.GitLabClient.time;
+ import com.smg.orchestration.JobService;
+ import com.smg.orchestration.Lease;
+ import com.smg.orchestration.TaskEngine;
++import com.smg.orchestration.TaskHandler;
+ import com.smg.orchestration.TaskSpec;
+ import java.nio.charset.StandardCharsets;
+ import java.security.GeneralSecurityException;
+@@ -47,7 +48,7 @@ import tools.jackson.databind.node.ObjectNode;
+  * a crash in between re-reads one page, which the fingerprint check makes idempotent.
+  */
+ @Component
+-public class GitLabCollector {
++public class GitLabCollector implements TaskHandler {
+   public static final String TASK_TYPE = "GITLAB_COLLECT";
+ 
+   enum Family {
+@@ -135,7 +136,13 @@ public class GitLabCollector {
+     return jobs.submitOrAttach(runId, new TaskSpec(TASK_TYPE, fingerprint, 0, Set.of())).taskId();
+   }
+ 
++  @Override
++  public String taskType() {
++    return TASK_TYPE;
++  }
++
+   /** Runs a claimed {@link #TASK_TYPE} task to completion, resuming from its checkpoint. */
++  @Override
+   public void run(Lease lease) {
+     String[] key = lease.fingerprint().split(":");
+     long endpointId = Long.parseLong(key[1]);
+diff --git a/backend/smg-app/src/main/java/com/smg/orchestration/DeltaScheduler.java b/backend/smg-app/src/main/java/com/smg/orchestration/DeltaScheduler.java
+new file mode 100644
+index 0000000..fde033e
+--- /dev/null
++++ b/backend/smg-app/src/main/java/com/smg/orchestration/DeltaScheduler.java
+@@ -0,0 +1,83 @@
++package com.smg.orchestration;
++
++import java.time.Clock;
++import java.time.Duration;
++import java.time.OffsetDateTime;
++import java.time.temporal.ChronoUnit;
++import java.util.Set;
++import javax.sql.DataSource;
++import org.springframework.beans.factory.annotation.Autowired;
++import org.springframework.beans.factory.annotation.Value;
++import org.springframework.dao.DuplicateKeyException;
++import org.springframework.jdbc.core.simple.JdbcClient;
++import org.springframework.scheduling.annotation.Scheduled;
++import org.springframework.stereotype.Component;
++import org.springframework.transaction.PlatformTransactionManager;
++import org.springframework.transaction.support.TransactionTemplate;
++
++/**
++ * Scheduled delta collection (PR-F012, N013). {@code smg.scheduler.delta-cron} has no default, so nothing runs
++ * unless configured (Spring's "-" disables the trigger). Of several pods in the execution domain only the holder of
++ * the {@code scheduler_lock} lease submits. A missed tick is never replayed: the next tick reads from the stored
++ * cursors, so nothing is lost.
++ */
++@Component
++public class DeltaScheduler {
++  static final String LOCK = "delta-collection";
++
++  private final JdbcClient jdbc;
++  private final TransactionTemplate tx;
++  private final RefreshService refresh;
++  private final String holder;
++  private final Duration lease;
++  private final Clock clock;
++
++  @Autowired
++  DeltaScheduler(DataSource dataSource, PlatformTransactionManager txManager, RefreshService refresh,
++      @Value("${smg.scheduler.lock-lease:PT15M}") Duration lease) {
++    this(dataSource, txManager, refresh, OrchestrationConfig.NODE_ID, lease, Clock.systemUTC());
++  }
++
++  DeltaScheduler(DataSource dataSource, PlatformTransactionManager txManager, RefreshService refresh, String holder,
++      Duration lease, Clock clock) {
++    if (!lease.isPositive()) {
++      throw new IllegalArgumentException("smg.scheduler.lock-lease must be positive");
++    }
++    this.jdbc = JdbcClient.create(dataSource);
++    this.tx = new TransactionTemplate(txManager);
++    this.refresh = refresh;
++    this.holder = holder;
++    this.lease = lease;
++    this.clock = clock;
++  }
++
++  /** Returns how many tasks were submitted; 0 when another pod holds the lock. */
++  @Scheduled(cron = "${smg.scheduler.delta-cron:-}")
++  public int tick() {
++    if (!acquire()) {
++      return 0;
++    }
++    // Scheduled runs use negative ids so they never collide with assessment runs.
++    return refresh.refresh(-clock.instant().getEpochSecond(), null, Set.of(), "scheduler").size();
++  }
++
++  /** Takes or renews the lease: allowed if free, expired or already ours. */
++  boolean acquire() {
++    OffsetDateTime now = OffsetDateTime.now(clock).truncatedTo(ChronoUnit.MICROS);
++    int renewed = tx.execute(s -> jdbc.sql("UPDATE scheduler_lock SET holder = ?, locked_at = ?, lease_until = ? "
++            + "WHERE lock_name = ? AND (holder = ? OR lease_until <= ?)")
++        .params(holder, now, now.plus(lease), LOCK, holder, now).update());
++    if (renewed == 1) {
++      return true;
++    }
++    // Own transaction: a lost insert race must not poison anything else. A live lease of another holder also
++    // lands here (the row exists), which is the same "not ours" answer.
++    try {
++      tx.executeWithoutResult(s -> jdbc.sql("INSERT INTO scheduler_lock (lock_name, holder, locked_at, lease_until) "
++          + "VALUES (?, ?, ?, ?)").params(LOCK, holder, now, now.plus(lease)).update());
++      return true;
++    } catch (DuplicateKeyException other) {
++      return false;
++    }
++  }
++}
+diff --git a/backend/smg-app/src/main/java/com/smg/orchestration/OpsController.java b/backend/smg-app/src/main/java/com/smg/orchestration/OpsController.java
+new file mode 100644
+index 0000000..5d5a398
+--- /dev/null
++++ b/backend/smg-app/src/main/java/com/smg/orchestration/OpsController.java
+@@ -0,0 +1,21 @@
++package com.smg.orchestration;
++
++import org.springframework.security.access.prepost.PreAuthorize;
++import org.springframework.web.bind.annotation.GetMapping;
++import org.springframework.web.bind.annotation.RestController;
++
++/** Ops view of adaptive throttling (PR-F044): live CPU/heap readings against their limits. */
++@RestController
++class OpsController {
++  private final Throttle throttle;
++
++  OpsController(Throttle throttle) {
++    this.throttle = throttle;
++  }
++
++  @GetMapping("/api/v1/ops/orchestration")
++  @PreAuthorize("hasAuthority('CONTROL_JOBS')")
++  Throttle.State state() {
++    return throttle.check();
++  }
++}
+diff --git a/backend/smg-app/src/main/java/com/smg/orchestration/OrchestrationConfig.java b/backend/smg-app/src/main/java/com/smg/orchestration/OrchestrationConfig.java
+index 1046297..82901af 100644
+--- a/backend/smg-app/src/main/java/com/smg/orchestration/OrchestrationConfig.java
++++ b/backend/smg-app/src/main/java/com/smg/orchestration/OrchestrationConfig.java
+@@ -8,7 +8,9 @@ import org.springframework.scheduling.annotation.EnableScheduling;
+ /** Wires the task engine (picked up by the com.smg component scan). */
+ @Configuration(proxyBeanMethods = false)
+ @EnableScheduling
+-@EnableConfigurationProperties(OrchestrationProperties.class)
++@EnableConfigurationProperties({OrchestrationProperties.class, WorkerProperties.class})
+ @Import(TaskEngine.class)
+ public class OrchestrationConfig {
++  /** Identifies this process (pid@host) as scheduler holder and worker id prefix. */
++  static final String NODE_ID = java.lang.management.ManagementFactory.getRuntimeMXBean().getName();
+ }
+diff --git a/backend/smg-app/src/main/java/com/smg/orchestration/RefreshController.java b/backend/smg-app/src/main/java/com/smg/orchestration/RefreshController.java
+new file mode 100644
+index 0000000..0dc37e6
+--- /dev/null
++++ b/backend/smg-app/src/main/java/com/smg/orchestration/RefreshController.java
+@@ -0,0 +1,43 @@
++package com.smg.orchestration;
++
++import jakarta.validation.Valid;
++import jakarta.validation.constraints.Min;
++import java.util.List;
++import java.util.Set;
++import org.springframework.http.HttpStatus;
++import org.springframework.security.access.prepost.PreAuthorize;
++import org.springframework.security.core.Authentication;
++import org.springframework.web.bind.annotation.PostMapping;
++import org.springframework.web.bind.annotation.RequestBody;
++import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.RestController;
++import org.springframework.web.server.ResponseStatusException;
++
++/** Targeted refresh (PR-F013). Denials are audited by the shared 403 handler, outcomes by {@link RefreshService}. */
++@RestController
++@RequestMapping("/api/v1/jobs")
++class RefreshController {
++  record Request(@Min(1) long runId, @Min(1) Long endpointId, Set<@Min(1) Long> projectIds) {
++    Request {
++      projectIds = projectIds == null ? Set.of() : Set.copyOf(projectIds);
++    }
++  }
++
++  record Result(List<Long> taskIds) {}
++
++  private final RefreshService refresh;
++
++  RefreshController(RefreshService refresh) {
++    this.refresh = refresh;
++  }
++
++  @PostMapping("/refresh")
++  @PreAuthorize("hasAuthority('RUN_ASSESSMENT')")
++  Result refresh(@Valid @RequestBody Request request, Authentication auth) {
++    try {
++      return new Result(refresh.refresh(request.runId(), request.endpointId(), request.projectIds(), auth.getName()));
++    } catch (IllegalArgumentException e) {
++      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
++    }
++  }
++}
+diff --git a/backend/smg-app/src/main/java/com/smg/orchestration/RefreshService.java b/backend/smg-app/src/main/java/com/smg/orchestration/RefreshService.java
+new file mode 100644
+index 0000000..e4f5c4a
+--- /dev/null
++++ b/backend/smg-app/src/main/java/com/smg/orchestration/RefreshService.java
+@@ -0,0 +1,73 @@
++package com.smg.orchestration;
++
++import com.smg.audit.AuditService;
++import com.smg.ingest.gitlab.GitLabCollector;
++import java.time.Clock;
++import java.time.Instant;
++import java.time.temporal.ChronoUnit;
++import java.util.List;
++import java.util.Set;
++import java.util.TreeSet;
++import javax.sql.DataSource;
++import org.springframework.beans.factory.annotation.Autowired;
++import org.springframework.jdbc.core.simple.JdbcClient;
++import org.springframework.stereotype.Service;
++
++/**
++ * Targeted or full delta refresh (PR-F012, F013): one collection task per ACTIVE project, submitted through
++ * {@code submitOrAttach}. Collection resumes from the stored cursors, so a refresh never re-reads what is already
++ * stored. Requests in the same minute share tasks; later ones get new tasks.
++ */
++@Service
++public class RefreshService {
++  private final JdbcClient jdbc;
++  private final GitLabCollector collector;
++  private final AuditService audit;
++  private final Clock clock;
++
++  @Autowired
++  public RefreshService(DataSource dataSource, GitLabCollector collector, AuditService audit) {
++    this(dataSource, collector, audit, Clock.systemUTC());
++  }
++
++  RefreshService(DataSource dataSource, GitLabCollector collector, AuditService audit, Clock clock) {
++    this.jdbc = JdbcClient.create(dataSource);
++    this.collector = collector;
++    this.audit = audit;
++    this.clock = clock;
++  }
++
++  /**
++   * Submits delta tasks for the run. {@code endpointId} (nullable) narrows to one source endpoint, {@code projectIds}
++   * (may be empty) to those projects. Throws IllegalArgumentException if a project is unknown, inactive or outside
++   * the endpoint. Returns the task ids; audited either way.
++   */
++  public List<Long> refresh(long runId, Long endpointId, Set<Long> projectIds, String actor) {
++    Instant asOf = Instant.now(clock).truncatedTo(ChronoUnit.MINUTES);
++    try {
++      List<Long> tasks = projects(endpointId, projectIds).stream()
++          .map(project -> collector.submit(runId, project, GitLabCollector.Window.ALL, asOf)).toList();
++      audit.record(AuditService.Category.JOB_CONTROL, "REFRESH", AuditService.Outcome.SUCCESS, actor, "RUN",
++          String.valueOf(runId), "tasks=" + tasks.size());
++      return tasks;
++    } catch (IllegalArgumentException e) {
++      audit.record(AuditService.Category.JOB_CONTROL, "REFRESH", AuditService.Outcome.FAILURE, actor, "RUN",
++          String.valueOf(runId), e.getMessage());
++      throw e;
++    }
++  }
++
++  private Set<Long> projects(Long endpointId, Set<Long> projectIds) {
++    Set<Long> active = new TreeSet<>(endpointId == null
++        ? jdbc.sql("SELECT id FROM gitlab_project WHERE status = 'ACTIVE'").query(Long.class).list()
++        : jdbc.sql("SELECT id FROM gitlab_project WHERE status = 'ACTIVE' AND endpoint_id = ?").param(endpointId)
++            .query(Long.class).list());
++    if (projectIds.isEmpty()) {
++      return active;
++    }
++    if (!active.containsAll(projectIds)) {
++      throw new IllegalArgumentException("unknown, inactive or out-of-scope project among " + projectIds);
++    }
++    return new TreeSet<>(projectIds);
++  }
++}
+diff --git a/backend/smg-app/src/main/java/com/smg/orchestration/TaskHandler.java b/backend/smg-app/src/main/java/com/smg/orchestration/TaskHandler.java
+new file mode 100644
+index 0000000..32a7192
+--- /dev/null
++++ b/backend/smg-app/src/main/java/com/smg/orchestration/TaskHandler.java
+@@ -0,0 +1,11 @@
++package com.smg.orchestration;
++
++/**
++ * Runs one task type. A handler is a Spring bean. {@link #run} owns the task lifecycle: start, heartbeat and checkpoint
++ * as needed, then complete or fail. An exception that escapes is recorded by the worker as a retryable failure.
++ */
++public interface TaskHandler {
++  String taskType();
++
++  void run(Lease lease);
++}
+diff --git a/backend/smg-app/src/main/java/com/smg/orchestration/TaskWorkers.java b/backend/smg-app/src/main/java/com/smg/orchestration/TaskWorkers.java
+new file mode 100644
+index 0000000..a28cff0
+--- /dev/null
++++ b/backend/smg-app/src/main/java/com/smg/orchestration/TaskWorkers.java
+@@ -0,0 +1,166 @@
++package com.smg.orchestration;
++
++import java.util.HashMap;
++import java.util.List;
++import java.util.Map;
++import java.util.Optional;
++import java.util.concurrent.CountDownLatch;
++import java.util.concurrent.ExecutorService;
++import java.util.concurrent.Executors;
++import java.util.concurrent.ScheduledExecutorService;
++import java.util.concurrent.ScheduledFuture;
++import java.util.concurrent.TimeUnit;
++import java.util.concurrent.atomic.AtomicInteger;
++import org.slf4j.Logger;
++import org.slf4j.LoggerFactory;
++import org.springframework.beans.factory.annotation.Autowired;
++import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
++import org.springframework.context.SmartLifecycle;
++import org.springframework.stereotype.Component;
++
++/**
++ * Worker pool: each thread loops claim, handler by task type, while a shared timer heartbeats the held lease. Claiming
++ * pauses while {@link Throttle} says so. Stop claims nothing new, waits for in-flight tasks up to the shutdown
++ * timeout, then interrupts them; an interrupted task keeps its last checkpoint and its lease expires into recovery.
++ */
++@Component
++@ConditionalOnProperty(name = "smg.worker.enabled", havingValue = "true", matchIfMissing = true)
++public class TaskWorkers implements SmartLifecycle {
++  private static final Logger LOG = LoggerFactory.getLogger(TaskWorkers.class);
++
++  private final TaskEngine engine;
++  private final Map<String, TaskHandler> handlers = new HashMap<>();
++  private final Throttle throttle;
++  private final WorkerProperties props;
++  private final String nodeId;
++  private final ScheduledExecutorService heartbeats = Executors.newSingleThreadScheduledExecutor(r -> {
++    Thread t = new Thread(r, "smg-heartbeat");
++    t.setDaemon(true);
++    return t;
++  });
++  private volatile CountDownLatch stopped = new CountDownLatch(1);
++  private volatile ExecutorService pool;
++
++  @Autowired
++  TaskWorkers(TaskEngine engine, List<TaskHandler> handlers, Throttle throttle, WorkerProperties props) {
++    this(engine, handlers, throttle, props, OrchestrationConfig.NODE_ID);
++  }
++
++  TaskWorkers(TaskEngine engine, List<TaskHandler> handlers, Throttle throttle, WorkerProperties props, String nodeId) {
++    this.engine = engine;
++    for (TaskHandler h : handlers) {
++      if (this.handlers.putIfAbsent(h.taskType(), h) != null) {
++        throw new IllegalStateException("two handlers for task type " + h.taskType());
++      }
++    }
++    this.throttle = throttle;
++    this.props = props;
++    this.nodeId = nodeId;
++  }
++
++  @Override
++  public synchronized void start() {
++    if (pool != null) {
++      return;
++    }
++    stopped = new CountDownLatch(1);
++    AtomicInteger n = new AtomicInteger();
++    ExecutorService threads = Executors.newFixedThreadPool(props.workers(), r -> new Thread(r, "smg-worker-" + nodeId + "-" + n.incrementAndGet()));
++    for (int i = 1; i <= props.workers(); i++) {
++      String workerId = nodeId + "-w" + i;
++      threads.execute(() -> loop(workerId));
++    }
++    pool = threads;
++  }
++
++  @Override
++  public synchronized void stop() {
++    if (pool == null) {
++      return;
++    }
++    stopped.countDown();
++    pool.shutdown();
++    try {
++      if (!pool.awaitTermination(props.shutdownTimeout().toMillis(), TimeUnit.MILLISECONDS)) {
++        pool.shutdownNow();
++      }
++    } catch (InterruptedException e) {
++      pool.shutdownNow();
++      Thread.currentThread().interrupt();
++    }
++    pool = null;
++  }
++
++  @Override
++  public boolean isRunning() {
++    return pool != null;
++  }
++
++  private void loop(String workerId) {
++    while (stopped.getCount() > 0) {
++      boolean worked = false;
++      try {
++        worked = runOnce(workerId);
++      } catch (RuntimeException e) {
++        LOG.error("worker {} failed to claim; backing off", workerId, e);
++      }
++      if (!worked && idle()) {
++        return;
++      }
++    }
++  }
++
++  /** True when stopped (or interrupted) while waiting. */
++  private boolean idle() {
++    try {
++      return stopped.await(props.idlePoll().toMillis(), TimeUnit.MILLISECONDS);
++    } catch (InterruptedException e) {
++      Thread.currentThread().interrupt();
++      return true;
++    }
++  }
++
++  /** One claim attempt; true when a task was claimed and handled. */
++  boolean runOnce(String workerId) {
++    if (throttle.check().throttled()) {
++      return false;
++    }
++    Optional<Lease> lease = engine.claimNext(workerId, props.leaseDuration());
++    lease.ifPresent(this::process);
++    return lease.isPresent();
++  }
++
++  private void process(Lease lease) {
++    TaskHandler handler = handlers.get(lease.taskType());
++    if (handler == null) {
++      settle(lease, "no handler for task type " + lease.taskType(), false);
++      return;
++    }
++    long every = props.leaseDuration().toMillis() / 3;
++    ScheduledFuture<?> beat = heartbeats.scheduleAtFixedRate(() -> heartbeat(lease), every, every, TimeUnit.MILLISECONDS);
++    try {
++      handler.run(lease);
++    } catch (RuntimeException e) {
++      settle(lease, e.toString(), true);
++    } finally {
++      beat.cancel(false);
++    }
++  }
++
++  private void heartbeat(Lease lease) {
++    try {
++      engine.heartbeat(lease);
++    } catch (RuntimeException e) {
++      LOG.warn("heartbeat for task {} failed", lease.taskId(), e);
++    }
++  }
++
++  /** A handler may already have completed or failed the task; the lost lease then says there is nothing left to do. */
++  private void settle(Lease lease, String error, boolean retryable) {
++    try {
++      engine.fail(lease, error, retryable);
++    } catch (LeaseLostException e) {
++      LOG.warn("task {} already settled or lease lost: {}", lease.taskId(), error);
++    }
++  }
++}
+diff --git a/backend/smg-app/src/main/java/com/smg/orchestration/Throttle.java b/backend/smg-app/src/main/java/com/smg/orchestration/Throttle.java
+new file mode 100644
+index 0000000..43b10ca
+--- /dev/null
++++ b/backend/smg-app/src/main/java/com/smg/orchestration/Throttle.java
+@@ -0,0 +1,43 @@
++package com.smg.orchestration;
++
++import java.lang.management.ManagementFactory;
++import java.util.function.Supplier;
++import org.springframework.beans.factory.annotation.Autowired;
++import org.springframework.stereotype.Component;
++
++/** Backpressure for the workers: over the CPU or heap limit means "do not claim" so the API stays responsive. */
++@Component
++public class Throttle {
++  /** Both fractions are 0..1. */
++  record Load(double cpu, double heap) {}
++
++  public record State(boolean throttled, double cpu, double heap, double cpuMax, double heapMax) {}
++
++  private final WorkerProperties props;
++  private final Supplier<Load> probe;
++
++  @Autowired
++  Throttle(WorkerProperties props) {
++    this(props, Throttle::sample);
++  }
++
++  Throttle(WorkerProperties props, Supplier<Load> probe) {
++    this.props = props;
++    this.probe = probe;
++  }
++
++  /** Samples now; the state recovers by itself as soon as both readings are back at or under their limits. */
++  public State check() {
++    Load load = probe.get();
++    boolean over = load.cpu() > props.cpuMax() || load.heap() > props.heapMax();
++    return new State(over, load.cpu(), load.heap(), props.cpuMax(), props.heapMax());
++  }
++
++  // getProcessCpuLoad is negative until the JVM has a first reading.
++  static Load sample() {
++    Runtime rt = Runtime.getRuntime();
++    return new Load(
++        Math.max(0, ManagementFactory.getPlatformMXBean(com.sun.management.OperatingSystemMXBean.class).getProcessCpuLoad()),
++        (double) (rt.totalMemory() - rt.freeMemory()) / rt.maxMemory());
++  }
++}
+diff --git a/backend/smg-app/src/main/java/com/smg/orchestration/WorkerProperties.java b/backend/smg-app/src/main/java/com/smg/orchestration/WorkerProperties.java
+new file mode 100644
+index 0000000..b394905
+--- /dev/null
++++ b/backend/smg-app/src/main/java/com/smg/orchestration/WorkerProperties.java
+@@ -0,0 +1,28 @@
++package com.smg.orchestration;
++
++import java.time.Duration;
++import org.springframework.boot.context.properties.ConfigurationProperties;
++import org.springframework.boot.context.properties.bind.DefaultValue;
++
++/**
++ * Worker pool and adaptive throttling (PR-F013, PR-F044, N003). Workers stop claiming while process CPU load or heap
++ * usage (both 0..1) is above its limit. {@code smg.worker.enabled=false} turns the pool off.
++ */
++@ConfigurationProperties("smg.worker")
++public record WorkerProperties(
++    @DefaultValue("2") int workers,
++    @DefaultValue("PT2M") Duration leaseDuration,
++    @DefaultValue("PT2S") Duration idlePoll,
++    @DefaultValue("PT30S") Duration shutdownTimeout,
++    @DefaultValue("0.85") double cpuMax,
++    @DefaultValue("0.85") double heapMax) {
++
++  public WorkerProperties {
++    if (workers < 1 || !leaseDuration.isPositive() || !idlePoll.isPositive() || !shutdownTimeout.isPositive()) {
++      throw new IllegalArgumentException("smg.worker: need workers >= 1 and positive lease-duration, idle-poll, shutdown-timeout");
++    }
++    if (!(cpuMax > 0 && cpuMax <= 1 && heapMax > 0 && heapMax <= 1)) {
++      throw new IllegalArgumentException("smg.worker: cpu-max and heap-max must be in (0, 1]");
++    }
++  }
++}
+diff --git a/backend/smg-app/src/main/resources/application-test.yml b/backend/smg-app/src/main/resources/application-test.yml
+index 849f90e..e926431 100644
+--- a/backend/smg-app/src/main/resources/application-test.yml
++++ b/backend/smg-app/src/main/resources/application-test.yml
+@@ -13,3 +13,5 @@ smg.security.client-rate-limit: 10000
+ smg.bootstrap.admin:
+   username: Admin
+   password: Test-Root-Pw-2026!
++# Workers stay off in tests: shared-DB tests create tasks that must not be claimed.
++smg.worker.enabled: false
+diff --git a/backend/smg-app/src/test/java/com/smg/orchestration/DeltaSchedulerTest.java b/backend/smg-app/src/test/java/com/smg/orchestration/DeltaSchedulerTest.java
+new file mode 100644
+index 0000000..28d2a66
+--- /dev/null
++++ b/backend/smg-app/src/test/java/com/smg/orchestration/DeltaSchedulerTest.java
+@@ -0,0 +1,139 @@
++package com.smg.orchestration;
++
++import static org.assertj.core.api.Assertions.assertThat;
++import static org.assertj.core.api.Assertions.assertThatThrownBy;
++import static org.mockito.ArgumentMatchers.anyLong;
++import static org.mockito.ArgumentMatchers.eq;
++import static org.mockito.ArgumentMatchers.isNull;
++import static org.mockito.Mockito.mock;
++import static org.mockito.Mockito.times;
++import static org.mockito.Mockito.verify;
++import static org.mockito.Mockito.when;
++
++import java.time.Duration;
++import java.time.Instant;
++import java.time.OffsetDateTime;
++import java.util.ArrayList;
++import java.util.List;
++import java.util.Set;
++import java.util.concurrent.CountDownLatch;
++import java.util.concurrent.ExecutorService;
++import java.util.concurrent.Executors;
++import java.util.concurrent.Future;
++import java.util.concurrent.TimeUnit;
++import org.junit.jupiter.api.AfterEach;
++import org.junit.jupiter.api.Test;
++import org.springframework.jdbc.datasource.DataSourceTransactionManager;
++
++/** PR-F012, N013: one scheduler owns the lock; a missed tick is not replayed. */
++class DeltaSchedulerTest {
++  static final Duration LEASE = Duration.ofMinutes(15);
++
++  final TestDb db = new TestDb();
++  final RefreshService refresh = mock(RefreshService.class);
++
++  @AfterEach
++  void close() {
++    db.close();
++  }
++
++  DeltaScheduler scheduler(String holder) {
++    return new DeltaScheduler(db.ds, new DataSourceTransactionManager(db.ds), refresh, holder, LEASE, db.clock);
++  }
++
++  String holder() {
++    return db.jdbc.sql("SELECT holder FROM scheduler_lock WHERE lock_name = ?").param(DeltaScheduler.LOCK)
++        .query(String.class).single();
++  }
++
++  OffsetDateTime leaseUntil() {
++    return db.jdbc.sql("SELECT lease_until FROM scheduler_lock WHERE lock_name = ?").param(DeltaScheduler.LOCK)
++        .query(OffsetDateTime.class).single();
++  }
++
++  @Test
++  void onlyOneOfTwoSchedulersSubmitsAndTheHolderRenews() {
++    when(refresh.refresh(anyLong(), isNull(), eq(Set.of()), eq("scheduler"))).thenReturn(List.of(7L, 8L));
++    DeltaScheduler a = scheduler("A");
++    DeltaScheduler b = scheduler("B");
++    long run = -db.clock.instant().getEpochSecond();
++
++    assertThat(a.tick()).isEqualTo(2);
++    assertThat(b.tick()).isZero();
++    verify(refresh, times(1)).refresh(run, null, Set.of(), "scheduler");
++    assertThat(holder()).isEqualTo("A");
++    assertThat(leaseUntil().toInstant()).isEqualTo(db.clock.instant().plus(LEASE));
++
++    db.clock.advance(Duration.ofMinutes(5));
++    assertThat(a.tick()).isEqualTo(2);
++    assertThat(b.tick()).isZero();
++    assertThat(holder()).isEqualTo("A");
++    assertThat(leaseUntil().toInstant()).isEqualTo(db.clock.instant().plus(LEASE));
++  }
++
++  @Test
++  void anotherSchedulerTakesOverExactlyWhenTheLeaseExpires() {
++    DeltaScheduler a = scheduler("A");
++    DeltaScheduler b = scheduler("B");
++    assertThat(a.acquire()).isTrue();
++
++    db.clock.advance(LEASE.minusNanos(1_000));
++    assertThat(b.acquire()).isFalse();
++    db.clock.advance(Duration.ofNanos(1_000));
++    assertThat(b.acquire()).isTrue();
++    assertThat(holder()).isEqualTo("B");
++    assertThat(a.acquire()).isFalse();
++  }
++
++  @Test
++  void missedTicksAreNotReplayed() {
++    when(refresh.refresh(anyLong(), isNull(), eq(Set.of()), eq("scheduler"))).thenReturn(List.of(1L));
++    DeltaScheduler a = scheduler("A");
++    Instant day1 = db.clock.instant();
++    a.tick();
++
++    db.clock.advance(Duration.ofDays(3)); // the node was down for three cron firings
++    verify(refresh, times(1)).refresh(anyLong(), isNull(), eq(Set.of()), eq("scheduler"));
++    a.tick();
++
++    verify(refresh, times(2)).refresh(anyLong(), isNull(), eq(Set.of()), eq("scheduler"));
++    verify(refresh).refresh(-day1.getEpochSecond(), null, Set.of(), "scheduler");
++    verify(refresh).refresh(-day1.plus(Duration.ofDays(3)).getEpochSecond(), null, Set.of(), "scheduler");
++  }
++
++  @Test
++  void concurrentSchedulersNeverBothAcquire() throws Exception {
++    int n = 8;
++    ExecutorService pool = Executors.newFixedThreadPool(n);
++    try {
++      for (int round = 0; round < 5; round++) {
++        db.jdbc.sql("DELETE FROM scheduler_lock").update();
++        CountDownLatch go = new CountDownLatch(1);
++        List<Future<Boolean>> results = new ArrayList<>();
++        for (int i = 0; i < n; i++) {
++          DeltaScheduler s = scheduler("S" + i);
++          results.add(pool.submit(() -> {
++            go.await();
++            return s.acquire();
++          }));
++        }
++        go.countDown();
++        int winners = 0;
++        for (Future<Boolean> f : results) {
++          winners += f.get(30, TimeUnit.SECONDS) ? 1 : 0;
++        }
++        assertThat(winners).as("round " + round).isEqualTo(1);
++      }
++    } finally {
++      pool.shutdownNow();
++    }
++  }
++
++  @Test
++  void leaseMustBePositive() {
++    assertThatThrownBy(() -> new DeltaScheduler(db.ds, new DataSourceTransactionManager(db.ds), refresh, "A",
++        Duration.ZERO, db.clock)).isInstanceOf(IllegalArgumentException.class);
++    assertThat(new DeltaScheduler(db.ds, new DataSourceTransactionManager(db.ds), refresh, "A", Duration.ofMillis(1),
++        db.clock).acquire()).isTrue();
++  }
++}
+diff --git a/backend/smg-app/src/test/java/com/smg/orchestration/LogCapture.java b/backend/smg-app/src/test/java/com/smg/orchestration/LogCapture.java
+new file mode 100644
+index 0000000..6c82a2a
+--- /dev/null
++++ b/backend/smg-app/src/test/java/com/smg/orchestration/LogCapture.java
+@@ -0,0 +1,40 @@
++package com.smg.orchestration;
++
++import ch.qos.logback.classic.Level;
++import ch.qos.logback.classic.Logger;
++import ch.qos.logback.classic.spi.ILoggingEvent;
++import ch.qos.logback.classic.spi.IThrowableProxy;
++import ch.qos.logback.core.read.ListAppender;
++import java.util.stream.Collectors;
++import org.slf4j.LoggerFactory;
++
++/** Captures every log event (root at DEBUG) while open. */
++final class LogCapture implements AutoCloseable {
++  private final Logger root = (Logger) LoggerFactory.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME);
++  private final Level previous = root.getLevel();
++  private final ListAppender<ILoggingEvent> appender = new ListAppender<>();
++
++  LogCapture() {
++    appender.start();
++    root.addAppender(appender);
++    root.setLevel(Level.DEBUG);
++  }
++
++  /** Level, message and throwable chain of every captured event, one per line. */
++  String text() {
++    synchronized (appender) { // AppenderBase.doAppend locks the appender
++      return appender.list.stream().map(e -> e.getLevel() + " " + e.getFormattedMessage() + throwable(e.getThrowableProxy()))
++          .collect(Collectors.joining("\n"));
++    }
++  }
++
++  private static String throwable(IThrowableProxy t) {
++    return t == null ? "" : " | " + t.getClassName() + ": " + t.getMessage() + throwable(t.getCause());
++  }
++
++  @Override
++  public void close() {
++    root.detachAppender(appender);
++    root.setLevel(previous);
++  }
++}
+diff --git a/backend/smg-app/src/test/java/com/smg/orchestration/RefreshTest.java b/backend/smg-app/src/test/java/com/smg/orchestration/RefreshTest.java
+new file mode 100644
+index 0000000..17da205
+--- /dev/null
++++ b/backend/smg-app/src/test/java/com/smg/orchestration/RefreshTest.java
+@@ -0,0 +1,192 @@
++package com.smg.orchestration;
++
++import static org.assertj.core.api.Assertions.assertThat;
++import static org.assertj.core.api.Assertions.assertThatThrownBy;
++import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
++import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
++import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
++import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
++import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
++
++import com.smg.audit.AuditService;
++import com.smg.ingest.gitlab.GitLabCollector;
++import jakarta.servlet.http.Cookie;
++import java.time.Duration;
++import java.util.List;
++import java.util.Set;
++import java.util.UUID;
++import java.util.concurrent.atomic.AtomicLong;
++import javax.sql.DataSource;
++import org.junit.jupiter.api.Test;
++import org.springframework.beans.factory.annotation.Autowired;
++import org.springframework.boot.test.context.SpringBootTest;
++import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
++import org.springframework.http.MediaType;
++import org.springframework.jdbc.core.simple.JdbcClient;
++import org.springframework.test.context.ActiveProfiles;
++import org.springframework.test.web.servlet.MockMvc;
++import org.springframework.test.web.servlet.ResultActions;
++import org.springframework.test.web.servlet.request.RequestPostProcessor;
++
++/** PR-F013 targeted refresh (service and REST) and the throttle ops endpoint (PR-F044). */
++@SpringBootTest(classes = com.smg.app.SmgApplication.class)
++@AutoConfigureMockMvc
++@ActiveProfiles("test")
++class RefreshTest {
++  static final AtomicLong RUNS = new AtomicLong(5000);
++
++  @Autowired MockMvc mvc;
++  @Autowired JdbcClient jdbc;
++  @Autowired DataSource ds;
++  @Autowired GitLabCollector collector;
++  @Autowired AuditService audit;
++
++  final TestDb.MutableClock clock = new TestDb.MutableClock(java.time.Instant.parse("2026-03-01T10:00:10Z"));
++
++  RefreshService service() {
++    return new RefreshService(ds, collector, audit, clock);
++  }
++
++  long endpoint() {
++    String name = "ep-" + UUID.randomUUID();
++    jdbc.sql("INSERT INTO source_endpoint (kind, name, base_url) VALUES ('GITLAB', ?, ?)")
++        .params(name, "https://" + name + ".example").update();
++    return jdbc.sql("SELECT id FROM source_endpoint WHERE name = ?").param(name).query(Long.class).single();
++  }
++
++  long project(long endpoint, String status) {
++    jdbc.sql("INSERT INTO gitlab_project (endpoint_id, gitlab_project_id, path_with_namespace, status) "
++        + "VALUES (?, ?, ?, ?)").params(endpoint, RUNS.incrementAndGet(), "g/p" + RUNS.get(), status).update();
++    return jdbc.sql("SELECT id FROM gitlab_project WHERE endpoint_id = ? AND gitlab_project_id = ?")
++        .params(endpoint, RUNS.get()).query(Long.class).single();
++  }
++
++  long audits(long run, String outcome, String reason) {
++    return jdbc.sql("SELECT COUNT(*) FROM audit_event WHERE category = 'JOB_CONTROL' AND action = 'REFRESH' "
++        + "AND outcome = ? AND target_type = 'RUN' AND target_id = ? AND reason = ?")
++        .params(outcome, String.valueOf(run), reason).query(Long.class).single();
++  }
++
++  @Test
++  void refreshSubmitsOneDeltaTaskPerActiveProjectOfTheEndpointAndSharesWithinTheMinute() {
++    long ep = endpoint();
++    long p1 = project(ep, "ACTIVE");
++    long p2 = project(ep, "ACTIVE");
++    project(ep, "EXCLUDED");
++    long other = project(endpoint(), "ACTIVE");
++    long run = RUNS.incrementAndGet();
++    RefreshService service = service();
++
++    List<Long> tasks = service.refresh(run, ep, Set.of(), "ops");
++
++    assertThat(tasks).hasSize(2);
++    assertThat(jdbc.sql("SELECT task_type FROM analysis_task WHERE id IN (?, ?)").params(tasks.get(0), tasks.get(1))
++        .query(String.class).list()).containsOnly(GitLabCollector.TASK_TYPE);
++    assertThat(jdbc.sql("SELECT compatibility_fingerprint FROM analysis_task WHERE id IN (?, ?)")
++        .params(tasks.get(0), tasks.get(1)).query(String.class).list())
++        .allMatch(f -> f.endsWith(":all:" + clock.instant().getEpochSecond() / 60 * 60))
++        .anyMatch(f -> f.contains(":" + p1 + ":")).anyMatch(f -> f.contains(":" + p2 + ":"))
++        .noneMatch(f -> f.contains(":" + other + ":"));
++    assertThat(audits(run, "SUCCESS", "tasks=2")).isEqualTo(1);
++
++    clock.advance(Duration.ofSeconds(49));
++    assertThat(service.refresh(run + 1, ep, Set.of(), "ops")).as("same minute, shared tasks").isEqualTo(tasks);
++    clock.advance(Duration.ofSeconds(1));
++    List<Long> later = service.refresh(run + 2, ep, Set.of(), "ops");
++    assertThat(later).hasSize(2).doesNotContainAnyElementsOf(tasks);
++  }
++
++  @Test
++  void refreshCanTargetProjectsOrEverything() {
++    long ep = endpoint();
++    long p1 = project(ep, "ACTIVE");
++    project(ep, "ACTIVE");
++    RefreshService service = service();
++
++    assertThat(service.refresh(RUNS.incrementAndGet(), null, Set.of(p1), "ops")).hasSize(1);
++    assertThat(service.refresh(RUNS.incrementAndGet(), ep, Set.of(p1), "ops")).hasSize(1);
++    assertThat(service.refresh(RUNS.incrementAndGet(), null, Set.of(), "ops").size()).isGreaterThanOrEqualTo(2);
++    long empty = RUNS.incrementAndGet();
++    assertThat(service.refresh(empty, endpoint(), Set.of(), "ops")).isEmpty();
++    assertThat(audits(empty, "SUCCESS", "tasks=0")).isEqualTo(1);
++  }
++
++  @Test
++  void unknownInactiveOrForeignProjectsAreRejectedAndAudited() {
++    long ep = endpoint();
++    long excluded = project(ep, "EXCLUDED");
++    long foreign = project(endpoint(), "ACTIVE");
++    RefreshService service = service();
++    for (long bad : new long[] {excluded, foreign, 999_999_999L}) {
++      long run = RUNS.incrementAndGet();
++      Long endpointId = bad == foreign ? Long.valueOf(ep) : null;
++      assertThatThrownBy(() -> service.refresh(run, endpointId, Set.of(bad), "ops"))
++          .isInstanceOf(IllegalArgumentException.class);
++      assertThat(audits(run, "FAILURE", "unknown, inactive or out-of-scope project among [" + bad + "]")).isEqualTo(1);
++    }
++  }
++
++  static RequestPostProcessor runner() {
++    return user("runner").authorities(() -> "RUN_ASSESSMENT");
++  }
++
++  static RequestPostProcessor xsrf() {
++    return req -> {
++      req.setCookies(new Cookie("XSRF-TOKEN", "t"));
++      req.addHeader("X-XSRF-TOKEN", "t");
++      return req;
++    };
++  }
++
++  ResultActions refresh(String body, RequestPostProcessor who) throws Exception {
++    return mvc.perform(post("/api/v1/jobs/refresh").with(who).with(xsrf()).contentType(MediaType.APPLICATION_JSON)
++        .content(body));
++  }
++
++  @Test
++  void restRefreshReturnsTaskIdsAndIsAudited() throws Exception {
++    long ep = endpoint();
++    long p1 = project(ep, "ACTIVE");
++    long run = RUNS.incrementAndGet();
++
++    refresh("{\"runId\":" + run + ",\"endpointId\":" + ep + "}", runner()).andExpect(status().isOk())
++        .andExpect(jsonPath("$.taskIds.length()").value(1));
++    assertThat(audits(run, "SUCCESS", "tasks=1")).isEqualTo(1);
++    assertThat(jdbc.sql("SELECT COUNT(*) FROM audit_event WHERE action = 'REFRESH' AND actor_name = 'runner' "
++        + "AND target_id = ?").param(String.valueOf(run)).query(Long.class).single()).isEqualTo(1);
++
++    long run2 = RUNS.incrementAndGet();
++    refresh("{\"runId\":" + run2 + ",\"projectIds\":[" + p1 + "]}", runner()).andExpect(status().isOk())
++        .andExpect(jsonPath("$.taskIds.length()").value(1));
++  }
++
++  @Test
++  void restRejectsBadProjectsAndBadInput() throws Exception {
++    long run = RUNS.incrementAndGet();
++    refresh("{\"runId\":" + run + ",\"projectIds\":[999999999]}", runner()).andExpect(status().isBadRequest())
++        .andExpect(jsonPath("$.detail").value("unknown, inactive or out-of-scope project among [999999999]"));
++    assertThat(audits(run, "FAILURE", "unknown, inactive or out-of-scope project among [999999999]")).isEqualTo(1);
++    for (String body : new String[] {"{}", "{\"runId\":0}", "{\"runId\":1,\"endpointId\":0}",
++        "{\"runId\":1,\"projectIds\":[0]}", "nope"}) {
++      refresh(body, runner()).andExpect(status().isBadRequest());
++    }
++  }
++
++  @Test
++  void restRequiresRunAssessment() throws Exception {
++    refresh("{\"runId\":1}", user("viewer").authorities(() -> "CONTROL_JOBS")).andExpect(status().isForbidden());
++    mvc.perform(post("/api/v1/jobs/refresh").with(xsrf()).contentType(MediaType.APPLICATION_JSON).content("{\"runId\":1}"))
++        .andExpect(status().isUnauthorized());
++  }
++
++  @Test
++  void opsEndpointShowsThrottleStateForOperatorsOnly() throws Exception {
++    mvc.perform(get("/api/v1/ops/orchestration").with(user("ops").authorities(() -> "CONTROL_JOBS")))
++        .andExpect(status().isOk()).andExpect(jsonPath("$.throttled").isBoolean())
++        .andExpect(jsonPath("$.cpu").isNumber()).andExpect(jsonPath("$.heap").isNumber())
++        .andExpect(jsonPath("$.cpuMax").value(0.85)).andExpect(jsonPath("$.heapMax").value(0.85));
++    mvc.perform(get("/api/v1/ops/orchestration").with(user("v").authorities(() -> "VIEW_ASSESSMENTS")))
++        .andExpect(status().isForbidden());
++    mvc.perform(get("/api/v1/ops/orchestration")).andExpect(status().isUnauthorized());
++  }
++}
+diff --git a/backend/smg-app/src/test/java/com/smg/orchestration/SchedulingDisabledTest.java b/backend/smg-app/src/test/java/com/smg/orchestration/SchedulingDisabledTest.java
+new file mode 100644
+index 0000000..1876aea
+--- /dev/null
++++ b/backend/smg-app/src/test/java/com/smg/orchestration/SchedulingDisabledTest.java
+@@ -0,0 +1,27 @@
++package com.smg.orchestration;
++
++import static org.assertj.core.api.Assertions.assertThat;
++
++import org.junit.jupiter.api.Test;
++import org.springframework.beans.factory.annotation.Autowired;
++import org.springframework.boot.test.context.SpringBootTest;
++import org.springframework.context.ApplicationContext;
++import org.springframework.scheduling.annotation.ScheduledAnnotationBeanPostProcessor;
++import org.springframework.scheduling.config.CronTask;
++import org.springframework.scheduling.config.ScheduledTask;
++import org.springframework.test.context.ActiveProfiles;
++
++/** No cron configured (no approved default time, PRD §2.3): no delta schedule; test profile has no workers. */
++@SpringBootTest(classes = com.smg.app.SmgApplication.class)
++@ActiveProfiles("test")
++class SchedulingDisabledTest {
++  @Autowired ApplicationContext ctx;
++  @Autowired ScheduledAnnotationBeanPostProcessor scheduled;
++
++  @Test
++  void nothingIsScheduledAndNoWorkerPoolStartsByDefault() {
++    assertThat(scheduled.getScheduledTasks().stream().map(ScheduledTask::getTask)).noneMatch(CronTask.class::isInstance);
++    assertThat(ctx.getBeansOfType(TaskWorkers.class)).isEmpty();
++    assertThat(ctx.getBeansOfType(DeltaScheduler.class)).hasSize(1);
++  }
++}
+diff --git a/backend/smg-app/src/test/java/com/smg/orchestration/SchedulingWiringTest.java b/backend/smg-app/src/test/java/com/smg/orchestration/SchedulingWiringTest.java
+new file mode 100644
+index 0000000..927c5ef
+--- /dev/null
++++ b/backend/smg-app/src/test/java/com/smg/orchestration/SchedulingWiringTest.java
+@@ -0,0 +1,47 @@
++package com.smg.orchestration;
++
++import static org.assertj.core.api.Assertions.assertThat;
++
++import com.smg.ingest.gitlab.GitLabCollector;
++import java.util.List;
++import java.util.Map;
++import org.junit.jupiter.api.Test;
++import org.springframework.beans.factory.annotation.Autowired;
++import org.springframework.boot.test.context.SpringBootTest;
++import org.springframework.context.ApplicationContext;
++import org.springframework.jdbc.core.simple.JdbcClient;
++import org.springframework.scheduling.annotation.ScheduledAnnotationBeanPostProcessor;
++import org.springframework.scheduling.config.CronTask;
++import org.springframework.scheduling.config.ScheduledTask;
++import org.springframework.test.context.ActiveProfiles;
++
++/** Own database, workers and cron switched on: the real wiring end to end. */
++@SpringBootTest(classes = com.smg.app.SmgApplication.class, properties = {"smg.worker.enabled=true",
++    "smg.scheduler.delta-cron=0 0 3 * * *", "spring.datasource.url=jdbc:h2:mem:wiring;MODE=Oracle;DB_CLOSE_DELAY=-1"})
++@ActiveProfiles("test")
++class SchedulingWiringTest {
++  @Autowired ApplicationContext ctx;
++  @Autowired TaskEngine engine;
++  @Autowired JdbcClient jdbc;
++  @Autowired ScheduledAnnotationBeanPostProcessor scheduled;
++
++  @Test
++  void gitlabIsRegisteredAndWorkersRunAndTheCronIsOnlyActiveWhenConfigured() throws Exception {
++    Map<String, TaskHandler> handlers = ctx.getBeansOfType(TaskHandler.class);
++    assertThat(handlers.values()).extracting(TaskHandler::taskType).containsExactly(GitLabCollector.TASK_TYPE);
++    assertThat(ctx.getBean(TaskWorkers.class).isRunning()).isTrue();
++
++    long id = engine.create("wiring", "NO_SUCH_TYPE", 0, java.util.Set.of());
++    long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(60);
++    String state;
++    while (!(state = jdbc.sql("SELECT state FROM analysis_task WHERE id = ?").param(id).query(String.class).single())
++        .equals("FAILED_TERMINAL")) {
++      assertThat(System.nanoTime()).as("worker did not claim, state " + state).isLessThan(deadline);
++      Thread.sleep(50);
++    }
++
++    List<String> crons = scheduled.getScheduledTasks().stream().map(ScheduledTask::getTask)
++        .filter(CronTask.class::isInstance).map(t -> ((CronTask) t).getExpression()).toList();
++    assertThat(crons).containsExactly("0 0 3 * * *");
++  }
++}
+diff --git a/backend/smg-app/src/test/java/com/smg/orchestration/TaskWorkersTest.java b/backend/smg-app/src/test/java/com/smg/orchestration/TaskWorkersTest.java
+new file mode 100644
+index 0000000..8af7160
+--- /dev/null
++++ b/backend/smg-app/src/test/java/com/smg/orchestration/TaskWorkersTest.java
+@@ -0,0 +1,416 @@
++package com.smg.orchestration;
++
++import static org.assertj.core.api.Assertions.assertThat;
++import static org.assertj.core.api.Assertions.assertThatThrownBy;
++
++import java.time.Clock;
++import java.time.Duration;
++import java.util.List;
++import java.util.Optional;
++import java.util.Set;
++import java.util.concurrent.ConcurrentHashMap;
++import java.util.concurrent.CountDownLatch;
++import java.util.concurrent.ExecutorService;
++import java.util.concurrent.Executors;
++import java.util.concurrent.Future;
++import java.util.concurrent.TimeUnit;
++import java.util.concurrent.atomic.AtomicInteger;
++import java.util.concurrent.atomic.AtomicReference;
++import java.util.function.Consumer;
++import java.util.stream.Collectors;
++import org.junit.jupiter.api.AfterEach;
++import org.junit.jupiter.api.Test;
++import org.springframework.jdbc.datasource.DataSourceTransactionManager;
++
++/** Dispatcher routing, heartbeat, throttling, graceful shutdown (PR-F013, F044). Real threads, real H2, real clock. */
++class TaskWorkersTest {
++  static final Duration LEASE = Duration.ofMillis(600);
++  static final String WORKER_THREADS = "smg-worker-test-node-";
++  static final WorkerProperties PROPS = props(2, Duration.ofSeconds(5));
++
++  final TestDb db = new TestDb();
++  final TaskEngine engine = engine(db);
++  final AtomicReference<Throttle.Load> load = new AtomicReference<>(new Throttle.Load(0, 0));
++  final Throttle throttle = new Throttle(PROPS, load::get);
++  final ExecutorService bg = Executors.newCachedThreadPool();
++  TaskWorkers workers;
++
++  static WorkerProperties props(int n, Duration shutdown) {
++    return new WorkerProperties(n, LEASE, Duration.ofMillis(30), shutdown, 0.8, 0.8);
++  }
++
++  static TaskEngine engine(TestDb db) {
++    return new TaskEngine(db.ds, new DataSourceTransactionManager(db.ds), TestDb.PROPS, Clock.systemUTC());
++  }
++
++  @AfterEach
++  void cleanUp() {
++    if (workers != null) {
++      workers.stop();
++    }
++    bg.shutdownNow();
++    db.close();
++  }
++
++  /** Handler that records leases and runs {@code action}; default action completes the task. */
++  final class Fake implements TaskHandler {
++    final String type;
++    final List<Lease> seen = new java.util.concurrent.CopyOnWriteArrayList<>();
++    Consumer<Lease> action = Fake.this::complete;
++
++    Fake(String type) {
++      this.type = type;
++    }
++
++    @Override
++    public String taskType() {
++      return type;
++    }
++
++    @Override
++    public void run(Lease lease) {
++      seen.add(lease);
++      action.accept(lease);
++    }
++
++    void complete(Lease lease) {
++      engine.start(lease);
++      engine.beginValidation(lease);
++      engine.complete(lease, "{}");
++    }
++  }
++
++  TaskWorkers workers(Fake... handlers) {
++    workers = new TaskWorkers(engine, List.of(handlers), throttle, PROPS, "test-node");
++    return workers;
++  }
++
++  long task(String fingerprint, String type) {
++    return engine.create(fingerprint, type, 0, Set.of());
++  }
++
++  String lastError(long id) {
++    return db.jdbc.sql("SELECT last_error FROM analysis_task WHERE id = ?").param(id).query(String.class).single();
++  }
++
++  void await(java.util.function.BooleanSupplier condition) throws InterruptedException {
++    long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
++    while (!condition.getAsBoolean()) {
++      assertThat(System.nanoTime()).as("condition not met in time").isLessThan(deadline);
++      Thread.sleep(10);
++    }
++  }
++
++  static void block(CountDownLatch latch) {
++    try {
++      latch.await();
++    } catch (InterruptedException e) {
++      throw new IllegalStateException(e);
++    }
++  }
++
++  static Set<String> threads(String prefix) {
++    return Thread.getAllStackTraces().keySet().stream().filter(Thread::isAlive).map(Thread::getName)
++        .filter(n -> n.startsWith(prefix)).collect(Collectors.toSet());
++  }
++
++  @Test
++  void routesEachTaskToTheHandlerOfItsType() {
++    Fake a = new Fake("A");
++    Fake b = new Fake("B");
++    long ta = task("a", "A");
++    long tb = task("b", "B");
++    TaskWorkers w = workers(a, b);
++
++    assertThat(w.runOnce("w")).isTrue();
++    assertThat(w.runOnce("w")).isTrue();
++
++    assertThat(a.seen).extracting(Lease::taskId).containsExactly(ta);
++    assertThat(b.seen).extracting(Lease::taskId).containsExactly(tb);
++    assertThat(db.state(ta)).isEqualTo("SUCCEEDED");
++    assertThat(db.state(tb)).isEqualTo("SUCCEEDED");
++    assertThat(w.runOnce("w")).isFalse();
++  }
++
++  @Test
++  void unknownTaskTypeFailsTerminallyAndIsNotRetried() {
++    long id = task("m", "MYSTERY");
++    TaskWorkers w = workers(new Fake("A"));
++
++    assertThat(w.runOnce("w")).isTrue();
++
++    assertThat(db.state(id)).isEqualTo("FAILED_TERMINAL");
++    assertThat(lastError(id)).isEqualTo("no handler for task type MYSTERY");
++    assertThat(w.runOnce("w")).isFalse();
++    assertThat(db.jdbc.sql("SELECT attempt_count FROM analysis_task WHERE id = ?").param(id).query(Integer.class)
++        .single()).isEqualTo(1);
++  }
++
++  @Test
++  void duplicateHandlersForOneTypeAreRejected() {
++    assertThatThrownBy(() -> workers(new Fake("A"), new Fake("A"))).isInstanceOf(IllegalStateException.class)
++        .hasMessageContaining("A");
++  }
++
++  @Test
++  void escapedExceptionBecomesARetryableFailure() {
++    Fake a = new Fake("A");
++    a.action = l -> {
++      throw new IllegalStateException("boom");
++    };
++    long id = task("a", "A");
++
++    assertThat(workers(a).runOnce("w")).isTrue();
++
++    assertThat(db.state(id)).isEqualTo("RETRY_WAIT");
++    assertThat(lastError(id)).isEqualTo("java.lang.IllegalStateException: boom");
++  }
++
++  @Test
++  void handlerThatAlreadySettledTheTaskIsNotOverwritten() {
++    Fake a = new Fake("A");
++    a.action = l -> {
++      engine.fail(l, "own failure", false);
++      throw new IllegalStateException("late");
++    };
++    long id = task("a", "A");
++    try (LogCapture logs = new LogCapture()) {
++      assertThat(workers(a).runOnce("w")).isTrue();
++      assertThat(logs.text()).contains("WARN task " + id + " already settled or lease lost: "
++          + "java.lang.IllegalStateException: late");
++    }
++    assertThat(db.state(id)).isEqualTo("FAILED_TERMINAL");
++    assertThat(lastError(id)).isEqualTo("own failure");
++  }
++
++  @Test
++  void throttleEngagesAndReleases() {
++    Fake a = new Fake("A");
++    long id = task("a", "A");
++    TaskWorkers w = workers(a);
++
++    load.set(new Throttle.Load(0.9, 0));
++    assertThat(w.runOnce("w")).isFalse();
++    assertThat(db.state(id)).isEqualTo("READY");
++    load.set(new Throttle.Load(0, 0.9));
++    assertThat(w.runOnce("w")).isFalse();
++
++    load.set(new Throttle.Load(0.1, 0.1));
++    assertThat(w.runOnce("w")).isTrue();
++    assertThat(db.state(id)).isEqualTo("SUCCEEDED");
++  }
++
++  @Test
++  void invalidClaimArgumentsPropagate() {
++    TaskWorkers w = workers();
++    assertThatThrownBy(() -> w.runOnce(" ")).isInstanceOf(IllegalArgumentException.class);
++  }
++
++  @Test
++  void heartbeatKeepsTheLeaseAndStopsWithTheTask() throws Exception {
++    CountDownLatch started = new CountDownLatch(1);
++    CountDownLatch release = new CountDownLatch(1);
++    Fake a = new Fake("A");
++    a.action = l -> {
++      engine.start(l);
++      started.countDown();
++      block(release);
++      engine.beginValidation(l);
++      engine.complete(l, "{}");
++    };
++    long id = task("a", "A");
++    TaskWorkers w = workers(a);
++
++    try (LogCapture logs = new LogCapture()) {
++      Future<Boolean> run = bg.submit(() -> w.runOnce("w"));
++      assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
++      Thread.sleep(LEASE.toMillis() + 400); // longer than one lease: only heartbeats keep it
++      assertThat(engine.recoverExpiredLeases()).isZero();
++      assertThat(db.state(id)).isEqualTo("RUNNING");
++      release.countDown();
++      assertThat(run.get(5, TimeUnit.SECONDS)).isTrue();
++      Thread.sleep(LEASE.toMillis()); // a heartbeat still running on the finished task would log a failure
++      assertThat(logs.text()).doesNotContain("heartbeat");
++    }
++    assertThat(db.state(id)).isEqualTo("SUCCEEDED");
++    assertThat(threads("smg-heartbeat")).isNotEmpty();
++    assertThat(Thread.getAllStackTraces().keySet()).filteredOn(t -> t.getName().equals("smg-heartbeat"))
++        .allMatch(Thread::isDaemon);
++  }
++
++  @Test
++  void aFailingHeartbeatIsLoggedAndDoesNotKillTheTask() throws Exception {
++    Fake a = new Fake("A");
++    a.action = l -> {
++      engine.fail(l, "gone", false); // the lease is released, so the next heartbeat is rejected
++      try {
++        Thread.sleep(LEASE.toMillis());
++      } catch (InterruptedException e) {
++        throw new IllegalStateException(e);
++      }
++    };
++    long id = task("a", "A");
++    try (LogCapture logs = new LogCapture()) {
++      assertThat(workers(a).runOnce("w")).isTrue();
++      assertThat(logs.text()).contains("WARN heartbeat for task " + id + " failed | " + LeaseLostException.class.getName());
++    }
++    assertThat(db.state(id)).isEqualTo("FAILED_TERMINAL");
++  }
++
++  @Test
++  void workersDrainTheQueueOnNamedThreadsAndStartIsIdempotent() throws Exception {
++    Set<String> threadNames = ConcurrentHashMap.newKeySet();
++    Set<String> workerIds = ConcurrentHashMap.newKeySet();
++    Fake a = new Fake("A");
++    a.action = l -> {
++      threadNames.add(Thread.currentThread().getName());
++      workerIds.add(l.workerId());
++      a.complete(l);
++    };
++    for (int i = 0; i < 20; i++) {
++      task("a" + i, "A");
++    }
++    TaskWorkers w = workers(a);
++    assertThat(w.isRunning()).isFalse();
++
++    w.start();
++    w.start();
++
++    assertThat(w.isRunning()).isTrue();
++    await(() -> a.seen.size() == 20);
++    await(() -> threads(WORKER_THREADS).equals(Set.of("smg-worker-test-node-1", "smg-worker-test-node-2")));
++    assertThat(threadNames).isSubsetOf("smg-worker-test-node-1", "smg-worker-test-node-2");
++    assertThat(workerIds).isSubsetOf("test-node-w1", "test-node-w2");
++    w.stop();
++    assertThat(w.isRunning()).isFalse();
++    w.stop();
++    await(() -> threads(WORKER_THREADS).isEmpty());
++  }
++
++  @Test
++  void workersSurviveAClaimErrorAndBackOff() throws Exception {
++    AtomicInteger calls = new AtomicInteger();
++    TaskEngine flaky = new TaskEngine(db.ds, new DataSourceTransactionManager(db.ds), TestDb.PROPS, Clock.systemUTC()) {
++      @Override
++      public Optional<Lease> claimNext(String workerId, Duration leaseDuration) {
++        if (calls.getAndIncrement() == 0) {
++          throw new IllegalStateException("db down");
++        }
++        return super.claimNext(workerId, leaseDuration);
++      }
++    };
++    Fake a = new Fake("A");
++    long id = task("a", "A");
++    workers = new TaskWorkers(flaky, List.of(a), throttle, props(1, Duration.ofSeconds(5)), "test-node");
++    try (LogCapture logs = new LogCapture()) {
++      workers.start();
++      await(() -> db.state(id).equals("SUCCEEDED"));
++      assertThat(logs.text()).contains("ERROR worker test-node-w1 failed to claim; backing off | "
++          + "java.lang.IllegalStateException: db down");
++    }
++  }
++
++  @Test
++  void throttledWorkersClaimNothingUntilLoadRecovers() throws Exception {
++    Fake a = new Fake("A");
++    long id = task("a", "A");
++    load.set(new Throttle.Load(0.95, 0.95));
++    workers(a).start();
++
++    Thread.sleep(300);
++    assertThat(db.state(id)).isEqualTo("READY");
++    load.set(new Throttle.Load(0.1, 0.1));
++    await(() -> db.state(id).equals("SUCCEEDED"));
++  }
++
++  @Test
++  void shutdownStopsClaimingAndLetsTheInFlightTaskFinish() throws Exception {
++    CountDownLatch started = new CountDownLatch(1);
++    CountDownLatch release = new CountDownLatch(1);
++    Fake a = new Fake("A");
++    a.action = l -> {
++      started.countDown();
++      block(release);
++      a.complete(l);
++    };
++    long first = task("a", "A");
++    workers = new TaskWorkers(engine, List.of(a), throttle, props(1, Duration.ofSeconds(20)), "test-node");
++    workers.start();
++    assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
++    long second = task("b", "A");
++
++    Future<?> stopping = bg.submit((Runnable) workers::stop);
++    Thread.sleep(300);
++    assertThat(stopping.isDone()).as("stop waits for the in-flight task").isFalse();
++    assertThat(workers.isRunning()).isTrue();
++    release.countDown();
++    stopping.get(5, TimeUnit.SECONDS);
++
++    assertThat(db.state(first)).isEqualTo("SUCCEEDED");
++    Thread.sleep(150);
++    assertThat(db.state(second)).as("nothing claimed after stop").isEqualTo("READY");
++    assertThat(workers.isRunning()).isFalse();
++  }
++
++  @Test
++  void shutdownTimeoutInterruptsTheTaskAndLeavesItRetryable() throws Exception {
++    CountDownLatch started = new CountDownLatch(1);
++    Fake a = new Fake("A");
++    a.action = l -> {
++      engine.start(l);
++      started.countDown();
++      try {
++        new CountDownLatch(1).await();
++      } catch (InterruptedException e) {
++        throw new IllegalStateException("interrupted", e);
++      }
++    };
++    long id = task("a", "A");
++    workers = new TaskWorkers(engine, List.of(a), throttle, props(1, Duration.ofMillis(200)), "test-node");
++    workers.start();
++    assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
++
++    long t0 = System.nanoTime();
++    workers.stop();
++
++    assertThat(Duration.ofNanos(System.nanoTime() - t0)).isBetween(Duration.ofMillis(150), Duration.ofSeconds(10));
++    await(() -> db.state(id).equals("RETRY_WAIT"));
++    await(() -> threads(WORKER_THREADS).isEmpty());
++  }
++
++  @Test
++  void interruptedStopStillShutsTheWorkersDown() throws Exception {
++    workers(new Fake("A")).start();
++    Thread.currentThread().interrupt();
++    workers.stop();
++    assertThat(Thread.interrupted()).as("interrupt status is preserved").isTrue();
++    assertThat(workers.isRunning()).isFalse();
++  }
++
++  @Test
++  void interruptedIdleWorkersLeaveTheirLoop() throws Exception {
++    workers(new Fake("A")).start();
++    await(() -> threads(WORKER_THREADS).size() == 2);
++    Thread.getAllStackTraces().keySet().stream().filter(t -> t.getName().startsWith(WORKER_THREADS))
++        .forEach(Thread::interrupt);
++    Thread.sleep(200);
++    long id = task("a", "A");
++    Thread.sleep(300);
++    assertThat(db.state(id)).as("no worker loop is left to claim").isEqualTo("READY");
++    assertThat(workers.isRunning()).isTrue();
++  }
++
++  @Test
++  void restartAfterStopWorks() throws Exception {
++    Fake a = new Fake("A");
++    long first = task("a", "A");
++    TaskWorkers w = workers(a);
++    w.start();
++    await(() -> db.state(first).equals("SUCCEEDED"));
++    w.stop();
++    long second = task("b", "A");
++    w.start();
++    await(() -> db.state(second).equals("SUCCEEDED"));
++    assertThat(w.isRunning()).isTrue();
++  }
++}
+diff --git a/backend/smg-app/src/test/java/com/smg/orchestration/ThrottleTest.java b/backend/smg-app/src/test/java/com/smg/orchestration/ThrottleTest.java
+new file mode 100644
+index 0000000..54bc614
+--- /dev/null
++++ b/backend/smg-app/src/test/java/com/smg/orchestration/ThrottleTest.java
+@@ -0,0 +1,49 @@
++package com.smg.orchestration;
++
++import static org.assertj.core.api.Assertions.assertThat;
++
++import java.time.Duration;
++import java.util.concurrent.atomic.AtomicReference;
++import org.junit.jupiter.api.Test;
++
++/** PR-F044: throttle engages over either limit, releases when both readings recover, limits are inclusive. */
++class ThrottleTest {
++  static final WorkerProperties PROPS = new WorkerProperties(1, Duration.ofSeconds(1), Duration.ofSeconds(1),
++      Duration.ofSeconds(1), 0.8, 0.9);
++
++  final AtomicReference<Throttle.Load> load = new AtomicReference<>(new Throttle.Load(0.1, 0.1));
++  final Throttle throttle = new Throttle(PROPS, load::get);
++
++  @Test
++  void engagesOnEitherReadingAndReleasesOnRecovery() {
++    assertThat(throttle.check().throttled()).isFalse();
++    load.set(new Throttle.Load(0.81, 0.1));
++    assertThat(throttle.check().throttled()).isTrue();
++    load.set(new Throttle.Load(0.1, 0.91));
++    assertThat(throttle.check().throttled()).isTrue();
++    load.set(new Throttle.Load(0.95, 0.95));
++    assertThat(throttle.check().throttled()).isTrue();
++    load.set(new Throttle.Load(0.1, 0.1));
++    assertThat(throttle.check().throttled()).isFalse();
++  }
++
++  @Test
++  void limitsThemselvesAreNotOver() {
++    load.set(new Throttle.Load(0.8, 0.9));
++    assertThat(throttle.check().throttled()).isFalse();
++  }
++
++  @Test
++  void stateReportsReadingsAndLimits() {
++    load.set(new Throttle.Load(0.3, 0.4));
++    assertThat(throttle.check()).isEqualTo(new Throttle.State(false, 0.3, 0.4, 0.8, 0.9));
++  }
++
++  @Test
++  void realProbeReadsTheJvm() {
++    Throttle.Load sample = Throttle.sample();
++    assertThat(sample.cpu()).isBetween(0.0, 1.0);
++    assertThat(sample.heap()).isGreaterThan(0.0).isLessThanOrEqualTo(1.0);
++    assertThat(new Throttle(PROPS).check().heap()).isGreaterThan(0.0);
++  }
++}
+diff --git a/backend/smg-app/src/test/java/com/smg/orchestration/WorkerPropertiesTest.java b/backend/smg-app/src/test/java/com/smg/orchestration/WorkerPropertiesTest.java
+new file mode 100644
+index 0000000..cef5e5f
+--- /dev/null
++++ b/backend/smg-app/src/test/java/com/smg/orchestration/WorkerPropertiesTest.java
+@@ -0,0 +1,44 @@
++package com.smg.orchestration;
++
++import static org.assertj.core.api.Assertions.assertThat;
++import static org.assertj.core.api.Assertions.assertThatThrownBy;
++
++import java.time.Duration;
++import java.util.Map;
++import org.junit.jupiter.api.Test;
++import org.springframework.boot.context.properties.bind.Binder;
++import org.springframework.boot.context.properties.source.MapConfigurationPropertySource;
++
++class WorkerPropertiesTest {
++  static final Duration S1 = Duration.ofSeconds(1);
++
++  static WorkerProperties of(int workers, Duration lease, Duration idle, Duration shutdown, double cpu, double heap) {
++    return new WorkerProperties(workers, lease, idle, shutdown, cpu, heap);
++  }
++
++  @Test
++  void defaultsAreTwoWorkersAndEightyFivePercent() {
++    WorkerProperties p = new Binder(new MapConfigurationPropertySource(Map.of())).bindOrCreate("smg.worker",
++        WorkerProperties.class);
++    assertThat(p).isEqualTo(of(2, Duration.ofMinutes(2), Duration.ofSeconds(2), Duration.ofSeconds(30), 0.85, 0.85));
++  }
++
++  @Test
++  void acceptsBoundaryValues() {
++    assertThat(of(1, S1, S1, S1, 1, 1).workers()).isEqualTo(1);
++    assertThat(of(1, S1, S1, S1, Double.MIN_VALUE, Double.MIN_VALUE).cpuMax()).isPositive();
++  }
++
++  @Test
++  void rejectsInvalidValues() {
++    assertThatThrownBy(() -> of(0, S1, S1, S1, 1, 1)).isInstanceOf(IllegalArgumentException.class);
++    assertThatThrownBy(() -> of(1, Duration.ZERO, S1, S1, 1, 1)).isInstanceOf(IllegalArgumentException.class);
++    assertThatThrownBy(() -> of(1, S1, Duration.ZERO, S1, 1, 1)).isInstanceOf(IllegalArgumentException.class);
++    assertThatThrownBy(() -> of(1, S1, S1, Duration.ZERO, 1, 1)).isInstanceOf(IllegalArgumentException.class);
++    assertThatThrownBy(() -> of(1, S1, S1, S1, 0, 1)).isInstanceOf(IllegalArgumentException.class);
++    assertThatThrownBy(() -> of(1, S1, S1, S1, 1.01, 1)).isInstanceOf(IllegalArgumentException.class);
++    assertThatThrownBy(() -> of(1, S1, S1, S1, 1, 0)).isInstanceOf(IllegalArgumentException.class);
++    assertThatThrownBy(() -> of(1, S1, S1, S1, 1, 1.01)).isInstanceOf(IllegalArgumentException.class);
++    assertThatThrownBy(() -> of(1, S1, S1, S1, Double.NaN, 1)).isInstanceOf(IllegalArgumentException.class);
++  }
++}
