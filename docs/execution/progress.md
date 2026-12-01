@@ -18,3 +18,4 @@
 - 2026-12-01 | T08 | DONE | gate PASS b739057 (1072 mutants). T38 merged (gate pending). T10 claimed agent-a (critical path).
 - 2026-12-01 | T38 | DONE | gate PASS 10272f7 (1090 mutants). Note for R2: scope lists capped at 190 chars to fit audit.
 - 2026-12-01 | T10 | TESTING | merged. NEW: T39 pipeline user (blocks T11). Collection->attribution wiring folded into T11.
+- 2026-12-01 | T18 | DONE | gate PASS c240139 (1371). T16 merged (TESTING). Extraction wiring folded into T11. MigrationTest expected tables now in expected-tables.txt (one per line) — tell migration tasks to add a line there.
