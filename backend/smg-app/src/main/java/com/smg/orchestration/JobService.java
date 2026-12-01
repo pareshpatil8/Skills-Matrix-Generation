@@ -20,6 +20,7 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -75,6 +76,17 @@ public class JobService {
     } catch (DuplicateKeyException lostRace) {
       return tx.execute(s -> attachOrCreate(runId, spec));
     }
+  }
+
+  /**
+   * Same as {@link #submitOrAttach} for a run that already exists, but inside the caller's transaction, so the
+   * subscription commits or rolls back with the caller's change.
+   */
+  public Attachment attachInTransaction(long runId, TaskSpec spec) {
+    if (!TransactionSynchronizationManager.isActualTransactionActive()) {
+      throw new IllegalStateException("attachInTransaction must run in the caller's transaction");
+    }
+    return attachOrCreate(runId, spec);
   }
 
   public int pause(long runId, String actor) {

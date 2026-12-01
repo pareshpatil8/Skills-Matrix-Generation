@@ -1,6 +1,8 @@
 package com.smg.scoring;
 
 import com.zaxxer.hikari.HikariDataSource;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
 import org.flywaydb.core.Flyway;
@@ -25,6 +27,9 @@ final class ScoringDb implements AutoCloseable {
       + "\"minVerifiedShare\":0.5,\"strongValue\":1.8}";
   static final String WEIGHTS = "{\"RESILIENCE_SECURITY\":0.25,\"VERIFICATION\":0.25,\"IMPLEMENTATION_DEPTH\":0.25,"
       + "\"BREADTH\":0.25}";
+
+  /** Event time of every source() version: 31 days before ScoringTaskTest.T1. */
+  static final OffsetDateTime EVENT_TIME = OffsetDateTime.of(2025, 12, 1, 0, 0, 0, 0, ZoneOffset.UTC);
 
   final HikariDataSource ds = new HikariDataSource();
   final DataSourceTransactionManager txm;
@@ -69,9 +74,15 @@ final class ScoringDb implements AutoCloseable {
     insert("INSERT INTO competency_indicator (competency_id, code, name) VALUES (?, 'X', 'X')", competencyD);
   }
 
+  /** Equal ECI weights; caps: attribution < 0.7 -> 50, sources < 2 -> 60, older than 730 days -> 40. */
+  static final String ECI = "{\"weights\":{\"EVIDENCE_COVERAGE\":1,\"ATTRIBUTION_RELIABILITY\":1,"
+      + "\"INDEPENDENT_CORROBORATION\":1,\"RECENCY\":1,\"VALIDATION_QUALITY\":1},\"minVerifiedShare\":0.5,"
+      + "\"minAttribution\":0.7,\"attributionCap\":50,\"minSources\":2,\"targetSources\":3,\"corroborationCap\":60,"
+      + "\"horizonDays\":1000,\"staleDays\":730,\"recencyCap\":40}";
+
   static String params(String rules, String gate, String weights) {
     return "{\"experimental\":true,\"mapping\":" + rules + ",\"sufficiency\":{\"*\":" + gate + "},\"weights\":{\"*\":"
-        + weights + "},\"partialFactor\":0.5,\"decay\":0.5,\"pointsPerUnit\":2.5}";
+        + weights + "},\"partialFactor\":0.5,\"decay\":0.5,\"pointsPerUnit\":2.5,\"eci\":{\"*\":" + ECI + "}}";
   }
 
   long methodology(String name, String params) {
@@ -94,8 +105,8 @@ final class ScoringDb implements AutoCloseable {
     long batch = insert("INSERT INTO collection_batch (cursor_id, object_count, started_at, finished_at) "
         + "VALUES (?, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)", cursor);
     return insert("INSERT INTO source_object_version (source_object_id, revision, content_fingerprint, event_time, "
-        + "updated_time, batch_id, payload_json, diff_complete) VALUES (?, 1, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, "
-        + "?, '{}', 1)", object, String.format("%064d", n), batch);
+        + "updated_time, batch_id, payload_json, diff_complete) VALUES (?, 1, ?, ?, CURRENT_TIMESTAMP, ?, '{}', 1)",
+        object, String.format("%064d", n), EVENT_TIME, batch);
   }
 
   /** Accepted observation: attribution to {@code developer} and one validation with {@code outcome}. */
@@ -120,6 +131,10 @@ final class ScoringDb implements AutoCloseable {
   void validate(long observation, String outcome) {
     insert("INSERT INTO claim_validation (observation_id, outcome, reason_codes_json, validator_version) "
         + "VALUES (?, ?, '[]', 'v1')", observation, outcome);
+  }
+
+  long user(String username) {
+    return insert("INSERT INTO app_user (username, display_name, password_hash) VALUES (?, ?, 'x')", username, username);
   }
 
   long count(String table) {

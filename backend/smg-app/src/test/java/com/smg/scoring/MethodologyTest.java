@@ -32,7 +32,24 @@ class MethodologyTest {
       "\"dimension\":\"VERIFICATION\"=>\"dimension\":\"STYLE\"",
       "\"decay\":0.5=>\"decay\":0.5,\"x\":1",
       "\"decay\":0.5,=>",
-      "\"experimental\":true=>\"experimental\":null"})
+      "\"experimental\":true=>\"experimental\":null",
+      "\"eci\":{\"*\":=>\"eci\":{\"J\":",
+      "\"EVIDENCE_COVERAGE\":1=>\"EVIDENCE_COVERAGE\":-1",
+      "\"EVIDENCE_COVERAGE\":1=>\"STYLE\":1",
+      "\"minVerifiedShare\":0.5,\"minAttribution\"=>\"minVerifiedShare\":-0.1,\"minAttribution\"",
+      "\"minVerifiedShare\":0.5,\"minAttribution\"=>\"minVerifiedShare\":1.1,\"minAttribution\"",
+      "\"minAttribution\":0.7,\"attributionCap\"=>\"minAttribution\":-0.1,\"attributionCap\"",
+      "\"minAttribution\":0.7,\"attributionCap\"=>\"minAttribution\":1.1,\"attributionCap\"",
+      "\"attributionCap\":50=>\"attributionCap\":-1",
+      "\"attributionCap\":50=>\"attributionCap\":100.1",
+      "\"corroborationCap\":60=>\"corroborationCap\":-1",
+      "\"corroborationCap\":60=>\"corroborationCap\":100.1",
+      "\"recencyCap\":40=>\"recencyCap\":-1",
+      "\"recencyCap\":40=>\"recencyCap\":100.1",
+      "\"minSources\":2,\"targetSources\":3=>\"minSources\":0,\"targetSources\":3",
+      "\"targetSources\":3=>\"targetSources\":0",
+      "\"horizonDays\":1000=>\"horizonDays\":0",
+      "\"staleDays\":730=>\"staleDays\":0"})
   void invalidParamsAreRejected(String edit) {
     String[] e = edit.split("=>", -1);
     assertThat(BASE).contains(e[0]);
@@ -41,7 +58,13 @@ class MethodologyTest {
 
   @ParameterizedTest
   @ValueSource(strings = {"\"BREADTH\":0.25=>\"BREADTH\":0", "\"partialFactor\":0.5=>\"partialFactor\":0",
-      "\"partialFactor\":0.5=>\"partialFactor\":1", "\"decay\":0.5=>\"decay\":0"})
+      "\"partialFactor\":0.5=>\"partialFactor\":1", "\"decay\":0.5=>\"decay\":0",
+      "\"minVerifiedShare\":0.5,\"minAttribution\"=>\"minVerifiedShare\":0,\"minAttribution\"",
+      "\"minVerifiedShare\":0.5,\"minAttribution\"=>\"minVerifiedShare\":1,\"minAttribution\"",
+      "\"attributionCap\":50=>\"attributionCap\":0", "\"attributionCap\":50=>\"attributionCap\":100",
+      "\"minSources\":2,\"targetSources\":3=>\"minSources\":1,\"targetSources\":1",
+      "\"horizonDays\":1000=>\"horizonDays\":1", "\"staleDays\":730=>\"staleDays\":1",
+      "\"RECENCY\":1=>\"RECENCY\":0"})
   void boundaryParamsAreAccepted(String edit) {
     String[] e = edit.split("=>", -1);
     assertThat(Params.parse(BASE.replace(e[0], e[1])).experimental()).isTrue();
@@ -51,11 +74,27 @@ class MethodologyTest {
   void gateAndWeightsAreTechnologySpecificWithADefault() {
     Params p = Params.parse(BASE.replace("\"sufficiency\":{", "\"sufficiency\":{\"SQL\":"
         + ScoringDb.GATE.replace("\"minSources\":2", "\"minSources\":1") + ",")
-        .replace("\"weights\":{", "\"weights\":{\"SQL\":{\"QUALITY\":1},"));
+        .replace("\"weights\":{\"*\":", "\"weights\":{\"SQL\":{\"QUALITY\":1},\"*\":"));
     assertThat(p.gate("SQL").minSources()).isOne();
     assertThat(p.gate("JAVA").minSources()).isEqualTo(2);
     assertThat(p.weights("SQL")).containsOnlyKeys(Dimension.QUALITY);
     assertThat(p.weights("JAVA")).hasSize(4);
+  }
+
+  @Test
+  void eciPolicyIsTechnologySpecificWithADefault() {
+    Params p = Params.parse(BASE.replace("\"eci\":{", "\"eci\":{\"SQL\":" + ScoringDb.ECI.replace("\"staleDays\":730",
+        "\"staleDays\":9") + ","));
+    assertThat(p.eci("SQL").staleDays()).isEqualTo(9);
+    assertThat(p.eci("JAVA").staleDays()).isEqualTo(730);
+  }
+
+  @Test
+  void allWeightsZeroIsRejected() {
+    String zero = BASE.replace(ScoringDb.ECI, ScoringDb.ECI.replaceFirst("\\{\"EVIDENCE_COVERAGE\".*?}",
+        "{\"RECENCY\":0}"));
+    assertThat(zero).isNotEqualTo(BASE);
+    assertThatThrownBy(() -> Params.parse(zero)).isInstanceOf(JacksonException.class);
   }
 
   @Test
@@ -74,6 +113,7 @@ class MethodologyTest {
           + "'Pilot methodology (EXPERIMENTAL)'").query(Long.class).single();
       Methodology m = Methodology.load(db.jdbc, id);
       assertThat(m.params().experimental()).isTrue();
+      assertThat(m.params().eci("*").weights()).hasSize(5);
       assertThat(m.mappingRuleVersion()).isEqualTo("pilot-map-1");
       assertThat(db.jdbc.sql("SELECT name FROM taxonomy_version WHERE id = ?").param(m.taxonomyVersionId())
           .query(String.class).single()).isEqualTo("Pilot taxonomy (EXPERIMENTAL)");

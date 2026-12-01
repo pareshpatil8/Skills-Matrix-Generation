@@ -76,6 +76,24 @@ class JobServiceTest {
 
   // ---- spec ------------------------------------------------------------------------------------------------
 
+  /** The attachment joins the caller's transaction: it commits or rolls back with it, and needs one. */
+  @Test
+  void attachInTransactionJoinsTheCallersTransaction() {
+    submit(1, "seed");
+    TransactionTemplate tx = new TransactionTemplate(new DataSourceTransactionManager(db.ds));
+    tx.executeWithoutResult(s -> {
+      jobs.attachInTransaction(1, spec("rolled-back"));
+      s.setRollbackOnly();
+    });
+    assertThat(count("SELECT COUNT(*) FROM analysis_task WHERE compatibility_fingerprint = 'rolled-back'")).isZero();
+    JobService.Attachment a = tx.execute(s -> jobs.attachInTransaction(1, spec("kept")));
+    assertThat(a.created()).isTrue();
+    assertThat(count("SELECT COUNT(*) FROM task_subscriber s JOIN analysis_task t ON t.id = s.task_id "
+        + "WHERE s.run_id = 1 AND t.compatibility_fingerprint = 'kept' AND t.id = " + a.taskId())).isOne();
+    assertThatThrownBy(() -> jobs.attachInTransaction(1, spec("no-tx"))).isInstanceOf(IllegalStateException.class);
+    assertThat(count("SELECT COUNT(*) FROM analysis_task WHERE compatibility_fingerprint = 'no-tx'")).isZero();
+  }
+
   @Test
   void specValidatesAndCopiesDependencies() {
     assertThatThrownBy(() -> new TaskSpec(" ", "fp", 0, Set.of())).isInstanceOf(IllegalArgumentException.class);

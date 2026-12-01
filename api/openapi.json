@@ -1330,6 +1330,87 @@
         }
       }
     },
+    "/api/v1/methodologies/{id}/submit" : {
+      "post" : {
+        "tags" : [ "scoring-controller" ],
+        "operationId" : "submit",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/methodologies/{id}/reject" : {
+      "post" : {
+        "tags" : [ "scoring-controller" ],
+        "operationId" : "reject_1",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/Rejection"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/methodologies/{id}/approve" : {
+      "post" : {
+        "tags" : [ "scoring-controller" ],
+        "operationId" : "approve_1",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "object",
+                  "additionalProperties" : {
+                    "type" : "integer",
+                    "format" : "int32"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/jobs/runs/{runId}/retry" : {
       "post" : {
         "tags" : [ "job-controller" ],
@@ -1533,7 +1614,7 @@
     "/api/v1/identity/aliases/{id}/reject" : {
       "post" : {
         "tags" : [ "identity-controller" ],
-        "operationId" : "reject_1",
+        "operationId" : "reject_2",
         "parameters" : [ {
           "name" : "id",
           "in" : "path",
@@ -2081,6 +2162,33 @@
               "text/event-stream" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/SseEmitter"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/competency-results/{scoreId}/explanation" : {
+      "get" : {
+        "tags" : [ "scoring-controller" ],
+        "operationId" : "explanation",
+        "parameters" : [ {
+          "name" : "scoreId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Explanation"
                 }
               }
             }
@@ -2688,6 +2796,17 @@
         },
         "required" : [ "gitlabProjectRef", "sonarProjectKey" ]
       },
+      "Rejection" : {
+        "type" : "object",
+        "properties" : {
+          "rationale" : {
+            "type" : "string",
+            "maxLength" : 1000,
+            "minLength" : 0
+          }
+        },
+        "required" : [ "rationale" ]
+      },
       "Request" : {
         "type" : "object",
         "properties" : {
@@ -3150,6 +3269,126 @@
           "timeout" : {
             "type" : "integer",
             "format" : "int64"
+          }
+        }
+      },
+      "EciRow" : {
+        "type" : "object",
+        "properties" : {
+          "dimension" : {
+            "type" : "string"
+          },
+          "observedValue" : {
+            "type" : "number"
+          },
+          "weight" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "capReason" : {
+            "type" : "string"
+          }
+        }
+      },
+      "EvidenceRef" : {
+        "type" : "object",
+        "properties" : {
+          "observationId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "projectRef" : {
+            "type" : "string"
+          },
+          "objectExternalId" : {
+            "type" : "string"
+          },
+          "revision" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "path" : {
+            "type" : "string"
+          },
+          "lineFrom" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "lineTo" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "Explanation" : {
+        "type" : "object",
+        "properties" : {
+          "scoreId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "developerId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "competency" : {
+            "type" : "string"
+          },
+          "scopeKey" : {
+            "type" : "string"
+          },
+          "asOf" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "evidenceState" : {
+            "type" : "string"
+          },
+          "proficiency" : {
+            "type" : "number"
+          },
+          "insufficientReason" : {
+            "type" : "string"
+          },
+          "proficiencyBreakdown" : {
+            "$ref" : "#/components/schemas/JsonNode"
+          },
+          "eci" : {
+            "type" : "number"
+          },
+          "eciBreakdown" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/EciRow"
+            }
+          },
+          "methodology" : {
+            "$ref" : "#/components/schemas/Method"
+          },
+          "evidence" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/EvidenceRef"
+            }
+          }
+        }
+      },
+      "JsonNode" : { },
+      "Method" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "experimental" : {
+            "type" : "boolean"
           }
         }
       },

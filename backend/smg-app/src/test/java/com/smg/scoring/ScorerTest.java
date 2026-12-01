@@ -17,7 +17,7 @@ class ScorerTest {
 
   static Contribution c(long id, String type, Dimension d, double value, long indicator, long source, boolean verified,
       double attribution) {
-    return new Contribution(id, type, d, value, indicator, source, verified, attribution);
+    return new Contribution(id, type, d, value, indicator, source, verified, attribution, ScoringTaskTest.T1);
   }
 
   static Params weights(String weights) {

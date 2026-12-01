@@ -5,6 +5,7 @@ import com.smg.scoring.Methodology.Gate;
 import com.smg.scoring.Methodology.Params;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumMap;
@@ -18,9 +19,9 @@ import tools.jackson.databind.node.ObjectNode;
 interface Scorer {
   JsonMapper JSON = JsonMapper.builder().build();
 
-  /** One mapped contribution: base value (rule weight x attribution), its source version and validation outcome. */
+  /** One mapped contribution: base value (rule weight x attribution), source version, event time and outcome. */
   record Contribution(long id, String claimType, Dimension dimension, double value, long indicatorId, long sourceId,
-      boolean verified, double attribution) {
+      boolean verified, double attribution, OffsetDateTime time) {
   }
 
   /** proficiency is null unless the gate was met; never 0 for missing evidence. */

@@ -10,8 +10,8 @@ import com.smg.scoring.Scorer.Contribution;
 import com.smg.scoring.Scorer.Result;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Clock;
 import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -19,6 +19,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.support.GeneratedKeyHolder;
+import org.springframework.jdbc.support.KeyHolder;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -37,7 +39,7 @@ public class ScoringTask implements TaskHandler {
   private static final JsonMapper JSON = JsonMapper.builder().build();
   // Scoring input (T19): latest validation VERIFIED/PARTIALLY_SUPPORTED, accepted attribution, not superseded.
   private static final String INPUT = "SELECT o.id, o.claim_type, o.facts_json, o.object_version_id, a.developer_id, "
-      + "a.confidence, v.outcome FROM technical_observation o "
+      + "a.confidence, v.outcome, sv.event_time FROM technical_observation o "
       + "JOIN observation_attribution a ON a.observation_id = o.id "
       + "JOIN claim_validation v ON v.id = (SELECT MAX(l.id) FROM claim_validation l WHERE l.observation_id = o.id) "
       + "JOIN source_object_version sv ON sv.id = o.object_version_id "
@@ -53,19 +55,21 @@ public class ScoringTask implements TaskHandler {
   }
 
   private record Row(long observationId, String claimType, String technology, long sourceId, long developerId,
-      double confidence, boolean verified) {
+      double confidence, boolean verified, OffsetDateTime time) {
   }
 
   private final JdbcClient jdbc;
   private final TransactionTemplate tx;
   private final TaskEngine engine;
   private final JobService jobs;
+  private final Clock clock;
 
-  ScoringTask(JdbcClient jdbc, PlatformTransactionManager txManager, TaskEngine engine, JobService jobs) {
+  ScoringTask(JdbcClient jdbc, PlatformTransactionManager txManager, TaskEngine engine, JobService jobs, Clock clock) {
     this.jdbc = jdbc;
     this.tx = new TransactionTemplate(txManager);
     this.engine = engine;
     this.jobs = jobs;
+    this.clock = clock;
   }
 
   /** Subscribes the run to its SCORE task for this methodology and scope. */
@@ -73,8 +77,16 @@ public class ScoringTask implements TaskHandler {
     if (!SCOPE.matcher(scopeKey).matches()) {
       throw new IllegalArgumentException("scope must be ORG or PROJECT:<id>");
     }
-    jobs.submitOrAttach(runId, new TaskSpec(TASK_TYPE, "score:" + runId + ":" + methodologyId + ":" + scopeKey, 0,
-        Set.of()));
+    jobs.submitOrAttach(runId, spec(runId, methodologyId, scopeKey));
+  }
+
+  /** Re-score enqueue for an existing run, in the caller's transaction (methodology activation). */
+  void enqueue(long runId, long methodologyId, String scopeKey) {
+    jobs.attachInTransaction(runId, spec(runId, methodologyId, scopeKey));
+  }
+
+  private static TaskSpec spec(long runId, long methodologyId, String scopeKey) {
+    return new TaskSpec(TASK_TYPE, "score:" + runId + ":" + methodologyId + ":" + scopeKey, 0, Set.of());
   }
 
   @Override
@@ -90,7 +102,7 @@ public class ScoringTask implements TaskHandler {
     engine.start(lease);
     engine.beginValidation(lease);
     tx.executeWithoutResult(s -> {
-      int[] counts = score(m, scope, OffsetDateTime.now(ZoneOffset.UTC));
+      int[] counts = score(m, scope, OffsetDateTime.now(clock));
       engine.complete(lease, "{\"scores\":" + counts[0] + ",\"insufficient\":" + counts[1] + "}");
     });
   }
@@ -108,7 +120,7 @@ public class ScoringTask implements TaskHandler {
     long project = scope.equals("ORG") ? 0 : Long.parseLong(scope.substring("PROJECT:".length()));
     List<Row> rows = jdbc.sql(INPUT).params(project, project).query((rs, n) -> new Row(rs.getLong(1),
         rs.getString(2), JSON.readTree(rs.getString(3)).path("technology").asString(), rs.getLong(4), rs.getLong(5),
-        rs.getDouble(6), rs.getString(7).equals("VERIFIED"))).list();
+        rs.getDouble(6), rs.getString(7).equals("VERIFIED"), rs.getObject(8, OffsetDateTime.class))).list();
     Map<Key, List<Contribution>> groups = new LinkedHashMap<>();
     Map<Key, String> technologies = new LinkedHashMap<>();
     for (Row r : rows) {
@@ -133,22 +145,32 @@ public class ScoringTask implements TaskHandler {
         Key k = new Key(r.developerId(), ind.competencyId());
         technologies.put(k, ind.technology());
         groups.computeIfAbsent(k, x -> new ArrayList<>()).add(new Contribution(id, r.claimType(), rule.dimension(),
-            value.doubleValue(), ind.id(), r.sourceId(), r.verified(), r.confidence()));
+            value.doubleValue(), ind.id(), r.sourceId(), r.verified(), r.confidence(), r.time()));
       }
     }
+    Map<String, Long> eciDimensions = new LinkedHashMap<>();
+    jdbc.sql("SELECT code, id FROM eci_dimension").query(rs -> {
+      eciDimensions.put(rs.getString(1), rs.getLong(2));
+    });
     int insufficient = 0;
     for (Map.Entry<Key, List<Contribution>> g : groups.entrySet()) {
       Key k = g.getKey();
-      Result res = Scorer.score(g.getValue(), perCompetency.get(k.competencyId()), technologies.get(k), m.params());
+      int total = perCompetency.get(k.competencyId());
+      Result res = Scorer.score(g.getValue(), total, technologies.get(k), m.params());
+      Eci.Result eci = Eci.score(g.getValue(), total, m.params().eci(technologies.get(k)), asOf);
       jdbc.sql("INSERT INTO sufficiency_result (scope_key, developer_id, competency_id, methodology_version_id, as_of, "
           + "met, explanation_json) VALUES (?, ?, ?, ?, ?, ?, ?)")
           .params(scope, k.developerId(), k.competencyId(), m.id(), asOf, res.met() ? 1 : 0, res.sufficiencyJson())
           .update();
+      KeyHolder scoreId = new GeneratedKeyHolder();
       jdbc.sql("INSERT INTO competency_score (developer_id, competency_id, scope_key, methodology_version_id, as_of, "
-          + "proficiency, evidence_state, explanation_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
-          .params(k.developerId(), k.competencyId(), scope, m.id(), asOf, res.proficiency(), res.state(),
+          + "proficiency, eci, evidence_state, explanation_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+          .params(k.developerId(), k.competencyId(), scope, m.id(), asOf, res.proficiency(), eci.eci(), res.state(),
               res.scoreJson())
-          .update();
+          .update(scoreId, "id");
+      eci.observed().forEach((d, v) -> jdbc.sql("INSERT INTO eci_breakdown (score_id, dimension_id, observed_value, "
+          + "cap_reason) VALUES (?, ?, ?, ?)").params(scoreId.getKey().longValue(), eciDimensions.get(d.name()),
+              BigDecimal.valueOf(v).setScale(4, RoundingMode.HALF_UP), eci.caps().get(d)).update());
       insufficient += res.met() ? 0 : 1;
     }
     return new int[] {groups.size(), insufficient};

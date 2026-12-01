@@ -28,11 +28,12 @@ import org.springframework.dao.DataIntegrityViolationException;
 class ScoringTaskTest {
   static final OffsetDateTime T1 = OffsetDateTime.of(2026, 1, 1, 0, 0, 0, 0, ZoneOffset.UTC);
   static final OffsetDateTime T2 = T1.plusDays(1);
+  static final Clock CLOCK = Clock.fixed(T1.toInstant(), ZoneOffset.UTC);
 
   final ScoringDb db = new ScoringDb();
   final TaskEngine engine = EngineFixture.engine(db.ds, Clock.systemUTC());
   final JobService jobs = new JobService(db.ds, db.txm, engine, mock(AuditService.class));
-  final ScoringTask task = new ScoringTask(db.jdbc, db.txm, engine, jobs);
+  final ScoringTask task = new ScoringTask(db.jdbc, db.txm, engine, jobs, CLOCK);
 
   @AfterEach
   void close() {
@@ -78,6 +79,52 @@ class ScoringTaskTest {
         .containsExactly("1.000", "1.000", ".800", ".800", "1.000");
     assertThat(db.jdbc.sql("SELECT explanation_json FROM competency_score WHERE proficiency IS NOT NULL")
         .query(String.class).single()).contains("\"experimental\":true", "\"dimensions\":");
+  }
+
+  List<String> ecis() {
+    return db.jdbc.sql("SELECT d.username || ' ' || c.code || ' ' || TO_CHAR(s.as_of, 'YYYY') || ' ' "
+        + "|| COALESCE(TO_CHAR(s.proficiency), 'NULL') || ' ' || TO_CHAR(s.eci) FROM competency_score s "
+        + "JOIN developer d ON d.id = s.developer_id JOIN competency c ON c.id = s.competency_id "
+        + "ORDER BY s.as_of, d.username, c.code").query(String.class).list();
+  }
+
+  /** ECI and its five-dimension breakdown are written with each score; the run stamps as_of from the clock. */
+  @Test
+  void eciAndItsBreakdownArePersistedWithEachScore() {
+    long m = db.methodology();
+    evidence();
+    task.submit(7, m, "ORG");
+    task.run(engine.claimNext("w", Duration.ofMinutes(5)).orElseThrow());
+    assertThat(db.jdbc.sql("SELECT DISTINCT as_of FROM competency_score").query(OffsetDateTime.class).single())
+        .isEqualTo(T1);
+    // Ann C: (1 + 1 + 2/3 + 0.969 + 1) / 5; the others have one source each and are capped at 60.
+    assertThat(ecis()).containsExactly("ann C 2026 3.75 92.71", "ann D 2026 NULL 60.00", "bob C 2026 NULL 60.00",
+        "bob D 2026 NULL 60.00");
+    assertThat(db.count("eci_breakdown")).isEqualTo(20);
+    assertThat(db.jdbc.sql("SELECT e.code || ' ' || TO_CHAR(b.observed_value) || ' ' || COALESCE(b.cap_reason, '-') "
+        + "FROM eci_breakdown b JOIN eci_dimension e ON e.id = b.dimension_id JOIN competency_score s "
+        + "ON s.id = b.score_id JOIN developer d ON d.id = s.developer_id WHERE d.username = 'bob' "
+        + "AND s.competency_id = ? ORDER BY e.id").param(db.competencyC).query(String.class).list())
+        .containsExactly("EVIDENCE_COVERAGE .5000 -", "ATTRIBUTION_RELIABILITY .8000 -",
+            "INDEPENDENT_CORROBORATION .3333 LIMITED_CORROBORATION", "RECENCY .9690 -", "VALIDATION_QUALITY 1.0000 -");
+  }
+
+  /** AT-11, FAT-12: years later the same evidence keeps its proficiency; only ECI (recency) drops. */
+  @Test
+  void agingLowersOnlyEciNeverProficiency() {
+    long m = db.methodology();
+    evidence();
+    Clock later = Clock.offset(CLOCK, Duration.ofDays(5 * 365));
+    ScoringTask agedTask = new ScoringTask(db.jdbc, db.txm, engine, jobs, later);
+    task.submit(7, m, "ORG");
+    task.run(engine.claimNext("w", Duration.ofMinutes(5)).orElseThrow());
+    agedTask.submit(8, m, "ORG");
+    agedTask.run(engine.claimNext("w", Duration.ofMinutes(5)).orElseThrow());
+    assertThat(ecis()).filteredOn(s -> s.startsWith("ann C")).containsExactly("ann C 2026 3.75 92.71",
+        "ann C 2030 3.75 40.00");
+    assertThat(db.jdbc.sql("SELECT b.cap_reason FROM eci_breakdown b JOIN competency_score s ON s.id = b.score_id "
+        + "WHERE s.as_of > ? AND s.competency_id = ? AND s.developer_id = ? AND b.cap_reason IS NOT NULL")
+        .params(T1, db.competencyC, db.ann).query(String.class).list()).containsExactly("STALE_EVIDENCE");
   }
 
   @Test
@@ -165,7 +212,7 @@ class ScoringTaskTest {
   void aFailureBeforeCommitLeavesNoScoringRows() {
     TaskEngine failing = spy(engine);
     doThrow(new IllegalStateException("boom")).when(failing).complete(any(), anyString());
-    ScoringTask t = new ScoringTask(db.jdbc, db.txm, failing, jobs);
+    ScoringTask t = new ScoringTask(db.jdbc, db.txm, failing, jobs, CLOCK);
     long m = db.methodology();
     evidence();
     t.submit(7, m, "ORG");
