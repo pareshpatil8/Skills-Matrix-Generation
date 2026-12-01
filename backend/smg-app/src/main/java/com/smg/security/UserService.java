@@ -1,6 +1,7 @@
 package com.smg.security;
 
 import static com.smg.audit.AuditService.Category.SECURITY;
+import static com.smg.audit.AuditService.Outcome.DENIED;
 import static com.smg.audit.AuditService.Outcome.SUCCESS;
 
 import com.smg.audit.AuditService;
@@ -105,20 +106,34 @@ class UserService implements UserDetailsService {
     return jdbc.sql("SELECT COUNT(*) FROM app_user").query(Long.class).single();
   }
 
-  void loginSucceeded(String username) {
-    jdbc.sql("UPDATE app_user SET failed_login_count = 0 WHERE username = ?")
-        .param(username).update();
+  /** Resets the counter; false when the account is no longer ACTIVE (locked or disabled since the status was read). */
+  boolean loginSucceeded(String username) {
+    return jdbc.sql("UPDATE app_user SET failed_login_count = 0 WHERE username = ? AND status = 'ACTIVE'")
+        .param(username).update() == 1;
   }
 
-  /** Counts a bad password for an active account; returns true when this attempt locked it. */
-  boolean loginFailed(String username) {
-    int rows = jdbc.sql("UPDATE app_user SET failed_login_count = failed_login_count + 1, "
-            + "status = CASE WHEN failed_login_count + 1 >= ? THEN 'LOCKED' ELSE status END, "
-            + "locked_until = CASE WHEN failed_login_count + 1 >= ? THEN ? ELSE locked_until END, "
-            + "updated_at = CURRENT_TIMESTAMP, row_version = row_version + 1 WHERE username = ? AND status = 'ACTIVE'")
-        .params(maxFailedLogins, maxFailedLogins, now().plus(lockoutDuration), username).update();
-    return rows == 1 && "LOCKED".equals(
-        jdbc.sql("SELECT status FROM app_user WHERE username = ?").param(username).query(String.class).single());
+  /** Counts a bad password for an active account under a row lock, so exactly one attempt locks it and is audited. */
+  @Transactional
+  void loginFailed(String username) {
+    jdbc.sql("SELECT failed_login_count FROM app_user WHERE username = ? AND status = 'ACTIVE' FOR UPDATE")
+        .param(username).query(Integer.class).optional().ifPresent(count -> {
+          boolean lock = count + 1 >= maxFailedLogins;
+          jdbc.sql("UPDATE app_user SET failed_login_count = ?, status = ?, locked_until = ?, "
+                  + "updated_at = CURRENT_TIMESTAMP, row_version = row_version + 1 WHERE username = ?")
+              .params(count + 1, lock ? "LOCKED" : "ACTIVE", lock ? now().plus(lockoutDuration) : null, username).update();
+          if (lock) {
+            audit.record(SECURITY, "ACCOUNT_LOCKED", SUCCESS, username, "USER", username, "too many failed logins");
+          }
+        });
+  }
+
+  /** Nobody changes their own roles or status (threat row 4). Not transactional: the audit row must survive the 403. */
+  void refuseSelf(long id, String actor) {
+    String name = username(id);
+    if (name.equals(actor)) {
+      audit.record(SECURITY, "SELF_CHANGE_DENIED", DENIED, actor, "USER", name, "own roles or status");
+      throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You cannot change your own roles or status");
+    }
   }
 
   List<UserView> list() {

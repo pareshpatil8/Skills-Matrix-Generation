@@ -21,6 +21,9 @@ public class CredentialService {
 
   private record Sealed(byte[] ciphertext, String keyId) {}
 
+  /** Placeholder until the row id (the AAD) is known; replaced in the same transaction. */
+  private static final byte[] PENDING = {0};
+
   private final JdbcClient jdbc;
   private final AuditService audit;
   private final SecretCipher cipher;
@@ -41,22 +44,26 @@ public class CredentialService {
     try {
       jdbc.sql("INSERT INTO credential_alias (alias, secret_ciphertext, key_id, created_by) "
               + "VALUES (?, ?, ?, (SELECT id FROM app_user WHERE username = ?))")
-          .params(alias, cipher.seal(secret), cipher.keyId(), actor).update();
+          .params(alias, PENDING, cipher.keyId(), actor).update();
     } catch (DuplicateKeyException e) {
       throw new ResponseStatusException(HttpStatus.CONFLICT, "Credential alias already exists");
     }
+    long id = jdbc.sql("SELECT id FROM credential_alias WHERE alias = ?").param(alias).query(Long.class).single();
+    jdbc.sql("UPDATE credential_alias SET secret_ciphertext = ? WHERE id = ?").params(cipher.seal(secret, id), id).update();
     audit.record(CONFIG, "CREDENTIAL_CREATED", SUCCESS, actor, "CREDENTIAL", alias, null);
-    return jdbc.sql("SELECT id FROM credential_alias WHERE alias = ?").param(alias).query(Long.class).single();
+    return id;
   }
 
+  /** Audited old to new for every changed field except the secret itself. */
   @Transactional
   void rotate(long id, String secret, String actor) {
-    int rows = jdbc.sql("UPDATE credential_alias SET secret_ciphertext = ?, key_id = ?, rotated_at = CURRENT_TIMESTAMP, "
-        + "row_version = row_version + 1 WHERE id = ?").params(cipher.seal(secret), cipher.keyId(), id).update();
-    if (rows == 0) {
-      throw notFound();
-    }
-    audit.record(CONFIG, "CREDENTIAL_ROTATED", SUCCESS, actor, "CREDENTIAL", alias(id), null);
+    record Old(String alias, String keyId) {}
+    Old old = jdbc.sql("SELECT alias, key_id FROM credential_alias WHERE id = ?").param(id).query(Old.class).optional()
+        .orElseThrow(CredentialService::notFound);
+    jdbc.sql("UPDATE credential_alias SET secret_ciphertext = ?, key_id = ?, rotated_at = CURRENT_TIMESTAMP, "
+        + "row_version = row_version + 1 WHERE id = ?").params(cipher.seal(secret, id), cipher.keyId(), id).update();
+    audit.record(CONFIG, "CREDENTIAL_ROTATED", SUCCESS, actor, "CREDENTIAL", old.alias(),
+        "secret replaced; keyId " + old.keyId() + " -> " + cipher.keyId());
   }
 
   /** Refuses while a source endpoint still uses the alias. */
@@ -75,7 +82,7 @@ public class CredentialService {
   public String secret(long id) {
     Sealed s = jdbc.sql("SELECT secret_ciphertext AS ciphertext, key_id FROM credential_alias WHERE id = ?").param(id)
         .query(Sealed.class).optional().orElseThrow(CredentialService::notFound);
-    return cipher.open(s.ciphertext(), s.keyId());
+    return cipher.open(s.ciphertext(), s.keyId(), id);
   }
 
   boolean exists(long id) {

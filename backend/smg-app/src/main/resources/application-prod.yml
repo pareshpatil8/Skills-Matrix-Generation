@@ -13,4 +13,6 @@ spring:
 smg.execution-domain.id: ${SMG_EXECUTION_DOMAIN_ID}
 # First start with an empty user table refuses to run without SMG_BOOTSTRAP_ADMIN_USERNAME/_PASSWORD.
 smg.bootstrap.admin.required: true
+# Egress allowlist for source endpoints (comma-separated hosts); empty refuses to start (R1 Sev2).
+smg.sources.allowed-hosts: ${SMG_SOURCES_ALLOWED_HOSTS}
 logging.structured.format.console: ecs

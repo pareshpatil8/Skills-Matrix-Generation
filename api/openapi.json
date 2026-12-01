@@ -733,6 +733,11 @@
             "type" : "integer",
             "format" : "int64"
           },
+          "secret" : {
+            "type" : "string",
+            "maxLength" : 2048,
+            "minLength" : 0
+          },
           "enabled" : {
             "type" : "boolean"
           }
@@ -821,6 +826,11 @@
           "credentialAliasId" : {
             "type" : "integer",
             "format" : "int64"
+          },
+          "secret" : {
+            "type" : "string",
+            "maxLength" : 2048,
+            "minLength" : 0
           },
           "enabled" : {
             "type" : "boolean"

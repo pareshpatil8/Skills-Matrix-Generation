@@ -27,33 +27,42 @@ class SecretCipherTest {
   @Test
   void roundTripWithLayoutNonceAndDefaultKeyId() {
     SecretCipher c = new SecretCipher(env("prod").withProperty("SMG_SECRET_KEY", key(32)));
-    byte[] a = c.seal("glpat-secret");
-    byte[] b = c.seal("glpat-secret");
+    byte[] a = c.seal("glpat-secret", 1);
+    byte[] b = c.seal("glpat-secret", 1);
     assertThat(c.keyId()).isEqualTo("k1");
     assertThat(a).hasSize(12 + "glpat-secret".length() + 16).isNotEqualTo(b);
     assertThat(new String(a, StandardCharsets.ISO_8859_1)).doesNotContain("glpat");
-    assertThat(c.open(a, "k1")).isEqualTo("glpat-secret");
-    assertThat(c.open(b, "k1")).isEqualTo("glpat-secret");
+    assertThat(c.open(a, "k1", 1)).isEqualTo("glpat-secret");
+    assertThat(c.open(b, "k1", 1)).isEqualTo("glpat-secret");
   }
 
   @Test
   void keyIdIsConfigurableAndMustMatchOnOpen() {
     SecretCipher c = new SecretCipher(env("prod").withProperty("SMG_SECRET_KEY", key(32)).withProperty("SMG_SECRET_KEY_ID", "k2"));
-    byte[] blob = c.seal("x");
+    byte[] blob = c.seal("x", 1);
     assertThat(c.keyId()).isEqualTo("k2");
-    assertThatThrownBy(() -> c.open(blob, "k1")).isInstanceOf(IllegalStateException.class)
+    assertThatThrownBy(() -> c.open(blob, "k1", 1)).isInstanceOf(IllegalStateException.class)
         .hasMessageContaining("'k1'").hasMessageContaining("'k2'");
   }
 
   @Test
   void tamperedOrForeignCiphertextIsRejectedWithoutDetails() {
     SecretCipher c = new SecretCipher(env("prod").withProperty("SMG_SECRET_KEY", key(32)));
-    byte[] blob = c.seal("x");
+    byte[] blob = c.seal("x", 1);
     blob[blob.length - 1] ^= 1;
-    assertThatThrownBy(() -> c.open(blob, "k1")).isInstanceOf(IllegalStateException.class)
+    assertThatThrownBy(() -> c.open(blob, "k1", 1)).isInstanceOf(IllegalStateException.class)
         .hasMessage("Secret could not be processed (wrong key or corrupted data)").hasNoCause();
     SecretCipher other = new SecretCipher(env("dev"));
-    assertThatThrownBy(() -> other.open(c.seal("x"), "k1")).isInstanceOf(IllegalStateException.class);
+    assertThatThrownBy(() -> other.open(c.seal("x", 1), "k1", 1)).isInstanceOf(IllegalStateException.class);
+  }
+
+  @Test
+  void ciphertextIsBoundToItsAliasId() {
+    SecretCipher c = new SecretCipher(env("prod").withProperty("SMG_SECRET_KEY", key(32)));
+    byte[] blob = c.seal("s", 7);
+    assertThat(c.open(blob, "k1", 7)).isEqualTo("s");
+    assertThatThrownBy(() -> c.open(blob, "k1", 8)).isInstanceOf(IllegalStateException.class)
+        .hasMessage("Secret could not be processed (wrong key or corrupted data)");
   }
 
   @Test
@@ -61,7 +70,7 @@ class SecretCipherTest {
     Path file = Files.writeString(dir.resolve("key"), key(32) + "\n");
     SecretCipher c = new SecretCipher(env("prod").withProperty("SMG_SECRET_KEY_FILE", file.toString()));
     SecretCipher inline = new SecretCipher(env("prod").withProperty("SMG_SECRET_KEY", key(32)));
-    assertThat(inline.open(c.seal("s"), "k1")).isEqualTo("s");
+    assertThat(inline.open(c.seal("s", 1), "k1", 1)).isEqualTo("s");
   }
 
   @Test
@@ -92,9 +101,9 @@ class SecretCipherTest {
     for (String profile : new String[] {"dev", "test"}) {
       SecretCipher a = new SecretCipher(env(profile));
       SecretCipher b = new SecretCipher(env(profile));
-      assertThat(a.open(a.seal("s"), "k1")).isEqualTo("s");
-      byte[] blob = a.seal("s");
-      assertThatThrownBy(() -> b.open(blob, "k1")).isInstanceOf(IllegalStateException.class);
+      assertThat(a.open(a.seal("s", 1), "k1", 1)).isEqualTo("s");
+      byte[] blob = a.seal("s", 1);
+      assertThatThrownBy(() -> b.open(blob, "k1", 1)).isInstanceOf(IllegalStateException.class);
     }
   }
 

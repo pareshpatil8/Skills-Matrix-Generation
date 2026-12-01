@@ -22,6 +22,8 @@ import org.springframework.stereotype.Component;
  * AES-256-GCM for credential secrets (threat row 8). Stored blob = nonce(12) || ciphertext || tag(16); the key id column
  * says which master key sealed it. Master key: SMG_SECRET_KEY (base64, 32 bytes) or SMG_SECRET_KEY_FILE; it is never stored or
  * logged. Only the dev and test profiles may start without one (ephemeral key, secrets die with the process).
+ * The GCM additional data is "credential_alias:&lt;id&gt;", so a blob copied to another alias row fails to open (R1 Sev4 #2).
+ * Blobs sealed before that change (no AAD) no longer open; none exist in production, so there is no data migration.
  */
 @Component
 class SecretCipher {
@@ -74,27 +76,28 @@ class SecretCipher {
     return keyId;
   }
 
-  byte[] seal(String secret) {
+  byte[] seal(String secret, long aliasId) {
     byte[] nonce = new byte[NONCE_BYTES];
     RANDOM.nextBytes(nonce);
-    byte[] ct = run(Cipher.ENCRYPT_MODE, nonce, secret.getBytes(StandardCharsets.UTF_8));
+    byte[] ct = run(Cipher.ENCRYPT_MODE, nonce, aliasId, secret.getBytes(StandardCharsets.UTF_8));
     return ByteBuffer.allocate(NONCE_BYTES + ct.length).put(nonce).put(ct).array();
   }
 
   /** A blob sealed under another key id is refused: master-key rotation is a re-seal runbook step (T29). */
-  String open(byte[] blob, String storedKeyId) {
+  String open(byte[] blob, String storedKeyId, long aliasId) {
     if (!keyId.equals(storedKeyId)) {
       throw new IllegalStateException("Secret was sealed with key '" + storedKeyId + "', active key is '" + keyId + "'");
     }
     byte[] nonce = Arrays.copyOfRange(blob, 0, NONCE_BYTES);
-    return new String(run(Cipher.DECRYPT_MODE, nonce, Arrays.copyOfRange(blob, NONCE_BYTES, blob.length)),
+    return new String(run(Cipher.DECRYPT_MODE, nonce, aliasId, Arrays.copyOfRange(blob, NONCE_BYTES, blob.length)),
         StandardCharsets.UTF_8);
   }
 
-  private byte[] run(int mode, byte[] nonce, byte[] input) {
+  private byte[] run(int mode, byte[] nonce, long aliasId, byte[] input) {
     try {
       Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
       cipher.init(mode, key, new GCMParameterSpec(128, nonce));
+      cipher.updateAAD(("credential_alias:" + aliasId).getBytes(StandardCharsets.UTF_8));
       return cipher.doFinal(input);
     } catch (GeneralSecurityException e) {
       throw new IllegalStateException("Secret could not be processed (wrong key or corrupted data)");

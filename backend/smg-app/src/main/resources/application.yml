@@ -8,6 +8,9 @@ spring:
   session.timeout: ${SMG_SESSION_TIMEOUT:30m}
 smg.security.max-failed-logins: ${SMG_MAX_FAILED_LOGINS:5}
 smg.security.lockout-duration: ${SMG_LOCKOUT_DURATION:PT15M}
+# Login attempts and anonymous 403s per client IP per minute (token bucket). Behind a reverse proxy set
+# server.forward-headers-strategy so the client IP, not the proxy's, is used.
+smg.security.client-rate-limit: ${SMG_CLIENT_RATE_LIMIT:30}
 management:
   endpoints.web.exposure.include: health,info
 springdoc:

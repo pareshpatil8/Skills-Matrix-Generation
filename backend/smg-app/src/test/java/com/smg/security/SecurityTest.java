@@ -469,28 +469,84 @@ class SecurityTest {
   }
 
   @Test
-  void lastActiveUserAdministratorCannotBeRemoved() throws Exception {
+  void lastActiveUserAdministratorCannotBeRemoved() throws Exception { // acted on by another principal: no self-change
     long admin = id("admin");
     // Only the bootstrap admin may hold MANAGE_USERS for this test; other test-created holders are disabled.
     jdbc.sql("UPDATE app_user SET status = 'DISABLED' WHERE username <> 'admin' AND id IN (SELECT ur.user_id FROM app_user_role ur "
         + "JOIN app_role r ON r.id = ur.role_id WHERE r.code = 'SECURITY_ADMIN')").update();
-    mvc.perform(put("/api/v1/users/" + admin + "/status").with(admin()).with(xsrf()).contentType(MediaType.APPLICATION_JSON)
+    mvc.perform(put("/api/v1/users/" + admin + "/status").with(otherAdmin()).with(xsrf()).contentType(MediaType.APPLICATION_JSON)
         .content("{\"status\":\"DISABLED\"}")).andExpect(status().isConflict())
         .andExpect(jsonPath("$.detail").value("The last active user administrator cannot be removed"));
-    mvc.perform(delete("/api/v1/users/" + admin + "/roles/SECURITY_ADMIN").with(admin()).with(xsrf()))
+    mvc.perform(delete("/api/v1/users/" + admin + "/roles/SECURITY_ADMIN").with(otherAdmin()).with(xsrf()))
         .andExpect(status().isConflict());
     assertThat(account("admin").status()).isEqualTo("ACTIVE");
     assertThat(users.list().stream().filter(u -> u.username().equals("admin")).findFirst().orElseThrow().roles()).contains("SECURITY_ADMIN");
 
     String second = newUser("SECURITY_ADMIN");
     jdbc.sql("UPDATE app_user SET status = 'LOCKED' WHERE username = ?").param(second).update();
-    mvc.perform(delete("/api/v1/users/" + admin + "/roles/SECURITY_ADMIN").with(admin()).with(xsrf()))
+    mvc.perform(delete("/api/v1/users/" + admin + "/roles/SECURITY_ADMIN").with(otherAdmin()).with(xsrf()))
         .andExpect(status().isConflict()); // a locked holder does not count
     jdbc.sql("UPDATE app_user SET status = 'ACTIVE' WHERE username = ?").param(second).update();
-    mvc.perform(delete("/api/v1/users/" + admin + "/roles/SECURITY_ADMIN").with(admin()).with(xsrf()))
+    mvc.perform(delete("/api/v1/users/" + admin + "/roles/SECURITY_ADMIN").with(otherAdmin()).with(xsrf()))
         .andExpect(status().isNoContent());
     mvc.perform(put("/api/v1/users/" + admin + "/roles/SECURITY_ADMIN").with(user(second).authorities(() -> "MANAGE_USERS"))
         .with(xsrf())).andExpect(status().isNoContent());
+  }
+
+  static UserRequestPostProcessor otherAdmin() {
+    return user("other-admin").authorities(() -> "MANAGE_USERS");
+  }
+
+  /** R1 Sev3 #2: changes to your own status or roles are refused (403) and audited; nothing changes. */
+  @Test
+  void nobodyChangesTheirOwnRolesOrStatus() throws Exception {
+    String self = newUser("SECURITY_ADMIN");
+    long id = id(self);
+    UserRequestPostProcessor me = user(self).authorities(() -> "MANAGE_USERS");
+    List<MockHttpServletRequestBuilder> changes = List.of(
+        put("/api/v1/users/" + id + "/status").contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"DISABLED\"}"),
+        post("/api/v1/users/" + id + "/unlock"),
+        put("/api/v1/users/" + id + "/roles/INTEGRATION_ADMIN"),
+        delete("/api/v1/users/" + id + "/roles/SECURITY_ADMIN"));
+    for (MockHttpServletRequestBuilder change : changes) {
+      mvc.perform(change.with(me).with(xsrf())).andExpect(status().isForbidden())
+          .andExpect(jsonPath("$.detail").value("You cannot change your own roles or status"));
+    }
+    assertThat(jdbc.sql("SELECT COUNT(*) FROM audit_event WHERE action = 'SELF_CHANGE_DENIED' AND actor_name = ? "
+        + "AND target_id = ? AND outcome = 'DENIED' AND reason = 'own roles or status'").params(self, self)
+        .query(Long.class).single()).isEqualTo(4);
+    assertThat(account(self).status()).isEqualTo("ACTIVE");
+    assertThat(users.list().stream().filter(u -> u.username().equals(self)).findFirst().orElseThrow().roles())
+        .containsExactly("SECURITY_ADMIN");
+    mvc.perform(put("/api/v1/users/0/status").with(me).with(xsrf()).contentType(MediaType.APPLICATION_JSON)
+        .content("{\"status\":\"ACTIVE\"}")).andExpect(status().isNotFound());
+  }
+
+  /** R1 Sev4 #4: parallel bad passwords lock the account once, count to the limit and audit ACCOUNT_LOCKED once. */
+  @Test
+  void parallelFailuresLockExactlyOnce() throws Exception {
+    String name = newUser();
+    java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(8);
+    try {
+      java.util.concurrent.CountDownLatch go = new java.util.concurrent.CountDownLatch(1);
+      List<java.util.concurrent.Future<?>> done = new ArrayList<>();
+      for (int i = 0; i < 8; i++) {
+        done.add(pool.submit(() -> {
+          go.await();
+          users.loginFailed(name);
+          return null;
+        }));
+      }
+      go.countDown();
+      for (java.util.concurrent.Future<?> f : done) {
+        f.get();
+      }
+    } finally {
+      pool.shutdownNow();
+    }
+    assertThat(account(name)).isEqualTo(new Account("LOCKED", 3));
+    assertThat(auditCount("ACCOUNT_LOCKED", name)).isEqualTo(1);
+    assertThat(jdbc.sql("SELECT locked_until FROM app_user WHERE username = ?").param(name).query(Object.class).single()).isNotNull();
   }
 
   // ---- bootstrap, password policy, log hygiene ---------------------------------------------------------------

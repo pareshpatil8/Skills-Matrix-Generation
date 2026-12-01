@@ -51,35 +51,45 @@ class AuthController {
   private final SecurityContextRepository contextRepository;
   private final UserService users;
   private final AuditService audit;
+  private final ClientThrottle throttle;
 
   AuthController(AuthenticationManager authManager, SessionAuthenticationStrategy sessionStrategy,
-      SecurityContextRepository contextRepository, UserService users, AuditService audit) {
+      SecurityContextRepository contextRepository, UserService users, AuditService audit, ClientThrottle throttle) {
     this.authManager = authManager;
     this.sessionStrategy = sessionStrategy;
     this.contextRepository = contextRepository;
     this.users = users;
     this.audit = audit;
+    this.throttle = throttle;
   }
 
-  /** Every failure (unknown user, bad password, locked, disabled) gets the same 401 body: no username enumeration. */
+  /**
+   * Every failure (unknown user, bad password, locked, disabled) gets the same 401 body: no username enumeration. The
+   * session is created only if the account is still ACTIVE after the password check (a parallel attempt may have locked it).
+   */
   @PostMapping("/login")
   @SecurityRequirements
   ResponseEntity<?> login(@Valid @RequestBody LoginRequest body, HttpServletRequest req, HttpServletResponse res) {
+    if (!throttle.allow(req)) {
+      return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+          .body(ProblemDetail.forStatusAndDetail(HttpStatus.TOO_MANY_REQUESTS, "Too many requests"));
+    }
     String username = body.username().toLowerCase(Locale.ROOT);
     Authentication auth;
     try {
       auth = authManager.authenticate(UsernamePasswordAuthenticationToken.unauthenticated(username, body.password()));
     } catch (BadCredentialsException e) {
       audit.record(SECURITY, "LOGIN", FAILURE, username, "USER", username, "bad credentials");
-      if (users.loginFailed(username)) {
-        audit.record(SECURITY, "ACCOUNT_LOCKED", SUCCESS, username, "USER", username, "too many failed logins");
-      }
+      users.loginFailed(username);
       return failed();
     } catch (AuthenticationException e) {
       audit.record(SECURITY, "LOGIN", FAILURE, username, "USER", username, e.getClass().getSimpleName());
       return failed();
     }
-    users.loginSucceeded(username);
+    if (!users.loginSucceeded(username)) {
+      audit.record(SECURITY, "LOGIN", FAILURE, username, "USER", username, "account not active");
+      return failed();
+    }
     SecurityContext context = SecurityContextHolder.createEmptyContext();
     context.setAuthentication(auth);
     sessionStrategy.onAuthentication(auth, req, res);

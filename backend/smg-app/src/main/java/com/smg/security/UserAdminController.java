@@ -54,24 +54,28 @@ class UserAdminController {
 
   @PutMapping("/{id}/status")
   ResponseEntity<Void> status(@PathVariable("id") long id, @Valid @RequestBody StatusChange body, Authentication auth) {
+    users.refuseSelf(id, auth.getName());
     users.setStatus(id, body.status().name(), auth.getName());
     return ResponseEntity.noContent().build();
   }
 
   @PostMapping("/{id}/unlock")
   ResponseEntity<Void> unlock(@PathVariable("id") long id, Authentication auth) {
+    users.refuseSelf(id, auth.getName());
     users.unlock(id, auth.getName());
     return ResponseEntity.noContent().build();
   }
 
   @PutMapping("/{id}/roles/{role}")
   ResponseEntity<Void> grant(@PathVariable("id") long id, @PathVariable("role") @Size(max = 64) String role, Authentication auth) {
+    users.refuseSelf(id, auth.getName());
     users.grant(id, role, auth.getName());
     return ResponseEntity.noContent().build();
   }
 
   @DeleteMapping("/{id}/roles/{role}")
   ResponseEntity<Void> revoke(@PathVariable("id") long id, @PathVariable("role") @Size(max = 64) String role, Authentication auth) {
+    users.refuseSelf(id, auth.getName());
     users.revoke(id, role, auth.getName());
     return ResponseEntity.noContent().build();
   }

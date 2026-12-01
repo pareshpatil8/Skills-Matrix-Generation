@@ -67,9 +67,14 @@ class SourceApiTest {
 
   long newSource(String name, String kind, String url, Long alias) throws Exception {
     String loc = manage(post("/api/v1/sources"), "{\"kind\":\"" + kind + "\",\"name\":\"" + name + "\",\"baseUrl\":\"" + url
-        + "\",\"credentialAliasId\":" + alias + ",\"enabled\":true}")
+        + "\",\"credentialAliasId\":" + alias + (alias == null ? "" : ",\"secret\":\"" + SECRET + "\"") + ",\"enabled\":true}")
         .andExpect(status().isCreated()).andReturn().getResponse().getHeader("Location");
     return Long.parseLong(loc.substring(loc.lastIndexOf('/') + 1));
+  }
+
+  java.util.List<String> reasons(String action, String target) {
+    return jdbc.sql("SELECT reason FROM audit_event WHERE action = ? AND target_id = ? ORDER BY id").params(action, target)
+        .query(String.class).list();
   }
 
   long audits(String action, String target) {
@@ -122,6 +127,7 @@ class SourceApiTest {
     assertThat(jdbc.sql("SELECT rotated_at FROM credential_alias WHERE id = ?").param(id).query(Object.class).single()).isNotNull();
     assertThat(jdbc.sql("SELECT row_version FROM credential_alias WHERE id = ?").param(id).query(Long.class).single()).isEqualTo(1);
     assertThat(audits("CREDENTIAL_ROTATED", alias)).isEqualTo(1);
+    assertThat(reasons("CREDENTIAL_ROTATED", alias)).containsExactly("secret replaced; keyId k1 -> k1");
     manage(put("/api/v1/credentials/" + id + "/secret"), "{\"secret\":\"\"}").andExpect(status().isBadRequest());
     manage(put("/api/v1/credentials/999999/secret"), "{\"secret\":\"x\"}").andExpect(status().isNotFound());
   }
@@ -144,6 +150,10 @@ class SourceApiTest {
   void requestBodiesNeverPrintTheSecret() {
     assertThat(new CredentialController.Create("a", SECRET).toString()).contains("a").doesNotContain(SECRET);
     assertThat(new CredentialController.Rotate(SECRET).toString()).contains("Rotate").doesNotContain(SECRET);
+    assertThat(new SourceController.Create(SourceService.Kind.GITLAB, "n", "https://u", 5L, SECRET, true).toString())
+        .isEqualTo("Create[kind=GITLAB, name=n, baseUrl=https://u, credentialAliasId=5, secret=[PROTECTED], enabled=true]");
+    assertThat(new SourceController.Update("n", "https://u", 5L, SECRET, false).toString())
+        .isEqualTo("Update[name=n, baseUrl=https://u, credentialAliasId=5, secret=[PROTECTED], enabled=false]");
   }
 
   @Test
@@ -181,31 +191,77 @@ class SourceApiTest {
         + "\"credentialAliasId\":null,\"enabled\":false}").andExpect(status().isNoContent());
     manage(get("/api/v1/sources/" + id)).andExpect(jsonPath("$.name").value(name + "-x"))
         .andExpect(jsonPath("$.enabled").value(false)).andExpect(jsonPath("$.credentialAliasId").doesNotExist());
-    assertThat(jdbc.sql("SELECT COUNT(*) FROM audit_event WHERE action = 'SOURCE_UPDATED' AND reason IS NULL AND target_id = ?")
-        .param(name + "-x").query(Long.class).single()).isEqualTo(1);
+    assertThat(reasons("SOURCE_UPDATED", name + "-x")).containsExactly("name " + name + " -> " + name + "-x",
+        "credentialAliasId " + cred + " -> null", "enabled true -> false");
+    manage(put("/api/v1/sources/" + id), "{\"name\":\"" + name + "-x\",\"baseUrl\":\"https://gitlab.example.com\","
+        + "\"enabled\":false}").andExpect(status().isNoContent());
+    assertThat(reasons("SOURCE_UPDATED", name + "-x")).hasSize(4).last().isNull();
 
     manage(delete("/api/v1/sources/" + id)).andExpect(status().isNoContent());
     assertThat(audits("SOURCE_DELETED", name + "-x")).isEqualTo(1);
     manage(get("/api/v1/sources/" + id)).andExpect(status().isNotFound());
   }
 
+  /** R1 Sev2: re-sending the alias id is not enough; the secret itself must come with the new URL. */
   @Test
-  void changingTheBaseUrlNeedsTheCredentialReconfirmedAndIsAuditedOldToNew() throws Exception {
+  void changingTheBaseUrlNeedsTheSecretAndIsAuditedOldToNew() throws Exception {
     long cred = newCredential(n("c"));
     String name = n("gl");
     String oldUrl = "https://old.example.com/" + n("p");
     long id = newSource(name, "GITLAB", oldUrl, cred);
     String newUrl = "https://evil.example.com/" + n("p");
-    manage(put("/api/v1/sources/" + id), "{\"name\":\"" + name + "\",\"baseUrl\":\"" + newUrl + "\",\"enabled\":true}")
+    String body = "{\"name\":\"" + name + "\",\"baseUrl\":\"" + newUrl + "\",\"enabled\":true%s}";
+    manage(put("/api/v1/sources/" + id), body.formatted("")).andExpect(status().isBadRequest());
+    manage(put("/api/v1/sources/" + id), body.formatted(",\"credentialAliasId\":null,\"secret\":\"s\""))
         .andExpect(status().isBadRequest());
-    manage(put("/api/v1/sources/" + id), "{\"name\":\"" + name + "\",\"baseUrl\":\"" + newUrl
-        + "\",\"credentialAliasId\":null,\"enabled\":true}").andExpect(status().isBadRequest());
+    manage(put("/api/v1/sources/" + id), body.formatted(",\"credentialAliasId\":" + cred))
+        .andExpect(status().isBadRequest()).andExpect(jsonPath("$.detail").value(
+            "Binding a credential alias to a base URL requires its secret"));
+    manage(put("/api/v1/sources/" + id), body.formatted(",\"credentialAliasId\":" + cred + ",\"secret\":\"  \""))
+        .andExpect(status().isBadRequest());
     manage(get("/api/v1/sources/" + id)).andExpect(jsonPath("$.baseUrl").value(oldUrl));
-    manage(put("/api/v1/sources/" + id), "{\"name\":\"" + name + "\",\"baseUrl\":\"" + newUrl + "\",\"credentialAliasId\":"
-        + cred + ",\"enabled\":true}").andExpect(status().isNoContent());
+    assertThat(credentials.secret(cred)).isEqualTo(SECRET);
+
+    manage(put("/api/v1/sources/" + id), body.formatted(",\"credentialAliasId\":" + cred + ",\"secret\":\"new-host-token\""))
+        .andExpect(status().isNoContent());
     manage(get("/api/v1/sources/" + id)).andExpect(jsonPath("$.baseUrl").value(newUrl));
-    assertThat(jdbc.sql("SELECT reason FROM audit_event WHERE action = 'SOURCE_UPDATED' AND target_id = ?").param(name)
-        .query(String.class).single()).isEqualTo("baseUrl " + oldUrl + " -> " + newUrl);
+    assertThat(credentials.secret(cred)).isEqualTo("new-host-token");
+    assertThat(reasons("SOURCE_UPDATED", name)).containsExactly("baseUrl " + oldUrl + " -> " + newUrl);
+    assertThat(jdbc.sql("SELECT COUNT(*) FROM audit_event WHERE reason LIKE '%new-host-token%'").query(Long.class).single()).isZero();
+  }
+
+  @Test
+  void bindingAnAliasNeedsItsSecretOnCreateAndOnAliasChange() throws Exception {
+    long a = newCredential(n("c"));
+    long b = newCredential(n("c"));
+    String create = "{\"kind\":\"GITLAB\",\"name\":\"%s\",\"baseUrl\":\"https://h.example.com/%s\",%s\"enabled\":true}";
+    manage(post("/api/v1/sources"), create.formatted(n("x"), n("p"), "\"credentialAliasId\":" + a + ","))
+        .andExpect(status().isBadRequest());
+    manage(post("/api/v1/sources"), create.formatted(n("x"), n("p"), "\"secret\":\"s\","))
+        .andExpect(status().isBadRequest()).andExpect(jsonPath("$.detail").value("A secret needs a credential alias"));
+    manage(post("/api/v1/sources"), create.formatted(n("x"), n("p"), "\"secret\":\"\","))
+        .andExpect(status().isCreated());
+
+    String name = n("gl");
+    String url = "https://h.example.com/" + n("p");
+    long id = newSource(name, "GITLAB", url, a);
+    String upd = "{\"name\":\"" + name + "\",\"baseUrl\":\"" + url + "\",\"credentialAliasId\":%s,\"enabled\":true}";
+    manage(put("/api/v1/sources/" + id), upd.formatted(b)).andExpect(status().isBadRequest());
+    manage(put("/api/v1/sources/" + id), upd.formatted(a)).andExpect(status().isNoContent()); // unchanged binding
+    assertThat(reasons("SOURCE_UPDATED", name)).containsExactly((String) null);
+    manage(put("/api/v1/sources/" + id), upd.formatted(b + ",\"secret\":\"b-token\"")).andExpect(status().isNoContent());
+    assertThat(credentials.secret(b)).isEqualTo("b-token");
+    assertThat(reasons("SOURCE_UPDATED", name)).last().isEqualTo("credentialAliasId " + a + " -> " + b);
+  }
+
+  @Test
+  void ciphertextCopiedToAnotherAliasDoesNotOpen() throws Exception {
+    long a = newCredential(n("c"));
+    long b = newCredential(n("c"));
+    jdbc.sql("UPDATE credential_alias SET secret_ciphertext = (SELECT secret_ciphertext FROM credential_alias WHERE id = ?) "
+        + "WHERE id = ?").params(a, b).update();
+    assertThat(credentials.secret(a)).isEqualTo(SECRET);
+    org.assertj.core.api.Assertions.assertThatThrownBy(() -> credentials.secret(b)).isInstanceOf(IllegalStateException.class);
   }
 
   @Test
@@ -215,7 +271,8 @@ class SourceApiTest {
     String url = "https://a.example.com/" + n("p");
     long id = newSource(name, "GITLAB", url, cred);
     long other = newSource(n("gl"), "GITLAB", "https://b.example.com/" + n("p"), cred);
-    String create = "{\"kind\":\"GITLAB\",\"name\":\"%s\",\"baseUrl\":\"%s\",\"credentialAliasId\":%s,\"enabled\":true}";
+    String create = "{\"kind\":\"GITLAB\",\"name\":\"%s\",\"baseUrl\":\"%s\",\"credentialAliasId\":%s,\"secret\":\"s\","
+        + "\"enabled\":true}";
     manage(post("/api/v1/sources"), create.formatted(name, "https://c.example.com/x", cred)).andExpect(status().isConflict());
     manage(post("/api/v1/sources"), create.formatted(n("x"), url, cred)).andExpect(status().isConflict());
     manage(post("/api/v1/sources"), create.formatted(n("x"), "https://c.example.com/y", 999999)).andExpect(status().isBadRequest());
@@ -226,7 +283,7 @@ class SourceApiTest {
     manage(post("/api/v1/sources"), create.formatted(n("x"), "https://c.example.com/" + "p".repeat(200), cred))
         .andExpect(status().isBadRequest());
 
-    String upd = "{\"name\":\"%s\",\"baseUrl\":\"%s\",\"credentialAliasId\":%s,\"enabled\":true}";
+    String upd = "{\"name\":\"%s\",\"baseUrl\":\"%s\",\"credentialAliasId\":%s,\"secret\":\"s\",\"enabled\":true}";
     manage(put("/api/v1/sources/" + other), upd.formatted(name, url, cred)).andExpect(status().isConflict());
     manage(put("/api/v1/sources/" + id), upd.formatted(name, url, 999999)).andExpect(status().isBadRequest());
     manage(put("/api/v1/sources/" + id), upd.formatted(name, "http://x", cred)).andExpect(status().isNoContent());
@@ -262,9 +319,9 @@ class SourceApiTest {
     try {
       String base = "http://127.0.0.1:" + stub.getAddress().getPort();
       long cred = newCredential(n("c"));
-      manage(put("/api/v1/credentials/" + cred + "/secret"), "{\"secret\":\"tok\"}").andExpect(status().isNoContent());
       String name = n("gl");
       long id = newSource(name, "GITLAB", base, cred);
+      manage(put("/api/v1/credentials/" + cred + "/secret"), "{\"secret\":\"tok\"}").andExpect(status().isNoContent());
       manage(post("/api/v1/sources/" + id + "/test")).andExpect(status().isOk()).andExpect(jsonPath("$.ok").value(true))
           .andExpect(jsonPath("$.version").value("18.1.1-ee")).andExpect(jsonPath("$.edition").value("EE"))
           .andExpect(jsonPath("$.capabilities[0]").value("version")).andExpect(jsonPath("$.error").doesNotExist())

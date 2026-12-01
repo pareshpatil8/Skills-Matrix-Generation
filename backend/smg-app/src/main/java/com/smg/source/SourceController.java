@@ -22,12 +22,26 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/v1/sources")
 class SourceController {
-  // URL max 190 so that "old -> new" always fits the 400-character audit reason.
+  // URL max 190 so that "old -> new" always fits the 400-character audit reason. The secret is write-only: it is
+  // re-encrypted into the alias and is required whenever an alias gets bound to a URL (threat row 22).
   record Create(@NotNull SourceService.Kind kind, @NotBlank @Size(max = 100) String name,
-      @NotBlank @Size(max = 190) String baseUrl, Long credentialAliasId, @NotNull Boolean enabled) {}
+      @NotBlank @Size(max = 190) String baseUrl, Long credentialAliasId, @Size(max = 2048) String secret,
+      @NotNull Boolean enabled) {
+    @Override
+    public String toString() { // request bodies are DEBUG-logged by Spring MVC
+      return "Create[kind=" + kind + ", name=" + name + ", baseUrl=" + baseUrl + ", credentialAliasId=" + credentialAliasId
+          + ", secret=[PROTECTED], enabled=" + enabled + "]";
+    }
+  }
 
   record Update(@NotBlank @Size(max = 100) String name, @NotBlank @Size(max = 190) String baseUrl,
-      Long credentialAliasId, @NotNull Boolean enabled) {}
+      Long credentialAliasId, @Size(max = 2048) String secret, @NotNull Boolean enabled) {
+    @Override
+    public String toString() {
+      return "Update[name=" + name + ", baseUrl=" + baseUrl + ", credentialAliasId=" + credentialAliasId
+          + ", secret=[PROTECTED], enabled=" + enabled + "]";
+    }
+  }
 
   private final SourceService sources;
 
@@ -50,15 +64,16 @@ class SourceController {
   @PostMapping
   @PreAuthorize("hasAuthority('MANAGE_SOURCES')")
   ResponseEntity<Void> create(@Valid @RequestBody Create body, Authentication auth) {
-    long id = sources.create(body.kind(), body.name(), body.baseUrl(), body.credentialAliasId(), body.enabled(),
-        auth.getName());
+    long id = sources.create(body.kind(), body.name(), body.baseUrl(), body.credentialAliasId(), body.secret(),
+        body.enabled(), auth.getName());
     return ResponseEntity.created(URI.create("/api/v1/sources/" + id)).build();
   }
 
   @PutMapping("/{id}")
   @PreAuthorize("hasAuthority('MANAGE_SOURCES')")
   ResponseEntity<Void> update(@PathVariable("id") long id, @Valid @RequestBody Update body, Authentication auth) {
-    sources.update(id, body.name(), body.baseUrl(), body.credentialAliasId(), body.enabled(), auth.getName());
+    sources.update(id, body.name(), body.baseUrl(), body.credentialAliasId(), body.secret(), body.enabled(),
+        auth.getName());
     return ResponseEntity.noContent().build();
   }
 
