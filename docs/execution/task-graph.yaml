@@ -234,13 +234,13 @@ tasks:
     title: Transactional outbox, SSE, REST polling, replay
     depends_on: [T12, T13, T14]
     effort: 4
-    status: READY
+    status: RUNNING
     external: false
-    owner: null
-    branch: null
-    base_commit: null
+    owner: agent-a
+    branch: task/T15
+    base_commit: a40e60791cde6f8bd76524b9f49232f4924769c2
     head_commit: null
-    lease_expires_at: null
+    lease_expires_at: '2026-12-01T07:42:14Z'
     retry_count: 0
   - id: T16
     parent: P4
@@ -676,7 +676,7 @@ tasks:
     title: 'TRIAGE_RECHECK task handler: re-check fallback-triaged items with primary Qwen on recovery'
     depends_on: [T18]
     effort: 1
-    status: BLOCKED
+    status: READY
     external: false
     owner: null
     branch: null
