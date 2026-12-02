@@ -64,6 +64,10 @@ async function open() {
     unattributableContributions: 7,
     unverifiedAliases: 8,
   });
+  await flush('/api/v1/developer-roles', [
+    { developerId: 1, roleCode: 'SENIOR' },
+    { developerId: 3, roleCode: 'LEAD' },
+  ]);
   const names = () => [...el().querySelectorAll('tbody th')].map((c) => c.textContent!.trim());
   const search = async (v: string) => {
     const i = el().querySelector<HTMLInputElement>('#dir-q')!;
@@ -99,9 +103,9 @@ it('lists developers with mapping status, coverage and profile links', async () 
     [...r.children].map((c) => c.textContent!.trim()),
   );
   expect(rows).toEqual([
-    ['Ada Lovelace', 'ada', '11', 'ACTIVE'],
-    ['Robert', 'bobby', '12', 'MERGED: merged into #1'],
-    ['Cy', 'cy', '13', 'ACTIVE'],
+    ['Ada Lovelace', 'ada', '11', 'SENIOR', 'ACTIVE'],
+    ['Robert', 'bobby', '12', 'No role assigned', 'MERGED: merged into #1'],
+    ['Cy', 'cy', '13', 'LEAD', 'ACTIVE'],
   ]);
   expect(t.el().querySelector('tbody a')!.getAttribute('href')).toBe('/ui-04?developerId=1');
 });

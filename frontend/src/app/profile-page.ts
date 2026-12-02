@@ -44,6 +44,8 @@ interface Target {
       @if (cov(); as c) {
         <h2>Identity and source coverage</h2>
         <dl>
+          <dt>Role</dt>
+          <dd>{{ role ?? 'No role assigned' }}</dd>
           <dt>Identities</dt>
           <dd>
             @for (i of c.identities; track i.username) {
@@ -72,7 +74,7 @@ interface Target {
               <th scope="col">Proficiency</th>
               <th scope="col">ECI</th>
               <th scope="col">Recency</th>
-              <th scope="col">Role targets</th>
+              <th scope="col">Role target</th>
               <th scope="col">Scope and coverage</th>
               <th scope="col">Labels</th>
               <th scope="col">Details</th>
@@ -127,31 +129,35 @@ export class ProfilePage {
   protected readonly page = signal<Page<Current> | null>(null);
   protected readonly cov = signal<Coverage | null>(null);
   private roleTargets: Target[] | undefined;
+  protected role: string | undefined;
 
   constructor() {
     if (this.developerId)
       void this.ld.run(async () => {
-        const [cov, targets] = await Promise.all([
+        const [cov, targets, roles] = await Promise.all([
           this.ld.get<Coverage>(`/api/v1/identity/developers/${this.developerId}/coverage`),
           // No ACTIVE taxonomy is a valid state: targets are then shown as unavailable.
           this.ld.get<{ model: { roleTargets: Target[] } }>('/api/v1/taxonomy/active').then(
             (t) => t.model.roleTargets,
             () => undefined,
           ),
+          this.ld.get<{ roleCode: string }[]>('/api/v1/developer-roles', {
+            developerId: this.developerId!,
+          }),
         ]);
+        this.role = roles[0]?.roleCode;
         this.cov.set(cov);
         this.roleTargets = targets;
         await this.fetch(0);
       });
   }
 
+  // Only the developer's current role's target applies (PR-F033).
   protected targets(code: string) {
-    return this.roleTargets === undefined
-      ? 'unavailable'
-      : this.roleTargets
-          .filter((t) => t.competencyCode === code)
-          .map((t) => `${t.roleCode} ${t.targetLevel}/10`)
-          .join(', ') || 'none';
+    if (this.roleTargets === undefined) return 'unavailable';
+    if (this.role === undefined) return 'No role assigned';
+    const t = this.roleTargets.find((t) => t.roleCode === this.role && t.competencyCode === code);
+    return t ? `${t.targetLevel}/10 (${t.roleCode})` : `none for ${this.role}`;
   }
 
   protected load(page: number) {

@@ -14,6 +14,8 @@ smg.security.lockout-duration: ${SMG_LOCKOUT_DURATION:PT15M}
 # Login attempts and anonymous 403s per client IP per minute (token bucket). Behind a reverse proxy set
 # server.forward-headers-strategy so the client IP, not the proxy's, is used.
 smg.security.client-rate-limit: ${SMG_CLIENT_RATE_LIMIT:30}
+# UI-07/UI-08 low-ECI cohort and staffing "verify first" flag: ECI below this (0-100; DRD fixes no value).
+smg.intelligence.low-eci-threshold: ${SMG_LOW_ECI_THRESHOLD:50}
 management:
   endpoints.web.exposure.include: health,info
 springdoc:

@@ -11,6 +11,8 @@ import { PlaceholderPage } from './placeholder-page';
 import { ProfilePage } from './profile-page';
 import { ProgressionPage } from './progression-page';
 import { SourcesPage } from './sources-page';
+import { StaffingPage } from './staffing-page';
+import { TeamPage } from './team-page';
 
 const built: Record<string, Type<unknown>> = {
   'UI-02': OverviewPage,
@@ -18,10 +20,22 @@ const built: Record<string, Type<unknown>> = {
   'UI-04': ProfilePage,
   'UI-05': EvidencePage,
   'UI-06': ProgressionPage,
+  'UI-07': TeamPage,
+  'UI-08': StaffingPage,
   'UI-11': SourcesPage,
 };
 
-const page = ({ id, title, path, permission }: { id: string; title: string; path: string; permission: string[] }) => ({
+const page = ({
+  id,
+  title,
+  path,
+  permission,
+}: {
+  id: string;
+  title: string;
+  path: string;
+  permission: string[];
+}) => ({
   path,
   title: `${title} (${id})`,
   component: built[id] ?? PlaceholderPage,
@@ -31,7 +45,12 @@ const page = ({ id, title, path, permission }: { id: string; title: string; path
 // The landing page is UI-02, served at the root as well as at its own path.
 export const routes: Routes = [
   { path: 'login', title: 'Sign in (UI-01)', component: LoginPage },
-  { path: 'access-denied', title: 'Access denied', component: AccessDeniedPage, canActivate: [authGuard] },
+  {
+    path: 'access-denied',
+    title: 'Access denied',
+    component: AccessDeniedPage,
+    canActivate: [authGuard],
+  },
   page({ ...pages[0], path: '' }),
   ...pages.map(page),
 ];

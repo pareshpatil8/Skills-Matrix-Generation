@@ -98,3 +98,49 @@ export const proficiency = (r: Scored) =>
 
 export const coverage = (c: RunCoverage) =>
   `${c.succeeded} of ${c.tasks} tasks succeeded; limited sources: ${c.limitedSources.join(', ') || 'none'}`;
+
+// UI-07/UI-08: one canonical result; MISSING means no result at all.
+export interface Cell {
+  competencyId: number;
+  scoreId: number | null;
+  proficiency: number | null;
+  eci: number | null;
+  evidenceState: string;
+  lowEci: boolean;
+}
+export interface Priority {
+  competencyId: number;
+  competency: string;
+  targeted: number;
+  below: number;
+  unknown: number;
+  meanGap: number | null;
+  priority: number | null;
+  mixed: boolean;
+}
+export interface Gap {
+  competencyId: number;
+  competency: string;
+  target: number;
+  status: string;
+  gap: number | null;
+  result: Cell;
+}
+export interface RoleGaps {
+  asOf: string;
+  lowEciThreshold: number;
+  developers: Page<{
+    developerId: number;
+    displayName: string;
+    roleCode: string | null;
+    gaps: Gap[];
+  }>;
+  priorities: Priority[];
+  unknowns: Priority[];
+}
+
+// State as a symbol pattern and text, never colour alone: ■ scored, ▨ scored with low current ECI, □ no score.
+export const cellText = (c: Cell, lowEciThreshold: number) =>
+  c.proficiency === null
+    ? `□ No score (${c.evidenceState})`
+    : `${c.lowEci ? '▨' : '■'} ${c.proficiency}/10, ECI ${c.eci ?? 'n/a'}${c.lowEci ? `, low ECI (< ${lowEciThreshold})` : ''}`;

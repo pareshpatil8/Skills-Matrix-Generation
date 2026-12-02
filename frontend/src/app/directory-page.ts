@@ -15,7 +15,7 @@ interface Team {
   name: string;
 }
 
-// UI-03: search by name, filter by team (current members), identity mapping status (PR-F046).
+// UI-03: search by name, filter by team (current members), today's role, identity mapping status (PR-F046).
 @Component({
   imports: [LoadState, RouterLink],
   selector: 'app-directory-page',
@@ -50,6 +50,7 @@ interface Team {
           <th scope="col">Name</th>
           <th scope="col">Username</th>
           <th scope="col">GitLab user</th>
+          <th scope="col">Role</th>
           <th scope="col">Identity mapping</th>
         </tr>
       </thead>
@@ -61,13 +62,14 @@ interface Team {
             </th>
             <td>{{ d.username }}</td>
             <td>{{ d.gitlabUserId }}</td>
+            <td>{{ roles().get(d.id) ?? 'No role assigned' }}</td>
             <td>
               {{ d.status }}{{ d.mergedIntoId === null ? '' : ': merged into #' + d.mergedIntoId }}
             </td>
           </tr>
         } @empty {
           <tr>
-            <td colspan="4">No developers match.</td>
+            <td colspan="5">No developers match.</td>
           </tr>
         }
       </tbody>
@@ -80,6 +82,7 @@ export class DirectoryPage {
   private readonly developers = signal<Developer[]>([]);
   private readonly members = signal<Set<number> | null>(null);
   protected readonly teams = signal<Team[]>([]);
+  protected readonly roles = signal(new Map<number, string>());
   protected readonly summary = signal<{
     unattributableContributions: number;
     unverifiedAliases: number;
@@ -96,13 +99,15 @@ export class DirectoryPage {
 
   constructor() {
     void this.ld.run(async () => {
-      const [devs, teams, summary] = await Promise.all([
+      const [devs, teams, summary, roles] = await Promise.all([
         this.ld.get<Developer[]>('/api/v1/identity/developers'),
         this.ld.get<Team[]>('/api/v1/teams'),
         this.ld.get<{ unattributableContributions: number; unverifiedAliases: number }>(
           '/api/v1/identity/coverage',
         ),
+        this.ld.get<{ developerId: number; roleCode: string }[]>('/api/v1/developer-roles'),
       ]);
+      this.roles.set(new Map(roles.map((r) => [r.developerId, r.roleCode])));
       this.developers.set(devs);
       this.teams.set(teams);
       this.summary.set(summary);

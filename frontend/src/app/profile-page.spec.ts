@@ -94,6 +94,7 @@ it('shows coverage and, per competency, proficiency, ECI, recency, targets, scop
   const t = await open();
   await t.flush('/api/v1/identity/developers/7/coverage', COV);
   await t.flush('/api/v1/taxonomy/active', TAX);
+  await t.flush('/api/v1/developer-roles?developerId=7', [{ developerId: 7, roleCode: 'LEAD' }]);
   await t.flush(
     '/api/v1/profiles/current?developerId=7&page=0&size=50',
     PAGE([
@@ -128,6 +129,7 @@ it('shows coverage and, per competency, proficiency, ECI, recency, targets, scop
       (d) => `${d.textContent}=${d.nextElementSibling!.textContent!.replace(/\s+/g, ' ').trim()}`,
     ),
   ).toEqual([
+    'Role=LEAD',
     'Identities=ada (ACTIVE) ada2 (MERGED)',
     'Sources seen=GITLAB, SONARQUBE',
     'Coverage gaps=none',
@@ -138,7 +140,7 @@ it('shows coverage and, per competency, proficiency, ECI, recency, targets, scop
     '7.5/10',
     '62',
     'Assessed 2026-03-04; source data to 2026-03-01',
-    'SENIOR 8/10, LEAD 9/10',
+    '9/10 (LEAD)',
     'Run #9: 2 of 2 tasks succeeded; limited sources: none',
     'Final',
   ]);
@@ -147,13 +149,13 @@ it('shows coverage and, per competency, proficiency, ECI, recency, targets, scop
     'No score (INSUFFICIENT): TOO_FEW_SOURCES',
     'n/a',
     'Assessed 2026-03-04; source data to unknown',
-    'LEAD 6/10',
+    '6/10 (LEAD)',
     'Run #9: 1 of 3 tasks succeeded; limited sources: g/a MRS PARTIAL, g/b NOTES FAILED',
     'Provisional, Experimental',
   ]);
   expect(t.cells(1).join(' ')).not.toContain('0/10');
   expect(t.cells(2)[1]).toBe('No score (UNVERIFIABLE): no reason recorded');
-  expect(t.cells(2)[4]).toBe('none');
+  expect(t.cells(2)[4]).toBe('none for LEAD');
   const links = [...t.el().querySelectorAll('tbody tr')[1].querySelectorAll('a')];
   expect(links.map((a) => [a.textContent!.trim(), a.getAttribute('href')])).toEqual([
     ['Evidence for SQL', '/ui-05?scoreId=22'],
@@ -165,6 +167,7 @@ it('shows targets as unavailable without an active taxonomy, an empty profile an
   const t = await open();
   await t.flush('/api/v1/identity/developers/7/coverage', { ...COV, coverageGaps: ['g/a NOTES'] });
   await t.flush('/api/v1/taxonomy/active', null, { status: 404, statusText: 'x' });
+  await t.flush('/api/v1/developer-roles?developerId=7', []);
   await t.flush('/api/v1/profiles/current?developerId=7&page=0&size=50', PAGE([], 120));
   expect(t.el().querySelector('[role=alert]')).toBeNull();
   expect(t.el().textContent).toContain('g/a NOTES');
@@ -176,4 +179,14 @@ it('shows targets as unavailable without an active taxonomy, an empty profile an
   nav.querySelectorAll('button')[1].click();
   await t.flush('/api/v1/profiles/current?developerId=7&page=1&size=50', PAGE([ROW()], 120, 1));
   expect(t.cells(0)[4]).toBe('unavailable');
+});
+
+it('shows no role and no target when the developer has no current role', async () => {
+  const t = await open();
+  await t.flush('/api/v1/identity/developers/7/coverage', COV);
+  await t.flush('/api/v1/taxonomy/active', TAX);
+  await t.flush('/api/v1/developer-roles?developerId=7', []);
+  await t.flush('/api/v1/profiles/current?developerId=7&page=0&size=50', PAGE([ROW()]));
+  expect(t.el().querySelector('dd')!.textContent).toBe('No role assigned');
+  expect(t.cells(0)[4]).toBe('No role assigned');
 });
