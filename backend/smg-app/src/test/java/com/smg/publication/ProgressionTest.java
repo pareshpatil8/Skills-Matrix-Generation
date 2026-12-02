@@ -5,6 +5,8 @@ import static com.smg.publication.PublicationDb.NOW;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.smg.evidence.SonarEvidence;
+import com.smg.evidence.SonarFixture;
 import com.smg.publication.ProgressionController.Change;
 import com.smg.publication.ProgressionController.MethodologyBreak;
 import com.smg.publication.ProgressionController.Point;
@@ -15,6 +17,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.web.server.ResponseStatusException;
 
 /** Change reasons on canonical replacement (invariant 6), AT-12, AT-13 and the progression read (PR-F031). */
@@ -118,6 +121,23 @@ class ProgressionTest {
     publish(0, db.pilot, "k");
     long sonar = db.contribution(db.sonarObservation(CUTOFF.minusDays(1)), db.ann, db.competencyA, db.pilot);
     long second = db.scoreWith(db.ann, db.competencyA, "k", db.pilot, t(1), sonar);
+    publish(1, db.pilot, "k");
+    assertThat(reasons()).containsExactly(first + ">" + second + " LATE_SONAR_FINDING");
+  }
+
+  /** T41: an observation the Sonar rules derive from a late-collected fixed issue is labelled on republication. */
+  @Test
+  void aLateSonarFixDerivedByTheRulesIsLabelled() {
+    long first = db.scoreWith(db.ann, db.competencyA, "k", db.pilot, t(0));
+    publish(0, db.pilot, "k");
+    SonarFixture sonar = new SonarFixture(db.jdbc, db.project, "sq");
+    sonar.mergeRequest(SonarFixture.mr("merged", SonarFixture.SHA, null, SonarFixture.SHA), db.ann);
+    sonar.analysis("A1", CUTOFF.minusDays(1), SonarFixture.SHA);
+    sonar.revision(SonarFixture.fixed("I1", "BUG", "bob@x", CUTOFF.minusDays(1)), CUTOFF.minusDays(1));
+    assertThat(new SonarEvidence(db.jdbc, new DataSourceTransactionManager(db.ds)).observe()).isOne();
+    long observation = db.count("SELECT id FROM technical_observation WHERE claim_type = 'SONAR_RELIABILITY_FIX'");
+    long sonarContribution = db.contribution(observation, db.ann, db.competencyA, db.pilot);
+    long second = db.scoreWith(db.ann, db.competencyA, "k", db.pilot, t(1), sonarContribution);
     publish(1, db.pilot, "k");
     assertThat(reasons()).containsExactly(first + ">" + second + " LATE_SONAR_FINDING");
   }

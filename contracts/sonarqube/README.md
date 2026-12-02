@@ -12,6 +12,7 @@ Base for sources: `SRC/` = `https://raw.githubusercontent.com/SonarSource/sonarq
 | `GET /api/measures/component?metricKeys=coverage,bugs,vulnerabilities,code_smells,duplicated_lines_density` | `measures-component.json` | DER (shape of `measure/ws/component-example.json`, metric list swapped) | `resources/.../measure/ws/component-example.json`, `ComponentAction.java` |
 | `GET /api/issues/search` | `issues-search.json` | SRC | `resources/.../issue/ws/search-example.json`, `SearchAction.java` |
 | `GET /api/project_branches/list?project=` | `project-branches-list.json` | SRC | `resources/.../branch/ws/list-example.json`, `branch/ws/ListAction.java` |
+| `GET /api/project_analyses/search?project=&ps=500` (T41) | `project-analyses-search.json` | DER (shape of `projectanalysis/ws/search-example.json`; `revision` optional) | `resources/.../projectanalysis/ws/search-example.json`, `SearchAction.java` |
 | `GET /api/project_pull_requests/list?project=` (Developer+) | `project-pull-requests-list.json` | ASM: closed-source endpoint, not in the OSS repo; shape recalled from public web API docs | none in repo |
 | same on Community | `project-pull-requests-list.community-absent.json` | ASM: 404 unknown-url expected | none in repo |
 

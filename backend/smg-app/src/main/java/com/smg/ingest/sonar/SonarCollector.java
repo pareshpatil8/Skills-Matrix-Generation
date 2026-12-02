@@ -41,7 +41,8 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * Capability negotiation (CR-05, PR-F060) and collection of measures, issues, branches and pull requests (PR-F010, F021).
+ * Capability negotiation (CR-05, PR-F060) and collection of measures, issues, branches, pull requests and analyses
+ * (PR-F010, F021; an analysis revision links a fixed issue to its remediating commit, T41).
  * A capability the server does not offer is reported UNAVAILABLE and never invented. Each run writes versions, coverage and
  * the issue cursor in one transaction, so a failed run leaves the cursor where it was.
  */
@@ -55,7 +56,7 @@ class SonarCollector {
   private static final String METRICS = "coverage,bugs,vulnerabilities,code_smells,duplicated_lines_density";
   private static final String PULL_REQUESTS_PATH = "api/project_pull_requests";
   private static final Map<String, String> WEB_SERVICES = Map.of("MEASURES", "api/measures", "ISSUES", "api/issues",
-      "BRANCHES", "api/project_branches", "PULL_REQUESTS", PULL_REQUESTS_PATH);
+      "BRANCHES", "api/project_branches", "PULL_REQUESTS", PULL_REQUESTS_PATH, "ANALYSES", "api/project_analyses");
 
   private final SonarClient client;
   private final SourceAccess access;
@@ -112,9 +113,12 @@ class SonarCollector {
           run("MEASURES", caps, worked, () -> measures(a, projectKey)),
           run("ISSUES", caps, worked, () -> issues(a, projectKey, store.cursor(endpointId, projectKey).orElse(null))),
           run("BRANCHES", caps, worked, () -> listing(a, "/api/project_branches/list", project, "branches", "BRANCHES",
-              "SONAR_BRANCH", "name", projectKey)),
+              "SONAR_BRANCH", "name", "analysisDate", projectKey)),
           run("PULL_REQUESTS", caps, worked, () -> listing(a, "/api/project_pull_requests/list", project, "pullRequests",
-              "PULL_REQUESTS", "SONAR_PR", "key", projectKey))));
+              "PULL_REQUESTS", "SONAR_PR", "key", "analysisDate", projectKey)),
+          // shortcut: the newest 500 analyses only (one page); an issue closed by an older one stays unattributed
+          run("ANALYSES", caps, worked, () -> listing(a, "/api/project_analyses/search", project + "&ps=" + PAGE,
+              "analyses", "ANALYSES", "SONAR_ANALYSIS", "key", "date", projectKey))));
       audit.record(CONFIG, "SONAR_COLLECTED", SUCCESS, actor, "SONAR_PROJECT", projectKey, null);
       return store.coverage(endpointId, projectKey);
     } catch (SonarException e) { // only negotiation failures get here: per-evidence failures become coverage rows
@@ -173,14 +177,14 @@ class SonarCollector {
   }
 
   private Evidence listing(Access a, String path, String query, String field, String evidence,
-      String type, String idField, String key) {
+      String type, String idField, String timeField, String key) {
     JsonNode rows = json(client.get(a, path, query)).path(field);
     if (!rows.isArray()) {
       throw new SonarException(Category.BAD_RESPONSE);
     }
     List<Item> items = new ArrayList<>();
     for (JsonNode n : rows) {
-      items.add(new Item(type, type.toLowerCase() + ":" + key + ":" + text(n, idField), n.toString(), time(n, "analysisDate")));
+      items.add(new Item(type, type.toLowerCase() + ":" + key + ":" + text(n, idField), n.toString(), time(n, timeField)));
     }
     return new Evidence(evidence, "AVAILABLE", null, items, null);
   }

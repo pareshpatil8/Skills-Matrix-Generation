@@ -96,6 +96,7 @@ class EvidenceSliceTest {
         case "/sq/api/measures/component" -> fixture("measures-component.json");
         case "/sq/api/issues/search" -> fixture("issues-search.json");
         case "/sq/api/project_branches/list" -> fixture("project-branches-list.json");
+        case "/sq/api/project_analyses/search" -> fixture("project-analyses-search.json");
         case "/v1/chat/completions" -> JSON.createObjectNode().put("id", "chatcmpl-1").set("choices",
             JSON.createArrayNode().add(JSON.createObjectNode().set("message", JSON.createObjectNode()
                 .put("role", "assistant").put("content", qwen.get())).put("finish_reason", "stop")))
@@ -208,12 +209,13 @@ class EvidenceSliceTest {
     assertThat(drain.drain()).isEqualTo(1);
     awaitQuiet();
 
-    // Sonar was collected in the run chain; the Community server has no pull requests: a limitation, not a failure
+    // Sonar was collected in the run chain; the Community server has no pull requests: a limitation, not a failure.
+    // Extraction records per-developer coverage as unsupported (T41, CR-05).
     assertThat(jdbc.sql("SELECT state || ' ' || COALESCE(result_json, last_error) FROM analysis_task WHERE task_type = 'SONAR_COLLECT'")
         .query(String.class).list()).containsExactly("SUCCEEDED {\"limitations\":1}");
     assertThat(jdbc.sql("SELECT evidence || ' ' || status FROM sonar_coverage WHERE project_key = 'slice:app' "
-        + "ORDER BY evidence").query(String.class).list()).containsExactly("BRANCHES AVAILABLE", "ISSUES AVAILABLE",
-        "MEASURES AVAILABLE", "PULL_REQUESTS UNAVAILABLE");
+        + "ORDER BY evidence").query(String.class).list()).containsExactly("ANALYSES AVAILABLE",
+        "BRANCHES AVAILABLE", "DEVELOPER_COVERAGE UNAVAILABLE", "ISSUES AVAILABLE", "MEASURES AVAILABLE", "PULL_REQUESTS UNAVAILABLE");
     // attribution: the MR author and the Sonar issue's SCM author
     assertThat(jdbc.sql("SELECT o.object_type || ' ' || l.role FROM contribution_link l JOIN source_object_version v "
         + "ON v.id = l.object_version_id JOIN source_object o ON o.id = v.source_object_id "

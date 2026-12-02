@@ -1,0 +1,23 @@
+{
+  "_status": "DERIVED - shaped like the open-source project_analyses search example (key, date, events, revision). revision is optional: older servers or analyses without SCM data omit it, which the app treats as unsupported.",
+  "paging": {
+    "pageIndex": 1,
+    "pageSize": 500,
+    "total": 2
+  },
+  "analyses": [
+    {
+      "key": "AU-TpxcA-iU5OvuD2FL3",
+      "date": "2013-05-13T17:55:39+0200",
+      "projectVersion": "1.2",
+      "revision": "2a3f1b7c9d0e4f5a6b7c8d9e0f1a2b3c4d5e6f70",
+      "events": []
+    },
+    {
+      "key": "AU-TpxcA-iU5OvuD2FL1",
+      "date": "2013-05-10T08:00:00+0200",
+      "projectVersion": "1.1",
+      "events": []
+    }
+  ]
+}

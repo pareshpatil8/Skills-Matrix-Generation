@@ -1,5 +1,5 @@
 {
-  "_status": "DERIVED - minimal, shaped like webservices-list.json (source example); real instance lists hundreds of services. Only the presence/absence of api/project_pull_requests matters for CR-05.",
+  "_status": "DERIVED - minimal, shaped like webservices-list.json (source example); real instance lists hundreds of services. Only the presence/absence of api/project_pull_requests (and api/project_analyses, T41) matters for CR-05.",
   "webServices": [
     {
       "path": "api/components",
@@ -85,6 +85,21 @@
           "key": "status",
           "description": "status",
           "since": "5.2",
+          "internal": false,
+          "post": false,
+          "hasResponseExample": true
+        }
+      ]
+    },
+    {
+      "path": "api/project_analyses",
+      "since": "6.3",
+      "description": "api/project_analyses",
+      "actions": [
+        {
+          "key": "search",
+          "description": "search",
+          "since": "6.3",
           "internal": false,
           "post": false,
           "hasResponseExample": true

@@ -169,11 +169,11 @@ class SonarIngestTest {
     jdbc.sql("DELETE FROM sonar_capability WHERE endpoint_id = ?").param(ep).update();
     JsonNode coverage = collect(ep, "proj:a");
     assertThat(jdbc.sql("SELECT COUNT(*) FROM sonar_capability WHERE endpoint_id = ?").param(ep).query(Long.class).single())
-        .isEqualTo(4); // collect refreshes the snapshot itself
+        .isEqualTo(5); // collect refreshes the snapshot itself
     assertThat(evidence(coverage, "PULL_REQUESTS").path("status").asString()).isEqualTo("UNAVAILABLE");
     assertThat(evidence(coverage, "PULL_REQUESTS").path("note").asString()).contains("api/project_pull_requests", "COMMUNITY");
     assertThat(evidence(coverage, "PULL_REQUESTS").path("objectCount").asInt()).isZero();
-    for (String e : List.of("MEASURES", "ISSUES", "BRANCHES")) {
+    for (String e : List.of("MEASURES", "ISSUES", "BRANCHES", "ANALYSES")) {
       assertThat(evidence(coverage, e).path("status").asString()).isEqualTo("AVAILABLE");
     }
     assertThat(s.count("/api/project_pull_requests/list")).isZero(); // never probed, never invented
@@ -188,11 +188,11 @@ class SonarIngestTest {
     long ep = sonar(s);
     send(post(path(ep, "/negotiate")), "MANAGE_SOURCES", null, 200);
     JsonNode caps = JSON.readTree(send(get(path(ep, "/capabilities")), "VIEW_ASSESSMENTS", null, 200));
-    assertThat(caps).hasSize(4);
+    assertThat(caps).hasSize(5);
     assertThat(caps.toString()).doesNotContain("UNAVAILABLE");
 
     JsonNode coverage = collect(ep, "proj:a");
-    assertThat(coverage).hasSize(4);
+    assertThat(coverage).hasSize(5);
     assertThat(coverage.toString()).doesNotContain("UNAVAILABLE", "FAILED", "PARTIAL");
     assertThat(evidence(coverage, "ISSUES").path("objectCount").asInt()).isEqualTo(1);
     assertThat(evidence(coverage, "BRANCHES").path("objectCount").asInt()).isEqualTo(2);
@@ -200,12 +200,19 @@ class SonarIngestTest {
     assertThat(objects(ep, "SONAR_ISSUE")).isEqualTo(1);
     assertThat(objects(ep, "SONAR_BRANCH")).isEqualTo(2);
     assertThat(objects(ep, "SONAR_PR")).isEqualTo(1);
+    // T41: analyses keep their revision when the server exposes one, dated by the analysis
+    assertThat(objects(ep, "SONAR_ANALYSIS")).isEqualTo(2);
+    assertThat(jdbc.sql("SELECT v.payload_json FROM source_object_version v JOIN source_object o "
+        + "ON o.id = v.source_object_id WHERE o.endpoint_id = ? AND o.object_type = 'SONAR_ANALYSIS' "
+        + "AND v.event_time = ?").params(ep, java.time.OffsetDateTime.parse("2013-05-13T17:55:39+02:00"))
+        .query(String.class).single()).contains("\"revision\":\"2a3f1b7c9d0e4f5a6b7c8d9e0f1a2b3c4d5e6f70\"");
+    assertThat(s.requests).contains("/api/project_analyses/search");
     assertThat(jdbc.sql("SELECT b.object_count FROM collection_batch b JOIN sonar_cursor c ON c.id = b.sonar_cursor_id "
-        + "WHERE c.endpoint_id = ?").param(ep).query(Long.class).single()).isEqualTo(5);
+        + "WHERE c.endpoint_id = ?").param(ep).query(Long.class).single()).isEqualTo(7);
     assertThat(cursor(ep, "proj:a")).isEqualTo("2013-05-13T17:55:39+02:00");
     assertThat(s.auth.get("/api/measures/component")).startsWith("Basic ");
     JsonNode again = JSON.readTree(send(get(path(ep, "/projects/proj:a/coverage")), "VIEW_ASSESSMENTS", null, 200));
-    assertThat(again).hasSize(4);
+    assertThat(again).hasSize(5);
     assertThat(again.toString()).doesNotContain(TOKEN);
   }
 
@@ -217,7 +224,7 @@ class SonarIngestTest {
     s.body.put("/api/webservices/list", SonarStub.fixture("webservices-list.community.json"));
     send(post(path(ep, "/negotiate")), "MANAGE_SOURCES", null, 200);
     JsonNode caps = JSON.readTree(send(get(path(ep, "/capabilities")), "MANAGE_SOURCES", null, 200));
-    assertThat(caps).hasSize(4);
+    assertThat(caps).hasSize(5);
     assertThat(caps.toString()).contains("UNAVAILABLE");
   }
 
@@ -434,7 +441,9 @@ class SonarIngestTest {
         Arguments.of("/api/project_branches/list", "BRANCHES", "{}"),
         Arguments.of("/api/project_branches/list", "BRANCHES", "{\"branches\":[{\"name\":\"m\",\"analysisDate\":\"x\"}]}"),
         Arguments.of("/api/project_branches/list", "BRANCHES", "{\"branches\":[{}]}"),
-        Arguments.of("/api/project_pull_requests/list", "PULL_REQUESTS", "{}"));
+        Arguments.of("/api/project_pull_requests/list", "PULL_REQUESTS", "{}"),
+        Arguments.of("/api/project_analyses/search", "ANALYSES", "{}"),
+        Arguments.of("/api/project_analyses/search", "ANALYSES", "{\"analyses\":[{\"key\":\"a\",\"date\":\"x\"}]}"));
   }
 
   @ParameterizedTest

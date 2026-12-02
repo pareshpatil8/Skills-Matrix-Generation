@@ -2,6 +2,7 @@ package com.smg.extract;
 
 import com.smg.assessment.ScopeFreezer;
 import com.smg.evidence.EvidenceAnalysisTask;
+import com.smg.evidence.SonarEvidence;
 import com.smg.orchestration.JobService;
 import com.smg.orchestration.Lease;
 import com.smg.orchestration.TaskEngine;
@@ -18,7 +19,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Extracts every attributed MR version not yet extracted under the current extractor version, one transaction per
- * version, so a crashed attempt continues where it stopped. The result is the run's eligibility statistics.
+ * version, so a crashed attempt continues where it stopped, then derives the deterministic Sonar observations. The result is the run's eligibility statistics.
  * It first freezes a dynamic developer scope: collection and attribution, its dependencies, are done by then.
  */
 @Component
@@ -33,9 +34,10 @@ public class ExtractionTask implements TaskHandler {
   private final JobService jobs;
   private final Optional<EvidenceAnalysisTask> analysis;
   private final ScopeFreezer freezer;
+  private final SonarEvidence sonar;
 
   ExtractionTask(JdbcClient jdbc, Extractor extractor, PlatformTransactionManager txManager, TaskEngine engine,
-      JobService jobs, Optional<EvidenceAnalysisTask> analysis, ScopeFreezer freezer) {
+      JobService jobs, Optional<EvidenceAnalysisTask> analysis, ScopeFreezer freezer, SonarEvidence sonar) {
     this.jdbc = jdbc;
     this.extractor = extractor;
     this.tx = new TransactionTemplate(txManager);
@@ -43,6 +45,7 @@ public class ExtractionTask implements TaskHandler {
     this.jobs = jobs;
     this.analysis = analysis;
     this.freezer = freezer;
+    this.sonar = sonar;
   }
 
   /** Subscribes the run to extraction, started once the given attribution tasks are done. */
@@ -68,6 +71,7 @@ public class ExtractionTask implements TaskHandler {
         extracted.add(id);
       }
     }
+    sonar.observe(); // deterministic Sonar observations, no Qwen
     // hand-off: AI analysis of the AI_ELIGIBLE parts this run extracted, when Qwen is configured
     analysis.ifPresent(a -> a.submit(runId, extractor.version(), extracted));
     engine.beginValidation(lease);

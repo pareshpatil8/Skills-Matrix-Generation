@@ -4,11 +4,13 @@ import static com.smg.extract.ExtractDb.file;
 import static com.smg.extract.ExtractDb.mr;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 import com.smg.assessment.TestRuns;
 import com.smg.audit.AuditService;
 import com.smg.evidence.EvidenceAnalysisTask;
+import com.smg.evidence.SonarEvidence;
 import com.smg.extract.Extractor.Decision;
 import com.smg.extract.Extractor.Outcome;
 import com.smg.orchestration.EngineFixture;
@@ -31,8 +33,9 @@ class ExtractionTaskTest {
   final TaskEngine engine = EngineFixture.engine(db.ds, Clock.systemUTC());
   final JobService jobs = new JobService(db.ds, txm, engine, mock(AuditService.class));
   final Extractor extractor = new Extractor(db.jdbc, new ExtractionProperties(1500, List.of()));
+  final SonarEvidence sonar = mock(SonarEvidence.class);
   final ExtractionTask task = new ExtractionTask(db.jdbc, extractor, txm, engine, jobs, Optional.empty(),
-      TestRuns.freezer(db.jdbc, txm, java.time.Clock.systemUTC()));
+      TestRuns.freezer(db.jdbc, txm, java.time.Clock.systemUTC()), sonar);
 
   @AfterEach
   void close() {
@@ -63,6 +66,7 @@ class ExtractionTaskTest {
     assertThat(run(8)).isEqualTo("SUCCEEDED {\"changeSets\":1,\"SKIP\":0,\"DETERMINISTIC_ONLY\":0,\"AI_ELIGIBLE\":1,"
         + "\"eligibleFraction\":1.0000,\"estimatedPromptTokens\":1,\"skipReasons\":{}}");
     assertThat(db.count("SELECT COUNT(*) FROM extraction_result")).isEqualTo(3);
+    verify(sonar, times(2)).observe(); // T41: each run derives the deterministic Sonar observations
   }
 
   /** Collection and attribution are done when extraction starts: a dynamic developer scope is frozen first. */
@@ -80,7 +84,7 @@ class ExtractionTaskTest {
   void handsOffToEvidenceAnalysisWhenQwenIsConfigured() {
     EvidenceAnalysisTask analysis = mock(EvidenceAnalysisTask.class);
     ExtractionTask withAnalysis = new ExtractionTask(db.jdbc, extractor, txm, engine, jobs, Optional.of(analysis),
-        TestRuns.freezer(db.jdbc, txm, java.time.Clock.systemUTC()));
+        TestRuns.freezer(db.jdbc, txm, java.time.Clock.systemUTC()), sonar);
     long version = db.mr(mr(List.of(file("A.java", "+abcdefg"))));
     withAnalysis.submit(TestRuns.create(db.jdbc, 42), Set.of());
     withAnalysis.run(engine.claimNext("w1", Duration.ofMinutes(5)).orElseThrow());

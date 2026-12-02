@@ -44,6 +44,7 @@ final class SonarStub implements AutoCloseable {
     body.put("/api/issues/search", fixture("issues-search.json"));
     body.put("/api/project_branches/list", fixture("project-branches-list.json"));
     body.put("/api/project_pull_requests/list", fixture("project-pull-requests-list.json"));
+    body.put("/api/project_analyses/search", fixture("project-analyses-search.json"));
     server.createContext("/", this::handle);
     server.start();
   }

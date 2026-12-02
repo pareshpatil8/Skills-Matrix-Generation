@@ -42,7 +42,8 @@ public class ScoringTask implements TaskHandler {
   static final Duration WAIT = Duration.ofMinutes(1);
   private static final JsonMapper JSON = JsonMapper.builder().build();
   // Scoring input (T19): latest validation VERIFIED/PARTIALLY_SUPPORTED, accepted attribution, not superseded; only
-  // the run's frozen projects and developers, with the source event inside its window and cutoff.
+  // the run's frozen projects (a Sonar source by its linked GitLab project) and developers, with the source event
+  // inside its window and cutoff.
   // The source id is the source object (so.id): revisions of one merge request are one source, not several.
   private static final String INPUT = "SELECT o.id, o.claim_type, o.facts_json, so.id, a.developer_id, "
       + "a.confidence, v.outcome, sv.event_time FROM technical_observation o "
@@ -50,8 +51,9 @@ public class ScoringTask implements TaskHandler {
       + "JOIN claim_validation v ON v.id = (SELECT MAX(l.id) FROM claim_validation l WHERE l.observation_id = o.id) "
       + "JOIN source_object_version sv ON sv.id = o.object_version_id "
       + "JOIN source_object so ON so.id = sv.source_object_id "
+      + "LEFT JOIN sonar_project_link sl ON sl.id = so.sonar_project_link_id "
       + "JOIN assessment_run r ON r.id = ? "
-      + "JOIN run_scope_project rp ON rp.run_id = r.id AND rp.project_id = so.project_id "
+      + "JOIN run_scope_project rp ON rp.run_id = r.id AND rp.project_id = COALESCE(so.project_id, sl.project_id) "
       + "JOIN run_scope_developer rd ON rd.run_id = r.id AND rd.developer_id = a.developer_id "
       + "WHERE v.outcome IN ('VERIFIED', 'PARTIALLY_SUPPORTED') "
       + "AND NOT EXISTS (SELECT 1 FROM technical_observation n WHERE n.supersedes_id = o.id) "

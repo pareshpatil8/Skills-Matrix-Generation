@@ -8,6 +8,8 @@ import com.smg.evidence.Validator.Versions;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.jdbc.support.KeyHolder;
@@ -22,8 +24,12 @@ import tools.jackson.databind.json.JsonMapper;
  */
 @Component
 public class Evidence {
-  /** Claim types a typed validator can verify; only these may map to an indicator (DRD §8.2: imports never map). */
-  public static final Set<String> CLAIM_TYPES = ClaimValidators.REGISTRY.keySet();
+  /**
+   * Claim types a typed validator can verify or a deterministic Sonar rule derives; only these may map to an indicator
+   * (DRD §8.2: imports never map).
+   */
+  public static final Set<String> CLAIM_TYPES = Stream.concat(ClaimValidators.REGISTRY.keySet().stream(),
+      SonarEvidence.CLAIM_TYPES.stream()).collect(Collectors.toUnmodifiableSet());
   private static final JsonMapper JSON = JsonMapper.builder().build();
 
   private final JdbcClient jdbc;
