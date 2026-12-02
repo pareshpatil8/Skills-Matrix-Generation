@@ -36,3 +36,4 @@
 - 2026-12-02: Combined gate T41+T27+T43+T44 GATE PASS d681e5b → all four DONE. Next: T28 (critical), T45, R6.
 - 2026-12-02 | R6 | PASS_WITH_FIXES | 4 Sev2 (stale canonical, squash credit, sonar limits not disclosed, progression scopes). R6-fix launched; #9 perf → T46.
 - 2026-12-02 | T45 | TESTING | merged (04ded73), 293/293 PIT com.smg.ai. Follow-ups → T47 (multi-instance refresh, alias rotation, UI-14 applied version).
+- 2026-12-02 | R6-fix | TESTING | merged (1bbb042). Lead decisions: (1) DEVELOPER_COVERAGE UNAVAILABLE makes Sonar-linked runs SUCCEEDED_WITH_LIMITATIONS — accepted as honest disclosure; (2) RATE_RESULTS seeded to SME_REVIEWER + OFFICIAL_RATING_APPROVER, others grantable via UI-16; (3) pre-V32 snapshots not marked canonical — accepted (pre-production, no data).
