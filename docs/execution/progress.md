@@ -34,3 +34,4 @@
 - 2026-12-02 | T25, T42 | DONE | gate PASS b7e81ee. Change reasons, comparison markers, human ratings (V26); MR payload slim + cap. The container restart killed the first gate; recovered with no loss.
 - 2026-12-02 | T26, T41 | IN_PROGRESS | claimed at 17d7944 (agent-a: dashboards UI-02..06, critical path; agent-b: Sonar observations into scoring).
 - 2026-12-02: Combined gate T41+T27+T43+T44 GATE PASS d681e5b → all four DONE. Next: T28 (critical), T45, R6.
+- 2026-12-02 | R6 | PASS_WITH_FIXES | 4 Sev2 (stale canonical, squash credit, sonar limits not disclosed, progression scopes). R6-fix launched; #9 perf → T46.

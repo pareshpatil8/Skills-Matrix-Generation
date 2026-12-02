@@ -749,3 +749,16 @@ tasks:
     head_commit: null
     lease_expires_at: '2026-12-02T10:43:14Z'
     retry_count: 0
+  - id: T46
+    parent: P8
+    title: 'Write-path cost: set-based publication inserts, skip unchanged pairs in delta rescoring (R6 #9)'
+    depends_on: [T41]
+    effort: 3
+    status: BLOCKED
+    external: false
+    owner: null
+    branch: null
+    base_commit: null
+    head_commit: null
+    lease_expires_at: null
+    retry_count: 0
