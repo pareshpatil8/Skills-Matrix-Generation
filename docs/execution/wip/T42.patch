@@ -1,0 +1,691 @@
+diff --git a/backend/smg-app/src/main/java/com/smg/ingest/gitlab/GitFetchDiffTask.java b/backend/smg-app/src/main/java/com/smg/ingest/gitlab/GitFetchDiffTask.java
+index fd04469..969545c 100644
+--- a/backend/smg-app/src/main/java/com/smg/ingest/gitlab/GitFetchDiffTask.java
++++ b/backend/smg-app/src/main/java/com/smg/ingest/gitlab/GitFetchDiffTask.java
+@@ -6,9 +6,11 @@ import com.smg.orchestration.TaskHandler;
+ import java.time.Clock;
+ import java.time.OffsetDateTime;
+ import java.time.temporal.ChronoUnit;
++import java.util.Map;
+ import java.util.Set;
+ import javax.sql.DataSource;
+ import org.springframework.beans.factory.annotation.Autowired;
++import org.springframework.beans.factory.annotation.Value;
+ import org.springframework.dao.DuplicateKeyException;
+ import org.springframework.jdbc.core.simple.JdbcClient;
+ import org.springframework.stereotype.Component;
+@@ -39,15 +41,24 @@ class GitFetchDiffTask implements TaskHandler {
+   private final TransactionTemplate tx;
+   private final TaskEngine engine;
+   private final Clock clock;
++  private final int maxPayloadBytes;
+ 
+   @Autowired
+   GitFetchDiffTask(GitLabEndpoints endpoints, GitDiffFetcher fetcher, DataSource dataSource,
+-      PlatformTransactionManager txManager, TaskEngine engine) {
+-    this(endpoints, fetcher, dataSource, txManager, engine, Clock.systemUTC());
++      PlatformTransactionManager txManager, TaskEngine engine,
++      @Value("${smg.gitlab.max-revision-payload-bytes:" + RevisionPayload.DEFAULT_CAP + "}") int maxPayloadBytes) {
++    this(endpoints, fetcher, dataSource, txManager, engine, Clock.systemUTC(), maxPayloadBytes);
+   }
+ 
+   GitFetchDiffTask(GitLabEndpoints endpoints, GitDiffFetcher fetcher, DataSource dataSource,
+       PlatformTransactionManager txManager, TaskEngine engine, Clock clock) {
++    this(endpoints, fetcher, dataSource, txManager, engine, clock, RevisionPayload.DEFAULT_CAP);
++  }
++
++  GitFetchDiffTask(GitLabEndpoints endpoints, GitDiffFetcher fetcher, DataSource dataSource,
++      PlatformTransactionManager txManager, TaskEngine engine, Clock clock, int maxPayloadBytes) {
++    RevisionPayload.checkCap(maxPayloadBytes);
++    this.maxPayloadBytes = maxPayloadBytes;
+     this.endpoints = endpoints;
+     this.fetcher = fetcher;
+     this.jdbc = JdbcClient.create(dataSource);
+@@ -113,14 +124,21 @@ class GitFetchDiffTask implements TaskHandler {
+   }
+ 
+   private void store(Version v, ObjectNode payload, long taskId) {
+-    String text = payload.toString();
++    Map<String, String> git = GitDiffSplit.of(payload);
++    for (JsonNode file : payload.path("changes").path("changes")) { // the git diff replaces the truncated API diff
++      if (file instanceof ObjectNode o && git.containsKey(o.path("new_path").asString())) {
++        o.remove("diff");
++      }
++    }
++    RevisionPayload.Stored stored = RevisionPayload.cap(payload, maxPayloadBytes);
+     jdbc.sql("INSERT INTO source_object_version (source_object_id, revision, content_fingerprint, event_time, "
+             + "updated_time, batch_id, payload_json, diff_complete, diff_incomplete_reason) "
+-            + "VALUES (?, ?, ?, ?, ?, ?, ?, 1, NULL)")
+-        .params(v.objectId(), v.revision() + 1, GitLabCollector.digest("SHA-256", text), v.event(), v.updated(),
+-            v.batchId(), text)
++            + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
++        .params(v.objectId(), v.revision() + 1, GitLabCollector.digest("SHA-256", stored.json()), v.event(),
++            v.updated(), v.batchId(), stored.json(), stored.capped() ? 0 : 1,
++            stored.capped() ? RevisionPayload.CAPPED_REASON : null)
+         .update();
+-    coverage(v, "COLLECTED", taskId);
++    coverage(v, stored.capped() ? "TRUNCATED" : "COLLECTED", taskId);
+   }
+ 
+   /** One coverage item per merge request ({@code GIT_DIFF:<object id>}): one MR's success never hides another's gap. */
+diff --git a/backend/smg-app/src/main/java/com/smg/ingest/gitlab/GitLabCollector.java b/backend/smg-app/src/main/java/com/smg/ingest/gitlab/GitLabCollector.java
+index 970f17e..db991cc 100644
+--- a/backend/smg-app/src/main/java/com/smg/ingest/gitlab/GitLabCollector.java
++++ b/backend/smg-app/src/main/java/com/smg/ingest/gitlab/GitLabCollector.java
+@@ -84,7 +84,13 @@ public class GitLabCollector implements TaskHandler {
+   }
+ 
+   private record Item(Family family, String externalId, String payload, OffsetDateTime event,
+-      OffsetDateTime updated, Integer diffComplete, String reason) {}
++      OffsetDateTime updated, Integer diffComplete, String reason, String stored) {
++    /** Stored as collected. */
++    Item(Family family, String externalId, String payload, OffsetDateTime event, OffsetDateTime updated,
++        Integer diffComplete, String reason) {
++      this(family, externalId, payload, event, updated, diffComplete, reason, payload);
++    }
++  }
+ 
+   private record Checkpoint(int family, String next, OffsetDateTime max) {}
+ 
+@@ -104,19 +110,29 @@ public class GitLabCollector implements TaskHandler {
+   private final GitFetchDiffTask gitFetch;
+   private final Duration overlap;
+   private final Clock clock;
++  private final int maxPayloadBytes;
+ 
+   @Autowired
+   GitLabCollector(GitLabEndpoints endpoints, DataSource dataSource, PlatformTransactionManager txManager,
+       TaskEngine engine, JobService jobs, GitFetchDiffTask gitFetch,
+-      @Value("${smg.gitlab.overlap:PT10M}") Duration overlap) {
+-    this(endpoints, dataSource, txManager, engine, jobs, gitFetch, overlap, Clock.systemUTC());
++      @Value("${smg.gitlab.overlap:PT10M}") Duration overlap,
++      @Value("${smg.gitlab.max-revision-payload-bytes:" + RevisionPayload.DEFAULT_CAP + "}") int maxPayloadBytes) {
++    this(endpoints, dataSource, txManager, engine, jobs, gitFetch, overlap, Clock.systemUTC(), maxPayloadBytes);
+   }
+ 
+   GitLabCollector(GitLabEndpoints endpoints, DataSource dataSource, PlatformTransactionManager txManager,
+       TaskEngine engine, JobService jobs, GitFetchDiffTask gitFetch, Duration overlap, Clock clock) {
++    this(endpoints, dataSource, txManager, engine, jobs, gitFetch, overlap, clock, RevisionPayload.DEFAULT_CAP);
++  }
++
++  GitLabCollector(GitLabEndpoints endpoints, DataSource dataSource, PlatformTransactionManager txManager,
++      TaskEngine engine, JobService jobs, GitFetchDiffTask gitFetch, Duration overlap, Clock clock,
++      int maxPayloadBytes) {
+     if (overlap.isNegative()) {
+       throw new IllegalArgumentException("smg.gitlab.overlap must not be negative");
+     }
++    RevisionPayload.checkCap(maxPayloadBytes);
++    this.maxPayloadBytes = maxPayloadBytes;
+     this.endpoints = endpoints;
+     this.jdbc = JdbcClient.create(dataSource);
+     this.tx = new TransactionTemplate(txManager);
+@@ -219,7 +235,7 @@ public class GitLabCollector implements TaskHandler {
+         jdbc.sql("INSERT INTO source_object_version (source_object_id, revision, content_fingerprint, event_time, "
+                 + "updated_time, batch_id, payload_json, diff_complete, diff_incomplete_reason) "
+                 + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+-            .params(objectId, revisions.size() + 1, fingerprint, item.event(), item.updated(), batchId, item.payload(),
++            .params(objectId, revisions.size() + 1, fingerprint, item.event(), item.updated(), batchId, item.stored(),
+                 item.diffComplete(), item.reason())
+             .update(version, "id");
+         if (TRUNCATED_REASON.equals(item.reason())) { // an unavailable diff has no commit ids to fetch
+@@ -278,12 +294,17 @@ public class GitLabCollector implements TaskHandler {
+             "MR_DISCUSSIONS", coverage));
+         payload.set("approvals", sub(() -> client.get(mr + "/approvals"), "MR_APPROVALS", coverage));
+         String reason = changes.isNull() ? "changes unavailable" : truncated(changes) ? TRUNCATED_REASON : null;
++        // The fingerprint covers the full content; the row keeps only what readers use, within the size cap.
++        RevisionPayload.Stored stored = RevisionPayload.cap(RevisionPayload.slim(payload), maxPayloadBytes);
++        if (stored.capped() && reason == null) {
++          reason = RevisionPayload.CAPPED_REASON;
++        }
+         if (reason != null) {
+           coverage.merge("MR_CHANGES", Coverage.TRUNCATED, WORST); // keeps FORBIDDEN/UNAVAILABLE when worse
+         }
+         List<Item> items = new ArrayList<>();
+         items.add(new Item(family, String.valueOf(id(n, "id")), payload.toString(), event, updated, reason == null ? 1 : 0,
+-            reason));
++            reason, stored.json()));
+         // A non-squash merge brings commits onto the default branch dated before the COMMIT watermark, which the
+         // since-filtered listing never returns: store them here too.
+         if ("merged".equals(n.path("state").asString()) && !n.path("squash").asBoolean()) {
+diff --git a/backend/smg-app/src/main/java/com/smg/ingest/gitlab/RevisionPayload.java b/backend/smg-app/src/main/java/com/smg/ingest/gitlab/RevisionPayload.java
+new file mode 100644
+index 0000000..ea1ab66
+--- /dev/null
++++ b/backend/smg-app/src/main/java/com/smg/ingest/gitlab/RevisionPayload.java
+@@ -0,0 +1,115 @@
++package com.smg.ingest.gitlab;
++
++import java.nio.charset.StandardCharsets;
++import java.util.ArrayList;
++import java.util.List;
++import java.util.function.UnaryOperator;
++import tools.jackson.databind.JsonNode;
++import tools.jackson.databind.json.JsonMapper;
++import tools.jackson.databind.node.ArrayNode;
++import tools.jackson.databind.node.ObjectNode;
++
++/**
++ * Bounds what one merge-request revision stores in {@code payload_json} (DRD §5.3, R2 #9). {@link #slim} keeps only the
++ * fields the readers use (extraction, attribution, evidence, the git-diff task); the fingerprint is still computed by
++ * the caller over the full content. {@link #cap} then drops, in a fixed order, the parts the readers can live without
++ * until the payload fits; the caller records that in {@code diff_complete}.
++ */
++public interface RevisionPayload {
++  String CAPPED_REASON = "payload capped by smg.gitlab.max-revision-payload-bytes";
++  int MIN_CAP = 1024;
++  int DEFAULT_CAP = 2 * 1024 * 1024;
++  JsonMapper JSON = JsonMapper.builder().build();
++
++  /** The stored form of a payload and whether {@link #cap} had to cut it. */
++  public record Stored(String json, boolean capped) {}
++
++  /** Rejects a cap too small to hold even the merge request itself. */
++  static void checkCap(int maxBytes) {
++    if (maxBytes < MIN_CAP) {
++      throw new IllegalArgumentException("smg.gitlab.max-revision-payload-bytes must be at least " + MIN_CAP);
++    }
++  }
++
++  /** The reader-relevant subset of a collected MR payload; a part GitLab denied (JSON null) stays as it is. */
++  public static ObjectNode slim(JsonNode full) {
++    ObjectNode out = JSON.createObjectNode();
++    out.set("merge_request", pick(full.path("merge_request"), "id", "iid", "state", "squash", "author", "merge_user",
++        "merged_by", "diff_refs"));
++    out.set("commits", each(full.path("commits"), c -> pick(c, "id", "message", "author_name", "author_email",
++        "committer_name", "committer_email", "created_at")));
++    JsonNode changes = full.path("changes");
++    JsonNode slimChanges = pick(changes, "diff_refs");
++    if (slimChanges instanceof ObjectNode o) {
++      o.set("changes", each(changes.path("changes"), f -> pick(f, "new_path", "old_path", "renamed_file", "diff")));
++    }
++    out.set("changes", slimChanges);
++    out.set("discussions", each(full.path("discussions"), d -> {
++      ObjectNode discussion = JSON.createObjectNode();
++      discussion.set("notes", each(d.path("notes"), RevisionPayload::note));
++      return discussion;
++    }));
++    JsonNode approvals = full.path("approvals");
++    JsonNode slimApprovals = pick(approvals, "approved_by");
++    if (slimApprovals instanceof ObjectNode o) {
++      o.set("approved_by", each(approvals.path("approved_by"), a -> pick(a, "user")));
++    }
++    out.set("approvals", slimApprovals);
++    return out;
++  }
++
++  /**
++   * Cuts the payload to at most {@code maxBytes} UTF-8 bytes: per-file API diffs last file first, then the complete
++   * git diff, then discussions, commits and finally the file list. Deterministic: same input, same output.
++   */
++  public static Stored cap(ObjectNode payload, int maxBytes) {
++    List<Runnable> cuts = new ArrayList<>();
++    JsonNode files = payload.path("changes").path("changes");
++    for (int i = files.size() - 1; i >= 0; i--) {
++      if (files.get(i) instanceof ObjectNode file) {
++        cuts.add(() -> file.remove("diff"));
++      }
++    }
++    cuts.add(() -> payload.remove("git_diff"));
++    cuts.add(() -> payload.set("discussions", JSON.createArrayNode()));
++    cuts.add(() -> payload.set("commits", JSON.createArrayNode()));
++    cuts.add(() -> payload.remove("changes"));
++    int applied = 0;
++    while (applied < cuts.size() && bytes(payload) > maxBytes) {
++      cuts.get(applied++).run();
++    }
++    return new Stored(payload.toString(), applied > 0);
++  }
++
++  private static int bytes(JsonNode node) {
++    return node.toString().getBytes(StandardCharsets.UTF_8).length;
++  }
++
++  private static JsonNode note(JsonNode n) {
++    JsonNode out = pick(n, "system", "author", "body");
++    if (out instanceof ObjectNode o && n.has("position")) {
++      o.set("position", pick(n.path("position"), "new_path"));
++    }
++    return out;
++  }
++
++  /** Copies the listed fields that exist; a non-object is returned unchanged (an absent part becomes JSON null). */
++  private static JsonNode pick(JsonNode source, String... fields) {
++    if (!source.isObject()) {
++      return source.isMissingNode() ? JSON.nullNode() : source;
++    }
++    ObjectNode out = JSON.createObjectNode();
++    for (String f : fields) {
++      if (source.has(f)) {
++        out.set(f, source.get(f));
++      }
++    }
++    return out;
++  }
++
++  private static JsonNode each(JsonNode source, UnaryOperator<JsonNode> keep) {
++    ArrayNode out = JSON.createArrayNode();
++    source.forEach(e -> out.add(keep.apply(e)));
++    return source.isArray() ? out : source;
++  }
++}
+diff --git a/backend/smg-app/src/test/java/com/smg/extract/ChangeSetTrimmedPayloadTest.java b/backend/smg-app/src/test/java/com/smg/extract/ChangeSetTrimmedPayloadTest.java
+new file mode 100644
+index 0000000..3ff06b6
+--- /dev/null
++++ b/backend/smg-app/src/test/java/com/smg/extract/ChangeSetTrimmedPayloadTest.java
+@@ -0,0 +1,42 @@
++package com.smg.extract;
++
++import static org.assertj.core.api.Assertions.assertThat;
++
++import com.smg.ingest.gitlab.RevisionPayload;
++import java.nio.file.Files;
++import java.nio.file.Path;
++import java.util.List;
++import org.junit.jupiter.api.Test;
++import tools.jackson.databind.JsonNode;
++import tools.jackson.databind.json.JsonMapper;
++import tools.jackson.databind.node.ObjectNode;
++
++/** T42: a trimmed revision gives the extractor the same change set as the full (legacy) payload. */
++class ChangeSetTrimmedPayloadTest {
++  static final JsonMapper JSON = JsonMapper.builder().build();
++  static final Path CONTRACTS = Path.of("../../contracts/gitlab");
++
++  static JsonNode fixture(String name) throws Exception {
++    return JSON.readTree(Files.readString(CONTRACTS.resolve(name)));
++  }
++
++  @Test
++  void trimmedAndLegacyPayloadsGiveTheSameChangeSet() throws Exception {
++    ObjectNode full = JSON.createObjectNode();
++    full.set("merge_request", ((ObjectNode) fixture("mr-list.json").get(0)).put("iid", 7).put("description", "DROP"));
++    full.set("commits", fixture("mr-commits.json"));
++    full.set("changes", fixture("mr-changes.json"));
++    full.set("discussions", fixture("mr-discussions.json"));
++    full.set("approvals", fixture("mr-approvals-ce.json"));
++    JsonNode trimmed = RevisionPayload.slim(full);
++
++    ChangeSet legacy = ChangeSet.of(full, List.of("AUTHOR:a"));
++    ChangeSet slim = ChangeSet.of(trimmed, List.of("AUTHOR:a"));
++    assertThat(legacy.files()).isNotEmpty();
++    assertThat(legacy.commits()).isNotEmpty();
++    assertThat(legacy.reviews()).isNotEmpty();
++    assertThat(slim).isEqualTo(legacy);
++    assertThat(slim.mergeRequestIid()).isEqualTo(7);
++    assertThat(trimmed.toString().length()).isLessThan(full.toString().length());
++  }
++}
+diff --git a/backend/smg-app/src/test/java/com/smg/ingest/gitlab/GitFetchDiffTaskTest.java b/backend/smg-app/src/test/java/com/smg/ingest/gitlab/GitFetchDiffTaskTest.java
+index da0897a..f24aea2 100644
+--- a/backend/smg-app/src/test/java/com/smg/ingest/gitlab/GitFetchDiffTaskTest.java
++++ b/backend/smg-app/src/test/java/com/smg/ingest/gitlab/GitFetchDiffTaskTest.java
+@@ -1,6 +1,7 @@
+ package com.smg.ingest.gitlab;
+ 
+ import static org.assertj.core.api.Assertions.assertThat;
++import static org.assertj.core.api.Assertions.assertThatThrownBy;
+ import static org.mockito.Mockito.mock;
+ 
+ import com.smg.audit.AuditService;
+@@ -14,6 +15,7 @@ import org.junit.jupiter.api.AfterEach;
+ import org.junit.jupiter.api.Test;
+ import org.junit.jupiter.api.io.TempDir;
+ import org.springframework.jdbc.datasource.DataSourceTransactionManager;
++import tools.jackson.databind.JsonNode;
+ 
+ class GitFetchDiffTaskTest {
+   @TempDir
+@@ -23,6 +25,7 @@ class GitFetchDiffTaskTest {
+   final IngestDb db;
+   final TaskEngine engine;
+   final GitFetchDiffTask task;
++  final GitDiffFetcher fetcher;
+   final long projectId;
+   final long batchId;
+   long objects;
+@@ -31,7 +34,7 @@ class GitFetchDiffTaskTest {
+     repo = new GitRepo(repoDir, "two");
+     db = new IngestDb(repo.baseUrl());
+     engine = EngineFixture.engine(db.ds, db.clock);
+-    GitDiffFetcher fetcher = new GitDiffFetcher(mock(AuditService.class), repoDir.resolve("cache"),
++    fetcher = new GitDiffFetcher(mock(AuditService.class), repoDir.resolve("cache"),
+         Duration.ofSeconds(30), 10_000_000, 1, Duration.ofHours(1), "file", Clock.systemUTC());
+     task = new GitFetchDiffTask(db.endpoints(d -> { }), fetcher, db.ds, new DataSourceTransactionManager(db.ds), engine,
+         db.clock);
+@@ -212,4 +215,44 @@ class GitFetchDiffTaskTest {
+   void typeIsRegistered() {
+     assertThat(task.taskType()).isEqualTo("GIT_FETCH_DIFF");
+   }
++
++  @Test
++  void theGitDiffReplacesTheApiDiffOfTheFilesItCoversAndNothingElse() {
++    String files = "[{\"new_path\":\"a.txt\",\"diff\":\"API\"},{\"new_path\":\"other.txt\",\"diff\":\"KEEP\"},"
++        + "\"not-an-object\"]";
++    long v = version("{\"changes\":{\"overflow\":true,\"diff_refs\":" + refs(repo.base, repo.head)
++        + ",\"changes\":" + files + "}}", 0);
++    task.run(claim(v));
++    JsonNode stored = GitLabStub.json(db.jdbc.sql("SELECT payload_json FROM source_object_version WHERE revision = 2")
++        .query(String.class).single());
++    assertThat(stored.path("changes").path("changes").get(0).has("diff")).isFalse();
++    assertThat(stored.path("changes").path("changes").get(1).path("diff").asString()).isEqualTo("KEEP");
++    assertThat(stored.path("git_diff").asString()).contains("+two");
++    assertThat(coverage()).isEqualTo("COLLECTED");
++  }
++
++  @Test
++  void anOversizedRevisionIsCappedFlaggedAndCoverageSaysTruncated() {
++    GitFetchDiffTask small = new GitFetchDiffTask(db.endpoints(d -> { }), fetcher, db.ds,
++        new DataSourceTransactionManager(db.ds), engine, db.clock, RevisionPayload.MIN_CAP);
++    long v = version("{\"changes\":{\"diff_refs\":" + refs(repo.base, repo.head) + "},\"discussions\":[\""
++        + "y".repeat(3000) + "\"]}", 0);
++    small.submit(v);
++    small.run(engine.claimNext("w1", Duration.ofMinutes(5)).orElseThrow());
++    assertThat(db.jdbc.sql("SELECT diff_complete || ':' || diff_incomplete_reason FROM source_object_version "
++        + "WHERE revision = 2").query(String.class).single()).isEqualTo("0:" + RevisionPayload.CAPPED_REASON);
++    String stored = db.jdbc.sql("SELECT payload_json FROM source_object_version WHERE revision = 2")
++        .query(String.class).single();
++    assertThat(stored.length()).isLessThanOrEqualTo(RevisionPayload.MIN_CAP);
++    assertThat(stored).doesNotContain("git_diff", "yyyy");
++    assertThat(db.jdbc.sql("SELECT content_fingerprint FROM source_object_version WHERE revision = 2")
++        .query(String.class).single()).isEqualTo(GitLabCollector.digest("SHA-256", stored));
++    assertThat(coverage()).isEqualTo("TRUNCATED");
++  }
++
++  @Test
++  void aCapBelowTheMinimumIsRejected() {
++    assertThatThrownBy(() -> new GitFetchDiffTask(null, null, db.ds, new DataSourceTransactionManager(db.ds), engine,
++        db.clock, RevisionPayload.MIN_CAP - 1)).isInstanceOf(IllegalArgumentException.class);
++  }
+ }
+diff --git a/backend/smg-app/src/test/java/com/smg/ingest/gitlab/GitLabCollectorTest.java b/backend/smg-app/src/test/java/com/smg/ingest/gitlab/GitLabCollectorTest.java
+index cc0a330..fff1bba 100644
+--- a/backend/smg-app/src/test/java/com/smg/ingest/gitlab/GitLabCollectorTest.java
++++ b/backend/smg-app/src/test/java/com/smg/ingest/gitlab/GitLabCollectorTest.java
+@@ -23,6 +23,7 @@ import java.util.Map;
+ import org.junit.jupiter.api.AfterEach;
+ import org.junit.jupiter.api.Test;
+ import org.springframework.jdbc.datasource.DataSourceTransactionManager;
++import tools.jackson.databind.JsonNode;
+ import tools.jackson.databind.node.ObjectNode;
+ 
+ class GitLabCollectorTest {
+@@ -372,4 +373,112 @@ class GitLabCollectorTest {
+     assertThat(GitLabCollector.digest("SHA-256", "abc"))
+         .isEqualTo("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+   }
++
++  /** The MR with a large description-like field and a big API diff, so each revision is far bigger than the cap. */
++  String bigChanges(int revision) {
++    ObjectNode changes = (ObjectNode) GitLabStub.json(fixture("mr-changes.json"));
++    ((ObjectNode) changes.get("changes").get(0)).put("diff", "@@ -1 +1 @@\n+" + "x".repeat(20_000) + revision);
++    return changes.toString();
++  }
++
++  GitLabCollector capped(int cap) {
++    return new GitLabCollector(db.endpoints(d -> { }), db.ds, txm, engine, jobs, gitFetch, Duration.ofMinutes(10),
++        db.clock, cap);
++  }
++
++  @Test
++  void revisionsOfALargeMrStayUnderTheCapAndAreFlagged() {
++    int cap = 4096;
++    int revisions = 5;
++    GitLabCollector small = capped(cap);
++    standard();
++    for (int r = 1; r <= revisions; r++) {
++      stub.ok(MR1 + "/changes", bigChanges(r));
++      long task = small.submit(1, projectId, Window.ALL, AS_OF.plusSeconds(r * 3600L));
++      small.run(engine.claimNext("w1", Duration.ofMinutes(5)).orElseThrow());
++      assertThat(state(task)).isEqualTo("SUCCEEDED");
++    }
++    assertThat(versions("MERGE_REQUEST")).isEqualTo(revisions);
++    assertThat(db.count("SELECT MAX(LENGTH(v.payload_json)) FROM source_object_version v JOIN source_object o "
++        + "ON o.id = v.source_object_id WHERE o.object_type = 'MERGE_REQUEST'")).isLessThanOrEqualTo(cap);
++    assertThat(db.count("SELECT SUM(LENGTH(v.payload_json)) FROM source_object_version v JOIN source_object o "
++        + "ON o.id = v.source_object_id WHERE o.object_type = 'MERGE_REQUEST'")).isLessThan((long) revisions * cap);
++    assertThat(db.count("SELECT COUNT(*) FROM source_object_version v JOIN source_object o ON o.id = v.source_object_id "
++        + "WHERE o.object_type = 'MERGE_REQUEST' AND v.diff_complete = 0 AND v.diff_incomplete_reason = ?",
++        RevisionPayload.CAPPED_REASON)).isEqualTo(revisions);
++    assertThat(coverage("MR_CHANGES")).isEqualTo("TRUNCATED");
++    // the cap is not a GitLab truncation: no git fetch task is queued for it
++    assertThat(db.count("SELECT COUNT(*) FROM analysis_task WHERE task_type = 'GIT_FETCH_DIFF'")).isZero();
++  }
++
++  @Test
++  void fingerprintsStayOverTheFullContentWhateverTheCap() {
++    standard();
++    run(Window.ALL, AS_OF);
++    String standardFingerprint = mrVersion("v.content_fingerprint");
++    String standardPayload = mrVersion("v.payload_json");
++    assertThat(standardPayload).doesNotContain("\"description\"");
++    GitLabCollector tiny = capped(RevisionPayload.MIN_CAP);
++    // same content, a different cap and an unchanged MR: no new revision, so change detection is unchanged
++    long task = tiny.submit(1, projectId, Window.ALL, AS_OF.plusSeconds(3600));
++    tiny.run(engine.claimNext("w1", Duration.ofMinutes(5)).orElseThrow());
++    assertThat(state(task)).isEqualTo("SUCCEEDED");
++    assertThat(versions("MERGE_REQUEST")).isEqualTo(1);
++    assertThat(mrVersion("v.content_fingerprint")).isEqualTo(standardFingerprint);
++    // and it is the digest of the full collected content, not of the stored subset
++    ObjectNode full = JSON_FULL();
++    assertThat(standardFingerprint).isEqualTo(GitLabCollector.digest("SHA-256", full.toString()))
++        .isNotEqualTo(GitLabCollector.digest("SHA-256", standardPayload));
++  }
++
++  /** The payload the collector builds for the standard fixtures. */
++  ObjectNode JSON_FULL() {
++    ObjectNode payload = GitLabStub.JSON.createObjectNode();
++    payload.set("merge_request", mr(101, "2026-05-02T00:00:00Z"));
++    payload.set("commits", GitLabStub.json(fixture("mr-commits.json")));
++    payload.set("changes", GitLabStub.json(fixture("mr-changes.json")));
++    payload.set("discussions", GitLabStub.json(fixture("mr-discussions.json")));
++    payload.set("approvals", GitLabStub.json(fixture("mr-approvals-ce.json")));
++    return payload;
++  }
++
++  @Test
++  void aTrimmedRevisionKeepsEverythingTheReadersUse() {
++    standard();
++    run(Window.ALL, AS_OF);
++    JsonNode stored = GitLabStub.json(mrVersion("v.payload_json"));
++    JsonNode full = JSON_FULL();
++    assertThat(stored.path("merge_request").path("iid")).isEqualTo(full.path("merge_request").path("iid"));
++    assertThat(stored.path("merge_request").path("author")).isEqualTo(full.path("merge_request").path("author"));
++    assertThat(stored.path("commits")).hasSize(full.path("commits").size());
++    assertThat(stored.path("commits").get(0).path("id")).isEqualTo(full.path("commits").get(0).path("id"));
++    assertThat(stored.path("changes").path("changes")).isEqualTo(RevisionPayload.slim(full).path("changes")
++        .path("changes"));
++    assertThat(stored.path("changes").path("changes").get(0).path("diff"))
++        .isEqualTo(full.path("changes").path("changes").get(0).path("diff"));
++    assertThat(stored.path("discussions")).hasSize(full.path("discussions").size());
++    assertThat(stored.path("approvals").path("approved_by"))
++        .hasSize(full.path("approvals").path("approved_by").size());
++    assertThat(mrVersion("v.payload_json").length()).isLessThan(full.toString().length());
++  }
++
++  @Test
++  void aCapBelowTheMinimumIsRejected() {
++    assertThatThrownBy(() -> capped(RevisionPayload.MIN_CAP - 1)).isInstanceOf(IllegalArgumentException.class)
++        .hasMessageContaining("max-revision-payload-bytes");
++  }
++
++  @Test
++  void aGitLabTruncationKeepsItsReasonEvenWhenTheCapAlsoCuts() {
++    standard();
++    stub.ok(MR1 + "/changes", fixture("mr-changes-overflow.json"));
++    GitLabCollector small = capped(RevisionPayload.MIN_CAP);
++    stub.ok(MR1 + "/discussions", "[\"" + "z".repeat(5000) + "\"]");
++    long task = small.submit(1, projectId, Window.ALL, AS_OF);
++    small.run(engine.claimNext("w1", Duration.ofMinutes(5)).orElseThrow());
++    assertThat(state(task)).isEqualTo("SUCCEEDED");
++    assertThat(mrVersion("v.diff_complete || ':' || v.diff_incomplete_reason"))
++        .isEqualTo("0:truncated by GitLab diff limits");
++    assertThat(mrVersion("v.payload_json")).doesNotContain("zzzz");
++  }
+ }
+diff --git a/backend/smg-app/src/test/java/com/smg/ingest/gitlab/RevisionPayloadTest.java b/backend/smg-app/src/test/java/com/smg/ingest/gitlab/RevisionPayloadTest.java
+new file mode 100644
+index 0000000..3ede127
+--- /dev/null
++++ b/backend/smg-app/src/test/java/com/smg/ingest/gitlab/RevisionPayloadTest.java
+@@ -0,0 +1,136 @@
++package com.smg.ingest.gitlab;
++
++import static org.assertj.core.api.Assertions.assertThat;
++import static org.assertj.core.api.Assertions.assertThatThrownBy;
++
++import com.smg.ingest.gitlab.RevisionPayload.Stored;
++import java.nio.charset.StandardCharsets;
++import org.junit.jupiter.api.Test;
++import tools.jackson.databind.JsonNode;
++import tools.jackson.databind.json.JsonMapper;
++import tools.jackson.databind.node.ObjectNode;
++
++class RevisionPayloadTest {
++  static final JsonMapper JSON = JsonMapper.builder().build();
++
++  static ObjectNode full() {
++    return (ObjectNode) JSON.readTree("""
++        {"merge_request":{"id":9,"iid":3,"state":"merged","squash":true,"description":"DROP","labels":["DROP"],
++           "author":{"id":1,"username":"a"},"merge_user":{"id":2},"merged_by":{"id":2},"diff_refs":{"base_sha":"b"}},
++         "commits":[{"id":"c1","message":"m","author_name":"n","author_email":"e","committer_name":"cn",
++           "committer_email":"ce","created_at":"t","stats":"DROP"}],
++         "changes":{"overflow":true,"diff_refs":{"head_sha":"h"},"changes":[
++           {"new_path":"a","old_path":"o","renamed_file":true,"diff":"@@ -1 +1 @@\\n+a","too_large":false},
++           {"new_path":"b","old_path":"b","renamed_file":false,"diff":"@@ -1 +1 @@\\n+b","collapsed":false}]},
++         "discussions":[{"id":"d","individual_note":true,"notes":[
++           {"system":false,"author":{"id":5},"body":"review","type":"DROP","position":{"new_path":"a","x":"DROP"}},
++           {"system":true,"author":{"id":6},"body":"merged"}]}],
++         "approvals":{"approved":true,"approved_by":[{"user":{"id":7},"approved_at":"DROP"}]}}""");
++  }
++
++  static int bytes(JsonNode n) {
++    return n.toString().getBytes(StandardCharsets.UTF_8).length;
++  }
++
++  @Test
++  void slimKeepsExactlyWhatReadersUse() {
++    assertThat(RevisionPayload.slim(full()).toString()).isEqualTo(JSON.readTree("""
++        {"merge_request":{"id":9,"iid":3,"state":"merged","squash":true,
++           "author":{"id":1,"username":"a"},"merge_user":{"id":2},"merged_by":{"id":2},"diff_refs":{"base_sha":"b"}},
++         "commits":[{"id":"c1","message":"m","author_name":"n","author_email":"e","committer_name":"cn",
++           "committer_email":"ce","created_at":"t"}],
++         "changes":{"diff_refs":{"head_sha":"h"},"changes":[
++           {"new_path":"a","old_path":"o","renamed_file":true,"diff":"@@ -1 +1 @@\\n+a"},
++           {"new_path":"b","old_path":"b","renamed_file":false,"diff":"@@ -1 +1 @@\\n+b"}]},
++         "discussions":[{"notes":[
++           {"system":false,"author":{"id":5},"body":"review","position":{"new_path":"a"}},
++           {"system":true,"author":{"id":6},"body":"merged"}]}],
++         "approvals":{"approved_by":[{"user":{"id":7}}]}}""").toString());
++  }
++
++  @Test
++  void deniedOrAbsentPartsBecomeJsonNull() {
++    ObjectNode denied = (ObjectNode) JSON.readTree(
++        "{\"commits\":null,\"changes\":null,\"discussions\":null,\"approvals\":null}");
++    assertThat(RevisionPayload.slim(denied).toString()).isEqualTo(
++        "{\"merge_request\":null,\"commits\":null,\"changes\":null,\"discussions\":null,\"approvals\":null}");
++    // an object without the nested list, a note without position and an object without the optional fields
++    ObjectNode sparse = (ObjectNode) JSON.readTree("{\"merge_request\":{},\"commits\":[{}],\"changes\":{},"
++        + "\"discussions\":[{}, {\"notes\":[{}]}],\"approvals\":{}}");
++    assertThat(RevisionPayload.slim(sparse).toString()).isEqualTo("{\"merge_request\":{},\"commits\":[{}],"
++        + "\"changes\":{\"changes\":null},\"discussions\":[{\"notes\":null},{\"notes\":[{}]}],"
++        + "\"approvals\":{\"approved_by\":null}}");
++  }
++
++  @Test
++  void aPayloadWithinTheCapIsUntouched() {
++    ObjectNode p = RevisionPayload.slim(full());
++    String before = p.toString();
++    Stored s = RevisionPayload.cap(p, bytes(p)); // exactly at the cap fits
++    assertThat(s.capped()).isFalse();
++    assertThat(s.json()).isEqualTo(before);
++  }
++
++  @Test
++  void overTheCapTheCutsComeInAFixedOrderAndStopAsSoonAsItFits() {
++    ObjectNode p = RevisionPayload.slim(full());
++    p.put("git_diff", "diff --git a/a b/a");
++    ObjectNode step = p.deepCopy();
++    int cap = bytes(p) - 1;
++    // 1: the last file's API diff goes first, the first file keeps its own
++    ((ObjectNode) step.get("changes").get("changes").get(1)).remove("diff");
++    assertThat(bytes(step)).isLessThanOrEqualTo(cap);
++    assertThat(RevisionPayload.cap(p.deepCopy(), cap)).isEqualTo(new Stored(step.toString(), true));
++    // 2: then the first file's
++    cap = bytes(step) - 1;
++    ((ObjectNode) step.get("changes").get("changes").get(0)).remove("diff");
++    assertThat(RevisionPayload.cap(p.deepCopy(), cap)).isEqualTo(new Stored(step.toString(), true));
++    // 3: then the git diff, 4: discussions, 5: commits, 6: the file list
++    for (String part : new String[] {"git_diff", "discussions", "commits", "changes"}) {
++      cap = bytes(step) - 1;
++      if (part.equals("git_diff")) {
++        step.remove(part);
++      } else if (part.equals("changes")) {
++        step.remove(part);
++      } else {
++        step.set(part, JSON.createArrayNode());
++      }
++      assertThat(RevisionPayload.cap(p.deepCopy(), cap)).as(part).isEqualTo(new Stored(step.toString(), true));
++    }
++    // nothing left to cut: the hard floor is the merge request itself, still returned and flagged
++    Stored floor = RevisionPayload.cap(p.deepCopy(), 1);
++    assertThat(floor).isEqualTo(new Stored(step.toString(), true));
++    assertThat(floor.json()).contains("\"merge_request\"").doesNotContain("git_diff", "\"changes\":");
++  }
++
++  @Test
++  void theCapCountsUtf8BytesNotCharacters() {
++    ObjectNode p = (ObjectNode) JSON.readTree("{\"git_diff\":\"äää\"}");
++    assertThat(p.toString().length()).isLessThan(bytes(p));
++    assertThat(RevisionPayload.cap(p.deepCopy(), p.toString().length()).capped()).isTrue();
++    assertThat(RevisionPayload.cap(p.deepCopy(), bytes(p)).capped()).isFalse();
++  }
++
++  @Test
++  void capIsDeterministic() {
++    ObjectNode p = RevisionPayload.slim(full());
++    assertThat(RevisionPayload.cap(p.deepCopy(), 200)).isEqualTo(RevisionPayload.cap(p.deepCopy(), 200));
++  }
++
++  @Test
++  void aCapTooSmallForTheMergeRequestIsRejected() {
++    assertThatThrownBy(() -> RevisionPayload.checkCap(RevisionPayload.MIN_CAP - 1))
++        .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("at least 1024");
++    RevisionPayload.checkCap(RevisionPayload.MIN_CAP);
++  }
++
++  @Test
++  void nonObjectNotesAndFilesAreTolerated() {
++    ObjectNode odd = (ObjectNode) JSON.readTree("{\"merge_request\":{},\"commits\":[],"
++        + "\"changes\":{\"changes\":[\"x\",{\"diff\":\"d\"}]},\"discussions\":[{\"notes\":[\"n\"]}],\"approvals\":{}}");
++    assertThat(RevisionPayload.slim(odd).path("discussions").get(0).path("notes").get(0).asString()).isEqualTo("n");
++    Stored s = RevisionPayload.cap(odd, 1);
++    assertThat(s.capped()).isTrue();
++    assertThat(s.json()).doesNotContain("\"d\"");
++  }
++}
+diff --git a/docs/execution/reports/T42.md b/docs/execution/reports/T42.md
+new file mode 100644
+index 0000000..60d1f23
+--- /dev/null
++++ b/docs/execution/reports/T42.md
+@@ -0,0 +1,18 @@
++# T42 report
++Task: T42 Bound stored MR-revision payload size
++Parent: P2
++Status: DONE (awaiting lead gate)
++Progress: 100%
++Commit: 72fd447
++Tests: `mvn -q -B test -pl backend/smg-app -am` exit 0, 1042 tests, 0 failures. New: RevisionPayloadTest (8), ChangeSetTrimmedPayloadTest (1), 4 collector tests, 3 git-fetch tests.
++PIT: `com.smg.ingest.gitlab.*` 289/289 killed, test strength 100%; JaCoCo gate passed.
++Acceptance 4/4:
++1. `RevisionPayload.slim` stores only fields readers use; fingerprint is still over the full content (test proves it).
++2. `smg.gitlab.max-revision-payload-bytes` (default 2 MiB, min 1024). `cap` cuts in fixed order: file API diffs (last first), git_diff, discussions, commits, file list. Marks `diff_complete=0` with reason "payload capped by smg.gitlab.max-revision-payload-bytes". A GitLab truncation reason is kept, so the git-fetch task is still queued. Coverage becomes TRUNCATED. The batch never fails.
++3. Readers work on trimmed and legacy rows (same ChangeSet; all readers use `path()` defaults).
++4. Size test: 5 revisions under 5 x cap.
++Also: GitFetchDiffTask drops API diffs duplicated by git_diff and applies the same cap. No migration needed.
++Blockers: none
++New task requests: none
++Next action: lead gate and merge
++Last update: 2026-12-02
