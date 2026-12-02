@@ -544,7 +544,7 @@ tasks:
   - id: R8
     parent: P8
     title: Final whole-product review
-    depends_on: [T29, T30, T42]
+    depends_on: [T29, T30, T42, T46]
     effort: 1
     status: BLOCKED
     external: false
