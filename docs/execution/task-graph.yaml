@@ -396,7 +396,7 @@ tasks:
     branch: null
     base_commit: ffc740a223e773ed8c83a6fd9ce8d11f90d93fc7
     head_commit: null
-    lease_expires_at: '2026-12-02T06:32:19Z'
+    lease_expires_at: '2026-12-02T06:57:50Z'
     retry_count: 0
   - id: T28
     parent: P7
@@ -695,7 +695,7 @@ tasks:
     branch: null
     base_commit: 17d79442633a4ffed27fc3a1a9326f757b332f2d
     head_commit: null
-    lease_expires_at: '2026-12-02T06:32:19Z'
+    lease_expires_at: '2026-12-02T06:57:51Z'
     retry_count: 0
   - id: T42
     parent: P2
