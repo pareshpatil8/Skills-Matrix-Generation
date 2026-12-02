@@ -1,0 +1,2070 @@
+diff --git a/api/openapi.json b/api/openapi.json
+index 30103ba..587c32c 100644
+--- a/api/openapi.json
++++ b/api/openapi.json
+@@ -1861,6 +1861,45 @@
+       }
+     },
+     "/api/v1/assessment-runs" : {
++      "get" : {
++        "tags" : [ "assessment-controller" ],
++        "operationId" : "runs",
++        "parameters" : [ {
++          "name" : "page",
++          "in" : "query",
++          "required" : false,
++          "schema" : {
++            "type" : "integer",
++            "format" : "int32",
++            "default" : 0,
++            "maximum" : 1000000,
++            "minimum" : 0
++          }
++        }, {
++          "name" : "size",
++          "in" : "query",
++          "required" : false,
++          "schema" : {
++            "type" : "integer",
++            "format" : "int32",
++            "default" : 50,
++            "maximum" : 200,
++            "minimum" : 1
++          }
++        } ],
++        "responses" : {
++          "200" : {
++            "description" : "OK",
++            "content" : {
++              "*/*" : {
++                "schema" : {
++                  "$ref" : "#/components/schemas/PageRunRow"
++                }
++              }
++            }
++          }
++        }
++      },
+       "post" : {
+         "tags" : [ "assessment-controller" ],
+         "operationId" : "start",
+@@ -4531,6 +4570,54 @@
+           }
+         }
+       },
++      "PageRunRow" : {
++        "type" : "object",
++        "properties" : {
++          "items" : {
++            "type" : "array",
++            "items" : {
++              "$ref" : "#/components/schemas/RunRow"
++            }
++          },
++          "total" : {
++            "type" : "integer",
++            "format" : "int64"
++          },
++          "page" : {
++            "type" : "integer",
++            "format" : "int32"
++          },
++          "size" : {
++            "type" : "integer",
++            "format" : "int32"
++          }
++        }
++      },
++      "RunRow" : {
++        "type" : "object",
++        "properties" : {
++          "id" : {
++            "type" : "integer",
++            "format" : "int64"
++          },
++          "runType" : {
++            "type" : "string"
++          },
++          "scopeKey" : {
++            "type" : "string"
++          },
++          "executionState" : {
++            "type" : "string"
++          },
++          "publicationState" : {
++            "type" : "string"
++          },
++          "createdAt" : {
++            "type" : "string",
++            "format" : "date-time"
++          }
++        }
++      },
+       "Run" : {
+         "type" : "object",
+         "properties" : {
+diff --git a/backend/smg-app/src/main/java/com/smg/assessment/AssessmentController.java b/backend/smg-app/src/main/java/com/smg/assessment/AssessmentController.java
+index 446e781..c9e4904 100644
+--- a/backend/smg-app/src/main/java/com/smg/assessment/AssessmentController.java
++++ b/backend/smg-app/src/main/java/com/smg/assessment/AssessmentController.java
+@@ -1,6 +1,8 @@
+ package com.smg.assessment;
+ 
+ import jakarta.validation.Valid;
++import jakarta.validation.constraints.Max;
++import jakarta.validation.constraints.Min;
+ import jakarta.validation.constraints.NotBlank;
+ import jakarta.validation.constraints.NotNull;
+ import jakarta.validation.constraints.Positive;
+@@ -16,6 +18,7 @@ import org.springframework.web.bind.annotation.PathVariable;
+ import org.springframework.web.bind.annotation.PostMapping;
+ import org.springframework.web.bind.annotation.RequestBody;
+ import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.RequestParam;
+ import org.springframework.web.bind.annotation.ResponseStatus;
+ import org.springframework.web.bind.annotation.RestController;
+ 
+@@ -43,6 +46,13 @@ class AssessmentController {
+       List<Long> developers, List<Long> projects) {
+   }
+ 
++  record RunRow(long id, String runType, String scopeKey, String executionState, String publicationState,
++      OffsetDateTime createdAt) {
++  }
++
++  record Page<T>(List<T> items, long total, int page, int size) {
++  }
++
+   private final JdbcClient jdbc;
+   private final ProfileService profiles;
+   private final RunService runs;
+@@ -74,6 +84,20 @@ class AssessmentController {
+     return new RunId(runs.start(body.runType(), body.profileId(), body.selectors(), auth.getName()));
+   }
+ 
++  /** Runs, newest first, with the execution state as last derived (GET /assessment-runs/{id} re-derives it). */
++  @GetMapping("/assessment-runs")
++  @PreAuthorize("hasAnyAuthority('RUN_ASSESSMENT', 'VIEW_ASSESSMENTS')")
++  Page<RunRow> runs(@RequestParam(name = "page", defaultValue = "0") @Min(0) @Max(1_000_000) int page,
++      @RequestParam(name = "size", defaultValue = "50") @Min(1) @Max(200) int size) {
++    long total = jdbc.sql("SELECT COUNT(*) FROM assessment_run").query(Long.class).single();
++    List<RunRow> items = jdbc.sql("SELECT id, run_type, scope_key, execution_state, publication_state, created_at "
++        + "FROM assessment_run ORDER BY created_at DESC, id DESC OFFSET ? ROWS FETCH NEXT ? ROWS ONLY")
++        .params((long) page * size, size)
++        .query((rs, n) -> new RunRow(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4),
++            rs.getString(5), rs.getObject(6, OffsetDateTime.class))).list();
++    return new Page<>(items, total, page, size);
++  }
++
+   /** The run with its frozen members; the execution state is derived from its tasks and stored on each read. */
+   @GetMapping("/assessment-runs/{id}")
+   @PreAuthorize("hasAnyAuthority('RUN_ASSESSMENT', 'VIEW_ASSESSMENTS')")
+diff --git a/backend/smg-app/src/test/java/com/smg/assessment/AssessmentApiTest.java b/backend/smg-app/src/test/java/com/smg/assessment/AssessmentApiTest.java
+index 9836f63..5c38841 100644
+--- a/backend/smg-app/src/test/java/com/smg/assessment/AssessmentApiTest.java
++++ b/backend/smg-app/src/test/java/com/smg/assessment/AssessmentApiTest.java
+@@ -151,6 +151,32 @@ class AssessmentApiTest {
+     assertThat(audits("PAUSE", "SUCCESS", String.valueOf(run))).isOne();
+   }
+ 
++  /** Run list: newest first, paginated, permissioned. */
++  @Test
++  void listsRunsNewestFirst() throws Exception {
++    long id = json(post("/api/v1/assessment-profiles", "{\"name\":\"t26-" + tag + "\",\"selectors\":"
++        + selectors(String.valueOf(p1)) + "}", "RUN_ASSESSMENT"), "profileId");
++    long oldest = start("{\"runType\":\"BASELINE\",\"profileId\":" + id + "}");
++    long older = start("{\"runType\":\"BASELINE\",\"profileId\":" + id + "}");
++    long newer = start("{\"runType\":\"SCHEDULED_DELTA\",\"profileId\":" + id + "}");
++    long total = jdbc.sql("SELECT COUNT(*) FROM assessment_run").query(Long.class).single();
++    mvc.perform(get("/api/v1/assessment-runs?size=2").with(as("VIEW_ASSESSMENTS"))).andExpect(status().isOk())
++        .andExpect(jsonPath("$.total").value(total)).andExpect(jsonPath("$.page").value(0))
++        .andExpect(jsonPath("$.size").value(2)).andExpect(jsonPath("$.items.length()").value(2))
++        .andExpect(jsonPath("$.items[0].id").value(newer))
++        .andExpect(jsonPath("$.items[0].runType").value("SCHEDULED_DELTA"))
++        .andExpect(jsonPath("$.items[0].scopeKey").isString())
++        .andExpect(jsonPath("$.items[0].executionState").value("QUEUED"))
++        .andExpect(jsonPath("$.items[0].publicationState").value("UNPUBLISHED"))
++        .andExpect(jsonPath("$.items[0].createdAt").isString()).andExpect(jsonPath("$.items[1].id").value(older));
++    mvc.perform(get("/api/v1/assessment-runs?page=1&size=2").with(as("RUN_ASSESSMENT"))).andExpect(status().isOk())
++        .andExpect(jsonPath("$.items.length()").value(2)).andExpect(jsonPath("$.items[0].id").value(oldest));
++    mvc.perform(get("/api/v1/assessment-runs").with(as("VIEW_ASSESSMENTS"))).andExpect(status().isOk())
++        .andExpect(jsonPath("$.size").value(50)).andExpect(jsonPath("$.items[0].id").value(newer));
++    mvc.perform(get("/api/v1/assessment-runs").with(as("CONTROL_JOBS"))).andExpect(status().isForbidden());
++    mvc.perform(get("/api/v1/assessment-runs?size=0").with(as("VIEW_ASSESSMENTS"))).andExpect(status().isBadRequest());
++  }
++
+   List<String> taskTypes(long run) {
+     return jdbc.sql("SELECT t.task_type FROM task_subscriber s JOIN analysis_task t ON t.id = s.task_id "
+         + "WHERE s.run_id = ? AND t.task_type <> 'SCORE' ORDER BY t.id").param(run).query(String.class).list();
+diff --git a/docs/execution/reports/T26.md b/docs/execution/reports/T26.md
+new file mode 100644
+index 0000000..14d941e
+--- /dev/null
++++ b/docs/execution/reports/T26.md
+@@ -0,0 +1,22 @@
++# T26 report (agent-a)
++
++- **Task:** T26 Management dashboards, profiles, evidence UX (UI-02..UI-06)
++- **Parent:** P7
++- **Status:** READY FOR GATE (lead runs `scripts/gate.sh T26`)
++- **Progress:** 100%
++- **Commit:** 412c36f (code); this report follows it
++- **Tests:**
++  - Frontend `npm run -s gate`: passed. 119 tests. Vitest coverage 100% for statements (335/335), branches (93/93), functions (88/88) and lines (311/311). Stryker 100.00% (512 killed, 2 timeouts, 0 survived, 0 no coverage).
++  - Backend: focused PIT on `AssessmentController` gave 9/9 mutants killed. `mvn -q -B test -pl backend/smg-app -am` ran once at the end and passed (1043 tests).
++- **Acceptance:** 6/6
++  - UI-02 (AT-15), UI-03, UI-04 (AT-09, AT-11, DRD 491), UI-05 (AT-14), UI-06
++  - All pages: guards, loading, empty and error states (403 to access-denied), pagination, accessible markup
++- **Backend change (justified):** the API had no run list, so the overview could not find the latest run. I added `GET /api/v1/assessment-runs?page&size` (newest first, no N+1) and regenerated `api/openapi.json`.
++- **Notes and limits:**
++  - "Recency" on UI-04 shows the assessed date and the source watermark. The numeric RECENCY ECI dimension appears in UI-05's ECI breakdown.
++  - Role targets come from the active taxonomy. Developers have no role mapping, so UI-04 lists every role's target for each competency.
++  - UI-06 uses only the progression endpoint: each point carries its snapshot data.
++- **Blockers:** none
++- **New task requests:** none
++- **Next action:** lead runs the gate and merges.
++- **Last update:** 2026-12-02
+diff --git a/frontend/src/app/api.spec.ts b/frontend/src/app/api.spec.ts
+new file mode 100644
+index 0000000..9ba182d
+--- /dev/null
++++ b/frontend/src/app/api.spec.ts
+@@ -0,0 +1,65 @@
++import { provideHttpClient } from '@angular/common/http';
++import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
++import { TestBed } from '@angular/core/testing';
++import { provideRouter, Router } from '@angular/router';
++import { RouterTestingHarness } from '@angular/router/testing';
++import { routes } from './app.routes';
++import { SessionService } from './session';
++
++// The first request each page sends.
++const PAGES: [string, string][] = [
++  ['/ui-02', '/api/v1/identity/developers'],
++  ['/ui-03', '/api/v1/identity/developers'],
++  ['/ui-04?developerId=7', '/api/v1/identity/developers/7/coverage'],
++  ['/ui-05?scoreId=21', '/api/v1/competency-results/21/explanation'],
++  [
++    '/ui-06?developerId=7&competencyId=31',
++    '/api/v1/developers/7/progression?competencyId=31&page=0&size=20',
++  ],
++];
++
++async function open(url: string, permissions = ['VIEW_ASSESSMENTS']) {
++  TestBed.configureTestingModule({
++    providers: [provideRouter(routes), provideHttpClient(), provideHttpClientTesting()],
++  });
++  const ctl = TestBed.inject(HttpTestingController);
++  const me = TestBed.inject(SessionService).load();
++  ctl.expectOne('/api/v1/auth/me').flush({ username: 'u', displayName: 'U', permissions });
++  await me;
++  const h = await RouterTestingHarness.create();
++  await h.navigateByUrl(url);
++  return { h, ctl };
++}
++
++it.each(PAGES)('%s shows loading, then an error message on failure', async (url, first) => {
++  const { h, ctl } = await open(url);
++  expect(h.routeNativeElement!.querySelector('[role=status]')!.textContent).toBe('Loading…');
++  expect(h.routeNativeElement!.querySelector('[role=alert]')).toBeNull();
++  await vi.waitFor(() =>
++    ctl.expectOne((r) => r.urlWithParams === first).flush(null, { status: 500, statusText: 'x' }),
++  );
++  await vi.waitFor(() => {
++    h.detectChanges();
++    expect(h.routeNativeElement!.querySelector('[role=alert]')).not.toBeNull();
++  });
++  expect(h.routeNativeElement!.querySelector('[role=alert]')!.textContent).toBe(
++    'Could not load the data. Reload the page to try again.',
++  );
++  expect(h.routeNativeElement!.querySelector('[role=status]')).toBeNull();
++  expect(TestBed.inject(Router).url).toBe(url);
++});
++
++it.each(PAGES)('%s goes to access-denied on 403', async (url, first) => {
++  const { h, ctl } = await open(url);
++  await vi.waitFor(() =>
++    ctl.expectOne((r) => r.urlWithParams === first).flush(null, { status: 403, statusText: 'x' }),
++  );
++  await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/access-denied'));
++  expect(h.routeNativeElement!.querySelector('h1')!.textContent).toBe('Access denied');
++});
++
++it.each(PAGES)('%s needs VIEW_ASSESSMENTS', async (url) => {
++  const { ctl } = await open(url, ['MANAGE_SOURCES']);
++  expect(TestBed.inject(Router).url).toBe('/access-denied');
++  ctl.verify();
++});
+diff --git a/frontend/src/app/api.ts b/frontend/src/app/api.ts
+new file mode 100644
+index 0000000..42c32b7
+--- /dev/null
++++ b/frontend/src/app/api.ts
+@@ -0,0 +1,100 @@
++import { HttpClient, HttpErrorResponse } from '@angular/common/http';
++import { Component, EventEmitter, inject, Input, Output, signal } from '@angular/core';
++import { Router } from '@angular/router';
++import { firstValueFrom } from 'rxjs';
++
++// Shared pieces of the read-only management pages (UI-02..UI-06).
++export interface Page<T> {
++  items: T[];
++  total: number;
++  page: number;
++  size: number;
++}
++export interface RunCoverage {
++  tasks: number;
++  succeeded: number;
++  limitedSources: string[];
++}
++export interface Scored {
++  evidenceState: string;
++  proficiency: number | null;
++  insufficientReason: string | null;
++}
++
++// Loading and error state of a page: 403 goes to access-denied, any other failure shows a message.
++export class Loader {
++  private readonly http = inject(HttpClient);
++  private readonly router = inject(Router);
++  readonly loading = signal(false);
++  readonly error = signal('');
++
++  get<T>(url: string, params: Record<string, string | number> = {}) {
++    return firstValueFrom(this.http.get<T>(url, { params }));
++  }
++
++  async run(work: () => Promise<void>) {
++    this.loading.set(true);
++    this.error.set('');
++    try {
++      await work();
++    } catch (e) {
++      if ((e as HttpErrorResponse).status === 403) void this.router.navigateByUrl('/access-denied');
++      else this.error.set('Could not load the data. Reload the page to try again.');
++    }
++    this.loading.set(false);
++  }
++}
++
++@Component({
++  selector: 'app-load-state',
++  template: `@if (loader.loading()) {
++      <p role="status">Loading…</p>
++    }
++    @if (loader.error(); as e) {
++      <p role="alert">{{ e }}</p>
++    }`,
++})
++export class LoadState {
++  // Decorator inputs: the JIT test compiler does not see signal inputs.
++  @Input({ required: true }) loader!: Loader;
++}
++
++@Component({
++  selector: 'app-pager',
++  template: `@if (last() > 0) {
++    <nav [attr.aria-label]="label">
++      <button type="button" [disabled]="page.page === 0" (click)="go.emit(page.page - 1)">
++        Previous
++      </button>
++      Page {{ page.page + 1 }} of {{ last() + 1 }}
++      <button type="button" [disabled]="page.page >= last()" (click)="go.emit(page.page + 1)">
++        Next
++      </button>
++    </nav>
++  }`,
++})
++export class Pager {
++  @Input({ required: true }) page!: Page<unknown>;
++  @Input({ required: true }) label!: string;
++  @Output() readonly go = new EventEmitter<number>();
++  protected last() {
++    return Math.ceil(this.page.total / this.page.size) - 1;
++  }
++}
++
++// AT-15: only a FINALIZED run (it SUCCEEDED) is complete; anything else is labeled, never shown as complete.
++export const runLabel = (publicationState: string) =>
++  publicationState === 'FINALIZED'
++    ? 'Complete'
++    : publicationState === 'PARTIALLY_PUBLISHED'
++      ? 'Provisional: assessment incomplete'
++      : 'Incomplete: not published';
++
++// AT-09, DRD 491: an absent proficiency is a status with its reason, never a number or 0/10.
++export const proficiency = (r: Scored) =>
++  r.proficiency === null
++    ? `No score (${r.evidenceState}): ${r.insufficientReason ?? 'no reason recorded'}`
++    : `${r.proficiency}/10`;
++
++export const coverage = (c: RunCoverage) =>
++  `${c.succeeded} of ${c.tasks} tasks succeeded; limited sources: ${c.limitedSources.join(', ') || 'none'}`;
+diff --git a/frontend/src/app/app.routes.ts b/frontend/src/app/app.routes.ts
+index 1b4775d..0581cc1 100644
+--- a/frontend/src/app/app.routes.ts
++++ b/frontend/src/app/app.routes.ts
+@@ -1,15 +1,30 @@
++import { Type } from '@angular/core';
+ import { Routes } from '@angular/router';
+ import { AccessDeniedPage } from './access-denied-page';
+ import { authGuard, permissionGuard } from './auth.guard';
++import { DirectoryPage } from './directory-page';
++import { EvidencePage } from './evidence-page';
+ import { LoginPage } from './login-page';
++import { OverviewPage } from './overview-page';
+ import { pages } from './pages';
+ import { PlaceholderPage } from './placeholder-page';
++import { ProfilePage } from './profile-page';
++import { ProgressionPage } from './progression-page';
+ import { SourcesPage } from './sources-page';
+ 
++const built: Record<string, Type<unknown>> = {
++  'UI-02': OverviewPage,
++  'UI-03': DirectoryPage,
++  'UI-04': ProfilePage,
++  'UI-05': EvidencePage,
++  'UI-06': ProgressionPage,
++  'UI-11': SourcesPage,
++};
++
+ const page = ({ id, title, path, permission }: { id: string; title: string; path: string; permission: string[] }) => ({
+   path,
+   title: `${title} (${id})`,
+-  component: id === 'UI-11' ? SourcesPage : PlaceholderPage,
++  component: built[id] ?? PlaceholderPage,
+   canActivate: [permissionGuard(...permission)],
+ });
+ 
+diff --git a/frontend/src/app/app.spec.ts b/frontend/src/app/app.spec.ts
+index 1412cf4..6af7e81 100644
+--- a/frontend/src/app/app.spec.ts
++++ b/frontend/src/app/app.spec.ts
+@@ -50,13 +50,13 @@ it('lists every page in the nav and lands on UI-02', async () => {
+   const links = Array.from<HTMLAnchorElement>(fixture.nativeElement.querySelectorAll('nav a'));
+   expect(links.map((a) => a.textContent)).toEqual(pages.map((p) => `${p.id} ${p.title}`));
+   expect(links.map((a) => a.getAttribute('href'))).toEqual(pages.map((p) => `/${p.path}`));
+-  expect(fixture.nativeElement.querySelector('main h1').textContent).toBe('Management overview (UI-02)');
++  expect(fixture.nativeElement.querySelector('main h1').textContent).toBe('Management overview');
+   await TestBed.inject(Router).navigateByUrl('/ui-02');
+   fixture.detectChanges();
+   expect(links[0].classList).toContain('active');
+   expect(links[0].getAttribute('aria-current')).toBe('page');
+   expect(links[1].classList).not.toContain('active');
+-  expect(fixture.nativeElement.querySelector('main h1').textContent).toBe('Management overview (UI-02)');
++  expect(fixture.nativeElement.querySelector('main h1').textContent).toBe('Management overview');
+ });
+ 
+ it('filters nav items by permission', async () => {
+diff --git a/frontend/src/app/directory-page.spec.ts b/frontend/src/app/directory-page.spec.ts
+new file mode 100644
+index 0000000..59b9d01
+--- /dev/null
++++ b/frontend/src/app/directory-page.spec.ts
+@@ -0,0 +1,133 @@
++import { provideHttpClient } from '@angular/common/http';
++import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
++import { TestBed } from '@angular/core/testing';
++import { provideRouter } from '@angular/router';
++import { RouterTestingHarness } from '@angular/router/testing';
++import { routes } from './app.routes';
++import { SessionService } from './session';
++
++const DEVS = [
++  {
++    id: 1,
++    gitlabUserId: 11,
++    username: 'ada',
++    displayName: 'Ada Lovelace',
++    status: 'ACTIVE',
++    mergedIntoId: null,
++  },
++  {
++    id: 2,
++    gitlabUserId: 12,
++    username: 'bobby',
++    displayName: 'Robert',
++    status: 'MERGED',
++    mergedIntoId: 1,
++  },
++  {
++    id: 3,
++    gitlabUserId: 13,
++    username: 'cy',
++    displayName: 'Cy',
++    status: 'ACTIVE',
++    mergedIntoId: null,
++  },
++];
++
++async function open() {
++  TestBed.configureTestingModule({
++    providers: [provideRouter(routes), provideHttpClient(), provideHttpClientTesting()],
++  });
++  const ctl = TestBed.inject(HttpTestingController);
++  const me = TestBed.inject(SessionService).load();
++  ctl
++    .expectOne('/api/v1/auth/me')
++    .flush({ username: 'u', displayName: 'U', permissions: ['VIEW_ASSESSMENTS'] });
++  await me;
++  const h = await RouterTestingHarness.create('/ui-03');
++  const el = () => h.routeNativeElement!;
++  const settle = async () => {
++    await h.fixture.whenStable();
++    h.detectChanges();
++  };
++  const flush = async (url: string, body: object | null) => {
++    await vi.waitFor(() => ctl.expectOne((r) => r.urlWithParams === url).flush(body));
++    await settle();
++  };
++  expect(el().querySelectorAll('tbody th')).toHaveLength(0);
++  expect(el().querySelectorAll('option')).toHaveLength(1);
++  await flush('/api/v1/identity/developers', DEVS);
++  await flush('/api/v1/teams', [
++    { id: 4, name: 'Core' },
++    { id: 5, name: 'Edge' },
++  ]);
++  await flush('/api/v1/identity/coverage', {
++    unattributableContributions: 7,
++    unverifiedAliases: 8,
++  });
++  const names = () => [...el().querySelectorAll('tbody th')].map((c) => c.textContent!.trim());
++  const search = async (v: string) => {
++    const i = el().querySelector<HTMLInputElement>('#dir-q')!;
++    i.value = v;
++    i.dispatchEvent(new Event('input'));
++    await settle();
++  };
++  const team = async (v: string) => {
++    const s = el().querySelector<HTMLSelectElement>('#dir-team')!;
++    s.value = v;
++    s.dispatchEvent(new Event('change'));
++    await settle();
++  };
++  return { h, ctl, el, flush, names, search, team };
++}
++
++it('lists developers with mapping status, coverage and profile links', async () => {
++  const t = await open();
++  t.ctl.verify();
++  expect(t.el().querySelector('h1')!.textContent).toBe('Developer directory');
++  expect(t.el().textContent).toContain(
++    'Identity coverage: 7 contributions not attributed to a developer, 8 aliases awaiting verification.',
++  );
++  expect(t.el().querySelector('label[for=dir-q]')!.textContent).toBe('Search by name');
++  expect(t.el().querySelector('label[for=dir-team]')!.textContent).toBe('Team');
++  expect([...t.el().querySelectorAll('option')].map((o) => [o.value, o.textContent])).toEqual([
++    ['', 'All teams'],
++    ['4', 'Core'],
++    ['5', 'Edge'],
++  ]);
++  expect(t.el().querySelector('caption')!.textContent!.trim()).toBe('Developers (3)');
++  const rows = [...t.el().querySelectorAll('tbody tr')].map((r) =>
++    [...r.children].map((c) => c.textContent!.trim()),
++  );
++  expect(rows).toEqual([
++    ['Ada Lovelace', 'ada', '11', 'ACTIVE'],
++    ['Robert', 'bobby', '12', 'MERGED: merged into #1'],
++    ['Cy', 'cy', '13', 'ACTIVE'],
++  ]);
++  expect(t.el().querySelector('tbody a')!.getAttribute('href')).toBe('/ui-04?developerId=1');
++});
++
++it('searches display names and usernames, case-insensitive and trimmed', async () => {
++  const t = await open();
++  await t.search(' aDA ');
++  expect(t.names()).toEqual(['Ada Lovelace']);
++  await t.search('BOBBY');
++  expect(t.names()).toEqual(['Robert']);
++  await t.search('zzz');
++  expect(t.el().querySelector('tbody')!.textContent!.trim()).toBe('No developers match.');
++  await t.search('');
++  expect(t.names()).toHaveLength(3);
++});
++
++it('filters by team members and back to all teams', async () => {
++  const t = await open();
++  await t.team('4');
++  await t.flush('/api/v1/teams/4/members', [{ developerId: 1 }, { developerId: 3 }]);
++  expect(t.names()).toEqual(['Ada Lovelace', 'Cy']);
++  await t.search('cy');
++  expect(t.names()).toEqual(['Cy']);
++  await t.team('');
++  t.ctl.verify();
++  expect(t.names()).toEqual(['Cy']);
++  await t.search('');
++  expect(t.names()).toHaveLength(3);
++});
+diff --git a/frontend/src/app/directory-page.ts b/frontend/src/app/directory-page.ts
+new file mode 100644
+index 0000000..52f798c
+--- /dev/null
++++ b/frontend/src/app/directory-page.ts
+@@ -0,0 +1,120 @@
++import { Component, computed, signal } from '@angular/core';
++import { RouterLink } from '@angular/router';
++import { Loader, LoadState } from './api';
++
++interface Developer {
++  id: number;
++  gitlabUserId: number;
++  username: string;
++  displayName: string;
++  status: string;
++  mergedIntoId: number | null;
++}
++interface Team {
++  id: number;
++  name: string;
++}
++
++// UI-03: search by name, filter by team (current members), identity mapping status (PR-F046).
++@Component({
++  imports: [LoadState, RouterLink],
++  selector: 'app-directory-page',
++  template: `
++    <h1>Developer directory</h1>
++    <app-load-state [loader]="ld" />
++    @if (summary(); as s) {
++      <p>
++        Identity coverage: {{ s.unattributableContributions }} contributions not attributed to a
++        developer, {{ s.unverifiedAliases }} aliases awaiting verification.
++      </p>
++    }
++    <p>
++      <label for="dir-q">Search by name</label>
++      <input id="dir-q" type="search" (input)="q.set($any($event.target).value)" />
++      <label for="dir-team">Team</label>
++      <select id="dir-team" (change)="team($any($event.target).value)">
++        <option value="">All teams</option>
++        @for (t of teams(); track t.id) {
++          <option [value]="t.id">{{ t.name }}</option>
++        }
++      </select>
++    </p>
++    <table>
++      <caption>
++        Developers ({{
++          rows().length
++        }})
++      </caption>
++      <thead>
++        <tr>
++          <th scope="col">Name</th>
++          <th scope="col">Username</th>
++          <th scope="col">GitLab user</th>
++          <th scope="col">Identity mapping</th>
++        </tr>
++      </thead>
++      <tbody>
++        @for (d of rows(); track d.id) {
++          <tr>
++            <th scope="row">
++              <a routerLink="/ui-04" [queryParams]="{ developerId: d.id }">{{ d.displayName }}</a>
++            </th>
++            <td>{{ d.username }}</td>
++            <td>{{ d.gitlabUserId }}</td>
++            <td>
++              {{ d.status }}{{ d.mergedIntoId === null ? '' : ': merged into #' + d.mergedIntoId }}
++            </td>
++          </tr>
++        } @empty {
++          <tr>
++            <td colspan="4">No developers match.</td>
++          </tr>
++        }
++      </tbody>
++    </table>
++  `,
++})
++export class DirectoryPage {
++  protected readonly ld = new Loader();
++  protected readonly q = signal('');
++  private readonly developers = signal<Developer[]>([]);
++  private readonly members = signal<Set<number> | null>(null);
++  protected readonly teams = signal<Team[]>([]);
++  protected readonly summary = signal<{
++    unattributableContributions: number;
++    unverifiedAliases: number;
++  } | null>(null);
++  protected readonly rows = computed(() => {
++    const q = this.q().trim().toLowerCase();
++    const m = this.members();
++    return this.developers().filter(
++      (d) =>
++        (m === null || m.has(d.id)) &&
++        [d.displayName, d.username].some((s) => s.toLowerCase().includes(q)),
++    );
++  });
++
++  constructor() {
++    void this.ld.run(async () => {
++      const [devs, teams, summary] = await Promise.all([
++        this.ld.get<Developer[]>('/api/v1/identity/developers'),
++        this.ld.get<Team[]>('/api/v1/teams'),
++        this.ld.get<{ unattributableContributions: number; unverifiedAliases: number }>(
++          '/api/v1/identity/coverage',
++        ),
++      ]);
++      this.developers.set(devs);
++      this.teams.set(teams);
++      this.summary.set(summary);
++    });
++  }
++
++  protected team(id: string) {
++    this.members.set(null);
++    if (id)
++      void this.ld.run(async () => {
++        const m = await this.ld.get<{ developerId: number }[]>(`/api/v1/teams/${id}/members`);
++        this.members.set(new Set(m.map((x) => x.developerId)));
++      });
++  }
++}
+diff --git a/frontend/src/app/evidence-page.spec.ts b/frontend/src/app/evidence-page.spec.ts
+new file mode 100644
+index 0000000..873617b
+--- /dev/null
++++ b/frontend/src/app/evidence-page.spec.ts
+@@ -0,0 +1,166 @@
++import { provideHttpClient } from '@angular/common/http';
++import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
++import { TestBed } from '@angular/core/testing';
++import { provideRouter } from '@angular/router';
++import { RouterTestingHarness } from '@angular/router/testing';
++import { routes } from './app.routes';
++import { SessionService } from './session';
++
++const EXP = (o = {}) => ({
++  competency: 'JAVA_CORE',
++  scopeKey: 'sk1',
++  asOf: '2026-03-04T10:20:00Z',
++  evidenceState: 'VERIFIED',
++  proficiency: 6,
++  insufficientReason: null,
++  eci: 55,
++  eciBreakdown: [
++    { dimension: 'RECENCY', observedValue: 0.4, weight: 0.2, capReason: 'STALE_EVIDENCE' },
++    { dimension: 'EVIDENCE_COVERAGE', observedValue: 0.9, weight: 0.3, capReason: null },
++  ],
++  methodology: { name: 'M1', status: 'ACTIVE', experimental: false },
++  ...o,
++});
++const ITEM = {
++  observationId: 101,
++  claimType: 'IMPLEMENTED',
++  validation: { outcome: 'CONFIRMED', validatorVersion: 'v2' },
++  attribution: { developerId: 7, role: 'AUTHOR', confidence: 0.9 },
++  references: [
++    {
++      system: 'GITLAB',
++      projectRef: 'g/a',
++      objectExternalId: 'mr-5',
++      revision: 3,
++      path: 'src/A.java',
++      lineFrom: 10,
++      lineTo: 20,
++      sourceAvailable: true,
++    },
++    {
++      system: 'SONARQUBE',
++      projectRef: 'g/b',
++      objectExternalId: 'i-9',
++      revision: 1,
++      path: 'B.java',
++      lineFrom: 1,
++      lineTo: 2,
++      sourceAvailable: false,
++    },
++  ],
++  contributions: [
++    { indicator: 'TESTS', amount: 2 },
++    { indicator: 'DESIGN', amount: 1 },
++  ],
++};
++const PAGE = (items: unknown[], total = items.length, page = 0) => ({
++  items,
++  total,
++  page,
++  size: 20,
++});
++
++async function open(url = '/ui-05?scoreId=21') {
++  TestBed.configureTestingModule({
++    providers: [provideRouter(routes), provideHttpClient(), provideHttpClientTesting()],
++  });
++  const ctl = TestBed.inject(HttpTestingController);
++  const me = TestBed.inject(SessionService).load();
++  ctl
++    .expectOne('/api/v1/auth/me')
++    .flush({ username: 'u', displayName: 'U', permissions: ['VIEW_ASSESSMENTS'] });
++  await me;
++  const h = await RouterTestingHarness.create(url);
++  const el = () => h.routeNativeElement!;
++  const flush = async (u: string, body: object | null) => {
++    await vi.waitFor(() => ctl.expectOne((r) => r.urlWithParams === u).flush(body));
++    await h.fixture.whenStable();
++    h.detectChanges();
++  };
++  const text = (e: Element) => e.textContent!.replace(/\s+/g, ' ').trim();
++  const table = (n: number) =>
++    [...el().querySelectorAll('table')[n].querySelectorAll('tbody tr')].map((r) =>
++      [...r.children].map(text),
++    );
++  return { h, ctl, el, flush, text, table };
++}
++
++it('asks for a result when none is chosen and loads nothing', async () => {
++  const t = await open('/ui-05');
++  t.ctl.verify();
++  expect(t.el().querySelector('h1')!.textContent).toBe('Evidence explorer');
++  expect(t.el().querySelector('[role=status], [role=alert]')).toBeNull();
++  expect(t.text(t.el().querySelector('p')!)).toBe(
++    "Open evidence from a developer's skill profile.",
++  );
++  expect(t.el().querySelector('p a')!.getAttribute('href')).toBe('/ui-03');
++});
++
++it('shows the explanation, observations with provenance and the human ratings', async () => {
++  const t = await open();
++  await t.flush('/api/v1/competency-results/21/explanation', EXP());
++  await t.flush('/api/v1/competency-results/21/ratings', [
++    { id: 1, rater: 'mgr', kind: 'MANAGER', rating: 7, state: 'APPROVED', rationale: 'solid' },
++  ]);
++  await t.flush('/api/v1/competency-results/21/evidence?page=0&size=20', PAGE([ITEM]));
++  t.ctl.verify();
++  expect(t.el().querySelector('h2')!.textContent).toBe('JAVA_CORE');
++  expect(
++    [...t.el().querySelectorAll('dt')].map(
++      (d) => `${d.textContent}=${t.text(d.nextElementSibling!)}`,
++    ),
++  ).toEqual([
++    'Proficiency=6/10',
++    'ECI=55',
++    'Scope=sk1',
++    'Assessed (UTC)=2026-03-04 10:20',
++    'Methodology=M1 (ACTIVE)',
++  ]);
++  expect(t.table(0)).toEqual([
++    ['RECENCY', '0.4', '0.2', 'STALE_EVIDENCE'],
++    ['EVIDENCE_COVERAGE', '0.9', '0.3', 'none'],
++  ]);
++  expect(t.text(t.el().querySelectorAll('caption')[1])).toBe('Observations (1)');
++  expect(t.table(1)).toEqual([
++    [
++      '#101 IMPLEMENTED',
++      'CONFIRMED (validator v2)',
++      'Developer #7, AUTHOR, confidence 0.9',
++      'GITLAB g/a mr-5 rev 3: src/A.java lines 10-20 SONARQUBE g/b i-9 rev 1: B.java lines 1-2 (source no longer available)',
++      'TESTS 2 DESIGN 1',
++    ],
++  ]);
++  expect(t.table(2)).toEqual([['mgr', 'MANAGER', '7', 'APPROVED', 'solid']]);
++  expect(t.el().textContent).not.toContain('No human ratings');
++});
++
++it('works without ratings, observations or breakdown and labels an insufficient result (AT-09, AT-14)', async () => {
++  const t = await open();
++  await t.flush(
++    '/api/v1/competency-results/21/explanation',
++    EXP({
++      evidenceState: 'INSUFFICIENT',
++      proficiency: null,
++      eci: null,
++      insufficientReason: 'NO_EVIDENCE',
++      eciBreakdown: [],
++      methodology: { name: 'M2', status: 'DRAFT', experimental: true },
++    }),
++  );
++  await t.flush('/api/v1/competency-results/21/ratings', []);
++  await t.flush('/api/v1/competency-results/21/evidence?page=0&size=20', PAGE([], 45));
++  expect(t.text(t.el().querySelector('dd')!)).toBe('No score (INSUFFICIENT): NO_EVIDENCE');
++  expect(t.text(t.el().querySelectorAll('dd')[1])).toBe('n/a');
++  expect(t.text(t.el().querySelectorAll('dd')[4])).toBe('M2 (DRAFT, Experimental)');
++  expect(t.table(0)).toEqual([['No ECI breakdown.']]);
++  expect(t.table(1)).toEqual([['No observations.']]);
++  expect(t.el().querySelectorAll('table')).toHaveLength(2);
++  expect(t.el().textContent).toContain(
++    'No human ratings recorded. The automated advisory result stands without them.',
++  );
++  const nav = t.el().querySelector('nav[aria-label="Observation pages"]')!;
++  expect(nav.textContent).toContain('Page 1 of 3');
++  nav.querySelectorAll('button')[1].click();
++  await t.flush('/api/v1/competency-results/21/evidence?page=1&size=20', PAGE([ITEM], 45, 1));
++  expect(t.table(1)[0][0]).toBe('#101 IMPLEMENTED');
++});
+diff --git a/frontend/src/app/evidence-page.ts b/frontend/src/app/evidence-page.ts
+new file mode 100644
+index 0000000..66670f4
+--- /dev/null
++++ b/frontend/src/app/evidence-page.ts
+@@ -0,0 +1,222 @@
++import { DatePipe } from '@angular/common';
++import { Component, inject, signal } from '@angular/core';
++import { ActivatedRoute, RouterLink } from '@angular/router';
++import { Loader, LoadState, Page, Pager, proficiency } from './api';
++
++interface Explanation {
++  competency: string;
++  scopeKey: string;
++  asOf: string;
++  evidenceState: string;
++  proficiency: number | null;
++  insufficientReason: string | null;
++  eci: number | null;
++  eciBreakdown: {
++    dimension: string;
++    observedValue: number;
++    weight: number;
++    capReason: string | null;
++  }[];
++  methodology: { name: string; status: string; experimental: boolean };
++}
++interface Item {
++  observationId: number;
++  claimType: string;
++  validation: { outcome: string; validatorVersion: string };
++  attribution: { developerId: number; role: string; confidence: number };
++  references: {
++    system: string;
++    projectRef: string;
++    objectExternalId: string;
++    revision: number;
++    path: string;
++    lineFrom: number;
++    lineTo: number;
++    sourceAvailable: boolean;
++  }[];
++  contributions: { indicator: string; amount: number }[];
++}
++interface Rating {
++  id: number;
++  rater: string;
++  kind: string;
++  rating: number;
++  state: string;
++  rationale: string;
++}
++
++// UI-05: provenance, references, observations, attribution and validation; human ratings optional (AT-14).
++@Component({
++  imports: [LoadState, Pager, RouterLink, DatePipe],
++  selector: 'app-evidence-page',
++  template: `
++    <h1>Evidence explorer</h1>
++    <app-load-state [loader]="ld" />
++    @if (scoreId) {
++      @if (exp(); as x) {
++        <h2>{{ x.competency }}</h2>
++        <dl>
++          <dt>Proficiency</dt>
++          <dd>{{ score(x) }}</dd>
++          <dt>ECI</dt>
++          <dd>{{ x.eci ?? 'n/a' }}</dd>
++          <dt>Scope</dt>
++          <dd>{{ x.scopeKey }}</dd>
++          <dt>Assessed (UTC)</dt>
++          <dd>{{ x.asOf | date: 'yyyy-MM-dd HH:mm' : 'UTC' }}</dd>
++          <dt>Methodology</dt>
++          <dd>
++            {{ x.methodology.name }} ({{ x.methodology.status
++            }}{{ x.methodology.experimental ? ', Experimental' : '' }})
++          </dd>
++        </dl>
++        <table>
++          <caption>
++            ECI breakdown (recency lowers ECI only, never proficiency)
++          </caption>
++          <thead>
++            <tr>
++              <th scope="col">Dimension</th>
++              <th scope="col">Observed</th>
++              <th scope="col">Weight</th>
++              <th scope="col">Cap</th>
++            </tr>
++          </thead>
++          <tbody>
++            @for (e of x.eciBreakdown; track e.dimension) {
++              <tr>
++                <th scope="row">{{ e.dimension }}</th>
++                <td>{{ e.observedValue }}</td>
++                <td>{{ e.weight }}</td>
++                <td>{{ e.capReason ?? 'none' }}</td>
++              </tr>
++            } @empty {
++              <tr>
++                <td colspan="4">No ECI breakdown.</td>
++              </tr>
++            }
++          </tbody>
++        </table>
++      }
++      @if (ev(); as p) {
++        <table>
++          <caption>
++            Observations ({{
++              p.total
++            }})
++          </caption>
++          <thead>
++            <tr>
++              <th scope="col">Observation</th>
++              <th scope="col">Validation</th>
++              <th scope="col">Contributor</th>
++              <th scope="col">Source references</th>
++              <th scope="col">Contributions</th>
++            </tr>
++          </thead>
++          <tbody>
++            @for (i of p.items; track i.observationId) {
++              <tr>
++                <th scope="row">#{{ i.observationId }} {{ i.claimType }}</th>
++                <td>{{ i.validation.outcome }} (validator {{ i.validation.validatorVersion }})</td>
++                <td>
++                  Developer #{{ i.attribution.developerId }}, {{ i.attribution.role }}, confidence
++                  {{ i.attribution.confidence }}
++                </td>
++                <td>
++                  <ul>
++                    @for (r of i.references; track $index) {
++                      <li>
++                        {{ r.system }} {{ r.projectRef }} {{ r.objectExternalId }} rev
++                        {{ r.revision }}: {{ r.path }} lines {{ r.lineFrom }}-{{ r.lineTo
++                        }}{{ r.sourceAvailable ? '' : ' (source no longer available)' }}
++                      </li>
++                    }
++                  </ul>
++                </td>
++                <td>
++                  @for (c of i.contributions; track c.indicator) {
++                    {{ c.indicator }} {{ c.amount }}
++                  }
++                </td>
++              </tr>
++            } @empty {
++              <tr>
++                <td colspan="5">No observations.</td>
++              </tr>
++            }
++          </tbody>
++        </table>
++        <app-pager [page]="p" label="Observation pages" (go)="load($event)" />
++      }
++      @if (ratings(); as rs) {
++        @if (rs.length) {
++          <table>
++            <caption>
++              Human ratings
++            </caption>
++            <thead>
++              <tr>
++                <th scope="col">Rater</th>
++                <th scope="col">Kind</th>
++                <th scope="col">Rating</th>
++                <th scope="col">State</th>
++                <th scope="col">Rationale</th>
++              </tr>
++            </thead>
++            <tbody>
++              @for (r of rs; track r.id) {
++                <tr>
++                  <th scope="row">{{ r.rater }}</th>
++                  <td>{{ r.kind }}</td>
++                  <td>{{ r.rating }}</td>
++                  <td>{{ r.state }}</td>
++                  <td>{{ r.rationale }}</td>
++                </tr>
++              }
++            </tbody>
++          </table>
++        } @else {
++          <p>No human ratings recorded. The automated advisory result stands without them.</p>
++        }
++      }
++    } @else {
++      <p>Open evidence from a <a routerLink="/ui-03">developer's</a> skill profile.</p>
++    }
++  `,
++})
++export class EvidencePage {
++  protected readonly ld = new Loader();
++  protected readonly scoreId = inject(ActivatedRoute).snapshot.queryParamMap.get('scoreId');
++  protected readonly score = proficiency;
++  protected readonly exp = signal<Explanation | null>(null);
++  protected readonly ev = signal<Page<Item> | null>(null);
++  protected readonly ratings = signal<Rating[] | null>(null);
++
++  constructor() {
++    if (this.scoreId)
++      void this.ld.run(async () => {
++        const base = `/api/v1/competency-results/${this.scoreId}`;
++        const [exp, ratings] = await Promise.all([
++          this.ld.get<Explanation>(`${base}/explanation`),
++          this.ld.get<Rating[]>(`${base}/ratings`),
++        ]);
++        this.exp.set(exp);
++        this.ratings.set(ratings);
++        await this.fetch(0);
++      });
++  }
++
++  protected load(page: number) {
++    void this.ld.run(() => this.fetch(page));
++  }
++
++  private async fetch(page: number) {
++    this.ev.set(
++      await this.ld.get<Page<Item>>(`/api/v1/competency-results/${this.scoreId}/evidence`, {
++        page,
++        size: 20,
++      }),
++    );
++  }
++}
+diff --git a/frontend/src/app/overview-page.spec.ts b/frontend/src/app/overview-page.spec.ts
+new file mode 100644
+index 0000000..cb5471e
+--- /dev/null
++++ b/frontend/src/app/overview-page.spec.ts
+@@ -0,0 +1,157 @@
++import { provideHttpClient } from '@angular/common/http';
++import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
++import { TestBed } from '@angular/core/testing';
++import { provideRouter } from '@angular/router';
++import { RouterTestingHarness } from '@angular/router/testing';
++import { routes } from './app.routes';
++import { SessionService } from './session';
++
++const RUN = (o = {}) => ({
++  id: 9,
++  runType: 'BASELINE',
++  scopeKey: 'sk1',
++  executionState: 'SUCCEEDED',
++  publicationState: 'FINALIZED',
++  ...o,
++});
++const SNAP = (id: number) => ({
++  id,
++  runId: 9,
++  methodologyId: 3,
++  sourceCutoff: '2026-01-02T03:04:00Z',
++  finalizedAt: '2026-02-03T04:05:00Z',
++  coverage: { tasks: 4, succeeded: 3, limitedSources: ['g/a MRS PARTIAL', 'g/b NOTES FAILED'] },
++});
++const PAGE = (items: unknown[], total = items.length, page = 0) => ({
++  items,
++  total,
++  page,
++  size: 10,
++});
++
++async function open() {
++  TestBed.configureTestingModule({
++    providers: [provideRouter(routes), provideHttpClient(), provideHttpClientTesting()],
++  });
++  const ctl = TestBed.inject(HttpTestingController);
++  const me = TestBed.inject(SessionService).load();
++  ctl
++    .expectOne('/api/v1/auth/me')
++    .flush({ username: 'u', displayName: 'U', permissions: ['VIEW_ASSESSMENTS'] });
++  await me;
++  const h = await RouterTestingHarness.create('/ui-02');
++  const el = () => h.routeNativeElement!;
++  const flush = async (url: string, body: object | null) => {
++    await vi.waitFor(() => ctl.expectOne((r) => r.urlWithParams === url).flush(body));
++    await h.fixture.whenStable();
++    h.detectChanges();
++  };
++  return { h, ctl, el, flush };
++}
++type T = Awaited<ReturnType<typeof open>>;
++
++async function base(t: T, runs: unknown[]) {
++  await t.flush('/api/v1/identity/developers', [{}, {}, {}]);
++  await t.flush('/api/v1/teams', [{}, {}]);
++  await t.flush('/api/v1/identity/coverage', {
++    unattributableContributions: 5,
++    unverifiedAliases: 6,
++  });
++  await t.flush('/api/v1/assessment-runs?size=1', {
++    items: runs,
++    total: runs.length,
++    page: 0,
++    size: 1,
++  });
++}
++const dl = (t: T) =>
++  [...t.el().querySelectorAll('dt')].map(
++    (d) => `${d.textContent!.trim()}=${d.nextElementSibling!.textContent!.trim()}`,
++  );
++
++it('shows scope, coverage, a complete latest run and snapshots', async () => {
++  const t = await open();
++  expect(t.el().querySelector('[role=status]')!.textContent).toBe('Loading…');
++  await base(t, [RUN({ executionState: 'QUEUED' })]);
++  await t.flush('/api/v1/assessment-runs/9', RUN());
++  await t.flush('/api/v1/runs/9/status', { paused: false, tasks: { RUNNING: 1, SUCCEEDED: 2 } });
++  await t.flush('/api/v1/snapshots?page=0&size=10', PAGE([SNAP(1)]));
++  t.ctl.verify();
++  expect(t.el().querySelector('h1')!.textContent).toBe('Management overview');
++  expect(t.el().querySelector('[role=status]')).toBeNull();
++  expect(t.el().querySelector('[role=alert]')).toBeNull();
++  expect(dl(t)).toEqual([
++    'Developers=3',
++    'Teams=2',
++    'Contributions not attributed to a developer=5',
++    'Identity aliases awaiting verification=6',
++    'Run=#9 BASELINE, scope sk1',
++    'Status=Complete',
++    'Execution=SUCCEEDED',
++    'Publication=FINALIZED',
++    'Tasks=RUNNING 1, SUCCEEDED 2',
++  ]);
++  const cells = [...t.el().querySelectorAll('tbody tr')[0].children].map((c) =>
++    c.textContent!.trim(),
++  );
++  expect(cells).toEqual([
++    '#1',
++    '#9',
++    '2026-02-03 04:05',
++    '2026-01-02 03:04',
++    '#3',
++    '3 of 4 tasks succeeded; limited sources: g/a MRS PARTIAL, g/b NOTES FAILED',
++  ]);
++  expect(t.el().querySelector('caption')!.textContent!.trim()).toBe('Latest snapshots');
++  expect(t.el().querySelector('app-pager nav')).toBeNull();
++});
++
++it.each([
++  ['PARTIALLY_PUBLISHED', 'Provisional: assessment incomplete'],
++  ['UNPUBLISHED', 'Incomplete: not published'],
++])('labels a %s run as incomplete (AT-15)', async (publicationState, label) => {
++  const t = await open();
++  await base(t, [RUN()]);
++  await t.flush('/api/v1/assessment-runs/9', RUN({ executionState: 'RUNNING', publicationState }));
++  await t.flush('/api/v1/runs/9/status', { paused: true, tasks: {} });
++  await t.flush('/api/v1/snapshots?page=0&size=10', PAGE([]));
++  expect(dl(t).slice(5)).toEqual([
++    `Status=${label}`,
++    'Execution=RUNNING (paused)',
++    `Publication=${publicationState}`,
++    'Tasks=none',
++  ]);
++  expect(t.el().querySelector('tbody')!.textContent!.trim()).toBe('No snapshots yet.');
++});
++
++it('says when there is no run and asks for nothing more', async () => {
++  const t = await open();
++  await base(t, []);
++  await t.flush('/api/v1/snapshots?page=0&size=10', PAGE([]));
++  t.ctl.verify();
++  expect(t.el().textContent).toContain('No assessment run yet.');
++  expect(t.el().querySelector('[role=alert]')).toBeNull();
++  expect(dl(t)).toHaveLength(4);
++});
++
++it('pages through snapshots', async () => {
++  const t = await open();
++  await base(t, []);
++  await t.flush('/api/v1/snapshots?page=0&size=10', PAGE([SNAP(1)], 25));
++  const nav = () => t.el().querySelector('nav[aria-label="Snapshot pages"]')!;
++  const buttons = () => [...nav().querySelectorAll('button')];
++  expect(nav().textContent).toContain('Page 1 of 3');
++  expect(buttons()[0].disabled).toBe(true);
++  expect(buttons()[1].disabled).toBe(false);
++  buttons()[1].click();
++  await t.flush('/api/v1/snapshots?page=1&size=10', PAGE([SNAP(2)], 25, 1));
++  expect(nav().textContent).toContain('Page 2 of 3');
++  expect(buttons()[0].disabled).toBe(false);
++  expect(t.el().querySelector('tbody th')!.textContent).toBe('#2');
++  buttons()[1].click();
++  await t.flush('/api/v1/snapshots?page=2&size=10', PAGE([SNAP(3)], 25, 2));
++  expect(buttons()[1].disabled).toBe(true);
++  buttons()[0].click();
++  await t.flush('/api/v1/snapshots?page=1&size=10', PAGE([SNAP(2)], 25, 1));
++  expect(nav().textContent).toContain('Page 2 of 3');
++});
+diff --git a/frontend/src/app/overview-page.ts b/frontend/src/app/overview-page.ts
+new file mode 100644
+index 0000000..c27ee13
+--- /dev/null
++++ b/frontend/src/app/overview-page.ts
+@@ -0,0 +1,160 @@
++import { DatePipe } from '@angular/common';
++import { Component, signal } from '@angular/core';
++import { coverage, Loader, LoadState, Page, Pager, RunCoverage, runLabel } from './api';
++
++interface Run {
++  id: number;
++  runType: string;
++  scopeKey: string;
++  executionState: string;
++  publicationState: string;
++}
++interface Snapshot {
++  id: number;
++  runId: number;
++  methodologyId: number;
++  sourceCutoff: string;
++  coverage: RunCoverage;
++  finalizedAt: string;
++}
++interface Status {
++  paused: boolean;
++  tasks: Record<string, number>;
++}
++interface Overview {
++  developers: number;
++  teams: number;
++  unattributable: number;
++  unverified: number;
++  latest: [Run, Status] | null;
++}
++
++// UI-02 (PR-F034, PR-F046, AT-15).
++@Component({
++  imports: [LoadState, Pager, DatePipe],
++  selector: 'app-overview-page',
++  template: `
++    <h1>Management overview</h1>
++    <app-load-state [loader]="ld" />
++    @if (data(); as d) {
++      <h2>Scope and coverage</h2>
++      <dl>
++        <dt>Developers</dt>
++        <dd>{{ d.developers }}</dd>
++        <dt>Teams</dt>
++        <dd>{{ d.teams }}</dd>
++        <dt>Contributions not attributed to a developer</dt>
++        <dd>{{ d.unattributable }}</dd>
++        <dt>Identity aliases awaiting verification</dt>
++        <dd>{{ d.unverified }}</dd>
++      </dl>
++      <h2>Latest run</h2>
++      @if (d.latest; as l) {
++        @let r = l[0];
++        <dl>
++          <dt>Run</dt>
++          <dd>#{{ r.id }} {{ r.runType }}, scope {{ r.scopeKey }}</dd>
++          <dt>Status</dt>
++          <dd>
++            <strong>{{ label(r.publicationState) }}</strong>
++          </dd>
++          <dt>Execution</dt>
++          <dd>{{ r.executionState }}{{ l[1].paused ? ' (paused)' : '' }}</dd>
++          <dt>Publication</dt>
++          <dd>{{ r.publicationState }}</dd>
++          <dt>Tasks</dt>
++          <dd>{{ tasks(l[1]) }}</dd>
++        </dl>
++      } @else {
++        <p>No assessment run yet.</p>
++      }
++    }
++    @if (snapshots(); as s) {
++      <table>
++        <caption>
++          Latest snapshots
++        </caption>
++        <thead>
++          <tr>
++            <th scope="col">Snapshot</th>
++            <th scope="col">Run</th>
++            <th scope="col">Finalized (UTC)</th>
++            <th scope="col">Source cutoff (UTC)</th>
++            <th scope="col">Methodology</th>
++            <th scope="col">Coverage</th>
++          </tr>
++        </thead>
++        <tbody>
++          @for (n of s.items; track n.id) {
++            <tr>
++              <th scope="row">#{{ n.id }}</th>
++              <td>#{{ n.runId }}</td>
++              <td>{{ n.finalizedAt | date: 'yyyy-MM-dd HH:mm' : 'UTC' }}</td>
++              <td>{{ n.sourceCutoff | date: 'yyyy-MM-dd HH:mm' : 'UTC' }}</td>
++              <td>#{{ n.methodologyId }}</td>
++              <td>{{ cov(n.coverage) }}</td>
++            </tr>
++          } @empty {
++            <tr>
++              <td colspan="6">No snapshots yet.</td>
++            </tr>
++          }
++        </tbody>
++      </table>
++      <app-pager [page]="s" label="Snapshot pages" (go)="loadSnapshots($event)" />
++    }
++  `,
++})
++export class OverviewPage {
++  protected readonly ld = new Loader();
++  protected readonly label = runLabel;
++  protected readonly cov = coverage;
++  protected readonly data = signal<Overview | null>(null);
++  protected readonly snapshots = signal<Page<Snapshot> | null>(null);
++
++  constructor() {
++    void this.ld.run(async () => {
++      const [devs, teams, cov, runs] = await Promise.all([
++        this.ld.get<unknown[]>('/api/v1/identity/developers'),
++        this.ld.get<unknown[]>('/api/v1/teams'),
++        this.ld.get<{ unattributableContributions: number; unverifiedAliases: number }>(
++          '/api/v1/identity/coverage',
++        ),
++        this.ld.get<Page<Run>>('/api/v1/assessment-runs', { size: 1 }),
++      ]);
++      const latest = runs.items[0];
++      // The detail read re-derives the execution state; the list holds the last derived one.
++      this.data.set({
++        developers: devs.length,
++        teams: teams.length,
++        unattributable: cov.unattributableContributions,
++        unverified: cov.unverifiedAliases,
++        latest: latest
++          ? await Promise.all([
++              this.ld.get<Run>(`/api/v1/assessment-runs/${latest.id}`),
++              this.ld.get<Status>(`/api/v1/runs/${latest.id}/status`),
++            ])
++          : null,
++      });
++      this.snapshots.set(
++        await this.ld.get<Page<Snapshot>>('/api/v1/snapshots', { page: 0, size: 10 }),
++      );
++    });
++  }
++
++  protected tasks(s: Status) {
++    return (
++      Object.entries(s.tasks)
++        .map(([k, v]) => `${k} ${v}`)
++        .join(', ') || 'none'
++    );
++  }
++
++  protected loadSnapshots(page: number) {
++    void this.ld.run(async () =>
++      this.snapshots.set(
++        await this.ld.get<Page<Snapshot>>('/api/v1/snapshots', { page, size: 10 }),
++      ),
++    );
++  }
++}
+diff --git a/frontend/src/app/profile-page.spec.ts b/frontend/src/app/profile-page.spec.ts
+new file mode 100644
+index 0000000..77303e3
+--- /dev/null
++++ b/frontend/src/app/profile-page.spec.ts
+@@ -0,0 +1,179 @@
++import { provideHttpClient } from '@angular/common/http';
++import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
++import { TestBed } from '@angular/core/testing';
++import { provideRouter } from '@angular/router';
++import { RouterTestingHarness } from '@angular/router/testing';
++import { routes } from './app.routes';
++import { SessionService } from './session';
++
++const ROW = (o: Record<string, unknown> = {}, r: Record<string, unknown> = {}) => ({
++  result: {
++    scoreId: 21,
++    competencyId: 31,
++    competency: 'JAVA_CORE',
++    evidenceState: 'VERIFIED',
++    proficiency: 7.5,
++    eci: 62,
++    insufficientReason: null,
++    experimental: false,
++    asOf: '2026-03-04T10:00:00Z',
++    ...r,
++  },
++  runId: 9,
++  provisional: false,
++  coverage: { tasks: 2, succeeded: 2, limitedSources: [] },
++  sourceWatermark: '2026-03-01T00:00:00Z',
++  ...o,
++});
++const COV = {
++  identities: [
++    { username: 'ada', status: 'ACTIVE' },
++    { username: 'ada2', status: 'MERGED' },
++  ],
++  sourcesSeen: ['GITLAB', 'SONARQUBE'],
++  coverageGaps: [],
++  creditedContributions: 40,
++  pendingContributions: 2,
++};
++const TAX = {
++  model: {
++    roleTargets: [
++      { roleCode: 'SENIOR', competencyCode: 'JAVA_CORE', targetLevel: 8 },
++      { roleCode: 'LEAD', competencyCode: 'JAVA_CORE', targetLevel: 9 },
++      { roleCode: 'LEAD', competencyCode: 'SQL', targetLevel: 6 },
++    ],
++  },
++};
++const PAGE = (items: unknown[], total = items.length, page = 0) => ({
++  items,
++  total,
++  page,
++  size: 50,
++});
++
++async function open(url = '/ui-04?developerId=7') {
++  TestBed.configureTestingModule({
++    providers: [provideRouter(routes), provideHttpClient(), provideHttpClientTesting()],
++  });
++  const ctl = TestBed.inject(HttpTestingController);
++  const me = TestBed.inject(SessionService).load();
++  ctl
++    .expectOne('/api/v1/auth/me')
++    .flush({ username: 'u', displayName: 'U', permissions: ['VIEW_ASSESSMENTS'] });
++  await me;
++  const h = await RouterTestingHarness.create(url);
++  const el = () => h.routeNativeElement!;
++  const flush = async (
++    u: string,
++    body: object | null,
++    opts?: { status: number; statusText: string },
++  ) => {
++    await vi.waitFor(() => ctl.expectOne((r) => r.urlWithParams === u).flush(body, opts));
++    await h.fixture.whenStable();
++    h.detectChanges();
++  };
++  const cells = (n: number) =>
++    [...el().querySelectorAll('tbody tr')[n].children].map((c) =>
++      c.textContent!.replace(/\s+/g, ' ').trim(),
++    );
++  return { h, ctl, el, flush, cells };
++}
++
++it('asks for a developer when none is chosen and loads nothing', async () => {
++  const t = await open('/ui-04');
++  t.ctl.verify();
++  expect(t.el().querySelector('h1')!.textContent).toBe('Developer skill profile');
++  expect(t.el().querySelector('[role=status], [role=alert]')).toBeNull();
++  expect(t.el().querySelector('p')!.textContent).toBe(
++    'Choose a developer in the developer directory.',
++  );
++  expect(t.el().querySelector('p a')!.getAttribute('href')).toBe('/ui-03');
++});
++
++it('shows coverage and, per competency, proficiency, ECI, recency, targets, scope and labels', async () => {
++  const t = await open();
++  await t.flush('/api/v1/identity/developers/7/coverage', COV);
++  await t.flush('/api/v1/taxonomy/active', TAX);
++  await t.flush(
++    '/api/v1/profiles/current?developerId=7&page=0&size=50',
++    PAGE([
++      ROW(),
++      ROW(
++        {
++          provisional: true,
++          sourceWatermark: null,
++          coverage: {
++            tasks: 3,
++            succeeded: 1,
++            limitedSources: ['g/a MRS PARTIAL', 'g/b NOTES FAILED'],
++          },
++        },
++        {
++          scoreId: 22,
++          competencyId: 32,
++          competency: 'SQL',
++          evidenceState: 'INSUFFICIENT',
++          proficiency: null,
++          eci: null,
++          insufficientReason: 'TOO_FEW_SOURCES',
++          experimental: true,
++        },
++      ),
++      ROW({}, { scoreId: 23, competency: 'GO', evidenceState: 'UNVERIFIABLE', proficiency: null }),
++    ]),
++  );
++  t.ctl.verify();
++  expect(
++    [...t.el().querySelectorAll('dt')].map(
++      (d) => `${d.textContent}=${d.nextElementSibling!.textContent!.replace(/\s+/g, ' ').trim()}`,
++    ),
++  ).toEqual([
++    'Identities=ada (ACTIVE) ada2 (MERGED)',
++    'Sources seen=GITLAB, SONARQUBE',
++    'Coverage gaps=none',
++    'Contributions=40 credited, 2 pending alias verification',
++  ]);
++  expect(t.cells(0).slice(0, 7)).toEqual([
++    'JAVA_CORE',
++    '7.5/10',
++    '62',
++    'Assessed 2026-03-04; source data to 2026-03-01',
++    'SENIOR 8/10, LEAD 9/10',
++    'Run #9: 2 of 2 tasks succeeded; limited sources: none',
++    'Final',
++  ]);
++  expect(t.cells(1).slice(0, 7)).toEqual([
++    'SQL',
++    'No score (INSUFFICIENT): TOO_FEW_SOURCES',
++    'n/a',
++    'Assessed 2026-03-04; source data to unknown',
++    'LEAD 6/10',
++    'Run #9: 1 of 3 tasks succeeded; limited sources: g/a MRS PARTIAL, g/b NOTES FAILED',
++    'Provisional, Experimental',
++  ]);
++  expect(t.cells(1).join(' ')).not.toContain('0/10');
++  expect(t.cells(2)[1]).toBe('No score (UNVERIFIABLE): no reason recorded');
++  expect(t.cells(2)[4]).toBe('none');
++  const links = [...t.el().querySelectorAll('tbody tr')[1].querySelectorAll('a')];
++  expect(links.map((a) => [a.textContent!.trim(), a.getAttribute('href')])).toEqual([
++    ['Evidence for SQL', '/ui-05?scoreId=22'],
++    ['Progression of SQL', '/ui-06?developerId=7&competencyId=32'],
++  ]);
++});
++
++it('shows targets as unavailable without an active taxonomy, an empty profile and pages', async () => {
++  const t = await open();
++  await t.flush('/api/v1/identity/developers/7/coverage', { ...COV, coverageGaps: ['g/a NOTES'] });
++  await t.flush('/api/v1/taxonomy/active', null, { status: 404, statusText: 'x' });
++  await t.flush('/api/v1/profiles/current?developerId=7&page=0&size=50', PAGE([], 120));
++  expect(t.el().querySelector('[role=alert]')).toBeNull();
++  expect(t.el().textContent).toContain('g/a NOTES');
++  expect(t.el().querySelector('tbody')!.textContent!.trim()).toBe(
++    'No published results for this developer.',
++  );
++  const nav = t.el().querySelector('nav[aria-label="Competency pages"]')!;
++  expect(nav.textContent).toContain('Page 1 of 3');
++  nav.querySelectorAll('button')[1].click();
++  await t.flush('/api/v1/profiles/current?developerId=7&page=1&size=50', PAGE([ROW()], 120, 1));
++  expect(t.cells(0)[4]).toBe('unavailable');
++});
+diff --git a/frontend/src/app/profile-page.ts b/frontend/src/app/profile-page.ts
+new file mode 100644
+index 0000000..ff9bb73
+--- /dev/null
++++ b/frontend/src/app/profile-page.ts
+@@ -0,0 +1,170 @@
++import { DatePipe } from '@angular/common';
++import { Component, inject, signal } from '@angular/core';
++import { ActivatedRoute, RouterLink } from '@angular/router';
++import { coverage, Loader, LoadState, Page, Pager, proficiency, RunCoverage } from './api';
++
++interface Current {
++  result: {
++    scoreId: number;
++    competencyId: number;
++    competency: string;
++    evidenceState: string;
++    proficiency: number | null;
++    eci: number | null;
++    insufficientReason: string | null;
++    experimental: boolean;
++    asOf: string;
++  };
++  runId: number;
++  provisional: boolean;
++  coverage: RunCoverage;
++  sourceWatermark: string | null;
++}
++interface Coverage {
++  identities: { username: string; status: string }[];
++  sourcesSeen: string[];
++  coverageGaps: string[];
++  creditedContributions: number;
++  pendingContributions: number;
++}
++interface Target {
++  roleCode: string;
++  competencyCode: string;
++  targetLevel: number;
++}
++
++// UI-04 (AT-09, AT-11, DRD 491): proficiency and ECI/recency are separate columns; no score is never 0/10.
++@Component({
++  imports: [LoadState, Pager, RouterLink, DatePipe],
++  selector: 'app-profile-page',
++  template: `
++    <h1>Developer skill profile</h1>
++    <app-load-state [loader]="ld" />
++    @if (developerId) {
++      @if (cov(); as c) {
++        <h2>Identity and source coverage</h2>
++        <dl>
++          <dt>Identities</dt>
++          <dd>
++            @for (i of c.identities; track i.username) {
++              {{ i.username }} ({{ i.status }})
++            }
++          </dd>
++          <dt>Sources seen</dt>
++          <dd>{{ c.sourcesSeen.join(', ') || 'none' }}</dd>
++          <dt>Coverage gaps</dt>
++          <dd>{{ c.coverageGaps.join(', ') || 'none' }}</dd>
++          <dt>Contributions</dt>
++          <dd>
++            {{ c.creditedContributions }} credited, {{ c.pendingContributions }} pending alias
++            verification
++          </dd>
++        </dl>
++      }
++      @if (page(); as p) {
++        <table>
++          <caption>
++            Competencies
++          </caption>
++          <thead>
++            <tr>
++              <th scope="col">Competency</th>
++              <th scope="col">Proficiency</th>
++              <th scope="col">ECI</th>
++              <th scope="col">Recency</th>
++              <th scope="col">Role targets</th>
++              <th scope="col">Scope and coverage</th>
++              <th scope="col">Labels</th>
++              <th scope="col">Details</th>
++            </tr>
++          </thead>
++          <tbody>
++            @for (c of p.items; track c.result.scoreId) {
++              <tr>
++                <th scope="row">{{ c.result.competency }}</th>
++                <td>{{ score(c.result) }}</td>
++                <td>{{ c.result.eci ?? 'n/a' }}</td>
++                <td>
++                  Assessed {{ c.result.asOf | date: 'yyyy-MM-dd' : 'UTC' }}; source data to
++                  {{ (c.sourceWatermark | date: 'yyyy-MM-dd' : 'UTC') ?? 'unknown' }}
++                </td>
++                <td>{{ targets(c.result.competency) }}</td>
++                <td>Run #{{ c.runId }}: {{ covText(c.coverage) }}</td>
++                <td>
++                  {{ c.provisional ? 'Provisional' : 'Final'
++                  }}{{ c.result.experimental ? ', Experimental' : '' }}
++                </td>
++                <td>
++                  <a routerLink="/ui-05" [queryParams]="{ scoreId: c.result.scoreId }"
++                    >Evidence for {{ c.result.competency }}</a
++                  >
++                  <a
++                    routerLink="/ui-06"
++                    [queryParams]="{ developerId, competencyId: c.result.competencyId }"
++                    >Progression of {{ c.result.competency }}</a
++                  >
++                </td>
++              </tr>
++            } @empty {
++              <tr>
++                <td colspan="8">No published results for this developer.</td>
++              </tr>
++            }
++          </tbody>
++        </table>
++        <app-pager [page]="p" label="Competency pages" (go)="load($event)" />
++      }
++    } @else {
++      <p>Choose a developer in the <a routerLink="/ui-03">developer directory</a>.</p>
++    }
++  `,
++})
++export class ProfilePage {
++  protected readonly ld = new Loader();
++  protected readonly developerId = inject(ActivatedRoute).snapshot.queryParamMap.get('developerId');
++  protected readonly score = proficiency;
++  protected readonly covText = coverage;
++  protected readonly page = signal<Page<Current> | null>(null);
++  protected readonly cov = signal<Coverage | null>(null);
++  private roleTargets: Target[] | undefined;
++
++  constructor() {
++    if (this.developerId)
++      void this.ld.run(async () => {
++        const [cov, targets] = await Promise.all([
++          this.ld.get<Coverage>(`/api/v1/identity/developers/${this.developerId}/coverage`),
++          // No ACTIVE taxonomy is a valid state: targets are then shown as unavailable.
++          this.ld.get<{ model: { roleTargets: Target[] } }>('/api/v1/taxonomy/active').then(
++            (t) => t.model.roleTargets,
++            () => undefined,
++          ),
++        ]);
++        this.cov.set(cov);
++        this.roleTargets = targets;
++        await this.fetch(0);
++      });
++  }
++
++  protected targets(code: string) {
++    return this.roleTargets === undefined
++      ? 'unavailable'
++      : this.roleTargets
++          .filter((t) => t.competencyCode === code)
++          .map((t) => `${t.roleCode} ${t.targetLevel}/10`)
++          .join(', ') || 'none';
++  }
++
++  protected load(page: number) {
++    void this.ld.run(() => this.fetch(page));
++  }
++
++  private async fetch(page: number) {
++    this.page.set(
++      await this.ld.get<Page<Current>>('/api/v1/profiles/current', {
++        developerId: this.developerId!,
++        page,
++        size: 50,
++      }),
++    );
++  }
++}
+diff --git a/frontend/src/app/progression-page.spec.ts b/frontend/src/app/progression-page.spec.ts
+new file mode 100644
+index 0000000..68a0e37
+--- /dev/null
++++ b/frontend/src/app/progression-page.spec.ts
+@@ -0,0 +1,127 @@
++import { provideHttpClient } from '@angular/common/http';
++import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
++import { TestBed } from '@angular/core/testing';
++import { provideRouter } from '@angular/router';
++import { RouterTestingHarness } from '@angular/router/testing';
++import { routes } from './app.routes';
++import { SessionService } from './session';
++
++const POINT = (o = {}) => ({
++  snapshotId: 1,
++  runId: 9,
++  finalizedAt: '2026-01-05T00:00:00Z',
++  provisional: false,
++  scoreId: 21,
++  evidenceState: 'INSUFFICIENT',
++  proficiency: null,
++  eci: null,
++  insufficientReason: 'TOO_FEW_SOURCES',
++  methodologyId: 3,
++  changes: [],
++  methodologyBreaks: [],
++  ...o,
++});
++const PAGE = (items: unknown[], total = items.length, page = 0) => ({
++  items,
++  total,
++  page,
++  size: 20,
++});
++const URL0 = '/api/v1/developers/7/progression?competencyId=31&page=0&size=20';
++
++async function open(url = '/ui-06?developerId=7&competencyId=31') {
++  TestBed.configureTestingModule({
++    providers: [provideRouter(routes), provideHttpClient(), provideHttpClientTesting()],
++  });
++  const ctl = TestBed.inject(HttpTestingController);
++  const me = TestBed.inject(SessionService).load();
++  ctl
++    .expectOne('/api/v1/auth/me')
++    .flush({ username: 'u', displayName: 'U', permissions: ['VIEW_ASSESSMENTS'] });
++  await me;
++  const h = await RouterTestingHarness.create(url);
++  const el = () => h.routeNativeElement!;
++  const flush = async (u: string, body: object | null) => {
++    await vi.waitFor(() => ctl.expectOne((r) => r.urlWithParams === u).flush(body));
++    await h.fixture.whenStable();
++    h.detectChanges();
++  };
++  const text = (e: Element) => e.textContent!.replace(/\s+/g, ' ').trim();
++  const rows = () => [...el().querySelectorAll('tbody tr')].map((r) => [...r.children].map(text));
++  return { h, ctl, el, flush, text, rows };
++}
++
++it.each(['/ui-06', '/ui-06?developerId=7', '/ui-06?competencyId=31'])(
++  'asks for a developer and competency at %s and loads nothing',
++  async (url) => {
++    const t = await open(url);
++    t.ctl.verify();
++    expect(t.el().querySelector('h1')!.textContent).toBe('Progression comparison');
++    expect(t.el().querySelector('[role=status], [role=alert]')).toBeNull();
++    expect(t.text(t.el().querySelector('p')!)).toBe(
++      "Open progression from a developer's skill profile.",
++    );
++  },
++);
++
++it('compares before and after with change reasons and methodology boundaries', async () => {
++  const t = await open();
++  await t.flush(
++    URL0,
++    PAGE([
++      POINT(),
++      POINT({
++        snapshotId: 2,
++        runId: 10,
++        finalizedAt: '2026-02-05T00:00:00Z',
++        provisional: true,
++        scoreId: 22,
++        evidenceState: 'VERIFIED',
++        proficiency: 6.5,
++        eci: 70,
++        methodologyId: 4,
++        changes: [
++          { fromScoreId: 21, reason: 'NEW_DEMONSTRATION' },
++          { fromScoreId: 20, reason: 'METHODOLOGY_CHANGE' },
++        ],
++        methodologyBreaks: [{ oldMethodologyId: 3, newMethodologyId: 4 }],
++      }),
++    ]),
++  );
++  t.ctl.verify();
++  expect(t.text(t.el().querySelector('p')!)).toBe(
++    'Before: No score (INSUFFICIENT): TOO_FEW_SOURCES. After: 6.5/10.',
++  );
++  expect(t.rows()).toEqual([
++    [
++      '#1 (run #9, 2026-01-05)',
++      'No score (INSUFFICIENT): TOO_FEW_SOURCES',
++      'n/a',
++      'Final',
++      '#3',
++      'None recorded',
++      'Evidence for snapshot #1',
++    ],
++    [
++      '#2 (run #10, 2026-02-05)',
++      '6.5/10',
++      '70',
++      'Provisional',
++      '#4 Methodology boundary: #3 to #4, not directly comparable',
++      'NEW_DEMONSTRATION METHODOLOGY_CHANGE',
++      'Evidence for snapshot #2',
++    ],
++  ]);
++  expect(t.el().querySelectorAll('tbody a')[1].getAttribute('href')).toBe('/ui-05?scoreId=22');
++});
++
++it('shows no comparison for one snapshot, an empty state and pages', async () => {
++  const t = await open();
++  await t.flush(URL0, PAGE([POINT()], 30));
++  expect(t.el().querySelector('p')).toBeNull();
++  const nav = t.el().querySelector('nav[aria-label="Snapshot pages"]')!;
++  expect(nav.textContent).toContain('Page 1 of 2');
++  nav.querySelectorAll('button')[1].click();
++  await t.flush('/api/v1/developers/7/progression?competencyId=31&page=1&size=20', PAGE([], 30, 1));
++  expect(t.rows()).toEqual([['No snapshots for this competency.']]);
++});
+diff --git a/frontend/src/app/progression-page.ts b/frontend/src/app/progression-page.ts
+new file mode 100644
+index 0000000..b9c45a3
+--- /dev/null
++++ b/frontend/src/app/progression-page.ts
+@@ -0,0 +1,117 @@
++import { DatePipe } from '@angular/common';
++import { Component, inject, signal } from '@angular/core';
++import { ActivatedRoute, RouterLink } from '@angular/router';
++import { Loader, LoadState, Page, Pager, proficiency } from './api';
++
++interface Point {
++  snapshotId: number;
++  runId: number;
++  finalizedAt: string;
++  provisional: boolean;
++  scoreId: number;
++  evidenceState: string;
++  proficiency: number | null;
++  eci: number | null;
++  insufficientReason: string | null;
++  methodologyId: number;
++  changes: { fromScoreId: number; reason: string }[];
++  methodologyBreaks: { oldMethodologyId: number; newMethodologyId: number }[];
++}
++
++// UI-06 (PR-F031, AT-12, AT-13): snapshots oldest first, change reasons and methodology boundaries.
++@Component({
++  imports: [LoadState, Pager, RouterLink, DatePipe],
++  selector: 'app-progression-page',
++  template: `
++    <h1>Progression comparison</h1>
++    <app-load-state [loader]="ld" />
++    @if (developerId && competencyId) {
++      @if (page(); as p) {
++        @if (p.items.length > 1) {
++          <p>Before: {{ score(p.items[0]) }}. After: {{ score(p.items[p.items.length - 1]) }}.</p>
++        }
++        <table>
++          <caption>
++            Snapshots, oldest first
++          </caption>
++          <thead>
++            <tr>
++              <th scope="col">Snapshot</th>
++              <th scope="col">Proficiency</th>
++              <th scope="col">ECI</th>
++              <th scope="col">Status</th>
++              <th scope="col">Methodology</th>
++              <th scope="col">Change reason</th>
++              <th scope="col">Evidence</th>
++            </tr>
++          </thead>
++          <tbody>
++            @for (x of p.items; track x.snapshotId) {
++              <tr>
++                <th scope="row">
++                  #{{ x.snapshotId }} (run #{{ x.runId }},
++                  {{ x.finalizedAt | date: 'yyyy-MM-dd' : 'UTC' }})
++                </th>
++                <td>{{ score(x) }}</td>
++                <td>{{ x.eci ?? 'n/a' }}</td>
++                <td>{{ x.provisional ? 'Provisional' : 'Final' }}</td>
++                <td>
++                  #{{ x.methodologyId }}
++                  @for (b of x.methodologyBreaks; track b.oldMethodologyId) {
++                    <strong
++                      >Methodology boundary: #{{ b.oldMethodologyId }} to #{{ b.newMethodologyId }},
++                      not directly comparable</strong
++                    >
++                  }
++                </td>
++                <td>
++                  @for (c of x.changes; track c.fromScoreId) {
++                    {{ c.reason }}
++                  } @empty {
++                    None recorded
++                  }
++                </td>
++                <td>
++                  <a routerLink="/ui-05" [queryParams]="{ scoreId: x.scoreId }"
++                    >Evidence for snapshot #{{ x.snapshotId }}</a
++                  >
++                </td>
++              </tr>
++            } @empty {
++              <tr>
++                <td colspan="7">No snapshots for this competency.</td>
++              </tr>
++            }
++          </tbody>
++        </table>
++        <app-pager [page]="p" label="Snapshot pages" (go)="load($event)" />
++      }
++    } @else {
++      <p>Open progression from a <a routerLink="/ui-03">developer's</a> skill profile.</p>
++    }
++  `,
++})
++export class ProgressionPage {
++  protected readonly ld = new Loader();
++  private readonly query = inject(ActivatedRoute).snapshot.queryParamMap;
++  protected readonly developerId = this.query.get('developerId');
++  protected readonly competencyId = this.query.get('competencyId');
++  protected readonly score = proficiency;
++  protected readonly page = signal<Page<Point> | null>(null);
++
++  constructor() {
++    if (this.developerId && this.competencyId) this.load(0);
++  }
++
++  protected load(page: number) {
++    void this.ld.run(async () =>
++      this.page.set(
++        await this.ld.get<Page<Point>>(`/api/v1/developers/${this.developerId}/progression`, {
++          competencyId: this.competencyId!,
++          page,
++          size: 20,
++        }),
++      ),
++    );
++  }
++}

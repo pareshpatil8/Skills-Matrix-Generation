@@ -1,0 +1,1187 @@
+diff --git a/backend/smg-app/src/main/java/com/smg/evidence/Evidence.java b/backend/smg-app/src/main/java/com/smg/evidence/Evidence.java
+index 368bd2f..03c2314 100644
+--- a/backend/smg-app/src/main/java/com/smg/evidence/Evidence.java
++++ b/backend/smg-app/src/main/java/com/smg/evidence/Evidence.java
+@@ -8,6 +8,8 @@ import com.smg.evidence.Validator.Versions;
+ import java.util.List;
+ import java.util.Optional;
+ import java.util.Set;
++import java.util.stream.Collectors;
++import java.util.stream.Stream;
+ import org.springframework.jdbc.core.simple.JdbcClient;
+ import org.springframework.jdbc.support.GeneratedKeyHolder;
+ import org.springframework.jdbc.support.KeyHolder;
+@@ -22,8 +24,12 @@ import tools.jackson.databind.json.JsonMapper;
+  */
+ @Component
+ public class Evidence {
+-  /** Claim types a typed validator can verify; only these may map to an indicator (DRD §8.2: imports never map). */
+-  public static final Set<String> CLAIM_TYPES = ClaimValidators.REGISTRY.keySet();
++  /**
++   * Claim types a typed validator can verify or a deterministic Sonar rule derives; only these may map to an indicator
++   * (DRD §8.2: imports never map).
++   */
++  public static final Set<String> CLAIM_TYPES = Stream.concat(ClaimValidators.REGISTRY.keySet().stream(),
++      SonarEvidence.CLAIM_TYPES.stream()).collect(Collectors.toUnmodifiableSet());
+   private static final JsonMapper JSON = JsonMapper.builder().build();
+ 
+   private final JdbcClient jdbc;
+diff --git a/backend/smg-app/src/main/java/com/smg/evidence/SonarEvidence.java b/backend/smg-app/src/main/java/com/smg/evidence/SonarEvidence.java
+new file mode 100644
+index 0000000..01872d3
+--- /dev/null
++++ b/backend/smg-app/src/main/java/com/smg/evidence/SonarEvidence.java
+@@ -0,0 +1,212 @@
++package com.smg.evidence;
++
++import static com.smg.ingest.gitlab.GitLabCollector.digest;
++
++import java.math.BigDecimal;
++import java.time.OffsetDateTime;
++import java.time.format.DateTimeFormatter;
++import java.time.format.DateTimeParseException;
++import java.util.LinkedHashMap;
++import java.util.List;
++import java.util.Map;
++import java.util.Objects;
++import java.util.Optional;
++import java.util.Set;
++import java.util.TreeMap;
++import java.util.function.Function;
++import java.util.regex.Pattern;
++import java.util.stream.Collectors;
++import java.util.stream.StreamSupport;
++import org.springframework.dao.DuplicateKeyException;
++import org.springframework.jdbc.core.simple.JdbcClient;
++import org.springframework.jdbc.support.GeneratedKeyHolder;
++import org.springframework.jdbc.support.KeyHolder;
++import org.springframework.stereotype.Component;
++import org.springframework.transaction.PlatformTransactionManager;
++import org.springframework.transaction.support.TransactionTemplate;
++import tools.jackson.databind.JsonNode;
++import tools.jackson.databind.json.JsonMapper;
++
++/**
++ * Deterministic observations from Sonar evidence (PR-F010, PR-F021, CR-05, DRD §6.2, §39): rule-derived, no Qwen call.
++ * A security, reliability or maintainability issue resolved FIXED is credited only with linked remediation evidence:
++ * the analysis dated at the issue's closeDate exposes a revision, that commit belongs to exactly one merged merge
++ * request of the linked GitLab project, and that MR has a credited, unambiguous AUTHOR link (its GitLab confidence).
++ * The issue's author (SCM blame, the introducer) is never credited. A missing link yields no observation and a
++ * FIX_ATTRIBUTION limitation of the project. One observation per issue (input fingerprint), so re-running adds nothing
++ * (PR-F014). SonarQube reports coverage per project only: per-developer coverage is a DEVELOPER_COVERAGE limitation.
++ */
++@Component
++public class SonarEvidence {
++  static final String VERSION = "sonar-rules-1";
++  static final Set<String> CLAIM_TYPES = Set.of("SONAR_SECURITY_FIX", "SONAR_RELIABILITY_FIX",
++      "SONAR_MAINTAINABILITY_FIX");
++  static final String NO_DEVELOPER_COVERAGE = "SonarQube reports coverage per project only; per-developer coverage "
++      + "is not supported (CR-05)";
++  static final String NO_FIX_ATTRIBUTION = "fixed issues without linked remediation evidence: ";
++  /** Legacy issue type to software quality; newer servers also send impacts[].softwareQuality. */
++  private static final Map<String, String> QUALITY = Map.of("VULNERABILITY", "SECURITY", "BUG", "RELIABILITY",
++      "CODE_SMELL", "MAINTAINABILITY");
++  private static final Pattern SHA = Pattern.compile("[0-9a-f]{40,64}");
++  private static final DateTimeFormatter SONAR_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ssZ");
++  private static final JsonMapper JSON = JsonMapper.builder().build();
++  // Payloads are compact Jackson output, so the resolution filter is exact; an open issue has no resolution.
++  private static final String CANDIDATES = "SELECT v.id AS version_id, o.id AS issue_id, v.payload_json AS payload, "
++      + "l.id AS link_id, l.project_id, l.endpoint_id, l.sonar_project_key AS project_key "
++      + "FROM source_object_version v JOIN source_object o ON o.id = v.source_object_id "
++      + "JOIN sonar_project_link l ON l.id = o.sonar_project_link_id "
++      + "WHERE o.object_type = 'SONAR_ISSUE' AND v.payload_json LIKE '%\"resolution\":\"FIXED\"%' "
++      + "AND NOT EXISTS (SELECT 1 FROM technical_observation t WHERE t.object_version_id = v.id "
++      + "AND t.extractor_version = '" + VERSION + "') ORDER BY v.id";
++
++  private record Candidate(long versionId, long issueId, String payload, long linkId, long projectId, long endpointId,
++      String projectKey) {}
++
++  private record Project(long endpointId, String projectKey) {}
++
++  private record Author(long linkId, BigDecimal confidence, long developerId) {}
++
++  private final JdbcClient jdbc;
++  private final TransactionTemplate tx;
++
++  public SonarEvidence(JdbcClient jdbc, PlatformTransactionManager txManager) {
++    this.jdbc = jdbc;
++    this.tx = new TransactionTemplate(txManager);
++  }
++
++  /** Observes every fixed issue not yet observed, one transaction each, then records the limitations. */
++  public int observe() {
++    jdbc.sql("INSERT INTO sonar_coverage (endpoint_id, project_key, evidence, status, note, object_count) "
++        + "SELECT DISTINCT c.endpoint_id, c.project_key, 'DEVELOPER_COVERAGE', 'UNAVAILABLE', ?, 0 "
++        + "FROM sonar_coverage c WHERE NOT EXISTS (SELECT 1 FROM sonar_coverage x WHERE x.endpoint_id = c.endpoint_id "
++        + "AND x.project_key = c.project_key AND x.evidence = 'DEVELOPER_COVERAGE')").param(NO_DEVELOPER_COVERAGE)
++        .update();
++    long config = config();
++    Map<Project, Map<Long, String>> gaps = new LinkedHashMap<>(); // per project: unattributed issue -> reason
++    int written = 0;
++    for (Candidate c : jdbc.sql(CANDIDATES).query(Candidate.class).list()) {
++      String gap = tx.execute(s -> observe(c, config));
++      Map<Long, String> issues = gaps.computeIfAbsent(new Project(c.endpointId(), c.projectKey()), k -> new TreeMap<>());
++      if ("".equals(gap)) {
++        written++;
++        issues.remove(c.issueId()); // an earlier revision of the issue may have lacked the link
++      } else if (gap != null) {
++        issues.put(c.issueId(), gap);
++      }
++    }
++    gaps.forEach(this::limitation);
++    return written;
++  }
++
++  /** "" when observed, null when nothing is to be credited, otherwise why the fix is not attributable. */
++  private String observe(Candidate c, long config) {
++    JsonNode issue = JSON.readTree(c.payload()).path("issue");
++    String quality = QUALITY.getOrDefault(text(issue, "type"),
++        text(issue.path("impacts").path(0), "softwareQuality"));
++    String claimType = "SONAR_" + quality + "_FIX";
++    String key = text(issue, "key");
++    String fingerprint = digest("SHA-256", VERSION + "\u0000" + key);
++    if (!CLAIM_TYPES.contains(claimType) || jdbc.sql("SELECT COUNT(*) FROM technical_observation "
++        + "WHERE input_fingerprint = ?").param(fingerprint).query(Long.class).single() > 0) {
++      return null;
++    }
++    Optional<String> analysis = closingAnalysis(c.linkId(), text(issue, "closeDate"));
++    if (analysis.isEmpty()) {
++      return "NO_ANALYSIS";
++    }
++    String sha = text(JSON.readTree(analysis.get()), "revision"); // absent where the server does not expose it
++    if (!SHA.matcher(sha).matches()) {
++      return "NO_REVISION";
++    }
++    List<Long> mergeRequests = jdbc.sql("SELECT v.id, v.payload_json FROM source_object_version v "
++        + "JOIN source_object o ON o.id = v.source_object_id WHERE o.project_id = ? AND o.object_type = 'MERGE_REQUEST' "
++        + "AND v.revision = (SELECT MAX(x.revision) FROM source_object_version x WHERE x.source_object_id = o.id) "
++        + "AND v.payload_json LIKE ? ORDER BY v.id").params(c.projectId(), "%\"" + sha + "\"%")
++        .query((rs, n) -> remediates(rs.getString(2), sha) ? rs.getLong(1) : null).list().stream()
++        .filter(Objects::nonNull).toList();
++    if (mergeRequests.size() != 1) {
++      return mergeRequests.isEmpty() ? "NO_MERGE_REQUEST" : "AMBIGUOUS_MERGE_REQUEST";
++    }
++    Optional<Author> author = jdbc.sql("SELECT l.id AS link_id, l.confidence, COALESCE(d.merged_into_id, d.id) "
++        + "AS developer_id FROM contribution_link l LEFT JOIN developer_alias a ON a.verified_key = l.actor_key "
++        + "JOIN developer d ON d.id = COALESCE(l.developer_id, a.developer_id) WHERE l.object_version_id = ? "
++        + "AND l.role = 'AUTHOR' AND l.ambiguity_reason IS NULL ORDER BY l.confidence DESC, l.id "
++        + "FETCH FIRST 1 ROWS ONLY").param(mergeRequests.get(0)).query(Author.class).optional();
++    if (author.isEmpty()) {
++      return "UNATTRIBUTED";
++    }
++    Author a = author.get();
++    if (jdbc.sql("SELECT COUNT(*) FROM contribution_link l JOIN developer_alias s ON s.verified_key = l.actor_key "
++        + "JOIN developer d ON d.id = s.developer_id WHERE l.object_version_id = ? AND l.role = 'SONAR_AUTHOR' "
++        + "AND COALESCE(d.merged_into_id, d.id) = ?").params(c.versionId(), a.developerId()).query(Long.class)
++        .single() > 0) {
++      return "AUTHOR_INTRODUCED"; // never credit a developer for an issue they introduced
++    }
++    String rule = text(issue, "rule");
++    String facts = JSON.createObjectNode().put("technology", "sonar:" + rule.split(":")[0]).put("rule", rule)
++        .put("issue", key).put("quality", quality).put("revision", sha).toString();
++    KeyHolder id = new GeneratedKeyHolder();
++    jdbc.sql("INSERT INTO technical_observation (object_version_id, claim_type, facts_json, extractor_version, "
++        + "model_config_id, prompt_version, validator_version, input_fingerprint) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
++        .params(c.versionId(), claimType, facts, VERSION, config, VERSION, VERSION, fingerprint).update(id, "id");
++    long observation = id.getKey().longValue();
++    jdbc.sql("INSERT INTO observation_attribution (observation_id, developer_id, contribution_link_id, confidence) "
++        + "VALUES (?, ?, ?, ?)").params(observation, a.developerId(), a.linkId(), a.confidence()).update();
++    jdbc.sql("INSERT INTO claim_validation (observation_id, outcome, reason_codes_json, validator_version) "
++        + "VALUES (?, 'VERIFIED', '[]', ?)").params(observation, VERSION).update();
++    return "";
++  }
++
++  /** Payload of the collected analysis dated at {@code closeDate}; empty when there is none or no valid date. */
++  private Optional<String> closingAnalysis(long linkId, String closeDate) {
++    try {
++      return jdbc.sql("SELECT v.payload_json FROM source_object o JOIN source_object_version v "
++          + "ON v.source_object_id = o.id WHERE o.sonar_project_link_id = ? AND o.object_type = 'SONAR_ANALYSIS' "
++          + "AND v.event_time = ? ORDER BY v.id DESC FETCH FIRST 1 ROWS ONLY")
++          .params(linkId, OffsetDateTime.parse(closeDate, SONAR_TIME)).query(String.class).optional();
++    } catch (DateTimeParseException e) {
++      return Optional.empty();
++    }
++  }
++
++  /** The merged MR's merge or squash commit, or one of its commits, is the analysed revision. */
++  private static boolean remediates(String payload, String sha) {
++    JsonNode p = JSON.readTree(payload);
++    JsonNode mr = p.path("merge_request");
++    return "merged".equals(text(mr, "state")) && (sha.equals(text(mr, "merge_commit_sha"))
++        || sha.equals(text(mr, "squash_commit_sha"))
++        || StreamSupport.stream(p.path("commits").spliterator(), false).anyMatch(c -> sha.equals(text(c, "id"))));
++  }
++
++  /** FIX_ATTRIBUTION of a project seen this pass: UNAVAILABLE with reason counts, or AVAILABLE when all are linked. */
++  private void limitation(Project p, Map<Long, String> issues) {
++    Map<String, Long> reasons = issues.values().stream()
++        .collect(Collectors.groupingBy(Function.identity(), TreeMap::new, Collectors.counting()));
++    String status = issues.isEmpty() ? "AVAILABLE" : "UNAVAILABLE";
++    String note = issues.isEmpty() ? null : NO_FIX_ATTRIBUTION + reasons;
++    if (jdbc.sql("UPDATE sonar_coverage SET status = ?, note = ?, object_count = ?, collected_at = CURRENT_TIMESTAMP "
++        + "WHERE endpoint_id = ? AND project_key = ? AND evidence = 'FIX_ATTRIBUTION'")
++        .params(status, note, issues.size(), p.endpointId(), p.projectKey()).update() == 0) {
++      jdbc.sql("INSERT INTO sonar_coverage (endpoint_id, project_key, evidence, status, note, object_count) "
++          + "VALUES (?, ?, 'FIX_ATTRIBUTION', ?, ?, ?)").params(p.endpointId(), p.projectKey(), status, note,
++              issues.size()).update();
++    }
++  }
++
++  /** The model_config_version row standing for "no model": observation rows require one. */
++  private long config() {
++    try {
++      jdbc.sql("INSERT INTO model_config_version (model_identifier, endpoint_ref, prompt_version, schema_version, "
++          + "transport) VALUES ('deterministic', 'none', ?, ?, 'HTTPS')").params(VERSION, VERSION).update();
++    } catch (DuplicateKeyException e) {
++      // registered by an earlier run
++    }
++    return jdbc.sql("SELECT id FROM model_config_version WHERE model_identifier = 'deterministic' "
++        + "AND prompt_version = ? AND schema_version = ?").params(VERSION, VERSION).query(Long.class).single();
++  }
++
++  private static String text(JsonNode node, String field) {
++    JsonNode v = node.path(field);
++    return v.isString() ? v.asString() : "";
++  }
++}
+diff --git a/backend/smg-app/src/main/java/com/smg/extract/ExtractionTask.java b/backend/smg-app/src/main/java/com/smg/extract/ExtractionTask.java
+index d63c196..9004875 100644
+--- a/backend/smg-app/src/main/java/com/smg/extract/ExtractionTask.java
++++ b/backend/smg-app/src/main/java/com/smg/extract/ExtractionTask.java
+@@ -2,6 +2,7 @@ package com.smg.extract;
+ 
+ import com.smg.assessment.ScopeFreezer;
+ import com.smg.evidence.EvidenceAnalysisTask;
++import com.smg.evidence.SonarEvidence;
+ import com.smg.orchestration.JobService;
+ import com.smg.orchestration.Lease;
+ import com.smg.orchestration.TaskEngine;
+@@ -18,7 +19,7 @@ import org.springframework.transaction.support.TransactionTemplate;
+ 
+ /**
+  * Extracts every attributed MR version not yet extracted under the current extractor version, one transaction per
+- * version, so a crashed attempt continues where it stopped. The result is the run's eligibility statistics.
++ * version, so a crashed attempt continues where it stopped, then derives the deterministic Sonar observations. The result is the run's eligibility statistics.
+  * It first freezes a dynamic developer scope: collection and attribution, its dependencies, are done by then.
+  */
+ @Component
+@@ -33,9 +34,10 @@ public class ExtractionTask implements TaskHandler {
+   private final JobService jobs;
+   private final Optional<EvidenceAnalysisTask> analysis;
+   private final ScopeFreezer freezer;
++  private final SonarEvidence sonar;
+ 
+   ExtractionTask(JdbcClient jdbc, Extractor extractor, PlatformTransactionManager txManager, TaskEngine engine,
+-      JobService jobs, Optional<EvidenceAnalysisTask> analysis, ScopeFreezer freezer) {
++      JobService jobs, Optional<EvidenceAnalysisTask> analysis, ScopeFreezer freezer, SonarEvidence sonar) {
+     this.jdbc = jdbc;
+     this.extractor = extractor;
+     this.tx = new TransactionTemplate(txManager);
+@@ -43,6 +45,7 @@ public class ExtractionTask implements TaskHandler {
+     this.jobs = jobs;
+     this.analysis = analysis;
+     this.freezer = freezer;
++    this.sonar = sonar;
+   }
+ 
+   /** Subscribes the run to extraction, started once the given attribution tasks are done. */
+@@ -68,6 +71,7 @@ public class ExtractionTask implements TaskHandler {
+         extracted.add(id);
+       }
+     }
++    sonar.observe(); // deterministic Sonar observations, no Qwen
+     // hand-off: AI analysis of the AI_ELIGIBLE parts this run extracted, when Qwen is configured
+     analysis.ifPresent(a -> a.submit(runId, extractor.version(), extracted));
+     engine.beginValidation(lease);
+diff --git a/backend/smg-app/src/main/java/com/smg/ingest/sonar/SonarCollector.java b/backend/smg-app/src/main/java/com/smg/ingest/sonar/SonarCollector.java
+index 7f268e7..bfd8d29 100644
+--- a/backend/smg-app/src/main/java/com/smg/ingest/sonar/SonarCollector.java
++++ b/backend/smg-app/src/main/java/com/smg/ingest/sonar/SonarCollector.java
+@@ -41,7 +41,8 @@ import tools.jackson.databind.json.JsonMapper;
+ import tools.jackson.databind.node.ObjectNode;
+ 
+ /**
+- * Capability negotiation (CR-05, PR-F060) and collection of measures, issues, branches and pull requests (PR-F010, F021).
++ * Capability negotiation (CR-05, PR-F060) and collection of measures, issues, branches, pull requests and analyses
++ * (PR-F010, F021; an analysis revision links a fixed issue to its remediating commit, T41).
+  * A capability the server does not offer is reported UNAVAILABLE and never invented. Each run writes versions, coverage and
+  * the issue cursor in one transaction, so a failed run leaves the cursor where it was.
+  */
+@@ -55,7 +56,7 @@ class SonarCollector {
+   private static final String METRICS = "coverage,bugs,vulnerabilities,code_smells,duplicated_lines_density";
+   private static final String PULL_REQUESTS_PATH = "api/project_pull_requests";
+   private static final Map<String, String> WEB_SERVICES = Map.of("MEASURES", "api/measures", "ISSUES", "api/issues",
+-      "BRANCHES", "api/project_branches", "PULL_REQUESTS", PULL_REQUESTS_PATH);
++      "BRANCHES", "api/project_branches", "PULL_REQUESTS", PULL_REQUESTS_PATH, "ANALYSES", "api/project_analyses");
+ 
+   private final SonarClient client;
+   private final SourceAccess access;
+@@ -112,9 +113,12 @@ class SonarCollector {
+           run("MEASURES", caps, worked, () -> measures(a, projectKey)),
+           run("ISSUES", caps, worked, () -> issues(a, projectKey, store.cursor(endpointId, projectKey).orElse(null))),
+           run("BRANCHES", caps, worked, () -> listing(a, "/api/project_branches/list", project, "branches", "BRANCHES",
+-              "SONAR_BRANCH", "name", projectKey)),
++              "SONAR_BRANCH", "name", "analysisDate", projectKey)),
+           run("PULL_REQUESTS", caps, worked, () -> listing(a, "/api/project_pull_requests/list", project, "pullRequests",
+-              "PULL_REQUESTS", "SONAR_PR", "key", projectKey))));
++              "PULL_REQUESTS", "SONAR_PR", "key", "analysisDate", projectKey)),
++          // shortcut: the newest 500 analyses only (one page); an issue closed by an older one stays unattributed
++          run("ANALYSES", caps, worked, () -> listing(a, "/api/project_analyses/search", project + "&ps=" + PAGE,
++              "analyses", "ANALYSES", "SONAR_ANALYSIS", "key", "date", projectKey))));
+       audit.record(CONFIG, "SONAR_COLLECTED", SUCCESS, actor, "SONAR_PROJECT", projectKey, null);
+       return store.coverage(endpointId, projectKey);
+     } catch (SonarException e) { // only negotiation failures get here: per-evidence failures become coverage rows
+@@ -173,14 +177,14 @@ class SonarCollector {
+   }
+ 
+   private Evidence listing(Access a, String path, String query, String field, String evidence,
+-      String type, String idField, String key) {
++      String type, String idField, String timeField, String key) {
+     JsonNode rows = json(client.get(a, path, query)).path(field);
+     if (!rows.isArray()) {
+       throw new SonarException(Category.BAD_RESPONSE);
+     }
+     List<Item> items = new ArrayList<>();
+     for (JsonNode n : rows) {
+-      items.add(new Item(type, type.toLowerCase() + ":" + key + ":" + text(n, idField), n.toString(), time(n, "analysisDate")));
++      items.add(new Item(type, type.toLowerCase() + ":" + key + ":" + text(n, idField), n.toString(), time(n, timeField)));
+     }
+     return new Evidence(evidence, "AVAILABLE", null, items, null);
+   }
+diff --git a/backend/smg-app/src/main/java/com/smg/scoring/ScoringTask.java b/backend/smg-app/src/main/java/com/smg/scoring/ScoringTask.java
+index d332aad..0674f86 100644
+--- a/backend/smg-app/src/main/java/com/smg/scoring/ScoringTask.java
++++ b/backend/smg-app/src/main/java/com/smg/scoring/ScoringTask.java
+@@ -42,7 +42,8 @@ public class ScoringTask implements TaskHandler {
+   static final Duration WAIT = Duration.ofMinutes(1);
+   private static final JsonMapper JSON = JsonMapper.builder().build();
+   // Scoring input (T19): latest validation VERIFIED/PARTIALLY_SUPPORTED, accepted attribution, not superseded; only
+-  // the run's frozen projects and developers, with the source event inside its window and cutoff.
++  // the run's frozen projects (a Sonar source by its linked GitLab project) and developers, with the source event
++  // inside its window and cutoff.
+   // The source id is the source object (so.id): revisions of one merge request are one source, not several.
+   private static final String INPUT = "SELECT o.id, o.claim_type, o.facts_json, so.id, a.developer_id, "
+       + "a.confidence, v.outcome, sv.event_time FROM technical_observation o "
+@@ -50,8 +51,9 @@ public class ScoringTask implements TaskHandler {
+       + "JOIN claim_validation v ON v.id = (SELECT MAX(l.id) FROM claim_validation l WHERE l.observation_id = o.id) "
+       + "JOIN source_object_version sv ON sv.id = o.object_version_id "
+       + "JOIN source_object so ON so.id = sv.source_object_id "
++      + "LEFT JOIN sonar_project_link sl ON sl.id = so.sonar_project_link_id "
+       + "JOIN assessment_run r ON r.id = ? "
+-      + "JOIN run_scope_project rp ON rp.run_id = r.id AND rp.project_id = so.project_id "
++      + "JOIN run_scope_project rp ON rp.run_id = r.id AND rp.project_id = COALESCE(so.project_id, sl.project_id) "
+       + "JOIN run_scope_developer rd ON rd.run_id = r.id AND rd.developer_id = a.developer_id "
+       + "WHERE v.outcome IN ('VERIFIED', 'PARTIALLY_SUPPORTED') "
+       + "AND NOT EXISTS (SELECT 1 FROM technical_observation n WHERE n.supersedes_id = o.id) "
+diff --git a/backend/smg-app/src/test/java/com/smg/evidence/SonarEvidenceTest.java b/backend/smg-app/src/test/java/com/smg/evidence/SonarEvidenceTest.java
+new file mode 100644
+index 0000000..8ee7cc4
+--- /dev/null
++++ b/backend/smg-app/src/test/java/com/smg/evidence/SonarEvidenceTest.java
+@@ -0,0 +1,193 @@
++package com.smg.evidence;
++
++import static com.smg.evidence.SonarFixture.SHA;
++import static com.smg.evidence.SonarFixture.fixed;
++import static com.smg.evidence.SonarFixture.issue;
++import static com.smg.evidence.SonarFixture.mr;
++import static org.assertj.core.api.Assertions.assertThat;
++
++import java.time.OffsetDateTime;
++import java.time.ZoneOffset;
++import java.util.List;
++import org.junit.jupiter.api.AfterEach;
++import org.junit.jupiter.api.Test;
++
++/**
++ * T41 (DRD §6.2, §39): a fixed issue is credited to the author of the merge request whose commit is the closing
++ * analysis revision, never to the issue's author; anything less is a FIX_ATTRIBUTION limitation, not an observation.
++ */
++class SonarEvidenceTest {
++  static final OffsetDateTime T = OffsetDateTime.of(2026, 3, 1, 10, 0, 0, 0, ZoneOffset.ofHours(2));
++  final EvidenceDb db = new EvidenceDb();
++  final long project = db.jdbc.sql("SELECT id FROM gitlab_project").query(Long.class).single();
++  final SonarFixture sonar = new SonarFixture(db.jdbc, project, "sq");
++  final SonarEvidence evidence = new SonarEvidence(db.jdbc, db.txm);
++
++  @AfterEach
++  void close() {
++    db.close();
++  }
++
++  List<String> observations() {
++    return db.jdbc.sql("SELECT o.claim_type || ' ' || a.developer_id FROM technical_observation o "
++        + "JOIN observation_attribution a ON a.observation_id = o.id ORDER BY o.id").query(String.class).list();
++  }
++
++  String fixAttribution() {
++    return db.jdbc.sql("SELECT status || ' ' || object_count || ' ' || COALESCE(note, '-') FROM sonar_coverage "
++        + "WHERE evidence = 'FIX_ATTRIBUTION'").query(String.class).single();
++  }
++
++  static String sha(int n) {
++    return String.format("%040x", n);
++  }
++
++  /** Ann's code carries the issue (SCM blame); Bob's merged MR is the closing analysis revision: Bob is credited. */
++  @Test
++  void theRemediatingMergeRequestAuthorIsCreditedNotTheIssueAuthor() {
++    sonar.verify(db.developer, "ann@x");
++    long mr = sonar.mergeRequest(mr("merged", SHA, null, sha(1)), db.otherDeveloper);
++    sonar.analysis("A1", T, SHA);
++    long version = sonar.revision(fixed("I1", "VULNERABILITY", "ann@x", T), T);
++    assertThat(evidence.observe()).isOne();
++    assertThat(db.jdbc.sql("SELECT o.object_version_id || ' ' || o.claim_type || ' ' || o.extractor_version || ' ' "
++        + "|| o.prompt_version || ' ' || o.validator_version || ' ' || m.model_identifier || ' ' || o.facts_json "
++        + "FROM technical_observation o JOIN model_config_version m ON m.id = o.model_config_id").query(String.class)
++        .single()).isEqualTo(version + " SONAR_SECURITY_FIX sonar-rules-1 sonar-rules-1 sonar-rules-1 deterministic "
++            + "{\"technology\":\"sonar:java\",\"rule\":\"java:S2077\",\"issue\":\"I1\",\"quality\":\"SECURITY\","
++            + "\"revision\":\"" + SHA + "\"}");
++    assertThat(db.jdbc.sql("SELECT a.developer_id || ' ' || l.object_version_id || ' ' || l.role || ' ' || l.provenance "
++        + "|| ' ' || a.confidence FROM observation_attribution a JOIN contribution_link l "
++        + "ON l.id = a.contribution_link_id").query(String.class).single())
++        .isEqualTo(db.otherDeveloper + " " + mr + " AUTHOR GITLAB_USER 1.00");
++    assertThat(db.jdbc.sql("SELECT outcome || ' ' || reason_codes_json || ' ' || validator_version "
++        + "FROM claim_validation").query(String.class).single()).isEqualTo("VERIFIED [] sonar-rules-1");
++    assertThat(fixAttribution()).isEqualTo("AVAILABLE 0 -");
++    // PR-F014: unchanged data, then a new revision of the same fixed issue, add nothing
++    assertThat(evidence.observe()).isZero();
++    sonar.revision(fixed("I1", "VULNERABILITY", "ann@x", T).put("updateDate", "later"), T.plusDays(1));
++    assertThat(evidence.observe()).isZero();
++    assertThat(observations()).containsExactly("SONAR_SECURITY_FIX " + db.otherDeveloper);
++    assertThat(db.count("claim_validation")).isOne();
++    assertThat(db.jdbc.sql("SELECT COUNT(*) FROM model_config_version WHERE model_identifier = 'deterministic'")
++        .query(Long.class).single()).isOne();
++  }
++
++  @Test
++  void theRemediatingCommitMayBeTheMergeTheSquashOrAnyCommitOfTheMergeRequest() {
++    sonar.mergeRequest(mr("merged", sha(1), sha(9), sha(9)), db.developer);
++    sonar.mergeRequest(mr("merged", sha(8), sha(2), sha(8)), db.developer);
++    sonar.mergeRequest(mr("merged", sha(7), null, sha(3)), db.developer);
++    for (int i = 1; i <= 3; i++) {
++      sonar.analysis("A" + i, T.plusHours(i), sha(i));
++      sonar.revision(fixed("I" + i, "BUG", "someone@x", T.plusHours(i)), T);
++    }
++    assertThat(evidence.observe()).isEqualTo(3);
++    assertThat(observations()).containsOnly("SONAR_RELIABILITY_FIX " + db.developer).hasSize(3);
++  }
++
++  /** Each missing link of the chain is a counted limitation reason; none becomes an observation. */
++  @Test
++  void aFixWithoutLinkedRemediationEvidenceIsALimitationNotAnObservation() {
++    sonar.verify(db.developer, "ann@x");
++    sonar.revision(issue("I1", "BUG", "FIXED", "ann@x"), T); // no closeDate
++    sonar.revision(issue("I2", "BUG", "FIXED", "ann@x").put("closeDate", "yesterday"), T);
++    sonar.revision(fixed("I3", "BUG", "ann@x", T.plusHours(1)), T); // no analysis at that date
++    sonar.analysis("A4", T.plusHours(2), null); // the server exposes no revision
++    sonar.revision(fixed("I4", "BUG", "ann@x", T.plusHours(2)), T);
++    sonar.analysis("A5", T.plusHours(3), "abc123");
++    sonar.revision(fixed("I5", "BUG", "ann@x", T.plusHours(3)), T);
++    sonar.analysis("A6", T.plusHours(4), sha(6)); // no merge request carries it
++    sonar.revision(fixed("I6", "BUG", "ann@x", T.plusHours(4)), T);
++    sonar.analysis("A7", T.plusHours(5), sha(7));
++    sonar.mergeRequest(mr("opened", sha(7), null, sha(7)), db.otherDeveloper);
++    sonar.revision(fixed("I7", "BUG", "ann@x", T.plusHours(5)), T);
++    sonar.analysis("A8", T.plusHours(6), sha(8));
++    sonar.mergeRequest(mr("merged", sha(8), null, sha(1)), db.otherDeveloper);
++    sonar.mergeRequest(mr("merged", sha(2), null, sha(8)), db.otherDeveloper);
++    sonar.revision(fixed("I8", "BUG", "ann@x", T.plusHours(6)), T);
++    sonar.analysis("A9", T.plusHours(7), sha(9));
++    sonar.mergeRequest(mr("merged", sha(9), null, sha(9)), null);
++    sonar.revision(fixed("I9", "BUG", "ann@x", T.plusHours(7)), T);
++    sonar.analysis("A10", T.plusHours(8), sha(10));
++    sonar.mergeRequest(mr("merged", sha(10), null, sha(10)), db.developer);
++    sonar.revision(fixed("I10", "BUG", "ann@x", T.plusHours(8)), T);
++    sonar.analysis("A11", T.plusHours(9), sha(11));
++    var other = mr("merged", sha(3), null, sha(3));
++    other.putObject("diff_refs").put("base_sha", sha(11)); // mentioned, but not one of the MR's commits
++    sonar.mergeRequest(other, db.otherDeveloper);
++    sonar.revision(fixed("I11", "BUG", "ann@x", T.plusHours(9)), T);
++    assertThat(evidence.observe()).isZero();
++    assertThat(observations()).isEmpty();
++    assertThat(fixAttribution()).isEqualTo("UNAVAILABLE 11 " + SonarEvidence.NO_FIX_ATTRIBUTION
++        + "{AMBIGUOUS_MERGE_REQUEST=1, AUTHOR_INTRODUCED=1, NO_ANALYSIS=3, NO_MERGE_REQUEST=3, NO_REVISION=2, "
++        + "UNATTRIBUTED=1}");
++    // the merge request is collected later: the next pass credits it and the limitation shrinks
++    sonar.mergeRequest(mr("merged", sha(6), null, sha(6)), db.otherDeveloper);
++    assertThat(evidence.observe()).isOne();
++    assertThat(observations()).containsExactly("SONAR_RELIABILITY_FIX " + db.otherDeveloper);
++    assertThat(fixAttribution()).startsWith("UNAVAILABLE 10 ").contains("NO_MERGE_REQUEST=2");
++  }
++
++  /** An earlier revision without the link does not leave a limitation once a later revision is credited. */
++  @Test
++  void aLaterCreditedRevisionClearsTheEarlierGap() {
++    sonar.mergeRequest(mr("merged", SHA, null, SHA), db.otherDeveloper);
++    sonar.analysis("A1", T, SHA);
++    sonar.revision(issue("I1", "BUG", "FIXED", "ann@x"), T);
++    sonar.revision(fixed("I1", "BUG", "ann@x", T), T);
++    assertThat(evidence.observe()).isOne();
++    assertThat(fixAttribution()).isEqualTo("AVAILABLE 0 -");
++  }
++
++  @Test
++  void anOpenOrUnfixedIssueEarnsNoCredit() {
++    sonar.mergeRequest(mr("merged", SHA, null, SHA), db.otherDeveloper);
++    sonar.analysis("A1", T, SHA);
++    sonar.revision(issue("I1", "BUG", null, "ann@x").put("closeDate", SonarFixture.SONAR_TIME.format(T)), T);
++    sonar.revision(issue("I2", "BUG", "WONTFIX", "ann@x").put("closeDate", SonarFixture.SONAR_TIME.format(T)), T);
++    assertThat(evidence.observe()).isZero();
++    assertThat(observations()).isEmpty();
++    assertThat(db.count("sonar_coverage")).isZero();
++  }
++
++  @Test
++  void theSoftwareQualityComesFromTheTypeOrElseTheFirstImpact() {
++    sonar.mergeRequest(mr("merged", SHA, null, SHA), db.otherDeveloper);
++    sonar.analysis("A1", T, SHA);
++    sonar.revision(fixed("I1", "BUG", "x@x", T), T);
++    sonar.revision(fixed("I2", "CODE_SMELL", "x@x", T), T);
++    var impact = fixed("I3", null, "x@x", T);
++    impact.putArray("impacts").addObject().put("softwareQuality", "SECURITY");
++    sonar.revision(impact, T);
++    var hotspot = fixed("I4", "SECURITY_HOTSPOT", "x@x", T);
++    hotspot.putArray("impacts").addObject().put("softwareQuality", "RELIABILITY");
++    sonar.revision(hotspot, T);
++    sonar.revision(fixed("I5", "SECURITY_HOTSPOT", "x@x", T), T);
++    var unknown = fixed("I6", null, "x@x", T);
++    unknown.putArray("impacts").addObject().put("softwareQuality", "PORTABILITY");
++    sonar.revision(unknown, T);
++    assertThat(evidence.observe()).isEqualTo(4);
++    String bob = " " + db.otherDeveloper;
++    assertThat(observations()).containsExactly("SONAR_RELIABILITY_FIX" + bob, "SONAR_MAINTAINABILITY_FIX" + bob,
++        "SONAR_SECURITY_FIX" + bob, "SONAR_RELIABILITY_FIX" + bob);
++    assertThat(Evidence.CLAIM_TYPES).contains("SONAR_SECURITY_FIX", "SONAR_RELIABILITY_FIX",
++        "SONAR_MAINTAINABILITY_FIX", "UNIT_TEST_ADDED").hasSize(ClaimValidators.REGISTRY.size() + 3);
++  }
++
++  /** CR-05: coverage is per project, so no developer observation; the limitation is recorded once per project. */
++  @Test
++  void perDeveloperCoverageIsALimitationNotAnObservation() {
++    sonar.coverage("MEASURES", "UNAVAILABLE");
++    sonar.coverage("ISSUES", "AVAILABLE");
++    SonarFixture other = new SonarFixture(db.jdbc, project, "sq2");
++    other.coverage("MEASURES", "AVAILABLE");
++    evidence.observe();
++    evidence.observe();
++    assertThat(db.jdbc.sql("SELECT project_key || ' ' || status || ' ' || object_count || ' ' || note "
++        + "FROM sonar_coverage WHERE evidence = 'DEVELOPER_COVERAGE' ORDER BY project_key").query(String.class).list())
++        .containsExactly("sq UNAVAILABLE 0 " + SonarEvidence.NO_DEVELOPER_COVERAGE,
++            "sq2 UNAVAILABLE 0 " + SonarEvidence.NO_DEVELOPER_COVERAGE);
++    assertThat(db.count("technical_observation")).isZero();
++  }
++}
+diff --git a/backend/smg-app/src/test/java/com/smg/evidence/SonarFixture.java b/backend/smg-app/src/test/java/com/smg/evidence/SonarFixture.java
+new file mode 100644
+index 0000000..67ec245
+--- /dev/null
++++ b/backend/smg-app/src/test/java/com/smg/evidence/SonarFixture.java
+@@ -0,0 +1,143 @@
++package com.smg.evidence;
++
++import java.time.OffsetDateTime;
++import java.time.format.DateTimeFormatter;
++import java.util.List;
++import org.springframework.jdbc.core.simple.JdbcClient;
++import org.springframework.jdbc.support.GeneratedKeyHolder;
++import org.springframework.jdbc.support.KeyHolder;
++import tools.jackson.databind.json.JsonMapper;
++import tools.jackson.databind.node.ObjectNode;
++
++/**
++ * A Sonar project linked to a GitLab project: collected issue and analysis revisions, SONAR_AUTHOR links as attribution
++ * writes them, and merged merge requests of the GitLab project with their AUTHOR link (T41).
++ */
++public final class SonarFixture {
++  public static final DateTimeFormatter SONAR_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ssZ");
++  /** A full commit sha, as an analysis revision exposes it. */
++  public static final String SHA = "2a3f1b7c9d0e4f5a6b7c8d9e0f1a2b3c4d5e6f70";
++  private static final JsonMapper JSON = JsonMapper.builder().build();
++  private final JdbcClient jdbc;
++  private final long endpoint;
++  private final long batch;
++  private final long gitlabProject;
++  private int seq;
++  public final long link;
++  public final String projectKey;
++
++  /** {@code name} must be unique per database: it names the Sonar endpoint and project key. */
++  public SonarFixture(JdbcClient jdbc, long gitlabProject, String name) {
++    this.jdbc = jdbc;
++    this.gitlabProject = gitlabProject;
++    projectKey = name;
++    endpoint = insert("INSERT INTO source_endpoint (kind, name, base_url) VALUES ('SONARQUBE', ?, ?)", name,
++        "https://" + name);
++    long user = jdbc.sql("SELECT id FROM app_user ORDER BY id FETCH FIRST 1 ROWS ONLY").query(Long.class).optional()
++        .orElseGet(() -> insert("INSERT INTO app_user (username, display_name, password_hash) VALUES (?, 'S', 'x')",
++            name));
++    link = insert("INSERT INTO sonar_project_link (endpoint_id, project_id, gitlab_project_ref, sonar_project_key, "
++        + "created_by) VALUES (?, ?, ?, ?, ?)", endpoint, gitlabProject, "ref/" + name, name, user);
++    long cursor = insert("INSERT INTO sonar_cursor (endpoint_id, project_key) VALUES (?, ?)", endpoint, name);
++    batch = insert("INSERT INTO collection_batch (sonar_cursor_id, object_count, started_at, finished_at) "
++        + "VALUES (?, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)", cursor);
++  }
++
++  /** The Sonar author {@code email} becomes a VERIFIED alias of {@code developer}. */
++  public void verify(long developer, String email) {
++    insert("INSERT INTO developer_alias (developer_id, alias_type, alias_value, verification, verified_key, basis) "
++        + "VALUES (?, 'SONAR_AUTHOR', ?, 'VERIFIED', ?, 'MANUAL')", developer, email, "SONAR_AUTHOR:" + email);
++  }
++
++  /** A collected issue body: key, rule java:S2077, author and the optional type and resolution (FIXED closes it). */
++  public static ObjectNode issue(String key, String type, String resolution, String author) {
++    ObjectNode n = JSON.createObjectNode().put("key", key).put("rule", "java:S2077").put("author", author)
++        .put("status", resolution == null ? "OPEN" : "CLOSED");
++    if (type != null) {
++      n.put("type", type);
++    }
++    if (resolution != null) {
++      n.put("resolution", resolution);
++    }
++    return n;
++  }
++
++  /** {@link #issue} resolved FIXED and closed by the analysis at {@code closed}. */
++  public static ObjectNode fixed(String key, String type, String author, OffsetDateTime closed) {
++    return issue(key, type, "FIXED", author).put("closeDate", SONAR_TIME.format(closed));
++  }
++
++  /** The next revision of the issue, as the collector wraps it, with its SONAR_AUTHOR link as attribution writes it. */
++  public long revision(ObjectNode issue, OffsetDateTime eventTime) {
++    ObjectNode payload = JSON.createObjectNode().put("authorSource", "SCM_BLAME").put("attributionConfidence", "LOW");
++    payload.set("issue", issue);
++    long version = version("SONAR_ISSUE", "issue:" + issue.path("key").asString(), payload, eventTime);
++    insert("INSERT INTO contribution_link (object_version_id, actor_key, role, provenance, confidence, "
++        + "ambiguity_reason) VALUES (?, ?, 'SONAR_AUTHOR', 'SCM_BLAME', 0.30, "
++        + "'SCM blame, not proof of introducing the issue')", version, "SONAR_AUTHOR:" + issue.path("author").asString());
++    return version;
++  }
++
++  /** A collected analysis at {@code date}, exposing {@code revision} unless it is null. */
++  public void analysis(String key, OffsetDateTime date, String revision) {
++    ObjectNode n = JSON.createObjectNode().put("key", key).put("date", SONAR_TIME.format(date));
++    if (revision != null) {
++      n.put("revision", revision);
++    }
++    version("SONAR_ANALYSIS", "sonar_analysis:" + projectKey + ":" + key, n, date);
++  }
++
++  /** A merge request payload: its state, merge and squash commits (null: absent) and one commit. */
++  public static ObjectNode mr(String state, String mergeSha, String squashSha, String commitSha) {
++    ObjectNode payload = JSON.createObjectNode();
++    payload.putObject("merge_request").put("state", state).put("merge_commit_sha", mergeSha)
++        .put("squash_commit_sha", squashSha);
++    payload.putArray("commits").addObject().put("id", commitSha);
++    return payload;
++  }
++
++  /** A collected merge request of the GitLab project, authored by {@code developer} (GitLab user, 1.00; none: null). */
++  public long mergeRequest(ObjectNode payload, Long developer) {
++    long gitlabEndpoint = jdbc.sql("SELECT endpoint_id FROM gitlab_project WHERE id = ?").param(gitlabProject)
++        .query(Long.class).single();
++    long cursor = jdbc.sql("SELECT id FROM source_sync_cursor WHERE project_id = ? FETCH FIRST 1 ROWS ONLY")
++        .param(gitlabProject).query(Long.class).optional().orElseGet(() -> insert("INSERT INTO source_sync_cursor "
++            + "(endpoint_id, project_id, cursor_type) VALUES (?, ?, 'MERGE_REQUEST')", gitlabEndpoint, gitlabProject));
++    long mrBatch = insert("INSERT INTO collection_batch (cursor_id, object_count, started_at, finished_at) "
++        + "VALUES (?, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)", cursor);
++    long object = insert("INSERT INTO source_object (endpoint_id, project_id, object_type, external_id) "
++        + "VALUES (?, ?, 'MERGE_REQUEST', ?)", gitlabEndpoint, gitlabProject, "t41-mr-" + projectKey + "-" + ++seq);
++    long version = insert("INSERT INTO source_object_version (source_object_id, revision, content_fingerprint, "
++        + "event_time, updated_time, batch_id, payload_json, diff_complete) VALUES (?, 1, ?, CURRENT_TIMESTAMP, "
++        + "CURRENT_TIMESTAMP, ?, ?, 1)", object, String.format("%064d", object), mrBatch, payload.toString());
++    if (developer != null) {
++      insert("INSERT INTO contribution_link (object_version_id, developer_id, actor_key, role, provenance, confidence) "
++          + "VALUES (?, ?, ?, 'AUTHOR', 'GITLAB_USER', 1.00)", version, developer, "DEV:" + developer);
++    }
++    return version;
++  }
++
++  /** A coverage row of the collected project, as the collector records one per evidence kind. */
++  public void coverage(String evidence, String status) {
++    insert("INSERT INTO sonar_coverage (endpoint_id, project_key, evidence, status, object_count) "
++        + "VALUES (?, ?, ?, ?, 0)", endpoint, projectKey, evidence, status);
++  }
++
++  private long version(String type, String externalId, ObjectNode payload, OffsetDateTime eventTime) {
++    long object = jdbc.sql("SELECT id FROM source_object WHERE endpoint_id = ? AND external_id = ?")
++        .params(endpoint, externalId).query(Long.class).optional().orElseGet(() -> insert("INSERT INTO source_object "
++            + "(endpoint_id, sonar_project_link_id, object_type, external_id) VALUES (?, ?, ?, ?)", endpoint, link,
++            type, externalId));
++    int revision = jdbc.sql("SELECT COUNT(*) FROM source_object_version WHERE source_object_id = ?").param(object)
++        .query(Integer.class).single() + 1;
++    return insert("INSERT INTO source_object_version (source_object_id, revision, content_fingerprint, event_time, "
++        + "updated_time, batch_id, payload_json) VALUES (?, ?, ?, ?, ?, ?, ?)", object, revision,
++        String.format("%064d", object * 1000 + revision), eventTime, eventTime, batch, payload.toString());
++  }
++
++  private long insert(String sql, Object... params) {
++    KeyHolder key = new GeneratedKeyHolder();
++    jdbc.sql(sql).params(List.of(params)).update(key, "id");
++    return key.getKey().longValue();
++  }
++}
+diff --git a/backend/smg-app/src/test/java/com/smg/extract/ExtractionTaskTest.java b/backend/smg-app/src/test/java/com/smg/extract/ExtractionTaskTest.java
+index 90126dc..3111956 100644
+--- a/backend/smg-app/src/test/java/com/smg/extract/ExtractionTaskTest.java
++++ b/backend/smg-app/src/test/java/com/smg/extract/ExtractionTaskTest.java
+@@ -4,11 +4,13 @@ import static com.smg.extract.ExtractDb.file;
+ import static com.smg.extract.ExtractDb.mr;
+ import static org.assertj.core.api.Assertions.assertThat;
+ import static org.mockito.Mockito.mock;
++import static org.mockito.Mockito.times;
+ import static org.mockito.Mockito.verify;
+ 
+ import com.smg.assessment.TestRuns;
+ import com.smg.audit.AuditService;
+ import com.smg.evidence.EvidenceAnalysisTask;
++import com.smg.evidence.SonarEvidence;
+ import com.smg.extract.Extractor.Decision;
+ import com.smg.extract.Extractor.Outcome;
+ import com.smg.orchestration.EngineFixture;
+@@ -31,8 +33,9 @@ class ExtractionTaskTest {
+   final TaskEngine engine = EngineFixture.engine(db.ds, Clock.systemUTC());
+   final JobService jobs = new JobService(db.ds, txm, engine, mock(AuditService.class));
+   final Extractor extractor = new Extractor(db.jdbc, new ExtractionProperties(1500, List.of()));
++  final SonarEvidence sonar = mock(SonarEvidence.class);
+   final ExtractionTask task = new ExtractionTask(db.jdbc, extractor, txm, engine, jobs, Optional.empty(),
+-      TestRuns.freezer(db.jdbc, txm, java.time.Clock.systemUTC()));
++      TestRuns.freezer(db.jdbc, txm, java.time.Clock.systemUTC()), sonar);
+ 
+   @AfterEach
+   void close() {
+@@ -63,6 +66,7 @@ class ExtractionTaskTest {
+     assertThat(run(8)).isEqualTo("SUCCEEDED {\"changeSets\":1,\"SKIP\":0,\"DETERMINISTIC_ONLY\":0,\"AI_ELIGIBLE\":1,"
+         + "\"eligibleFraction\":1.0000,\"estimatedPromptTokens\":1,\"skipReasons\":{}}");
+     assertThat(db.count("SELECT COUNT(*) FROM extraction_result")).isEqualTo(3);
++    verify(sonar, times(2)).observe(); // T41: each run derives the deterministic Sonar observations
+   }
+ 
+   /** Collection and attribution are done when extraction starts: a dynamic developer scope is frozen first. */
+@@ -80,7 +84,7 @@ class ExtractionTaskTest {
+   void handsOffToEvidenceAnalysisWhenQwenIsConfigured() {
+     EvidenceAnalysisTask analysis = mock(EvidenceAnalysisTask.class);
+     ExtractionTask withAnalysis = new ExtractionTask(db.jdbc, extractor, txm, engine, jobs, Optional.of(analysis),
+-        TestRuns.freezer(db.jdbc, txm, java.time.Clock.systemUTC()));
++        TestRuns.freezer(db.jdbc, txm, java.time.Clock.systemUTC()), sonar);
+     long version = db.mr(mr(List.of(file("A.java", "+abcdefg"))));
+     withAnalysis.submit(TestRuns.create(db.jdbc, 42), Set.of());
+     withAnalysis.run(engine.claimNext("w1", Duration.ofMinutes(5)).orElseThrow());
+diff --git a/backend/smg-app/src/test/java/com/smg/ingest/sonar/SonarIngestTest.java b/backend/smg-app/src/test/java/com/smg/ingest/sonar/SonarIngestTest.java
+index b6d46a2..315dc22 100644
+--- a/backend/smg-app/src/test/java/com/smg/ingest/sonar/SonarIngestTest.java
++++ b/backend/smg-app/src/test/java/com/smg/ingest/sonar/SonarIngestTest.java
+@@ -169,11 +169,11 @@ class SonarIngestTest {
+     jdbc.sql("DELETE FROM sonar_capability WHERE endpoint_id = ?").param(ep).update();
+     JsonNode coverage = collect(ep, "proj:a");
+     assertThat(jdbc.sql("SELECT COUNT(*) FROM sonar_capability WHERE endpoint_id = ?").param(ep).query(Long.class).single())
+-        .isEqualTo(4); // collect refreshes the snapshot itself
++        .isEqualTo(5); // collect refreshes the snapshot itself
+     assertThat(evidence(coverage, "PULL_REQUESTS").path("status").asString()).isEqualTo("UNAVAILABLE");
+     assertThat(evidence(coverage, "PULL_REQUESTS").path("note").asString()).contains("api/project_pull_requests", "COMMUNITY");
+     assertThat(evidence(coverage, "PULL_REQUESTS").path("objectCount").asInt()).isZero();
+-    for (String e : List.of("MEASURES", "ISSUES", "BRANCHES")) {
++    for (String e : List.of("MEASURES", "ISSUES", "BRANCHES", "ANALYSES")) {
+       assertThat(evidence(coverage, e).path("status").asString()).isEqualTo("AVAILABLE");
+     }
+     assertThat(s.count("/api/project_pull_requests/list")).isZero(); // never probed, never invented
+@@ -188,11 +188,11 @@ class SonarIngestTest {
+     long ep = sonar(s);
+     send(post(path(ep, "/negotiate")), "MANAGE_SOURCES", null, 200);
+     JsonNode caps = JSON.readTree(send(get(path(ep, "/capabilities")), "VIEW_ASSESSMENTS", null, 200));
+-    assertThat(caps).hasSize(4);
++    assertThat(caps).hasSize(5);
+     assertThat(caps.toString()).doesNotContain("UNAVAILABLE");
+ 
+     JsonNode coverage = collect(ep, "proj:a");
+-    assertThat(coverage).hasSize(4);
++    assertThat(coverage).hasSize(5);
+     assertThat(coverage.toString()).doesNotContain("UNAVAILABLE", "FAILED", "PARTIAL");
+     assertThat(evidence(coverage, "ISSUES").path("objectCount").asInt()).isEqualTo(1);
+     assertThat(evidence(coverage, "BRANCHES").path("objectCount").asInt()).isEqualTo(2);
+@@ -200,12 +200,19 @@ class SonarIngestTest {
+     assertThat(objects(ep, "SONAR_ISSUE")).isEqualTo(1);
+     assertThat(objects(ep, "SONAR_BRANCH")).isEqualTo(2);
+     assertThat(objects(ep, "SONAR_PR")).isEqualTo(1);
++    // T41: analyses keep their revision when the server exposes one, dated by the analysis
++    assertThat(objects(ep, "SONAR_ANALYSIS")).isEqualTo(2);
++    assertThat(jdbc.sql("SELECT v.payload_json FROM source_object_version v JOIN source_object o "
++        + "ON o.id = v.source_object_id WHERE o.endpoint_id = ? AND o.object_type = 'SONAR_ANALYSIS' "
++        + "AND v.event_time = ?").params(ep, java.time.OffsetDateTime.parse("2013-05-13T17:55:39+02:00"))
++        .query(String.class).single()).contains("\"revision\":\"2a3f1b7c9d0e4f5a6b7c8d9e0f1a2b3c4d5e6f70\"");
++    assertThat(s.requests).contains("/api/project_analyses/search");
+     assertThat(jdbc.sql("SELECT b.object_count FROM collection_batch b JOIN sonar_cursor c ON c.id = b.sonar_cursor_id "
+-        + "WHERE c.endpoint_id = ?").param(ep).query(Long.class).single()).isEqualTo(5);
++        + "WHERE c.endpoint_id = ?").param(ep).query(Long.class).single()).isEqualTo(7);
+     assertThat(cursor(ep, "proj:a")).isEqualTo("2013-05-13T17:55:39+02:00");
+     assertThat(s.auth.get("/api/measures/component")).startsWith("Basic ");
+     JsonNode again = JSON.readTree(send(get(path(ep, "/projects/proj:a/coverage")), "VIEW_ASSESSMENTS", null, 200));
+-    assertThat(again).hasSize(4);
++    assertThat(again).hasSize(5);
+     assertThat(again.toString()).doesNotContain(TOKEN);
+   }
+ 
+@@ -217,7 +224,7 @@ class SonarIngestTest {
+     s.body.put("/api/webservices/list", SonarStub.fixture("webservices-list.community.json"));
+     send(post(path(ep, "/negotiate")), "MANAGE_SOURCES", null, 200);
+     JsonNode caps = JSON.readTree(send(get(path(ep, "/capabilities")), "MANAGE_SOURCES", null, 200));
+-    assertThat(caps).hasSize(4);
++    assertThat(caps).hasSize(5);
+     assertThat(caps.toString()).contains("UNAVAILABLE");
+   }
+ 
+@@ -434,7 +441,9 @@ class SonarIngestTest {
+         Arguments.of("/api/project_branches/list", "BRANCHES", "{}"),
+         Arguments.of("/api/project_branches/list", "BRANCHES", "{\"branches\":[{\"name\":\"m\",\"analysisDate\":\"x\"}]}"),
+         Arguments.of("/api/project_branches/list", "BRANCHES", "{\"branches\":[{}]}"),
+-        Arguments.of("/api/project_pull_requests/list", "PULL_REQUESTS", "{}"));
++        Arguments.of("/api/project_pull_requests/list", "PULL_REQUESTS", "{}"),
++        Arguments.of("/api/project_analyses/search", "ANALYSES", "{}"),
++        Arguments.of("/api/project_analyses/search", "ANALYSES", "{\"analyses\":[{\"key\":\"a\",\"date\":\"x\"}]}"));
+   }
+ 
+   @ParameterizedTest
+diff --git a/backend/smg-app/src/test/java/com/smg/ingest/sonar/SonarStub.java b/backend/smg-app/src/test/java/com/smg/ingest/sonar/SonarStub.java
+index 6cceba5..1cb06e6 100644
+--- a/backend/smg-app/src/test/java/com/smg/ingest/sonar/SonarStub.java
++++ b/backend/smg-app/src/test/java/com/smg/ingest/sonar/SonarStub.java
+@@ -44,6 +44,7 @@ final class SonarStub implements AutoCloseable {
+     body.put("/api/issues/search", fixture("issues-search.json"));
+     body.put("/api/project_branches/list", fixture("project-branches-list.json"));
+     body.put("/api/project_pull_requests/list", fixture("project-pull-requests-list.json"));
++    body.put("/api/project_analyses/search", fixture("project-analyses-search.json"));
+     server.createContext("/", this::handle);
+     server.start();
+   }
+diff --git a/backend/smg-app/src/test/java/com/smg/publication/ProgressionTest.java b/backend/smg-app/src/test/java/com/smg/publication/ProgressionTest.java
+index 5c3761a..d6a789c 100644
+--- a/backend/smg-app/src/test/java/com/smg/publication/ProgressionTest.java
++++ b/backend/smg-app/src/test/java/com/smg/publication/ProgressionTest.java
+@@ -5,6 +5,8 @@ import static com.smg.publication.PublicationDb.NOW;
+ import static org.assertj.core.api.Assertions.assertThat;
+ import static org.assertj.core.api.Assertions.assertThatThrownBy;
+ 
++import com.smg.evidence.SonarEvidence;
++import com.smg.evidence.SonarFixture;
+ import com.smg.publication.ProgressionController.Change;
+ import com.smg.publication.ProgressionController.MethodologyBreak;
+ import com.smg.publication.ProgressionController.Point;
+@@ -15,6 +17,7 @@ import java.time.ZoneOffset;
+ import java.util.List;
+ import org.junit.jupiter.api.AfterEach;
+ import org.junit.jupiter.api.Test;
++import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+ import org.springframework.web.server.ResponseStatusException;
+ 
+ /** Change reasons on canonical replacement (invariant 6), AT-12, AT-13 and the progression read (PR-F031). */
+@@ -122,6 +125,23 @@ class ProgressionTest {
+     assertThat(reasons()).containsExactly(first + ">" + second + " LATE_SONAR_FINDING");
+   }
+ 
++  /** T41: an observation the Sonar rules derive from a late-collected fixed issue is labelled on republication. */
++  @Test
++  void aLateSonarFixDerivedByTheRulesIsLabelled() {
++    long first = db.scoreWith(db.ann, db.competencyA, "k", db.pilot, t(0));
++    publish(0, db.pilot, "k");
++    SonarFixture sonar = new SonarFixture(db.jdbc, db.project, "sq");
++    sonar.mergeRequest(SonarFixture.mr("merged", SonarFixture.SHA, null, SonarFixture.SHA), db.ann);
++    sonar.analysis("A1", CUTOFF.minusDays(1), SonarFixture.SHA);
++    sonar.revision(SonarFixture.fixed("I1", "BUG", "bob@x", CUTOFF.minusDays(1)), CUTOFF.minusDays(1));
++    assertThat(new SonarEvidence(db.jdbc, new DataSourceTransactionManager(db.ds)).observe()).isOne();
++    long observation = db.count("SELECT id FROM technical_observation WHERE claim_type = 'SONAR_RELIABILITY_FIX'");
++    long sonarContribution = db.contribution(observation, db.ann, db.competencyA, db.pilot);
++    long second = db.scoreWith(db.ann, db.competencyA, "k", db.pilot, t(1), sonarContribution);
++    publish(1, db.pilot, "k");
++    assertThat(reasons()).containsExactly(first + ">" + second + " LATE_SONAR_FINDING");
++  }
++
+   @Test
+   void aDifferentScopeKeyIsAScopeChange() {
+     long first = db.scoreWith(db.ann, db.competencyA, "k", db.pilot, t(0));
+diff --git a/backend/smg-app/src/test/java/com/smg/scoring/SonarScoringTest.java b/backend/smg-app/src/test/java/com/smg/scoring/SonarScoringTest.java
+new file mode 100644
+index 0000000..908cf61
+--- /dev/null
++++ b/backend/smg-app/src/test/java/com/smg/scoring/SonarScoringTest.java
+@@ -0,0 +1,103 @@
++package com.smg.scoring;
++
++import static com.smg.evidence.SonarFixture.SHA;
++import static com.smg.evidence.SonarFixture.fixed;
++import static com.smg.evidence.SonarFixture.issue;
++import static com.smg.evidence.SonarFixture.mr;
++import static org.assertj.core.api.Assertions.assertThat;
++import static org.mockito.Mockito.mock;
++
++import com.smg.assessment.TestRuns;
++import com.smg.evidence.SonarEvidence;
++import com.smg.evidence.SonarFixture;
++import com.smg.orchestration.JobService;
++import com.smg.orchestration.TaskEngine;
++import com.smg.publication.Publication;
++import java.time.Clock;
++import java.time.OffsetDateTime;
++import java.time.ZoneOffset;
++import java.util.List;
++import org.junit.jupiter.api.AfterEach;
++import org.junit.jupiter.api.Test;
++
++/** T41: Sonar observations reach SCORE through the run's frozen GitLab project scope (PR-F010, PR-F021). */
++class SonarScoringTest {
++  static final OffsetDateTime T1 = OffsetDateTime.of(2026, 1, 1, 0, 0, 0, 0, ZoneOffset.UTC);
++  static final String RULES = ScoringDb.RULES.replace("}]", "},{\"claimType\":\"SONAR_SECURITY_FIX\","
++      + "\"technology\":\"sonar:java\",\"dimension\":\"RESILIENCE_SECURITY\",\"weight\":2,\"indicators\":[\"C/A\"]}]");
++
++  final ScoringDb db = new ScoringDb();
++  final ScoringTask task = new ScoringTask(db.jdbc, db.txm, mock(TaskEngine.class), mock(JobService.class),
++      mock(Publication.class), Clock.systemUTC());
++  final SonarEvidence evidence = new SonarEvidence(db.jdbc, db.txm);
++  final Methodology methodology = Methodology.load(db.jdbc, db.methodology("sonar",
++      ScoringDb.params(RULES, ScoringDb.GATE, ScoringDb.WEIGHTS)));
++
++  @AfterEach
++  void close() {
++    db.close();
++  }
++
++  List<String> scores(long run) {
++    return db.jdbc.sql("SELECT d.username || ' ' || c.code || ' ' || COALESCE(TO_CHAR(s.proficiency), 'NULL') || ' ' "
++        + "|| s.evidence_state FROM competency_score s JOIN developer d ON d.id = s.developer_id "
++        + "JOIN competency c ON c.id = s.competency_id WHERE s.scope_key = ? ORDER BY d.username, c.code")
++        .param("test-" + run).query(String.class).list();
++  }
++
++  long score(long run) {
++    task.score(methodology, run, T1.plusDays(run));
++    return run;
++  }
++
++  /**
++   * A fixed issue credits the author of the remediating MR (GitLab confidence), not the issue's author; a still-open
++   * (introduced) issue credits nobody; re-runs add nothing.
++   */
++  @Test
++  void aFixRaisesTheRemediatingAuthorsScoreAndTheIssueAuthorGetsNoCredit() {
++    db.observation(db.source(db.project1), "UNIT_TEST_ADDED", db.ann, 1, "VERIFIED");
++    db.observation(db.source(db.project1), "PARAMETERIZED_SQL", db.ann, 1, "VERIFIED");
++    db.observation(db.source(db.project1), "UNIT_TEST_ADDED", db.bob, 1, "VERIFIED");
++    long before = score(TestRuns.scoped(db.jdbc, 1));
++    SonarFixture sonar = new SonarFixture(db.jdbc, db.project1, "sq");
++    sonar.verify(db.ann, "ann@x");
++    sonar.verify(db.bob, "bob@x");
++    sonar.mergeRequest(mr("merged", SHA, null, SHA), db.ann);
++    sonar.analysis("A1", ScoringDb.EVENT_TIME, SHA);
++    sonar.revision(fixed("I1", "VULNERABILITY", "bob@x", ScoringDb.EVENT_TIME), ScoringDb.EVENT_TIME);
++    sonar.revision(issue("I2", "VULNERABILITY", null, "bob@x"), ScoringDb.EVENT_TIME);
++    assertThat(evidence.observe()).isOne();
++    long after = score(TestRuns.scoped(db.jdbc, 2));
++    assertThat(scores(before)).containsExactly("ann C 3.75 VERIFIED",
++        "ann D NULL INSUFFICIENT", "bob C NULL INSUFFICIENT");
++    assertThat(scores(after)).containsExactly("ann C 5.00 VERIFIED",
++        "ann D NULL INSUFFICIENT", "bob C NULL INSUFFICIENT");
++    assertThat(db.jdbc.sql("SELECT d.username || ' ' || TO_CHAR(c.contribution_value) FROM competency_contribution c "
++        + "JOIN observation_competency_map m ON m.id = c.map_id "
++        + "JOIN technical_observation o ON o.id = m.observation_id "
++        + "JOIN developer d ON d.id = c.developer_id WHERE o.claim_type = 'SONAR_SECURITY_FIX'").query(String.class)
++        .list()).containsExactly("ann 2.000");
++    long maps = db.count("observation_competency_map");
++    assertThat(evidence.observe()).isZero();
++    long again = score(TestRuns.scoped(db.jdbc, 3));
++    assertThat(scores(again)).isEqualTo(scores(after));
++    assertThat(db.count("observation_competency_map")).isEqualTo(maps);
++    assertThat(db.count("technical_observation")).isEqualTo(4);
++  }
++
++  @Test
++  void aSonarProjectLinkedOutsideTheRunScopeIsExcluded() {
++    SonarFixture sonar = new SonarFixture(db.jdbc, db.project2, "sq");
++    sonar.mergeRequest(mr("merged", SHA, null, SHA), db.ann);
++    sonar.analysis("A1", ScoringDb.EVENT_TIME, SHA);
++    sonar.revision(fixed("I1", "VULNERABILITY", "bob@x", ScoringDb.EVENT_TIME), ScoringDb.EVENT_TIME);
++    evidence.observe();
++    long outside = TestRuns.scoped(db.jdbc, 1);
++    db.jdbc.sql("DELETE FROM run_scope_project WHERE run_id = ? AND project_id = ?").params(outside, db.project2)
++        .update();
++    assertThat(scores(score(outside))).isEmpty();
++    // in scope it is scored: one strong verified fix at the MR author's GitLab confidence
++    assertThat(scores(score(TestRuns.scoped(db.jdbc, 2)))).containsExactly("ann C 2.50 VERIFIED");
++  }
++}
+diff --git a/backend/smg-app/src/test/java/com/smg/webhook/EvidenceSliceTest.java b/backend/smg-app/src/test/java/com/smg/webhook/EvidenceSliceTest.java
+index 6625359..81a1ffa 100644
+--- a/backend/smg-app/src/test/java/com/smg/webhook/EvidenceSliceTest.java
++++ b/backend/smg-app/src/test/java/com/smg/webhook/EvidenceSliceTest.java
+@@ -96,6 +96,7 @@ class EvidenceSliceTest {
+         case "/sq/api/measures/component" -> fixture("measures-component.json");
+         case "/sq/api/issues/search" -> fixture("issues-search.json");
+         case "/sq/api/project_branches/list" -> fixture("project-branches-list.json");
++        case "/sq/api/project_analyses/search" -> fixture("project-analyses-search.json");
+         case "/v1/chat/completions" -> JSON.createObjectNode().put("id", "chatcmpl-1").set("choices",
+             JSON.createArrayNode().add(JSON.createObjectNode().set("message", JSON.createObjectNode()
+                 .put("role", "assistant").put("content", qwen.get())).put("finish_reason", "stop")))
+@@ -208,12 +209,13 @@ class EvidenceSliceTest {
+     assertThat(drain.drain()).isEqualTo(1);
+     awaitQuiet();
+ 
+-    // Sonar was collected in the run chain; the Community server has no pull requests: a limitation, not a failure
++    // Sonar was collected in the run chain; the Community server has no pull requests: a limitation, not a failure.
++    // Extraction records per-developer coverage as unsupported (T41, CR-05).
+     assertThat(jdbc.sql("SELECT state || ' ' || COALESCE(result_json, last_error) FROM analysis_task WHERE task_type = 'SONAR_COLLECT'")
+         .query(String.class).list()).containsExactly("SUCCEEDED {\"limitations\":1}");
+     assertThat(jdbc.sql("SELECT evidence || ' ' || status FROM sonar_coverage WHERE project_key = 'slice:app' "
+-        + "ORDER BY evidence").query(String.class).list()).containsExactly("BRANCHES AVAILABLE", "ISSUES AVAILABLE",
+-        "MEASURES AVAILABLE", "PULL_REQUESTS UNAVAILABLE");
++        + "ORDER BY evidence").query(String.class).list()).containsExactly("ANALYSES AVAILABLE",
++        "BRANCHES AVAILABLE", "DEVELOPER_COVERAGE UNAVAILABLE", "ISSUES AVAILABLE", "MEASURES AVAILABLE", "PULL_REQUESTS UNAVAILABLE");
+     // attribution: the MR author and the Sonar issue's SCM author
+     assertThat(jdbc.sql("SELECT o.object_type || ' ' || l.role FROM contribution_link l JOIN source_object_version v "
+         + "ON v.id = l.object_version_id JOIN source_object o ON o.id = v.source_object_id "
+diff --git a/backend/smg-db/src/main/resources/db/migration/V27__sonar_fix_attribution.sql b/backend/smg-db/src/main/resources/db/migration/V27__sonar_fix_attribution.sql
+new file mode 100644
+index 0000000..82da0c3
+--- /dev/null
++++ b/backend/smg-db/src/main/resources/db/migration/V27__sonar_fix_attribution.sql
+@@ -0,0 +1,10 @@
++-- T41 (CR-05, PR-F010, PR-F021, DRD §6.2): Sonar analyses are collected so that a fixed issue can be linked through
++-- its closing analysis revision to the remediating merge request. SonarQube reports coverage per project only, so
++-- per-developer coverage is a recorded limitation (DEVELOPER_COVERAGE), as are fixed issues without linked
++-- remediation evidence (FIX_ATTRIBUTION); neither yields an observation.
++ALTER TABLE source_object DROP CONSTRAINT ck_source_object_type;
++ALTER TABLE source_object ADD CONSTRAINT ck_source_object_type CHECK (object_type IN
++  ('MERGE_REQUEST', 'COMMIT', 'PIPELINE', 'SONAR_MEASURES', 'SONAR_ISSUE', 'SONAR_BRANCH', 'SONAR_PR', 'SONAR_ANALYSIS'));
++ALTER TABLE sonar_coverage DROP CONSTRAINT ck_sonar_cov_evidence;
++ALTER TABLE sonar_coverage ADD CONSTRAINT ck_sonar_cov_evidence CHECK (evidence IN ('MEASURES', 'ISSUES', 'BRANCHES',
++  'PULL_REQUESTS', 'ANALYSES', 'DEVELOPER_COVERAGE', 'FIX_ATTRIBUTION'));
+diff --git a/contracts/sonarqube/README.md b/contracts/sonarqube/README.md
+index 46192e4..45e68e7 100644
+--- a/contracts/sonarqube/README.md
++++ b/contracts/sonarqube/README.md
+@@ -12,6 +12,7 @@ Base for sources: `SRC/` = `https://raw.githubusercontent.com/SonarSource/sonarq
+ | `GET /api/measures/component?metricKeys=coverage,bugs,vulnerabilities,code_smells,duplicated_lines_density` | `measures-component.json` | DER (shape of `measure/ws/component-example.json`, metric list swapped) | `resources/.../measure/ws/component-example.json`, `ComponentAction.java` |
+ | `GET /api/issues/search` | `issues-search.json` | SRC | `resources/.../issue/ws/search-example.json`, `SearchAction.java` |
+ | `GET /api/project_branches/list?project=` | `project-branches-list.json` | SRC | `resources/.../branch/ws/list-example.json`, `branch/ws/ListAction.java` |
++| `GET /api/project_analyses/search?project=&ps=500` (T41) | `project-analyses-search.json` | DER (shape of `projectanalysis/ws/search-example.json`; `revision` optional) | `resources/.../projectanalysis/ws/search-example.json`, `SearchAction.java` |
+ | `GET /api/project_pull_requests/list?project=` (Developer+) | `project-pull-requests-list.json` | ASM: closed-source endpoint, not in the OSS repo; shape recalled from public web API docs | none in repo |
+ | same on Community | `project-pull-requests-list.community-absent.json` | ASM: 404 unknown-url expected | none in repo |
+ 
+diff --git a/contracts/sonarqube/project-analyses-search.json b/contracts/sonarqube/project-analyses-search.json
+new file mode 100644
+index 0000000..0043972
+--- /dev/null
++++ b/contracts/sonarqube/project-analyses-search.json
+@@ -0,0 +1,23 @@
++{
++  "_status": "DERIVED - shaped like the open-source project_analyses search example (key, date, events, revision). revision is optional: older servers or analyses without SCM data omit it, which the app treats as unsupported.",
++  "paging": {
++    "pageIndex": 1,
++    "pageSize": 500,
++    "total": 2
++  },
++  "analyses": [
++    {
++      "key": "AU-TpxcA-iU5OvuD2FL3",
++      "date": "2013-05-13T17:55:39+0200",
++      "projectVersion": "1.2",
++      "revision": "2a3f1b7c9d0e4f5a6b7c8d9e0f1a2b3c4d5e6f70",
++      "events": []
++    },
++    {
++      "key": "AU-TpxcA-iU5OvuD2FL1",
++      "date": "2013-05-10T08:00:00+0200",
++      "projectVersion": "1.1",
++      "events": []
++    }
++  ]
++}
+diff --git a/contracts/sonarqube/webservices-list.community.json b/contracts/sonarqube/webservices-list.community.json
+index d2b732f..fe88938 100644
+--- a/contracts/sonarqube/webservices-list.community.json
++++ b/contracts/sonarqube/webservices-list.community.json
+@@ -1,5 +1,5 @@
+ {
+-  "_status": "DERIVED - minimal, shaped like webservices-list.json (source example); real instance lists hundreds of services. Only the presence/absence of api/project_pull_requests matters for CR-05.",
++  "_status": "DERIVED - minimal, shaped like webservices-list.json (source example); real instance lists hundreds of services. Only the presence/absence of api/project_pull_requests (and api/project_analyses, T41) matters for CR-05.",
+   "webServices": [
+     {
+       "path": "api/components",
+@@ -90,6 +90,21 @@
+           "hasResponseExample": true
+         }
+       ]
++    },
++    {
++      "path": "api/project_analyses",
++      "since": "6.3",
++      "description": "api/project_analyses",
++      "actions": [
++        {
++          "key": "search",
++          "description": "search",
++          "since": "6.3",
++          "internal": false,
++          "post": false,
++          "hasResponseExample": true
++        }
++      ]
+     }
+   ]
+ }
+diff --git a/contracts/sonarqube/webservices-list.developer.json b/contracts/sonarqube/webservices-list.developer.json
+index e17c882..25bc273 100644
+--- a/contracts/sonarqube/webservices-list.developer.json
++++ b/contracts/sonarqube/webservices-list.developer.json
+@@ -1,5 +1,5 @@
+ {
+-  "_status": "DERIVED - minimal, shaped like webservices-list.json (source example); real instance lists hundreds of services. Only the presence/absence of api/project_pull_requests matters for CR-05.",
++  "_status": "DERIVED - minimal, shaped like webservices-list.json (source example); real instance lists hundreds of services. Only the presence/absence of api/project_pull_requests (and api/project_analyses, T41) matters for CR-05.",
+   "webServices": [
+     {
+       "path": "api/components",
+@@ -105,6 +105,21 @@
+           "hasResponseExample": true
+         }
+       ]
++    },
++    {
++      "path": "api/project_analyses",
++      "since": "6.3",
++      "description": "api/project_analyses",
++      "actions": [
++        {
++          "key": "search",
++          "description": "search",
++          "since": "6.3",
++          "internal": false,
++          "post": false,
++          "hasResponseExample": true
++        }
++      ]
+     }
+   ]
+ }
+diff --git a/docs/execution/reports/T41.md b/docs/execution/reports/T41.md
+new file mode 100644
+index 0000000..0f70e04
+--- /dev/null
++++ b/docs/execution/reports/T41.md
+@@ -0,0 +1,20 @@
++# T41 report (agent-b)
++
++- **Task:** T41 Sonar evidence into observations and scoring (reworked per lead decision: DRD §6.2/§39 wins)
++- **Parent:** P5
++- **Status:** READY FOR GATE
++- **Progress %:** 100
++- **Commit:** 6f751d4 (rework, on 5a37738); report committed on top
++- **Tests:** `mvn -q -B test -pl backend/smg-app -am`: smg-db 81, smg-app 1054, 0 failures/errors. PIT 100% line/mutation/strength: evidence 204/204, ingest.sonar 155/155, scoring 208/208, extract 124/124 (unchanged by rework).
++- **Acceptance 6/6 + rework:** fix credits the MR author (score 3.75 to 5.00, default gate); issue author never credited; open issue no credit; out-of-scope excluded; missing link: no observation + FIX_ATTRIBUTION limitation; unsupported per-developer coverage: DEVELOPER_COVERAGE limitation; LATE_SONAR_FINDING; idempotent.
++- **Design:** the collector now gets ANALYSES (`api/project_analyses/search`, capability-negotiated, first 500, `revision` optional) as SONAR_ANALYSIS. A FIXED issue is credited when four links hold:
++  - analysis at `closeDate`;
++  - full-sha `revision`;
++  - exactly one merged MR of the linked project with that merge/squash/commit sha;
++  - its unambiguous credited AUTHOR link, at its confidence.
++
++  No credit if that author owns the issue's SONAR_AUTHOR alias (AUTHOR_INTRODUCED). Each other reason (NO_ANALYSIS, NO_REVISION, NO_MERGE_REQUEST, AMBIGUOUS_MERGE_REQUEST, UNATTRIBUTED) is counted in FIX_ATTRIBUTION. V27 adds SONAR_ANALYSIS, ANALYSES, DEVELOPER_COVERAGE and FIX_ATTRIBUTION.
++- **Blockers:** none. Note: analyses were not collected before, so this adds one Sonar endpoint; the contract fixture is DERIVED, T02b should verify. Older closing analyses beyond 500 stay unattributed.
++- **New task requests:** none.
++- **Next action:** lead gates and merges.
++- **Last update:** 2026-12-02
