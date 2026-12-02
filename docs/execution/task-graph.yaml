@@ -715,24 +715,24 @@ tasks:
     title: UI-09 assessment launch + UI-12 skills/role target administration screens
     depends_on: [T22, T26]
     effort: 4
-    status: READY
+    status: RUNNING
     external: false
-    owner: null
+    owner: agent-b
     branch: null
-    base_commit: null
+    base_commit: d1ad0d78e8af4f326b5e620933fe75dc8dab1391
     head_commit: null
-    lease_expires_at: null
+    lease_expires_at: '2026-12-02T07:20:38Z'
     retry_count: 0
   - id: T44
     parent: P7
     title: UI-13 methodology studio + UI-14 AI/resource administration + UI-17 pilot validation workspace
     depends_on: [T22, T26]
     effort: 5
-    status: READY
+    status: RUNNING
     external: false
-    owner: null
+    owner: agent-c
     branch: null
-    base_commit: null
+    base_commit: d1ad0d78e8af4f326b5e620933fe75dc8dab1391
     head_commit: null
-    lease_expires_at: null
+    lease_expires_at: '2026-12-02T07:20:38Z'
     retry_count: 0
