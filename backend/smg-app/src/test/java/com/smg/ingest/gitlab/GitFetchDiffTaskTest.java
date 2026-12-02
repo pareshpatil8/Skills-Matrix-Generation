@@ -1,6 +1,7 @@
 package com.smg.ingest.gitlab;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
 import com.smg.audit.AuditService;
@@ -14,6 +15,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import tools.jackson.databind.JsonNode;
 
 class GitFetchDiffTaskTest {
   @TempDir
@@ -23,6 +25,7 @@ class GitFetchDiffTaskTest {
   final IngestDb db;
   final TaskEngine engine;
   final GitFetchDiffTask task;
+  final GitDiffFetcher fetcher;
   final long projectId;
   final long batchId;
   long objects;
@@ -31,7 +34,7 @@ class GitFetchDiffTaskTest {
     repo = new GitRepo(repoDir, "two");
     db = new IngestDb(repo.baseUrl());
     engine = EngineFixture.engine(db.ds, db.clock);
-    GitDiffFetcher fetcher = new GitDiffFetcher(mock(AuditService.class), repoDir.resolve("cache"),
+    fetcher = new GitDiffFetcher(mock(AuditService.class), repoDir.resolve("cache"),
         Duration.ofSeconds(30), 10_000_000, 1, Duration.ofHours(1), "file", Clock.systemUTC());
     task = new GitFetchDiffTask(db.endpoints(d -> { }), fetcher, db.ds, new DataSourceTransactionManager(db.ds), engine,
         db.clock);
@@ -211,5 +214,45 @@ class GitFetchDiffTaskTest {
   @Test
   void typeIsRegistered() {
     assertThat(task.taskType()).isEqualTo("GIT_FETCH_DIFF");
+  }
+
+  @Test
+  void theGitDiffReplacesTheApiDiffOfTheFilesItCoversAndNothingElse() {
+    String files = "[{\"new_path\":\"a.txt\",\"diff\":\"API\"},{\"new_path\":\"other.txt\",\"diff\":\"KEEP\"},"
+        + "\"not-an-object\"]";
+    long v = version("{\"changes\":{\"overflow\":true,\"diff_refs\":" + refs(repo.base, repo.head)
+        + ",\"changes\":" + files + "}}", 0);
+    task.run(claim(v));
+    JsonNode stored = GitLabStub.json(db.jdbc.sql("SELECT payload_json FROM source_object_version WHERE revision = 2")
+        .query(String.class).single());
+    assertThat(stored.path("changes").path("changes").get(0).has("diff")).isFalse();
+    assertThat(stored.path("changes").path("changes").get(1).path("diff").asString()).isEqualTo("KEEP");
+    assertThat(stored.path("git_diff").asString()).contains("+two");
+    assertThat(coverage()).isEqualTo("COLLECTED");
+  }
+
+  @Test
+  void anOversizedRevisionIsCappedFlaggedAndCoverageSaysTruncated() {
+    GitFetchDiffTask small = new GitFetchDiffTask(db.endpoints(d -> { }), fetcher, db.ds,
+        new DataSourceTransactionManager(db.ds), engine, db.clock, RevisionPayload.MIN_CAP);
+    long v = version("{\"changes\":{\"diff_refs\":" + refs(repo.base, repo.head) + "},\"discussions\":[\""
+        + "y".repeat(3000) + "\"]}", 0);
+    small.submit(v);
+    small.run(engine.claimNext("w1", Duration.ofMinutes(5)).orElseThrow());
+    assertThat(db.jdbc.sql("SELECT diff_complete || ':' || diff_incomplete_reason FROM source_object_version "
+        + "WHERE revision = 2").query(String.class).single()).isEqualTo("0:" + RevisionPayload.CAPPED_REASON);
+    String stored = db.jdbc.sql("SELECT payload_json FROM source_object_version WHERE revision = 2")
+        .query(String.class).single();
+    assertThat(stored.length()).isLessThanOrEqualTo(RevisionPayload.MIN_CAP);
+    assertThat(stored).doesNotContain("git_diff", "yyyy");
+    assertThat(db.jdbc.sql("SELECT content_fingerprint FROM source_object_version WHERE revision = 2")
+        .query(String.class).single()).isEqualTo(GitLabCollector.digest("SHA-256", stored));
+    assertThat(coverage()).isEqualTo("TRUNCATED");
+  }
+
+  @Test
+  void aCapBelowTheMinimumIsRejected() {
+    assertThatThrownBy(() -> new GitFetchDiffTask(null, null, db.ds, new DataSourceTransactionManager(db.ds), engine,
+        db.clock, RevisionPayload.MIN_CAP - 1)).isInstanceOf(IllegalArgumentException.class);
   }
 }

@@ -6,9 +6,11 @@ import com.smg.orchestration.TaskHandler;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.Map;
 import java.util.Set;
 import javax.sql.DataSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
@@ -39,15 +41,24 @@ class GitFetchDiffTask implements TaskHandler {
   private final TransactionTemplate tx;
   private final TaskEngine engine;
   private final Clock clock;
+  private final int maxPayloadBytes;
 
   @Autowired
   GitFetchDiffTask(GitLabEndpoints endpoints, GitDiffFetcher fetcher, DataSource dataSource,
-      PlatformTransactionManager txManager, TaskEngine engine) {
-    this(endpoints, fetcher, dataSource, txManager, engine, Clock.systemUTC());
+      PlatformTransactionManager txManager, TaskEngine engine,
+      @Value("${smg.gitlab.max-revision-payload-bytes:" + RevisionPayload.DEFAULT_CAP + "}") int maxPayloadBytes) {
+    this(endpoints, fetcher, dataSource, txManager, engine, Clock.systemUTC(), maxPayloadBytes);
   }
 
   GitFetchDiffTask(GitLabEndpoints endpoints, GitDiffFetcher fetcher, DataSource dataSource,
       PlatformTransactionManager txManager, TaskEngine engine, Clock clock) {
+    this(endpoints, fetcher, dataSource, txManager, engine, clock, RevisionPayload.DEFAULT_CAP);
+  }
+
+  GitFetchDiffTask(GitLabEndpoints endpoints, GitDiffFetcher fetcher, DataSource dataSource,
+      PlatformTransactionManager txManager, TaskEngine engine, Clock clock, int maxPayloadBytes) {
+    RevisionPayload.checkCap(maxPayloadBytes);
+    this.maxPayloadBytes = maxPayloadBytes;
     this.endpoints = endpoints;
     this.fetcher = fetcher;
     this.jdbc = JdbcClient.create(dataSource);
@@ -113,14 +124,21 @@ class GitFetchDiffTask implements TaskHandler {
   }
 
   private void store(Version v, ObjectNode payload, long taskId) {
-    String text = payload.toString();
+    Map<String, String> git = GitDiffSplit.of(payload);
+    for (JsonNode file : payload.path("changes").path("changes")) { // the git diff replaces the truncated API diff
+      if (file instanceof ObjectNode o && git.containsKey(o.path("new_path").asString())) {
+        o.remove("diff");
+      }
+    }
+    RevisionPayload.Stored stored = RevisionPayload.cap(payload, maxPayloadBytes);
     jdbc.sql("INSERT INTO source_object_version (source_object_id, revision, content_fingerprint, event_time, "
             + "updated_time, batch_id, payload_json, diff_complete, diff_incomplete_reason) "
-            + "VALUES (?, ?, ?, ?, ?, ?, ?, 1, NULL)")
-        .params(v.objectId(), v.revision() + 1, GitLabCollector.digest("SHA-256", text), v.event(), v.updated(),
-            v.batchId(), text)
+            + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+        .params(v.objectId(), v.revision() + 1, GitLabCollector.digest("SHA-256", stored.json()), v.event(),
+            v.updated(), v.batchId(), stored.json(), stored.capped() ? 0 : 1,
+            stored.capped() ? RevisionPayload.CAPPED_REASON : null)
         .update();
-    coverage(v, "COLLECTED", taskId);
+    coverage(v, stored.capped() ? "TRUNCATED" : "COLLECTED", taskId);
   }
 
   /** One coverage item per merge request ({@code GIT_DIFF:<object id>}): one MR's success never hides another's gap. */

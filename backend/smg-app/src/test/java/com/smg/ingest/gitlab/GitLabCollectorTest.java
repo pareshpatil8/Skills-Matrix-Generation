@@ -23,6 +23,7 @@ import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 
 class GitLabCollectorTest {
@@ -371,5 +372,113 @@ class GitLabCollectorTest {
     assertThatThrownBy(() -> GitLabCollector.digest("NOPE-256", "x")).isInstanceOf(IllegalStateException.class);
     assertThat(GitLabCollector.digest("SHA-256", "abc"))
         .isEqualTo("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+  }
+
+  /** The MR with a large description-like field and a big API diff, so each revision is far bigger than the cap. */
+  String bigChanges(int revision) {
+    ObjectNode changes = (ObjectNode) GitLabStub.json(fixture("mr-changes.json"));
+    ((ObjectNode) changes.get("changes").get(0)).put("diff", "@@ -1 +1 @@\n+" + "x".repeat(20_000) + revision);
+    return changes.toString();
+  }
+
+  GitLabCollector capped(int cap) {
+    return new GitLabCollector(db.endpoints(d -> { }), db.ds, txm, engine, jobs, gitFetch, Duration.ofMinutes(10),
+        db.clock, cap);
+  }
+
+  @Test
+  void revisionsOfALargeMrStayUnderTheCapAndAreFlagged() {
+    int cap = 4096;
+    int revisions = 5;
+    GitLabCollector small = capped(cap);
+    standard();
+    for (int r = 1; r <= revisions; r++) {
+      stub.ok(MR1 + "/changes", bigChanges(r));
+      long task = small.submit(1, projectId, Window.ALL, AS_OF.plusSeconds(r * 3600L));
+      small.run(engine.claimNext("w1", Duration.ofMinutes(5)).orElseThrow());
+      assertThat(state(task)).isEqualTo("SUCCEEDED");
+    }
+    assertThat(versions("MERGE_REQUEST")).isEqualTo(revisions);
+    assertThat(db.count("SELECT MAX(LENGTH(v.payload_json)) FROM source_object_version v JOIN source_object o "
+        + "ON o.id = v.source_object_id WHERE o.object_type = 'MERGE_REQUEST'")).isLessThanOrEqualTo(cap);
+    assertThat(db.count("SELECT SUM(LENGTH(v.payload_json)) FROM source_object_version v JOIN source_object o "
+        + "ON o.id = v.source_object_id WHERE o.object_type = 'MERGE_REQUEST'")).isLessThan((long) revisions * cap);
+    assertThat(db.count("SELECT COUNT(*) FROM source_object_version v JOIN source_object o ON o.id = v.source_object_id "
+        + "WHERE o.object_type = 'MERGE_REQUEST' AND v.diff_complete = 0 AND v.diff_incomplete_reason = ?",
+        RevisionPayload.CAPPED_REASON)).isEqualTo(revisions);
+    assertThat(coverage("MR_CHANGES")).isEqualTo("TRUNCATED");
+    // the cap is not a GitLab truncation: no git fetch task is queued for it
+    assertThat(db.count("SELECT COUNT(*) FROM analysis_task WHERE task_type = 'GIT_FETCH_DIFF'")).isZero();
+  }
+
+  @Test
+  void fingerprintsStayOverTheFullContentWhateverTheCap() {
+    standard();
+    run(Window.ALL, AS_OF);
+    String standardFingerprint = mrVersion("v.content_fingerprint");
+    String standardPayload = mrVersion("v.payload_json");
+    assertThat(standardPayload).doesNotContain("\"description\"");
+    GitLabCollector tiny = capped(RevisionPayload.MIN_CAP);
+    // same content, a different cap and an unchanged MR: no new revision, so change detection is unchanged
+    long task = tiny.submit(1, projectId, Window.ALL, AS_OF.plusSeconds(3600));
+    tiny.run(engine.claimNext("w1", Duration.ofMinutes(5)).orElseThrow());
+    assertThat(state(task)).isEqualTo("SUCCEEDED");
+    assertThat(versions("MERGE_REQUEST")).isEqualTo(1);
+    assertThat(mrVersion("v.content_fingerprint")).isEqualTo(standardFingerprint);
+    // and it is the digest of the full collected content, not of the stored subset
+    ObjectNode full = JSON_FULL();
+    assertThat(standardFingerprint).isEqualTo(GitLabCollector.digest("SHA-256", full.toString()))
+        .isNotEqualTo(GitLabCollector.digest("SHA-256", standardPayload));
+  }
+
+  /** The payload the collector builds for the standard fixtures. */
+  ObjectNode JSON_FULL() {
+    ObjectNode payload = GitLabStub.JSON.createObjectNode();
+    payload.set("merge_request", mr(101, "2026-05-02T00:00:00Z"));
+    payload.set("commits", GitLabStub.json(fixture("mr-commits.json")));
+    payload.set("changes", GitLabStub.json(fixture("mr-changes.json")));
+    payload.set("discussions", GitLabStub.json(fixture("mr-discussions.json")));
+    payload.set("approvals", GitLabStub.json(fixture("mr-approvals-ce.json")));
+    return payload;
+  }
+
+  @Test
+  void aTrimmedRevisionKeepsEverythingTheReadersUse() {
+    standard();
+    run(Window.ALL, AS_OF);
+    JsonNode stored = GitLabStub.json(mrVersion("v.payload_json"));
+    JsonNode full = JSON_FULL();
+    assertThat(stored.path("merge_request").path("iid")).isEqualTo(full.path("merge_request").path("iid"));
+    assertThat(stored.path("merge_request").path("author")).isEqualTo(full.path("merge_request").path("author"));
+    assertThat(stored.path("commits")).hasSize(full.path("commits").size());
+    assertThat(stored.path("commits").get(0).path("id")).isEqualTo(full.path("commits").get(0).path("id"));
+    assertThat(stored.path("changes").path("changes")).isEqualTo(RevisionPayload.slim(full).path("changes")
+        .path("changes"));
+    assertThat(stored.path("changes").path("changes").get(0).path("diff"))
+        .isEqualTo(full.path("changes").path("changes").get(0).path("diff"));
+    assertThat(stored.path("discussions")).hasSize(full.path("discussions").size());
+    assertThat(stored.path("approvals").path("approved_by"))
+        .hasSize(full.path("approvals").path("approved_by").size());
+    assertThat(mrVersion("v.payload_json").length()).isLessThan(full.toString().length());
+  }
+
+  @Test
+  void aCapBelowTheMinimumIsRejected() {
+    assertThatThrownBy(() -> capped(RevisionPayload.MIN_CAP - 1)).isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("max-revision-payload-bytes");
+  }
+
+  @Test
+  void aGitLabTruncationKeepsItsReasonEvenWhenTheCapAlsoCuts() {
+    standard();
+    stub.ok(MR1 + "/changes", fixture("mr-changes-overflow.json"));
+    GitLabCollector small = capped(RevisionPayload.MIN_CAP);
+    stub.ok(MR1 + "/discussions", "[\"" + "z".repeat(5000) + "\"]");
+    long task = small.submit(1, projectId, Window.ALL, AS_OF);
+    small.run(engine.claimNext("w1", Duration.ofMinutes(5)).orElseThrow());
+    assertThat(state(task)).isEqualTo("SUCCEEDED");
+    assertThat(mrVersion("v.diff_complete || ':' || v.diff_incomplete_reason"))
+        .isEqualTo("0:truncated by GitLab diff limits");
+    assertThat(mrVersion("v.payload_json")).doesNotContain("zzzz");
   }
 }

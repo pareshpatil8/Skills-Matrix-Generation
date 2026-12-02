@@ -84,7 +84,13 @@ public class GitLabCollector implements TaskHandler {
   }
 
   private record Item(Family family, String externalId, String payload, OffsetDateTime event,
-      OffsetDateTime updated, Integer diffComplete, String reason) {}
+      OffsetDateTime updated, Integer diffComplete, String reason, String stored) {
+    /** Stored as collected. */
+    Item(Family family, String externalId, String payload, OffsetDateTime event, OffsetDateTime updated,
+        Integer diffComplete, String reason) {
+      this(family, externalId, payload, event, updated, diffComplete, reason, payload);
+    }
+  }
 
   private record Checkpoint(int family, String next, OffsetDateTime max) {}
 
@@ -104,19 +110,29 @@ public class GitLabCollector implements TaskHandler {
   private final GitFetchDiffTask gitFetch;
   private final Duration overlap;
   private final Clock clock;
+  private final int maxPayloadBytes;
 
   @Autowired
   GitLabCollector(GitLabEndpoints endpoints, DataSource dataSource, PlatformTransactionManager txManager,
       TaskEngine engine, JobService jobs, GitFetchDiffTask gitFetch,
-      @Value("${smg.gitlab.overlap:PT10M}") Duration overlap) {
-    this(endpoints, dataSource, txManager, engine, jobs, gitFetch, overlap, Clock.systemUTC());
+      @Value("${smg.gitlab.overlap:PT10M}") Duration overlap,
+      @Value("${smg.gitlab.max-revision-payload-bytes:" + RevisionPayload.DEFAULT_CAP + "}") int maxPayloadBytes) {
+    this(endpoints, dataSource, txManager, engine, jobs, gitFetch, overlap, Clock.systemUTC(), maxPayloadBytes);
   }
 
   GitLabCollector(GitLabEndpoints endpoints, DataSource dataSource, PlatformTransactionManager txManager,
       TaskEngine engine, JobService jobs, GitFetchDiffTask gitFetch, Duration overlap, Clock clock) {
+    this(endpoints, dataSource, txManager, engine, jobs, gitFetch, overlap, clock, RevisionPayload.DEFAULT_CAP);
+  }
+
+  GitLabCollector(GitLabEndpoints endpoints, DataSource dataSource, PlatformTransactionManager txManager,
+      TaskEngine engine, JobService jobs, GitFetchDiffTask gitFetch, Duration overlap, Clock clock,
+      int maxPayloadBytes) {
     if (overlap.isNegative()) {
       throw new IllegalArgumentException("smg.gitlab.overlap must not be negative");
     }
+    RevisionPayload.checkCap(maxPayloadBytes);
+    this.maxPayloadBytes = maxPayloadBytes;
     this.endpoints = endpoints;
     this.jdbc = JdbcClient.create(dataSource);
     this.tx = new TransactionTemplate(txManager);
@@ -219,7 +235,7 @@ public class GitLabCollector implements TaskHandler {
         jdbc.sql("INSERT INTO source_object_version (source_object_id, revision, content_fingerprint, event_time, "
                 + "updated_time, batch_id, payload_json, diff_complete, diff_incomplete_reason) "
                 + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
-            .params(objectId, revisions.size() + 1, fingerprint, item.event(), item.updated(), batchId, item.payload(),
+            .params(objectId, revisions.size() + 1, fingerprint, item.event(), item.updated(), batchId, item.stored(),
                 item.diffComplete(), item.reason())
             .update(version, "id");
         if (TRUNCATED_REASON.equals(item.reason())) { // an unavailable diff has no commit ids to fetch
@@ -278,12 +294,17 @@ public class GitLabCollector implements TaskHandler {
             "MR_DISCUSSIONS", coverage));
         payload.set("approvals", sub(() -> client.get(mr + "/approvals"), "MR_APPROVALS", coverage));
         String reason = changes.isNull() ? "changes unavailable" : truncated(changes) ? TRUNCATED_REASON : null;
+        // The fingerprint covers the full content; the row keeps only what readers use, within the size cap.
+        RevisionPayload.Stored stored = RevisionPayload.cap(RevisionPayload.slim(payload), maxPayloadBytes);
+        if (stored.capped() && reason == null) {
+          reason = RevisionPayload.CAPPED_REASON;
+        }
         if (reason != null) {
           coverage.merge("MR_CHANGES", Coverage.TRUNCATED, WORST); // keeps FORBIDDEN/UNAVAILABLE when worse
         }
         List<Item> items = new ArrayList<>();
         items.add(new Item(family, String.valueOf(id(n, "id")), payload.toString(), event, updated, reason == null ? 1 : 0,
-            reason));
+            reason, stored.json()));
         // A non-squash merge brings commits onto the default branch dated before the COMMIT watermark, which the
         // since-filtered listing never returns: store them here too.
         if ("merged".equals(n.path("state").asString()) && !n.path("squash").asBoolean()) {
