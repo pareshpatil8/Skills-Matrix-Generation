@@ -767,13 +767,13 @@ tasks:
     title: Multi-instance AI config refresh and alias-secret rotation; UI-14 shows applied version (T45 follow-up)
     depends_on: [T45]
     effort: 2
-    status: RUNNING
+    status: TESTING
     external: false
     owner: agent-a
     branch: null
     base_commit: 6791a13c8636e2d990effa3092faf1a3ea4c9820
     head_commit: null
-    lease_expires_at: '2026-12-02T14:18:49Z'
+    lease_expires_at: '2026-12-02T15:38:00Z'
     retry_count: 0
   - id: T48
     parent: P8
