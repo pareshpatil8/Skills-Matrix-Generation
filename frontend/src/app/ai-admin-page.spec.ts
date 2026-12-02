@@ -30,6 +30,7 @@ const MODEL = (o = {}) => ({
 });
 const OVERVIEW = (o = {}) => ({
   plaintextHttpAllowed: false,
+  applied: { version: null, appliedAt: null },
   primary: EFFECTIVE(),
   fallback: null,
   fallbackAuthority: null,
@@ -97,6 +98,7 @@ async function open(overview: object = OVERVIEW(), health: object | null = HEALT
 it('shows the effective adapters, health, resource settings and saved versions', async () => {
   const t = await open(
     OVERVIEW({
+      applied: { version: 2, appliedAt: '2026-04-05T06:07:08Z' },
       versions: [
         {
           id: 2,
@@ -128,6 +130,9 @@ it('shows the effective adapters, health, resource settings and saved versions',
     }),
   );
   expect(t.alerts()).toEqual([]);
+  expect(t.norm(t.q('h2 + p').textContent)).toBe(
+    'Applied now: saved version 2, applied 2026-04-05 06:07:08 UTC. A saved version reaches every instance within its refresh interval (30 s by default).',
+  );
   expect(t.el().querySelector('[role=status]')).toBeNull();
   expect(t.q<HTMLButtonElement>('button[type=submit]').disabled).toBe(false);
   expect(t.q<HTMLInputElement>('#primary-baseUrl').value).toBe('https://');
@@ -188,6 +193,9 @@ it('warns about a plaintext primary and shows missing health, fallback settings 
   expect(t.alerts()).toEqual([
     'Qwen transport is HTTP (plaintext): prompts, source snippets and the API key cross the network unencrypted (D-06 risk exception).',
   ]);
+  expect(t.norm(t.q('h2 + p').textContent)).toBe(
+    'Applied now: the startup properties (no saved version applies). A saved version reaches every instance within its refresh interval (30 s by default).',
+  );
   expect(t.dl(1)).toContain('Endpoint http://localhost:8080 (HTTP (plaintext)) Model ID small');
   expect(t.norm(t.q('h2:nth-of-type(2) + p').textContent)).toBe(
     'API health is unavailable: the primary adapter is not configured or did not answer.',

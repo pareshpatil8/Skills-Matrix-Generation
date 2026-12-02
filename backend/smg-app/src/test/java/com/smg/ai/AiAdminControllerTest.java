@@ -46,7 +46,7 @@ class AiAdminControllerTest {
       () -> {
         reads.incrementAndGet();
         return Optional.empty();
-      }, null, null, null);
+      }, null, null, null, new TestClock(), Duration.ofSeconds(30));
   final ObjectProvider<AiConfigResolver> resolvers =
       new StaticListableBeanFactory(Map.of("r", resolver)).getBeanProvider(AiConfigResolver.class);
   final WorkerProperties workers = new WorkerProperties(3, Duration.ofMinutes(2), Duration.ofSeconds(2),
@@ -70,6 +70,16 @@ class AiAdminControllerTest {
     return new AiAdminController(db.jdbc, db.tx, audit, qwen, fallback, resolvers, workers, plaintextAllowed);
   }
 
+  AiAdminController controller(AiConfigResolver r) {
+    return new AiAdminController(db.jdbc, db.tx, audit, qwen, fallback,
+        new StaticListableBeanFactory(Map.of("r", r)).getBeanProvider(AiConfigResolver.class), workers, true);
+  }
+
+  static final QwenProperties PROPS = new QwenProperties("https://qwen.internal/", "qwen-2.5", false,
+      Duration.ofSeconds(10), Duration.ofMinutes(2), 2048, 3, Duration.ofSeconds(1), Duration.ofSeconds(30), 5,
+      Duration.ofSeconds(30), Duration.ofMinutes(1), Duration.ofMinutes(2), null,
+      new QwenProperties.Store(java.nio.file.Path.of("ks.p12"), "store-pw", "PKCS12"));
+
   static void assertReason(Runnable call, String reason) {
     assertThatThrownBy(call::run).isInstanceOfSatisfying(ResponseStatusException.class, e -> {
       assertThat(e.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
@@ -80,27 +90,26 @@ class AiAdminControllerTest {
   @Test
   void withoutAdaptersTheOverviewShowsResourcesAndNoVersions() {
     AiAdminController.Overview o = controller(false).overview();
-    assertThat(o).isEqualTo(new AiAdminController.Overview(false, null, null, null, null, 2,
+    assertThat(o).isEqualTo(new AiAdminController.Overview(false, new AiAdminController.Applied(null, null), AiAdminController.effective(AiConfigResolverTest.PRIMARY), null, null, null, 2,
         new AiAdminController.Workers(3, 0.8, 0.9), List.of()));
   }
 
   @Test
   void theOverviewShowsTheEffectiveAdaptersWithoutSecrets() {
-    when(qwen.getIfAvailable()).thenReturn(new QwenProperties("https://qwen.internal/", "qwen-2.5", false,
-        Duration.ofSeconds(10), Duration.ofMinutes(2), 2048, 3, Duration.ofSeconds(1), Duration.ofSeconds(30), 5,
-        Duration.ofSeconds(30), Duration.ofMinutes(1), Duration.ofMinutes(2), null,
-        new QwenProperties.Store(java.nio.file.Path.of("ks.p12"), "store-pw", "PKCS12")));
-    when(fallback.getIfAvailable()).thenReturn(new FallbackProperties("http://localhost:8080", "small",
+    FallbackProperties fp = new FallbackProperties("http://localhost:8080", "small",
         Authority.SEMANTIC_QUALIFIED, Duration.ofSeconds(5), Duration.ofMinutes(5), 256, 4, Duration.ofMinutes(1),
-        Duration.ofMinutes(1)));
-    AiAdminController.Overview o = controller(true).overview();
+        Duration.ofMinutes(1));
+    AiAdminController.Overview o = controller(
+        AiConfigResolver.of(PROPS, "key-value", fp, db.jdbc, id -> "s", audit, new TestClock(),
+            Duration.ofSeconds(30))).overview();
     assertThat(o.plaintextHttpAllowed()).isTrue();
     assertThat(o.primary()).isEqualTo(new Effective("https://qwen.internal", "HTTPS", "qwen-2.5", 2048, 10, 120));
     assertThat(o.fallback()).isEqualTo(new Effective("http://localhost:8080", "HTTP (plaintext)", "small", 256, 5,
         300));
     assertThat(o.fallbackAuthority()).isEqualTo("SEMANTIC_QUALIFIED");
     assertThat(o.fallbackMaxConcurrency()).isEqualTo(4);
-    assertThat(o.toString()).doesNotContain("store-pw");
+    assertThat(o.applied()).isEqualTo(new AiAdminController.Applied(null, null));
+    assertThat(o.toString()).doesNotContain("store-pw").doesNotContain("key-value");
   }
 
   @Test
@@ -160,5 +169,61 @@ class AiAdminControllerTest {
         "Unknown credential alias");
     resolver.current();
     assertThat(reads).hasValue(1);
+  }
+
+  @Test
+  void theOverviewShowsTheAppliedVersionNotTheStartupProperties() {
+    TestClock clock = new TestClock();
+    AiConfigResolver r = AiConfigResolver.of(PROPS, "key-value", null, db.jdbc, id -> "alias-secret", audit, clock,
+        Duration.ofSeconds(30));
+    AiAdminController c = controller(r);
+    long id = c.create(new Config(new Model("https://other.internal/v1", "new-model", 10, 2, 3, 1), null, null,
+        "qwen-key"), auth).getBody().get("id");
+    AiAdminController.Overview o = c.overview();
+    assertThat(o.applied()).isEqualTo(new AiAdminController.Applied(id, clock.instant()));
+    assertThat(o.primary()).isEqualTo(new Effective("https://other.internal/v1", "HTTPS", "new-model", 10, 2, 3));
+    assertThat(o.toString()).doesNotContain("alias-secret").doesNotContain("key-value");
+  }
+
+  @Test
+  void anUnappliableVersionStillShowsTheLastValidSettings() {
+    AiConfigResolver r = AiConfigResolver.of(PROPS, "key-value", null, db.jdbc, id -> "s", audit, new TestClock(),
+        Duration.ofSeconds(30));
+    db.jdbc.sql("INSERT INTO ai_config_version (primary_base_url, primary_model, primary_max_output, primary_connect_s, "
+        + "primary_request_s, primary_concurrency, created_by) VALUES ('http://plain.internal', 'm', 1, 1, 1, 1, ?)")
+        .param(admin).update();
+    AiAdminController.Overview o = controller(r).overview();
+    assertThat(o.applied()).isEqualTo(new AiAdminController.Applied(null, null));
+    assertThat(o.primary().model()).isEqualTo("qwen-2.5");
+  }
+
+  @Test
+  void aNewHostWithoutAnAliasIsDeniedAndAudited() {
+    when(qwen.getIfAvailable()).thenReturn(PROPS);
+    Model elsewhere = new Model("https://other.internal/v1", "qwen", 1, 1, 1, 1);
+    assertReason(() -> controller(false).create(new Config(elsewhere, null, null, null), auth),
+        "A base URL on another host than the configured one needs a credential alias");
+    verify(audit).record(CONFIG, "AI_CONFIG_VERSION_CREATED", com.smg.audit.AuditService.Outcome.DENIED, "admin",
+        "AI_CONFIG", null,
+        "A base URL on another host than the configured one needs a credential alias: https://other.internal/v1");
+    assertThat(db.jdbc.sql("SELECT COUNT(*) FROM ai_config_version").query(Long.class).single()).isZero();
+    assertThat(controller(false).create(new Config(elsewhere, null, null, "qwen-key"), auth).getStatusCode())
+        .isEqualTo(HttpStatus.CREATED);
+    assertThat(controller(false).create(new Config(PRIMARY, null, null, null), auth).getStatusCode())
+        .isEqualTo(HttpStatus.CREATED);
+  }
+
+  @Test
+  void withoutAResolverTheOverviewShowsTheProperties() {
+    when(qwen.getIfAvailable()).thenReturn(PROPS);
+    when(fallback.getIfAvailable()).thenReturn(new FallbackProperties("http://localhost:8080", "small",
+        Authority.TRIAGE_ONLY, Duration.ofSeconds(5), Duration.ofMinutes(5), 256, 4, Duration.ofMinutes(1),
+        Duration.ofMinutes(1)));
+    AiAdminController c = new AiAdminController(db.jdbc, db.tx, audit, qwen, fallback,
+        new StaticListableBeanFactory().getBeanProvider(AiConfigResolver.class), workers, false);
+    AiAdminController.Overview o = c.overview();
+    assertThat(o.applied()).isEqualTo(new AiAdminController.Applied(null, null));
+    assertThat(o.primary().model()).isEqualTo("qwen-2.5");
+    assertThat(o.fallback().model()).isEqualTo("small");
   }
 }

@@ -1,8 +1,10 @@
 package com.smg.ai;
 
 import static com.smg.audit.AuditService.Category.CONFIG;
+import static com.smg.audit.AuditService.Outcome.DENIED;
 import static com.smg.audit.AuditService.Outcome.SUCCESS;
 
+import com.smg.ai.AiConfigResolver.Snapshot;
 import com.smg.ai.FallbackProperties.Authority;
 import com.smg.audit.AuditService;
 import com.smg.orchestration.WorkerProperties;
@@ -15,6 +17,7 @@ import jakarta.validation.constraints.Size;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -71,9 +74,14 @@ class AiAdminController {
   record Workers(int workers, double cpuMax, double heapMax) {
   }
 
-  /** primary/fallback are null when that adapter is not configured. */
-  record Overview(boolean plaintextHttpAllowed, Effective primary, Effective fallback, String fallbackAuthority,
-      Integer fallbackMaxConcurrency, int apiSlots, Workers workers, List<Version> versions) {
+  /** The settings in force now: version and appliedAt are null while the property settings apply. */
+  record Applied(Long version, Instant appliedAt) {
+  }
+
+  /** primary/fallback are null when that adapter is not configured; both are the resolver's current settings. */
+  record Overview(boolean plaintextHttpAllowed, Applied applied, Effective primary, Effective fallback,
+      String fallbackAuthority, Integer fallbackMaxConcurrency, int apiSlots, Workers workers,
+      List<Version> versions) {
   }
 
   private final JdbcClient jdbc;
@@ -116,9 +124,11 @@ class AiAdminController {
   @GetMapping("/config")
   @PreAuthorize("hasAuthority('MANAGE_AI_CONFIG')")
   Overview overview() {
-    Optional<FallbackProperties> f = Optional.ofNullable(fallback.getIfAvailable());
-    return new Overview(plaintextAllowed, Optional.ofNullable(qwen.getIfAvailable()).map(AiAdminController::effective)
-        .orElse(null), f.map(AiAdminController::effective).orElse(null),
+    Optional<Snapshot> now = Optional.ofNullable(resolver.getIfAvailable()).map(AiConfigResolver::applied);
+    Optional<FallbackProperties> f = now.map(Snapshot::fallback).or(() -> Optional.ofNullable(fallback.getIfAvailable()));
+    return new Overview(plaintextAllowed, now.map(n -> new Applied(n.version(), n.appliedAt())).orElse(new Applied(null, null)),
+        now.map(Snapshot::primary).or(() -> Optional.ofNullable(qwen.getIfAvailable()))
+            .map(AiAdminController::effective).orElse(null), f.map(AiAdminController::effective).orElse(null),
         f.map(p -> p.authority().name()).orElse(null), f.map(FallbackProperties::maxConcurrency).orElse(null),
         jdbc.sql("SELECT COUNT(*) FROM api_slot_lease").query(Integer.class).single(),
         new Workers(workers.workers(), workers.cpuMax(), workers.heapMax()),
@@ -141,6 +151,7 @@ class AiAdminController {
   @PreAuthorize("hasAuthority('MANAGE_AI_CONFIG')")
   ResponseEntity<Map<String, Long>> create(@Valid @RequestBody Config body, Authentication auth) {
     validate(body);
+    requireAliasForNewHost(body, auth.getName());
     long id = tx.execute(s -> {
       Long alias = body.credentialAlias() == null || body.credentialAlias().isBlank() ? null
           : jdbc.sql("SELECT id FROM credential_alias WHERE alias = ?").param(body.credentialAlias())
@@ -165,6 +176,18 @@ class AiAdminController {
     });
     resolver.ifAvailable(AiConfigResolver::invalidate);
     return ResponseEntity.status(HttpStatus.CREATED).body(Map.of("id", id));
+  }
+
+  /** R7 #6: the property API key is never sent to a new host; that needs its own credential alias. */
+  private void requireAliasForNewHost(Config c, String actor) {
+    QwenProperties base = qwen.getIfAvailable();
+    boolean noAlias = c.credentialAlias() == null || c.credentialAlias().isBlank();
+    if (base != null && noAlias && AiConfigResolver.otherHost(base.baseUrl(), c.primary().baseUrl())) {
+      String reason = "A base URL on another host than the configured one needs a credential alias";
+      audit.record(CONFIG, "AI_CONFIG_VERSION_CREATED", DENIED, actor, "AI_CONFIG", null,
+          reason + ": " + c.primary().baseUrl());
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, reason);
+    }
   }
 
   private static List<Object> columns(Model m) {

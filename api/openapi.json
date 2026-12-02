@@ -5832,6 +5832,19 @@
           }
         }
       },
+      "Applied" : {
+        "type" : "object",
+        "properties" : {
+          "version" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "appliedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
       "Effective" : {
         "type" : "object",
         "properties" : {
@@ -5863,6 +5876,9 @@
         "properties" : {
           "plaintextHttpAllowed" : {
             "type" : "boolean"
+          },
+          "applied" : {
+            "$ref" : "#/components/schemas/Applied"
           },
           "primary" : {
             "$ref" : "#/components/schemas/Effective"

@@ -34,6 +34,7 @@ interface Version {
 }
 interface Overview {
   plaintextHttpAllowed: boolean;
+  applied: { version: number | null; appliedAt: string | null };
   primary: Effective | null;
   fallback: Effective | null;
   fallbackAuthority: string | null;
@@ -68,8 +69,14 @@ const plaintext = (url: string) => url.startsWith('http://');
       }
       <h2>Effective adapters</h2>
       <p>
-        These are the settings the running service uses; a saved version applies when the deployment
-        is updated.
+        Applied now:
+        @if (d.applied.version !== null) {
+          saved version {{ d.applied.version }}, applied
+          {{ d.applied.appliedAt | date: 'yyyy-MM-dd HH:mm:ss' : 'UTC' }} UTC.
+        } @else {
+          the startup properties (no saved version applies).
+        }
+        A saved version reaches every instance within its refresh interval (30 s by default).
       </p>
       @for (
         row of [

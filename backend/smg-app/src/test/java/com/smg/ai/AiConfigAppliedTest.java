@@ -11,6 +11,7 @@ import com.smg.ai.QwenException.Kind;
 import com.smg.ai.QwenService.Message;
 import com.smg.audit.AuditService;
 import java.time.Clock;
+import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
@@ -59,7 +60,8 @@ class AiConfigAppliedTest {
   }
 
   AiConfigResolver resolver(QwenProperties props, FallbackProperties fallback) {
-    return AiConfigResolver.of(props, "base-key", fallback, db.jdbc, id -> "alias-secret", audit);
+    return AiConfigResolver.of(props, "base-key", fallback, db.jdbc, id -> "alias-secret", audit, Clock.systemUTC(),
+        Duration.ofSeconds(30));
   }
 
   QwenProperties props(String... more) {
@@ -214,5 +216,31 @@ class AiConfigAppliedTest {
     long newest = save(primary.url(), 2, null, null);
     AiConfigResolver r = resolver(props(), null);
     assertThat(Optional.of(r.current().version())).contains(newest);
+  }
+
+  @Test
+  void twoInstancesSharingOneDatabaseBothApplyASaveAndARotationWithinTheInterval() throws Exception {
+    primary = QwenStub.http(ok());
+    other = QwenStub.http(ok());
+    QwenProperties props = props();
+    TestClock clock = new TestClock();
+    java.util.concurrent.atomic.AtomicReference<String> secret = new java.util.concurrent.atomic.AtomicReference<>("s1");
+    AiConfigResolver a = AiConfigResolver.of(props, "base-key", null, db.jdbc, id -> secret.get(), audit, clock,
+        Duration.ofSeconds(30));
+    AiConfigResolver b = AiConfigResolver.of(props, "base-key", null, db.jdbc, id -> secret.get(), audit, clock,
+        Duration.ofSeconds(30));
+    assertThat(a.current().version()).isNull();
+    assertThat(b.current().version()).isNull();
+    long id = save(other.url(), 2, "qwen-key", null);
+    a.invalidate(); // the saving instance
+    assertThat(a.current().version()).isEqualTo(id);
+    assertThat(b.current().version()).isNull();
+    clock.advance(Duration.ofSeconds(30));
+    assertThat(b.current().version()).isEqualTo(id);
+    assertThat(b.current().apiKey()).isEqualTo("s1");
+    secret.set("s2");
+    clock.advance(Duration.ofSeconds(30));
+    assertThat(a.current().apiKey()).isEqualTo("s2");
+    assertThat(b.current().apiKey()).isEqualTo("s2");
   }
 }

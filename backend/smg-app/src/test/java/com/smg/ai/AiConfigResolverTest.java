@@ -28,6 +28,9 @@ class AiConfigResolverTest {
   final AuditService audit = mock(AuditService.class);
   final AtomicReference<Optional<Row>> newest = new AtomicReference<>(Optional.empty());
   final AtomicInteger reads = new AtomicInteger();
+  final TestClock clock = new TestClock();
+  final AtomicInteger secretReads = new AtomicInteger();
+  final AtomicReference<String> secret = new AtomicReference<>("one");
 
   @AfterEach
   void close() {
@@ -42,13 +45,14 @@ class AiConfigResolverTest {
       if (id == 99) {
         throw new IllegalStateException("cannot open secret");
       }
-      return "alias-" + id + "-secret";
-    }, new FallbackQualifications(db.jdbc), audit);
+      secretReads.incrementAndGet();
+      return "alias-" + id + "-" + secret.get();
+    }, new FallbackQualifications(db.jdbc), audit, clock, Duration.ofSeconds(30));
   }
 
   /** A valid primary-only row; tests derive variants with the with* helpers. */
   static Row row(long id) {
-    return new Row(id, "https://qwen.new/v1/", "new-model", 99, 7, 77, 1, null, null, null, null, null, null, null,
+    return new Row(id, "https://qwen.example/v1/", "new-model", 99, 7, 77, 1, null, null, null, null, null, null, null,
         "TRIAGE_ONLY");
   }
 
@@ -76,7 +80,7 @@ class AiConfigResolverTest {
   void withoutARowThePropertiesApplyUnchangedAndAreReadOnce() {
     AiConfigResolver r = resolver(FALLBACK);
     Snapshot s = r.current();
-    assertThat(s).isEqualTo(new Snapshot(null, PRIMARY, "base-key", 2, FALLBACK));
+    assertThat(s).isEqualTo(new Snapshot(null, PRIMARY, "base-key", 2, FALLBACK, null));
     assertThat(r.current()).isSameAs(s);
     assertThat(reads).hasValue(1);
     verifyNoInteractions(audit);
@@ -85,7 +89,7 @@ class AiConfigResolverTest {
   @Test
   void aFixedResolverNeverReadsARow() {
     Snapshot s = AiConfigResolver.fixed(PRIMARY, "k", null).current();
-    assertThat(s).isEqualTo(new Snapshot(null, PRIMARY, "k", 2, null));
+    assertThat(s).isEqualTo(new Snapshot(null, PRIMARY, "k", 2, null, null));
   }
 
   @Test
@@ -97,14 +101,14 @@ class AiConfigResolverTest {
     Snapshot s = r.current();
     QwenProperties p = s.primary();
     assertThat(s.version()).isEqualTo(5);
-    assertThat(p.baseUrl()).isEqualTo("https://qwen.new/v1");
+    assertThat(p.baseUrl()).isEqualTo("https://qwen.example/v1");
     assertThat(p.model()).isEqualTo("new-model");
     assertThat(p.maxOutputTokens()).isEqualTo(99);
     assertThat(p.connectTimeout()).isEqualTo(Duration.ofSeconds(7));
     assertThat(p.requestTimeout()).isEqualTo(Duration.ofSeconds(77));
     assertThat(p.retryMaxAttempts()).isEqualTo(PRIMARY.retryMaxAttempts());
     assertThat(s.concurrency()).isEqualTo(1);
-    assertThat(s.apiKey()).isEqualTo("alias-7-secret");
+    assertThat(s.apiKey()).isEqualTo("alias-7-one");
     FallbackProperties f = s.fallback();
     assertThat(f.baseUrl()).isEqualTo("http://127.0.0.1:9000");
     assertThat(f.model()).isEqualTo("new-small");
@@ -117,7 +121,7 @@ class AiConfigResolverTest {
     r.invalidate();
     assertThat(r.current().version()).isEqualTo(5);
     verify(audit).record(com.smg.audit.AuditService.Category.CONFIG, "AI_CONFIG_VERSION_APPLIED",
-        AuditService.Outcome.SUCCESS, null, "AI_CONFIG", "5", "new-model at https://qwen.new/v1");
+        AuditService.Outcome.SUCCESS, null, "AI_CONFIG", "5", "new-model at https://qwen.example/v1");
     verify(audit, org.mockito.Mockito.times(1)).record(any(), any(), any(), any(), any(), any(), any());
   }
 
@@ -151,7 +155,7 @@ class AiConfigResolverTest {
     r.invalidate();
     Snapshot s = r.current();
     assertThat(s.fallback().baseUrl()).isEqualTo(FALLBACK.baseUrl());
-    assertThat(s.apiKey()).isEqualTo("alias-7-secret");
+    assertThat(s.apiKey()).isEqualTo("alias-7-one");
     newest.set(Optional.of(row(3)));
     r.invalidate();
     assertThat(r.current().apiKey()).isEqualTo("base-key");
@@ -179,7 +183,7 @@ class AiConfigResolverTest {
   void plaintextIsAllowedWhenThePropertiesAllowIt() {
     QwenProperties allowing = QwenPropertiesTest.bind("allow-plaintext-http=true");
     AiConfigResolver r = new AiConfigResolver(allowing, "", null,
-        () -> Optional.of(withPrimary(row(1), "http://qwen.plain", 1)), null, null, audit);
+        () -> Optional.of(withPrimary(row(1), "http://qwen.example", 1)), null, null, audit, clock, Duration.ofSeconds(30));
     assertThat(r.current().primary().plaintext()).isTrue();
   }
 
@@ -188,7 +192,7 @@ class AiConfigResolverTest {
     AiConfigResolver r = resolver(null);
     newest.set(Optional.of(row(1)));
     Snapshot v1 = r.current();
-    newest.set(Optional.of(withPrimary(row(2), "https://qwen.new", 3)));
+    newest.set(Optional.of(withPrimary(row(2), "https://qwen.example", 3)));
     r.invalidate();
     assertThatThrownBy(r::current).hasMessageContaining("primary concurrency is limited to the 2 API slots")
         .hasMessageContaining("version 1 stays");
@@ -219,5 +223,97 @@ class AiConfigResolverTest {
     r.invalidate();
     assertThat(r.current()).isSameAs(s);
     verify(audit, org.mockito.Mockito.times(1)).record(any(), any(), any(), any(), any(), any(), any());
+  }
+
+  @Test
+  void aVersionSavedElsewhereIsPickedUpAfterTheRefreshIntervalOnly() {
+    AiConfigResolver r = resolver(null);
+    assertThat(r.current().version()).isNull();
+    newest.set(Optional.of(row(2)));
+    clock.advance(Duration.ofSeconds(29));
+    assertThat(r.current().version()).isNull();
+    assertThat(reads).hasValue(1);
+    clock.advance(Duration.ofSeconds(1));
+    Snapshot s = r.current();
+    assertThat(s.version()).isEqualTo(2);
+    assertThat(s.appliedAt()).isEqualTo(clock.instant());
+    assertThat(r.current()).isSameAs(s);
+    assertThat(reads).hasValue(2);
+  }
+
+  @Test
+  void aRotatedAliasSecretIsPickedUpWithinTheIntervalWithoutANewVersion() {
+    AiConfigResolver r = resolver(null);
+    newest.set(Optional.of(withAlias(row(3), 7)));
+    Snapshot first = r.current();
+    secret.set("two");
+    assertThat(r.current()).isSameAs(first);
+    clock.advance(Duration.ofSeconds(30));
+    Snapshot rotated = r.current();
+    assertThat(rotated.apiKey()).isEqualTo("alias-7-two");
+    assertThat(rotated.version()).isEqualTo(3);
+    assertThat(rotated.appliedAt()).isEqualTo(first.appliedAt());
+    clock.advance(Duration.ofSeconds(30));
+    assertThat(r.current()).isSameAs(rotated);
+    verify(audit, org.mockito.Mockito.times(1)).record(any(), any(), any(), any(), any(), any(), any());
+  }
+
+  @Test
+  void anUnreadableSecretAtRefreshKeepsTheKeyInUseAndAUnaliasedVersionReadsNoSecret() {
+    AiConfigResolver r = resolver(null);
+    newest.set(Optional.of(withAlias(row(3), 7)));
+    r.current();
+    newest.set(Optional.of(withAlias(row(3), 99)));
+    clock.advance(Duration.ofSeconds(30));
+    assertThat(r.current().apiKey()).isEqualTo("alias-7-one");
+    AiConfigResolver plain = resolver(null);
+    newest.set(Optional.of(row(4)));
+    plain.current();
+    int before = secretReads.get();
+    clock.advance(Duration.ofSeconds(30));
+    plain.current();
+    assertThat(secretReads).hasValue(before);
+  }
+
+  @Test
+  void aDatabaseErrorAtRefreshKeepsTheCurrentSettingsAndRetriesAfterTheInterval() {
+    AiConfigResolver r = new AiConfigResolver(PRIMARY, "base-key", null, () -> {
+      if (reads.incrementAndGet() == 2) {
+        throw new IllegalStateException("db down");
+      }
+      return newest.get();
+    }, null, new FallbackQualifications(db.jdbc), audit, clock, Duration.ofSeconds(30));
+    Snapshot s = r.current();
+    clock.advance(Duration.ofSeconds(30));
+    assertThat(r.current()).isSameAs(s);
+    newest.set(Optional.of(row(5)));
+    assertThat(r.current()).isSameAs(s);
+    clock.advance(Duration.ofSeconds(30));
+    assertThat(r.current().version()).isEqualTo(5);
+  }
+
+  @Test
+  void aRejectedVersionFailsOneCallNotEveryRefresh() {
+    AiConfigResolver r = resolver(null);
+    newest.set(Optional.of(withPrimary(row(3), "http://qwen.plain", 1)));
+    assertThatThrownBy(r::current).isInstanceOf(IllegalStateException.class);
+    clock.advance(Duration.ofSeconds(30));
+    assertThat(r.current().version()).isNull();
+    newest.set(Optional.of(row(4)));
+    clock.advance(Duration.ofSeconds(30));
+    assertThat(r.current().version()).isEqualTo(4);
+  }
+
+  @Test
+  void aNewHostWithoutAnAliasNeverGetsThePropertyKey() {
+    AiConfigResolver r = resolver(null);
+    newest.set(Optional.of(withPrimary(row(3), "https://Evil.example/v1", 1)));
+    assertThatThrownBy(r::current).hasMessageContaining("another host needs a credential alias")
+        .hasMessageNotContaining("base-key");
+    assertThat(r.applied().apiKey()).isEqualTo("base-key");
+    newest.set(Optional.of(withAlias(withPrimary(row(4), "https://Evil.example/v1", 1), 7)));
+    clock.advance(Duration.ofSeconds(30));
+    assertThat(r.current().apiKey()).isEqualTo("alias-7-one");
+    assertThat(AiConfigResolver.otherHost("https://QWEN.example:1/", "https://qwen.example/x")).isFalse();
   }
 }

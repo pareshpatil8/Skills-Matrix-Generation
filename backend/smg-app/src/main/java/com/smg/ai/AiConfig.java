@@ -3,6 +3,7 @@ package com.smg.ai;
 import com.smg.audit.AuditService;
 import com.smg.source.CredentialService;
 import java.time.Clock;
+import java.time.Duration;
 import javax.sql.DataSource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -26,9 +27,10 @@ class AiConfig {
   @Bean
   AiConfigResolver aiConfigResolver(QwenProperties props,
       @Value("${smg.ai.qwen.api-key:${SMG_QWEN_API_KEY:}}") String apiKey, ObjectProvider<FallbackProperties> fallback,
-      ObjectProvider<CredentialService> credentials, DataSource ds, AuditService audit) {
+      ObjectProvider<CredentialService> credentials, DataSource ds, AuditService audit,
+      @Value("${smg.ai.config-refresh-seconds:30}") long refreshSeconds) {
     return AiConfigResolver.of(props, apiKey, fallback.getIfAvailable(), JdbcClient.create(ds),
-        credentials.getObject()::secret, audit);
+        credentials.getObject()::secret, audit, Clock.systemUTC(), Duration.ofSeconds(refreshSeconds));
   }
 
   @Bean
