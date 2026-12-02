@@ -403,13 +403,13 @@ tasks:
     title: Reports, exports, audit, users, operations UI
     depends_on: [T05, T15, T20, T24, T26, T27]
     effort: 5
-    status: READY
+    status: RUNNING
     external: false
-    owner: null
+    owner: agent-a
     branch: null
-    base_commit: null
+    base_commit: e400d18700397928c2c1480a96c78885a240e421
     head_commit: null
-    lease_expires_at: null
+    lease_expires_at: '2026-12-02T10:43:14Z'
     retry_count: 0
   - id: T29
     parent: P8
@@ -507,13 +507,13 @@ tasks:
     title: Independent review of phase P6
     depends_on: [T23, T24, T25, T41]
     effort: 1
-    status: READY
+    status: RUNNING
     external: false
-    owner: null
+    owner: reviewer
     branch: null
-    base_commit: null
+    base_commit: e400d18700397928c2c1480a96c78885a240e421
     head_commit: null
-    lease_expires_at: null
+    lease_expires_at: '2026-12-02T10:43:14Z'
     retry_count: 0
   - id: R7
     parent: P7
@@ -741,11 +741,11 @@ tasks:
     title: Apply active ai_config_version to AI adapters at runtime (UI-14 follow-up)
     depends_on: [T44]
     effort: 3
-    status: READY
+    status: RUNNING
     external: false
-    owner: null
+    owner: agent-b
     branch: null
-    base_commit: null
+    base_commit: e400d18700397928c2c1480a96c78885a240e421
     head_commit: null
-    lease_expires_at: null
+    lease_expires_at: '2026-12-02T10:43:14Z'
     retry_count: 0
