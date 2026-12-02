@@ -16,8 +16,9 @@ const DIST = (o = {}) => ({
     count: 2,
     proficiency: bins(0, 0, 0, 0, 1, 0, 0, 0, 0, 1),
     eci: bins(0, 0, 0, 0, 0, 1, 0, 0, 0, 1),
+    noEci: 3,
   },
-  lowConfidence: { count: 1, proficiency: bins(0, 0, 1), eci: bins(0, 1) },
+  lowConfidence: { count: 1, proficiency: bins(0, 0, 1), eci: bins(0, 1), noEci: 0 },
   noScore: { INSUFFICIENT: 2, UNVERIFIABLE: 1 },
   ...o,
 });
@@ -158,6 +159,9 @@ it('shows distributions by cohort, no-score counts and the sampled results with 
   expect(dist[2]).toBe('2–3 | 0 | 1 | 20–30 | 0 | 0');
   expect(dist[4]).toBe('4–5 | 1 | 0 | 40–50 | 0 | 0');
   expect(dist[9]).toBe('9–10 | 1 | 0 | 90–100 | 1 | 0');
+  expect(t.norm(t.el().textContent)).toContain(
+    'Scored without an ECI (not in the ECI bins): confident 3, low confidence 0.',
+  );
   expect([...t.q('ul').children].map((li) => t.norm(li.textContent))).toEqual([
     'INSUFFICIENT: 2',
     'UNVERIFIABLE: 1',

@@ -49,6 +49,11 @@ class IntelligenceController {
       + "JOIN competency_score s ON s.id = x.score_id JOIN competency c ON c.id = x.competency_id "
       + "JOIN developer d ON d.id = x.developer_id WHERE g.status = 'ACTIVE' AND ";
 
+  /** A scored canonical result of developer d in a requested competency (append a further condition). */
+  private static final String SCORED = "SELECT 1 FROM canonical_current_profile x JOIN canonical_profile_config g "
+      + "ON g.id = x.config_id JOIN competency_score s ON s.id = x.score_id WHERE g.status = 'ACTIVE' "
+      + "AND x.developer_id = d.id AND x.competency_id IN (:ids) AND s.proficiency IS NOT NULL ";
+
   record Page<T>(List<T> items, long total, int page, int size) {}
 
   /** A developer's canonical result for one competency; MISSING (all nulls) when there is none. */
@@ -74,7 +79,7 @@ class IntelligenceController {
 
   /**
    * One competency's evidence-backed need: {@code below} members under target by {@code meanGap} on average;
-   * {@code priority} = meanGap x below, null when the results mix methodologies or scopes (then unranked).
+   * {@code priority} = meanGap x below; both are null when the results mix methodologies or scopes (then unranked).
    */
   record Priority(long competencyId, String competency, int targeted, int below, int unknown, BigDecimal meanGap,
       BigDecimal priority, boolean mixed) {}
@@ -85,8 +90,11 @@ class IntelligenceController {
   /** A low-ECI result ({@code result.lowEci}) means "verify before high-impact assignment", never exclusion (§9.2). */
   record Match(String competency, Cell result) {}
 
-  /** Candidates with the low-ECI threshold their flags were computed with. */
-  record Staffing(BigDecimal lowEciThreshold, Page<Candidate> candidates) {}
+  /**
+   * Candidates with the low-ECI threshold their flags were computed with. {@code unknownEvidence}: developers who are
+   * not candidates but lack a scored result for a requested competency (unknown, not disqualified; DRD 213).
+   */
+  record Staffing(BigDecimal lowEciThreshold, Page<Candidate> candidates, long unknownEvidence) {}
 
   record Candidate(long developerId, String username, String displayName, int requested, List<Match> matches) {}
 
@@ -177,7 +185,10 @@ class IntelligenceController {
           candidates.putIfAbsent(c.developerId(), c);
           candidates.get(c.developerId()).matches().add(new Match(rs.getString("code"), cell(rs)));
         });
-    return new Staffing(lowEci, page(List.copyOf(candidates.values()), page, size));
+    long unknown = jdbc.sql("SELECT COUNT(*) FROM developer d WHERE d.status = 'ACTIVE' "
+        + "AND NOT EXISTS (" + SCORED + "AND s.proficiency >= :min) AND (" + SCORED.replace("SELECT 1", "SELECT COUNT(*)")
+        + ") < :n").param("ids", ids).param("min", minLevel).param("n", ids.size()).query(Long.class).single();
+    return new Staffing(lowEci, page(List.copyOf(candidates.values()), page, size), unknown);
   }
 
   /** The ACTIVE taxonomy's competencies (ids for the staffing query). */
@@ -250,10 +261,10 @@ class IntelligenceController {
     Gap first = gaps.get(0);
     List<BigDecimal> below = gaps.stream().map(Gap::gap).filter(Objects::nonNull).filter(g -> g.signum() > 0).toList();
     boolean mixed = mixed(gaps.stream().map(Gap::result).filter(c -> c.proficiency() != null).toList());
-    BigDecimal mean = mean(below);
+    BigDecimal mean = mixed ? null : mean(below);
     return new Priority(first.competencyId(), first.competency(), gaps.size(), below.size(),
         (int) gaps.stream().filter(g -> g.gap() == null).count(), mean,
-        mixed || mean == null ? null : mean.multiply(BigDecimal.valueOf(below.size())), mixed);
+        mean == null ? null : mean.multiply(BigDecimal.valueOf(below.size())), mixed);
   }
 
   /** More than one methodology or scope among these results: never averaged or ranked together. */

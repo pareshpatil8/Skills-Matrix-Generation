@@ -70,12 +70,13 @@ class DeveloperRoleController {
         + "WHERE v.status = 'ACTIVE' AND r.role_code = ?").param(role).query(Long.class).single() == 0) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown role code in the active taxonomy");
     }
-    if (jdbc.sql("SELECT COUNT(*) FROM developer_role WHERE developer_id = ? AND valid_from >= ?")
-        .params(dev, body.validFrom()).query(Long.class).single() > 0) {
-      throw new ResponseStatusException(HttpStatus.CONFLICT, "A role assignment starts on or after this date");
+    // A closed period is history: only the open one is ever ended, and nothing may overlap a closed one.
+    if (jdbc.sql("SELECT COUNT(*) FROM developer_role WHERE developer_id = ? AND (valid_from >= ? OR valid_to > ?)")
+        .params(dev, body.validFrom(), body.validFrom()).query(Long.class).single() > 0) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "A role period starts on or after this date or ends after it");
     }
-    jdbc.sql("UPDATE developer_role SET valid_to = ? WHERE developer_id = ? AND (valid_to IS NULL OR valid_to > ?)")
-        .params(body.validFrom(), dev, body.validFrom()).update();
+    jdbc.sql("UPDATE developer_role SET valid_to = ? WHERE developer_id = ? AND valid_to IS NULL")
+        .params(body.validFrom(), dev).update();
     jdbc.sql("INSERT INTO developer_role (developer_id, role_code, valid_from) VALUES (?, ?, ?)")
         .params(dev, role, body.validFrom()).update();
     audit.record(CONFIG, "DEVELOPER_ROLE_ASSIGNED", SUCCESS, auth.getName(), "DEVELOPER", String.valueOf(dev),

@@ -40,7 +40,7 @@ class PilotControllerTest {
     long id = insert("INSERT INTO competency_score (developer_id, competency_id, scope_key, methodology_version_id, "
         + "as_of, proficiency, eci, evidence_state, explanation_json) VALUES (?, ?, 'org', ?, TIMESTAMP '" + asOf
         + "', ?, ?, ?, '{}')", developer, competency, m, proficiency == null ? null : new BigDecimal(proficiency),
-        new BigDecimal(eci), state);
+        eci == null ? null : new BigDecimal(eci), state);
     insert("INSERT INTO eci_breakdown (score_id, dimension_id, observed_value, cap_reason) SELECT ?, id, 0.5, ? "
         + "FROM eci_dimension WHERE code = 'RECENCY'", id, capped ? "STALE_EVIDENCE" : null);
     return id;
@@ -101,12 +101,18 @@ class PilotControllerTest {
     long e = db.jdbc.sql("SELECT id FROM competency WHERE code = 'E'").query(Long.class).single();
     score(db.ann, e, "2026-02-01 00:00:00", null, "0", "UNVERIFIABLE", true);
     score(db.bob, e, "2026-02-01 00:00:00", null, "0", "INSUFFICIENT", false);
+    db.insert("INSERT INTO competency (taxonomy_version_id, technology_id, code, name) SELECT ?, technology_id, 'F', "
+        + "'F' FROM competency WHERE id = ?", db.taxonomy, db.competencyC);
+    long f = db.jdbc.sql("SELECT id FROM competency WHERE code = 'F'").query(Long.class).single();
+    score(db.ann, f, "2026-02-01 00:00:00", "3", null, "VERIFIED", false); // scored, no ECI (ScoringTask.NO_ECI)
 
     PilotController.Distribution d = pilot.distribution(m);
     assertThat(d.methodologyId()).isEqualTo(m);
-    assertThat(d.confident().count()).isEqualTo(2);
-    assertThat(d.confident().proficiency()).containsExactly(0, 0, 0, 0, 1, 0, 0, 0, 0, 1);
+    assertThat(d.confident().count()).isEqualTo(3);
+    assertThat(d.confident().proficiency()).containsExactly(0, 0, 0, 1, 1, 0, 0, 0, 0, 1);
     assertThat(d.confident().eci()).containsExactly(0, 0, 0, 0, 0, 1, 0, 0, 0, 1);
+    assertThat(d.confident().noEci()).isOne();
+    assertThat(d.lowConfidence().noEci()).isZero();
     assertThat(d.lowConfidence().count()).isEqualTo(1);
     assertThat(d.lowConfidence().proficiency()).containsExactly(0, 0, 1, 0, 0, 0, 0, 0, 0, 0);
     assertThat(d.lowConfidence().eci()).containsExactly(0, 1, 0, 0, 0, 0, 0, 0, 0, 0);

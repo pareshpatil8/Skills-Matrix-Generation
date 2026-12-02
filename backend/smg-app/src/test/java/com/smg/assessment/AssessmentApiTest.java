@@ -62,6 +62,7 @@ class AssessmentApiTest {
   /** Other classes wipe methodology versions and developers; never leave a run pointing at either. */
   @AfterEach
   void unpin() {
+    jdbc.sql("DELETE FROM run_launch WHERE requester = 't23-op'").update();
     runs.forEach(r -> {
       jdbc.sql("UPDATE assessment_run SET methodology_version_id = NULL WHERE id = ?").param(r).update();
       jdbc.sql("DELETE FROM run_scope_developer WHERE run_id = ?").param(r).update();
@@ -81,8 +82,13 @@ class AssessmentApiTest {
   }
 
   ResultActions post(String path, String json, String permission) throws Exception {
+    return post(path, json, permission, java.util.UUID.randomUUID().toString());
+  }
+
+  ResultActions post(String path, String json, String permission, String key) throws Exception {
     return mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(path).cookie(XSRF)
-        .header("X-XSRF-TOKEN", "t").contentType(MediaType.APPLICATION_JSON).content(json).with(as(permission)));
+        .header("X-XSRF-TOKEN", "t").header("Idempotency-Key", key).contentType(MediaType.APPLICATION_JSON)
+        .content(json).with(as(permission)));
   }
 
   long json(ResultActions result, String field) throws Exception {
@@ -103,6 +109,33 @@ class AssessmentApiTest {
   long audits(String action, String outcome, String target) {
     return jdbc.sql("SELECT COUNT(*) FROM audit_event WHERE action = ? AND outcome = ? AND actor_name = 't23-op' "
         + "AND target_id = ?").params(action, outcome, target).query(Long.class).single();
+  }
+
+  /** R7 #10 (DRD §11.1): a retried launch with the same key returns the first run; a failed one frees its key. */
+  @Test
+  void aLaunchRetriedWithTheSameIdempotencyKeyReturnsTheFirstRun() throws Exception {
+    String body = "{\"runType\":\"BASELINE\",\"selectors\":" + selectors(String.valueOf(p1)) + "}";
+    String key = "launch-" + tag;
+    long run = json(post("/api/v1/assessment-runs", body, "RUN_ASSESSMENT", key).andExpect(status().isCreated()),
+        "runId");
+    runs.add(run);
+    assertThat(json(post("/api/v1/assessment-runs", body, "RUN_ASSESSMENT", key).andExpect(status().isCreated()),
+        "runId")).isEqualTo(run);
+    assertThat(audits("RUN_START", "SUCCESS", String.valueOf(run))).isOne();
+
+    String bad = "{\"runType\":\"BASELINE\",\"selectors\":{\"projects\":[999999999]}}";
+    post("/api/v1/assessment-runs", bad, "RUN_ASSESSMENT", "failed-" + tag).andExpect(status().is4xxClientError());
+    assertThat(jdbc.sql("SELECT COUNT(*) FROM run_launch WHERE idempotency_key = ?").param("failed-" + tag)
+        .query(Long.class).single()).isZero();
+
+    jdbc.sql("INSERT INTO run_launch (requester, idempotency_key) VALUES ('t23-op', ?)").param("busy-" + tag).update();
+    post("/api/v1/assessment-runs", body, "RUN_ASSESSMENT", "busy-" + tag).andExpect(status().isConflict());
+
+    mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/v1/assessment-runs")
+        .cookie(XSRF).header("X-XSRF-TOKEN", "t").contentType(MediaType.APPLICATION_JSON).content(body)
+        .with(as("RUN_ASSESSMENT"))).andExpect(status().isBadRequest());
+    post("/api/v1/assessment-runs", body, "RUN_ASSESSMENT", " ").andExpect(status().isBadRequest());
+    post("/api/v1/assessment-runs", body, "RUN_ASSESSMENT", "k".repeat(101)).andExpect(status().isBadRequest());
   }
 
   /** AT-02 over HTTP: profile versions are kept, the run's members stay frozen; everything is permissioned. */

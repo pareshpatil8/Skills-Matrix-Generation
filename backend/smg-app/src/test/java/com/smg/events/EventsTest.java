@@ -593,6 +593,29 @@ class EventsTest {
         .andExpect(status().isBadRequest());
     mvc.perform(get("/api/v1/events/stream").param("runId", "1").header("Last-Event-ID", "-1").with(viewer()))
         .andExpect(status().isBadRequest());
+    mvc.perform(get("/api/v1/events/stream").param("runId", "1").param("after", "-1").with(viewer()))
+        .andExpect(status().isBadRequest());
+  }
+
+  /** R7 #3: EventSource cannot send Last-Event-ID, so the page's cursor goes in {@code after}; the header wins. */
+  @Test
+  void sseResumesFromTheAfterCursorAndLastEventIdWins() throws Exception {
+    long run = run();
+    insert(run, "E1");
+    insert(run, "E2");
+    List<ProgressEvent> two = events.after(run, 0, 10);
+    MvcResult after = mvc.perform(get("/api/v1/events/stream").param("runId", "" + run)
+        .param("after", "" + two.get(0).id()).with(viewer())).andExpect(request().asyncStarted()).andReturn();
+    assertThat(after.getResponse().getContentAsString()).contains("event:E2").doesNotContain("event:E1");
+    MvcResult both = mvc.perform(get("/api/v1/events/stream").param("runId", "" + run).param("after", "0")
+        .header("Last-Event-ID", "" + two.get(1).id()).with(viewer())).andExpect(request().asyncStarted()).andReturn();
+    assertThat(both.getResponse().getContentAsString()).doesNotContain("event:E");
+    for (MvcResult res : List.of(after, both)) {
+      MockAsyncContext ctx = (MockAsyncContext) res.getRequest().getAsyncContext();
+      for (AsyncListener l : List.copyOf(ctx.getListeners())) {
+        l.onComplete(new AsyncEvent(ctx));
+      }
+    }
   }
 
   @Test

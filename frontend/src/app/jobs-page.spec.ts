@@ -128,7 +128,8 @@ it('opens a run: status snapshot, task counts and a live stream', async () => {
   expect(t.norm(t.q('h2').textContent)).toBe('Run #5 (paused)');
   expect(t.all('section tbody tr')).toEqual(['QUEUED 2', 'RUNNING 1']);
   expect(t.all('section [role=status]')).toEqual(['Live updates connected.']);
-  expect(FakeSource.last.url).toBe('/api/v1/events/stream?runId=5');
+  // R7 #3: the stream resumes after the snapshot's cursor, so nothing between the two is lost.
+  expect(FakeSource.last.url).toBe('/api/v1/events/stream?runId=5&after=10');
   expect(t.button('Reconnect live updates')).toBeUndefined();
   FakeSource.last.emit('TASK_STATUS', 11, '{"state":"RUNNING"}');
   await t.status(STATUS({ lastEventId: 11, tasks: {} }));
@@ -195,6 +196,7 @@ it('falls back to polling the replay from the last sequence on disconnect, then 
   await vi.advanceTimersByTimeAsync(POLL_MS);
   t.h.detectChanges();
   expect(FakeSource.last).not.toBe(first);
+  expect(FakeSource.last.url).toBe('/api/v1/events/stream?runId=5&after=11');
   expect(t.button('Reconnect live updates')).toBeUndefined();
   expect(t.all('section [role=status]')).toEqual(['Live updates connected.']);
   t.h.fixture.destroy();

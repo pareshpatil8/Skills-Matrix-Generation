@@ -21,7 +21,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * Governed exports (DRD 216). POST checks its permissions itself so that a denial lands in export_audit; the reads
- * need EXPORT_REPORTS and only ever show the caller's own exports.
+ * need EXPORT_REPORTS and only ever show the caller's own exports; the file needs VIEW_ASSESSMENTS too.
  */
 @RestController
 @RequestMapping("/api/v1/reports/exports")
@@ -55,8 +55,9 @@ class ReportController {
     return exports.job(id, auth.getName());
   }
 
+  /** The file holds results, so it needs VIEW_ASSESSMENTS as well, checked again at download time. */
   @GetMapping("/{id}/file")
-  @PreAuthorize("hasAuthority('EXPORT_REPORTS')")
+  @PreAuthorize("hasAuthority('EXPORT_REPORTS') and hasAuthority('VIEW_ASSESSMENTS')")
   ResponseEntity<byte[]> file(@PathVariable("id") long id, Authentication auth) {
     ExportService.Download d = exports.download(id, auth.getName());
     return ResponseEntity.ok().contentType(MediaType.parseMediaType(d.format().mediaType))

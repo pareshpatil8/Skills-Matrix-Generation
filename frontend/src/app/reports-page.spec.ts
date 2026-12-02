@@ -39,6 +39,7 @@ const ALL = [
   'AS_OF',
   'STATUS',
   'METHODOLOGY',
+  'SCOPE',
 ];
 
 async function open(
@@ -137,6 +138,7 @@ it('lists the history with scope, fields, masking, status and an empty state', a
     'As of',
     'Publication status',
     'Methodology',
+    'Assessment scope',
   ]);
 });
 

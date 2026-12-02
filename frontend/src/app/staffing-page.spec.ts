@@ -21,7 +21,7 @@ const PAGE = (items: unknown[], total = items.length, page = 0) => ({
   page,
   size: 50,
 });
-const STAFF = (candidates: object) => ({ lowEciThreshold: 55, candidates });
+const STAFF = (candidates: object) => ({ lowEciThreshold: 55, candidates, unknownEvidence: 4 });
 const PRIORITY = (o: Record<string, unknown>) => ({
   competencyId: 1,
   competency: 'JAVA',
@@ -144,6 +144,9 @@ it('needs a competency, then lists explainable matches with the verify flag and 
       'JAVA: ■ 8/10, ECI 80 Evidence for JAVA GO: ▨ 8/10, ECI 30, low ECI (< 55). Verify before a high-impact assignment. Evidence for GO',
     ],
   ]);
+  expect(t.el().textContent!.replace(/\s+/g, ' ')).toContain(
+    'Unknown evidence: 4 other developers have no sufficient evidence for at least one requested competency. Unknown is not a disqualification; check them before deciding.',
+  );
   expect([...t.el().querySelectorAll('li a')].map((a) => a.getAttribute('href'))).toEqual([
     '/ui-05?scoreId=9',
     '/ui-05?scoreId=10',
@@ -184,7 +187,7 @@ it('ranks evidence-backed training gaps with a grounded reason and lists unknown
         competencyId: 2,
         competency: 'GO',
         below: 1,
-        meanGap: 1,
+        meanGap: null,
         priority: null,
         mixed: true,
       }),
@@ -209,9 +212,9 @@ it('ranks evidence-backed training gaps with a grounded reason and lists unknown
     [
       'GO',
       '1 of 4',
-      '1',
+      'Not averaged: mixed methodologies or scopes',
       'Not ranked: mixed methodologies or scopes',
-      '1 of 4 members whose role targets GO are below it by 1 on average, from published evidence.',
+      '1 of 4 members whose role targets GO are below it, from published evidence.',
     ],
   ]);
   expect(t.rows(1)).toEqual([['SQL', '3 of 4']]);

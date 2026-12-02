@@ -316,6 +316,26 @@ it('shows a generic message for other failures and goes to access-denied on 403'
   expect(t.alert()).toBeNull();
 });
 
+it('keeps the idempotency key across a failed launch and takes a new one after a success', async () => {
+  const t = await setup();
+  const key = async (status: number, body: object | null) => {
+    await t.click('Launch run');
+    const r = await vi.waitFor(() => t.ctl.expectOne('/api/v1/assessment-runs'));
+    const k = r.request.headers.get('Idempotency-Key');
+    r.flush(body, { status, statusText: 'x' });
+    await new Promise((x) => setTimeout(x));
+    await t.settle();
+    return k;
+  };
+  const first = await key(500, null);
+  expect(first).toMatch(/^[0-9a-f-]{36}$/);
+  expect(await key(201, { runId: 9 })).toBe(first);
+  await t.reply('GET', '/api/v1/assessment-runs/9', { ...RUN, id: 9 });
+  const next = await key(500, null);
+  expect(next).toMatch(/^[0-9a-f-]{36}$/);
+  expect(next).not.toBe(first);
+});
+
 it('disables the actions while a request is running', async () => {
   const t = await setup();
   await t.click('Launch run');

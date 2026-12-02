@@ -1,5 +1,5 @@
 import { Component, signal } from '@angular/core';
-import { Cell, cellText, Gap, Loader, LoadState, Page, Pager, RoleGaps } from './api';
+import { Cell, cellBasis, cellText, Gap, Loader, LoadState, Page, Pager, RoleGaps } from './api';
 
 interface Column {
   competencyId: number;
@@ -120,6 +120,7 @@ interface Heatmap {
             <th scope="col">Target</th>
             <th scope="col">Demonstrated</th>
             <th scope="col">Gap</th>
+            <th scope="col">Basis</th>
           </tr>
         </thead>
         <tbody>
@@ -132,18 +133,19 @@ interface Heatmap {
                 <td>{{ x.target }}/10</td>
                 <td>{{ cell(x.result, g.lowEciThreshold) }}</td>
                 <td>{{ gap(x) }}</td>
+                <td>{{ basis(x.result) }}</td>
               </tr>
             } @empty {
               <tr>
                 <th scope="row">{{ d.displayName }}</th>
-                <td colspan="5">
+                <td colspan="6">
                   {{ d.roleCode ? 'No targets for ' + d.roleCode : 'No role assigned: no targets' }}
                 </td>
               </tr>
             }
           } @empty {
             <tr>
-              <td colspan="6">No current members.</td>
+              <td colspan="7">No current members.</td>
             </tr>
           }
         </tbody>
@@ -155,6 +157,7 @@ interface Heatmap {
 export class TeamPage {
   protected readonly ld = new Loader();
   protected readonly cell = cellText;
+  protected readonly basis = cellBasis;
   protected readonly teams = signal<{ id: number; name: string }[]>([]);
   protected readonly heat = signal<Heatmap | null>(null);
   protected readonly gaps = signal<RoleGaps | null>(null);

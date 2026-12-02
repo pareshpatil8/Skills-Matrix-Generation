@@ -82,6 +82,19 @@ class DeveloperRoleControllerTest {
     assertThat(api.current(bob)).isEmpty();
   }
 
+  /** R7 #13: a back-dated start never shortens a closed period (one ended without a successor, e.g. by HR). */
+  @Test
+  void aBackDatedStartNeverRewritesAClosedPeriod() {
+    db.jdbc.sql("INSERT INTO developer_role (developer_id, role_code, valid_from, valid_to) VALUES (?, 'OLD', ?, ?)")
+        .params(ann, TODAY.minusDays(30), TODAY.minusDays(10)).update();
+    assertThatThrownBy(() -> api.assign(new Assign(ann, "DEV", TODAY.minusDays(20)), admin))
+        .hasMessageContaining("409").hasMessageContaining("ends after");
+    api.assign(new Assign(ann, "DEV", TODAY.minusDays(10)), admin);
+    assertThat(db.count("SELECT COUNT(*) FROM developer_role WHERE developer_id = ? AND role_code = 'OLD' "
+        + "AND valid_to = DATE '2026-05-22'", ann)).isOne();
+    assertThat(api.current(ann)).containsExactly(new Role(ann, "DEV", TODAY.minusDays(10), null));
+  }
+
   @Test
   void noAuditWhenRefused() {
     assertThatThrownBy(() -> api.assign(new Assign(bob, "NOPE", TODAY), admin)).hasMessageContaining("400");

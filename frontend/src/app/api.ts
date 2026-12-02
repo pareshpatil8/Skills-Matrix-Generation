@@ -37,8 +37,13 @@ export class Loader {
     return firstValueFrom(this.http.get(url, { responseType: 'blob' }));
   }
 
-  write(method: 'POST' | 'PUT' | 'DELETE', url: string, body?: unknown) {
-    return firstValueFrom(this.http.request(method, url, { body }));
+  write(
+    method: 'POST' | 'PUT' | 'DELETE',
+    url: string,
+    body?: unknown,
+    headers: Record<string, string> = {},
+  ) {
+    return firstValueFrom(this.http.request(method, url, { body, headers }));
   }
 
   // 400/409/422 carry the server's reason (shown inline); other failures show `failure`.
@@ -126,6 +131,9 @@ export interface Cell {
   eci: number | null;
   evidenceState: string;
   lowEci: boolean;
+  methodologyId: number | null;
+  scopeKey: string | null;
+  asOf: string | null;
 }
 export interface Priority {
   competencyId: number;
@@ -163,6 +171,11 @@ export const cellText = (c: Cell, lowEciThreshold: number) =>
   c.proficiency === null
     ? `□ No score (${c.evidenceState})`
     : `${c.lowEci ? '▨' : '■'} ${c.proficiency}/10, ECI ${c.eci ?? 'n/a'}${c.lowEci ? `, low ECI (< ${lowEciThreshold})` : ''}`;
+// DRD 195: which methodology, scope and date a result comes from (results of different ones are not comparable).
+export const cellBasis = (c: Cell) =>
+  c.scoreId === null
+    ? 'No result'
+    : `Methodology version ${c.methodologyId}, scope ${c.scopeKey}, as of ${c.asOf!.slice(0, 10)}`;
 // Form helpers shared by the administration pages: the touched-and-invalid fields, and a link click that focuses one.
 export const fieldErrors = (g: FormGroup, labels: Record<string, string>) =>
   Object.keys(g.controls)

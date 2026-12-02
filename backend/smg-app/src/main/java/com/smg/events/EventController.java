@@ -32,10 +32,12 @@ class EventController {
     this.events = events;
   }
 
+  /** Resumes after Last-Event-ID (a browser reconnect) or {@code after} (EventSource cannot set headers). */
   @GetMapping(value = "/events/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
   SseEmitter stream(@RequestParam("runId") @Min(1) long runId,
+      @RequestParam(name = "after", required = false) @Min(0) Long after,
       @RequestHeader(name = "Last-Event-ID", required = false) @Min(0) Long lastEventId, Authentication auth) {
-    return stream.subscribe(auth.getName(), runId, lastEventId);
+    return stream.subscribe(auth.getName(), runId, lastEventId != null ? lastEventId : after);
   }
 
   /** {@code next} is the cursor for the following call: the last returned id, or {@code after} when nothing is new. */

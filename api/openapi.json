@@ -2102,6 +2102,16 @@
       "post" : {
         "tags" : [ "assessment-controller" ],
         "operationId" : "start",
+        "parameters" : [ {
+          "name" : "Idempotency-Key",
+          "in" : "header",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "maxLength" : 100,
+            "minLength" : 0
+          }
+        } ],
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -3209,6 +3219,15 @@
             "minimum" : 1
           }
         }, {
+          "name" : "after",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64",
+            "minimum" : 0
+          }
+        }, {
           "name" : "Last-Event-ID",
           "in" : "header",
           "required" : false,
@@ -4051,9 +4070,9 @@
             "type" : "array",
             "items" : {
               "type" : "string",
-              "enum" : [ "DEVELOPER", "USERNAME", "COMPETENCY", "EVIDENCE_STATE", "PROFICIENCY", "ECI", "AS_OF", "STATUS", "METHODOLOGY" ]
+              "enum" : [ "DEVELOPER", "USERNAME", "COMPETENCY", "EVIDENCE_STATE", "PROFICIENCY", "ECI", "AS_OF", "STATUS", "METHODOLOGY", "SCOPE" ]
             },
-            "maxItems" : 9,
+            "maxItems" : 10,
             "minItems" : 0
           },
           "mask" : {
@@ -4755,6 +4774,10 @@
           },
           "candidates" : {
             "$ref" : "#/components/schemas/PageCandidate"
+          },
+          "unknownEvidence" : {
+            "type" : "integer",
+            "format" : "int64"
           }
         }
       },
@@ -5165,6 +5188,10 @@
               "type" : "integer",
               "format" : "int32"
             }
+          },
+          "noEci" : {
+            "type" : "integer",
+            "format" : "int32"
           }
         }
       },

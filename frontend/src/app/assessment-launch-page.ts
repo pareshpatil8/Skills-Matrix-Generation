@@ -325,15 +325,19 @@ export class AssessmentLaunchPage {
     });
   }
 
+  // DRD §11.1: kept across failed or unanswered attempts, so a retry returns the run already started.
+  private launchKey = crypto.randomUUID();
+
   protected launch() {
     return this.act([], async (v) => {
       const body = {
         runType: v.runType,
         ...(v.profileId ? { profileId: Number(v.profileId) } : { selectors: selectors(v) }),
       };
-      const { runId } = (await this.ld.write('POST', '/api/v1/assessment-runs', body)) as {
-        runId: number;
-      };
+      const { runId } = (await this.ld.write('POST', '/api/v1/assessment-runs', body, {
+        'Idempotency-Key': this.launchKey,
+      })) as { runId: number };
+      this.launchKey = crypto.randomUUID();
       this.run.set(await this.ld.get<RunDetail>(`/api/v1/assessment-runs/${runId}`));
       return `Run #${runId} created.`;
     });

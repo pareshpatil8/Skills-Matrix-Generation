@@ -54,16 +54,21 @@ class PilotController {
   record Page(Long methodologyId, List<Result> items, long total, int page, int size) {
   }
 
-  /** Ten equal bins: proficiency 0-10 (10 falls in the last bin), ECI 0-100. */
-  record Cohort(int count, int[] proficiency, int[] eci) {
+  /** Ten equal bins: proficiency 0-10 (10 falls in the last bin), ECI 0-100; {@code noEci}: scored without an ECI. */
+  record Cohort(int count, int[] proficiency, int[] eci, int noEci) {
     static Cohort of(List<BigDecimal[]> rows) {
       int[] p = new int[10];
       int[] e = new int[10];
-      rows.forEach(r -> {
+      int noEci = 0;
+      for (BigDecimal[] r : rows) {
         p[Math.min(9, r[0].intValue())]++;
-        e[Math.min(9, r[1].intValue() / 10)]++;
-      });
-      return new Cohort(rows.size(), p, e);
+        if (r[1] == null) {
+          noEci++;
+        } else {
+          e[Math.min(9, r[1].intValue() / 10)]++;
+        }
+      }
+      return new Cohort(rows.size(), p, e, noEci);
     }
   }
 

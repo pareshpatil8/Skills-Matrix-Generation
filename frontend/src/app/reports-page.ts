@@ -35,6 +35,7 @@ const FIELDS = [
   ['AS_OF', 'As of'],
   ['STATUS', 'Publication status'],
   ['METHODOLOGY', 'Methodology'],
+  ['SCOPE', 'Assessment scope'],
 ];
 
 export const toggle = <T>(s: WritableSignal<T[]>, v: T) =>

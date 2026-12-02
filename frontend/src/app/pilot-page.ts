@@ -32,6 +32,7 @@ interface Cohort {
   count: number;
   proficiency: number[];
   eci: number[];
+  noEci: number;
 }
 interface Distribution {
   confident: Cohort;
@@ -89,6 +90,10 @@ interface Distribution {
           }
         </tbody>
       </table>
+      <p>
+        Scored without an ECI (not in the ECI bins): confident {{ d.confident.noEci }}, low
+        confidence {{ d.lowConfidence.noEci }}.
+      </p>
       <h3>Results without a score</h3>
       <ul>
         @for (s of states(d); track s[0]) {

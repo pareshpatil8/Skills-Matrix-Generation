@@ -11,6 +11,7 @@ interface Candidate {
 interface Staffing {
   lowEciThreshold: number;
   candidates: Page<Candidate>;
+  unknownEvidence: number;
 }
 
 // UI-08 (PR-F034, PR-F035, DRD §9.2): explainable matches, listed by name and never ranked across methodologies; a
@@ -80,6 +81,11 @@ interface Staffing {
           }
         </tbody>
       </table>
+      <p>
+        Unknown evidence: {{ m.unknownEvidence }} other developers have no sufficient evidence for at
+        least one requested competency. Unknown is not a disqualification; check them before
+        deciding.
+      </p>
       <app-pager [page]="m.candidates" label="Candidate pages" (go)="matchPage($event)" />
     }
     <h2>Training priorities</h2>
@@ -111,7 +117,7 @@ interface Staffing {
             <tr>
               <th scope="row">{{ p.competency }}</th>
               <td>{{ p.below }} of {{ p.targeted }}</td>
-              <td>{{ p.meanGap }}</td>
+              <td>{{ p.meanGap ?? 'Not averaged: mixed methodologies or scopes' }}</td>
               <td>{{ p.priority ?? 'Not ranked: mixed methodologies or scopes' }}</td>
               <td>{{ why(p) }}</td>
             </tr>
@@ -175,7 +181,8 @@ export class StaffingPage {
   }
 
   protected why(p: Priority) {
-    return `${p.below} of ${p.targeted} members whose role targets ${p.competency} are below it by ${p.meanGap} on average, from published evidence.`;
+    const by = p.meanGap === null ? '' : ` by ${p.meanGap} on average`;
+    return `${p.below} of ${p.targeted} members whose role targets ${p.competency} are below it${by}, from published evidence.`;
   }
 
   protected find(minLevel: string) {

@@ -214,7 +214,7 @@ export class JobsPage implements OnDestroy {
 
   private connect(runId: number) {
     this.stop();
-    const es = new EventSource(`/api/v1/events/stream?runId=${runId}`);
+    const es = new EventSource(`/api/v1/events/stream?runId=${runId}&after=${this.cursor}`);
     for (const type of ['TASK_STATUS', 'RUN_CONTROL'])
       es.addEventListener(type, (e) => {
         const m = e as MessageEvent;

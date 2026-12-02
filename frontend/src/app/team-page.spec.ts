@@ -13,6 +13,9 @@ const CELL = (o: Record<string, unknown> = {}) => ({
   eci: 80,
   evidenceState: 'VERIFIED',
   lowEci: false,
+  methodologyId: 3,
+  scopeKey: 'org',
+  asOf: '2026-05-01T10:00:00Z',
   ...o,
 });
 const COL = (o: Record<string, unknown> = {}) => ({
@@ -154,6 +157,23 @@ it('shows the heatmap with text-and-pattern cells and separate cohorts, and role
             gap: -3,
             result: CELL({ eci: 30, lowEci: true }),
           },
+          {
+            competencyId: 4,
+            competency: 'KAFKA',
+            target: 3,
+            status: 'UNKNOWN',
+            gap: null,
+            result: CELL({
+              competencyId: 4,
+              scoreId: null,
+              proficiency: null,
+              eci: null,
+              evidenceState: 'MISSING',
+              methodologyId: null,
+              scopeKey: null,
+              asOf: null,
+            }),
+          },
         ],
       },
       { developerId: 2, displayName: 'Bob', roleCode: null, gaps: [] },
@@ -190,7 +210,7 @@ it('shows the heatmap with text-and-pattern cells and separate cohorts, and role
     ['Mean of scored', '5/10', '7/10', 'Not averaged: mixed methodologies or scopes', 'n/a'],
   ]);
   expect(t.rows(1)).toEqual([
-    ['Ada', 'SENIOR', 'JAVA', '8/10', '■ 6/10, ECI 80', '2 below target'],
+    ['Ada', 'SENIOR', 'JAVA', '8/10', '■ 6/10, ECI 80', '2 below target', 'Methodology version 3, scope org, as of 2026-05-01'],
     [
       'Ada',
       'SENIOR',
@@ -198,8 +218,26 @@ it('shows the heatmap with text-and-pattern cells and separate cohorts, and role
       '5/10',
       '□ No score (INSUFFICIENT)',
       'Unknown: not enough evidence (not a gap)',
+      'Methodology version 3, scope org, as of 2026-05-01',
     ],
-    ['Ada', 'SENIOR', 'SQL', '4/10', '▨ 6/10, ECI 30, low ECI (< 70)', 'Target met'],
+    [
+      'Ada',
+      'SENIOR',
+      'SQL',
+      '4/10',
+      '▨ 6/10, ECI 30, low ECI (< 70)',
+      'Target met',
+      'Methodology version 3, scope org, as of 2026-05-01',
+    ],
+    [
+      'Ada',
+      'SENIOR',
+      'KAFKA',
+      '3/10',
+      '□ No score (MISSING)',
+      'Unknown: not enough evidence (not a gap)',
+      'No result',
+    ],
     ['Bob', 'No role assigned: no targets'],
     ['Cy', 'No targets for LEAD'],
   ]);

@@ -9,6 +9,7 @@ import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import java.time.OffsetDateTime;
 import java.util.List;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -17,14 +18,17 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Profiles and runs (PR-F003, F007-F009). Denials are audited by the shared 403 handler, outcomes by the services.
  * Pause, resume, cancel, retry and reprioritise are the job controls under /api/v1/jobs/runs/{runId} (CONTROL_JOBS).
+ * A launch needs an Idempotency-Key (DRD §11.1): a retry with the same key returns the first run.
  */
 @RestController
 @RequestMapping("/api/v1")
@@ -80,8 +84,26 @@ class AssessmentController {
   @PostMapping("/assessment-runs")
   @PreAuthorize("hasAuthority('RUN_ASSESSMENT')")
   @ResponseStatus(HttpStatus.CREATED)
-  RunId start(@Valid @RequestBody NewRun body, Authentication auth) {
-    return new RunId(runs.start(body.runType(), body.profileId(), body.selectors(), auth.getName()));
+  RunId start(@Valid @RequestBody NewRun body,
+      @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 100) String key, Authentication auth) {
+    String user = auth.getName();
+    try {
+      jdbc.sql("INSERT INTO run_launch (requester, idempotency_key) VALUES (?, ?)").params(user, key).update();
+    } catch (DuplicateKeyException retry) {
+      return new RunId(jdbc.sql("SELECT run_id FROM run_launch WHERE requester = ? AND idempotency_key = ?")
+          .params(user, key).query(Long.class).optional()
+          .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "This launch is still in progress")));
+    }
+    long run;
+    try {
+      run = runs.start(body.runType(), body.profileId(), body.selectors(), user);
+    } catch (RuntimeException e) {
+      jdbc.sql("DELETE FROM run_launch WHERE requester = ? AND idempotency_key = ?").params(user, key).update();
+      throw e;
+    }
+    jdbc.sql("UPDATE run_launch SET run_id = ? WHERE requester = ? AND idempotency_key = ?").params(run, user, key)
+        .update();
+    return new RunId(run);
   }
 
   /** Runs, newest first, with the execution state as last derived (GET /assessment-runs/{id} re-derives it). */

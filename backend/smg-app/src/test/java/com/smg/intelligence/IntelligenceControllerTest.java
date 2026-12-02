@@ -182,7 +182,7 @@ class IntelligenceControllerTest {
         new BigDecimal("6.00"), false));
     assertThat(r.priorities().get(1)).isEqualTo(new Priority(d, "AD", 2, 1, 1, new BigDecimal("1.00"),
         new BigDecimal("1.00"), false));
-    assertThat(r.priorities().get(2)).isEqualTo(new Priority(c, "AC", 2, 1, 0, new BigDecimal("1.00"), null, true));
+    assertThat(r.priorities().get(2)).isEqualTo(new Priority(c, "AC", 2, 1, 0, null, null, true));
     assertThat(r.unknowns()).extracting(Priority::competency).containsExactly("AB", "AD", "AE");
     assertThat(r.unknowns().get(0)).isEqualTo(new Priority(b, "AB", 2, 0, 1, null, null, false));
     assertThat(r.unknowns().get(2)).isEqualTo(new Priority(e, "AE", 2, 0, 1, null, null, false));
@@ -217,11 +217,18 @@ class IntelligenceControllerTest {
     long frank = db.developer("frank");
     db.result(frank, a, "5", null, db.pilot);
     db.result(eve, a, "9", "90", db.pilot, "k", db.retiredConfig());
+    long gus = db.developer("gus");
+    db.result(gus, a, "3", "90", db.pilot);
+    long hal = db.developer("hal");
+    db.result(hal, a, "2", "90", db.pilot);
+    db.result(hal, b, "2", "90", db.pilot);
     db.statements.set(0);
     IntelligenceController.Staffing staffing = db.api.staffing(List.of(a, a, b), 5, 0, 50);
     assertThat(staffing.lowEciThreshold()).isEqualByComparingTo("50");
+    // Unknown, not disqualified: dan (no result), eve (only a retired profile) and gus (no AB); hal is scored below.
+    assertThat(staffing.unknownEvidence()).isEqualTo(3);
     Page<Candidate> p = staffing.candidates();
-    assertThat(db.statements.get()).isOne();
+    assertThat(db.statements.get()).isEqualTo(2);
     assertThat(p.total()).isEqualTo(4);
     assertThat(p.items()).extracting(Candidate::username).containsExactly("ann", "bob", "cy", "frank");
     Candidate first = p.items().get(0);
@@ -280,6 +287,6 @@ class IntelligenceControllerTest {
     assertThat(r.developers().items()).hasSize(50).allMatch(x -> x.gaps().size() == 20);
     Page<Candidate> s = db.api.staffing(competencies, 5, 0, 200).candidates();
     assertThat(s.total()).isPositive();
-    assertThat(db.statements.get()).isEqualTo(9);
+    assertThat(db.statements.get()).isEqualTo(10);
   }
 }
