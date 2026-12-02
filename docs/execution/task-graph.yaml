@@ -377,13 +377,13 @@ tasks:
     title: Management dashboards, profiles, evidence UX
     depends_on: [T15, T24, T25]
     effort: 5
-    status: READY
+    status: RUNNING
     external: false
-    owner: null
+    owner: agent-a
     branch: null
-    base_commit: null
+    base_commit: 17d79442633a4ffed27fc3a1a9326f757b332f2d
     head_commit: null
-    lease_expires_at: null
+    lease_expires_at: '2026-12-02T04:00:03Z'
     retry_count: 0
   - id: T27
     parent: P7
@@ -689,13 +689,13 @@ tasks:
     title: Sonar evidence into observations, attribution-aware scoring and LATE_SONAR_FINDING
     depends_on: [T11, T21, T25]
     effort: 3
-    status: READY
+    status: RUNNING
     external: false
-    owner: null
+    owner: agent-b
     branch: null
-    base_commit: null
+    base_commit: 17d79442633a4ffed27fc3a1a9326f757b332f2d
     head_commit: null
-    lease_expires_at: null
+    lease_expires_at: '2026-12-02T04:00:04Z'
     retry_count: 0
   - id: T42
     parent: P2
