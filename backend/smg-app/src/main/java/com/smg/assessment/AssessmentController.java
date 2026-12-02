@@ -1,6 +1,8 @@
 package com.smg.assessment;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
@@ -16,6 +18,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -41,6 +44,13 @@ class AssessmentController {
   record Run(long id, String runType, Long profileVersionId, String scopeKey, OffsetDateTime windowFrom,
       OffsetDateTime sourceCutoff, Long methodologyVersionId, String executionState, String publicationState,
       List<Long> developers, List<Long> projects) {
+  }
+
+  record RunRow(long id, String runType, String scopeKey, String executionState, String publicationState,
+      OffsetDateTime createdAt) {
+  }
+
+  record Page<T>(List<T> items, long total, int page, int size) {
   }
 
   private final JdbcClient jdbc;
@@ -72,6 +82,20 @@ class AssessmentController {
   @ResponseStatus(HttpStatus.CREATED)
   RunId start(@Valid @RequestBody NewRun body, Authentication auth) {
     return new RunId(runs.start(body.runType(), body.profileId(), body.selectors(), auth.getName()));
+  }
+
+  /** Runs, newest first, with the execution state as last derived (GET /assessment-runs/{id} re-derives it). */
+  @GetMapping("/assessment-runs")
+  @PreAuthorize("hasAnyAuthority('RUN_ASSESSMENT', 'VIEW_ASSESSMENTS')")
+  Page<RunRow> runs(@RequestParam(name = "page", defaultValue = "0") @Min(0) @Max(1_000_000) int page,
+      @RequestParam(name = "size", defaultValue = "50") @Min(1) @Max(200) int size) {
+    long total = jdbc.sql("SELECT COUNT(*) FROM assessment_run").query(Long.class).single();
+    List<RunRow> items = jdbc.sql("SELECT id, run_type, scope_key, execution_state, publication_state, created_at "
+        + "FROM assessment_run ORDER BY created_at DESC, id DESC OFFSET ? ROWS FETCH NEXT ? ROWS ONLY")
+        .params((long) page * size, size)
+        .query((rs, n) -> new RunRow(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4),
+            rs.getString(5), rs.getObject(6, OffsetDateTime.class))).list();
+    return new Page<>(items, total, page, size);
   }
 
   /** The run with its frozen members; the execution state is derived from its tasks and stored on each read. */

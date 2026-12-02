@@ -1,0 +1,100 @@
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { Component, EventEmitter, inject, Input, Output, signal } from '@angular/core';
+import { Router } from '@angular/router';
+import { firstValueFrom } from 'rxjs';
+
+// Shared pieces of the read-only management pages (UI-02..UI-06).
+export interface Page<T> {
+  items: T[];
+  total: number;
+  page: number;
+  size: number;
+}
+export interface RunCoverage {
+  tasks: number;
+  succeeded: number;
+  limitedSources: string[];
+}
+export interface Scored {
+  evidenceState: string;
+  proficiency: number | null;
+  insufficientReason: string | null;
+}
+
+// Loading and error state of a page: 403 goes to access-denied, any other failure shows a message.
+export class Loader {
+  private readonly http = inject(HttpClient);
+  private readonly router = inject(Router);
+  readonly loading = signal(false);
+  readonly error = signal('');
+
+  get<T>(url: string, params: Record<string, string | number> = {}) {
+    return firstValueFrom(this.http.get<T>(url, { params }));
+  }
+
+  async run(work: () => Promise<void>) {
+    this.loading.set(true);
+    this.error.set('');
+    try {
+      await work();
+    } catch (e) {
+      if ((e as HttpErrorResponse).status === 403) void this.router.navigateByUrl('/access-denied');
+      else this.error.set('Could not load the data. Reload the page to try again.');
+    }
+    this.loading.set(false);
+  }
+}
+
+@Component({
+  selector: 'app-load-state',
+  template: `@if (loader.loading()) {
+      <p role="status">Loading…</p>
+    }
+    @if (loader.error(); as e) {
+      <p role="alert">{{ e }}</p>
+    }`,
+})
+export class LoadState {
+  // Decorator inputs: the JIT test compiler does not see signal inputs.
+  @Input({ required: true }) loader!: Loader;
+}
+
+@Component({
+  selector: 'app-pager',
+  template: `@if (last() > 0) {
+    <nav [attr.aria-label]="label">
+      <button type="button" [disabled]="page.page === 0" (click)="go.emit(page.page - 1)">
+        Previous
+      </button>
+      Page {{ page.page + 1 }} of {{ last() + 1 }}
+      <button type="button" [disabled]="page.page >= last()" (click)="go.emit(page.page + 1)">
+        Next
+      </button>
+    </nav>
+  }`,
+})
+export class Pager {
+  @Input({ required: true }) page!: Page<unknown>;
+  @Input({ required: true }) label!: string;
+  @Output() readonly go = new EventEmitter<number>();
+  protected last() {
+    return Math.ceil(this.page.total / this.page.size) - 1;
+  }
+}
+
+// AT-15: only a FINALIZED run (it SUCCEEDED) is complete; anything else is labeled, never shown as complete.
+export const runLabel = (publicationState: string) =>
+  publicationState === 'FINALIZED'
+    ? 'Complete'
+    : publicationState === 'PARTIALLY_PUBLISHED'
+      ? 'Provisional: assessment incomplete'
+      : 'Incomplete: not published';
+
+// AT-09, DRD 491: an absent proficiency is a status with its reason, never a number or 0/10.
+export const proficiency = (r: Scored) =>
+  r.proficiency === null
+    ? `No score (${r.evidenceState}): ${r.insufficientReason ?? 'no reason recorded'}`
+    : `${r.proficiency}/10`;
+
+export const coverage = (c: RunCoverage) =>
+  `${c.succeeded} of ${c.tasks} tasks succeeded; limited sources: ${c.limitedSources.join(', ') || 'none'}`;

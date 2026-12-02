@@ -1,15 +1,30 @@
+import { Type } from '@angular/core';
 import { Routes } from '@angular/router';
 import { AccessDeniedPage } from './access-denied-page';
 import { authGuard, permissionGuard } from './auth.guard';
+import { DirectoryPage } from './directory-page';
+import { EvidencePage } from './evidence-page';
 import { LoginPage } from './login-page';
+import { OverviewPage } from './overview-page';
 import { pages } from './pages';
 import { PlaceholderPage } from './placeholder-page';
+import { ProfilePage } from './profile-page';
+import { ProgressionPage } from './progression-page';
 import { SourcesPage } from './sources-page';
+
+const built: Record<string, Type<unknown>> = {
+  'UI-02': OverviewPage,
+  'UI-03': DirectoryPage,
+  'UI-04': ProfilePage,
+  'UI-05': EvidencePage,
+  'UI-06': ProgressionPage,
+  'UI-11': SourcesPage,
+};
 
 const page = ({ id, title, path, permission }: { id: string; title: string; path: string; permission: string[] }) => ({
   path,
   title: `${title} (${id})`,
-  component: id === 'UI-11' ? SourcesPage : PlaceholderPage,
+  component: built[id] ?? PlaceholderPage,
   canActivate: [permissionGuard(...permission)],
 });
 

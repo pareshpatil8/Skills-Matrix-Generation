@@ -151,6 +151,32 @@ class AssessmentApiTest {
     assertThat(audits("PAUSE", "SUCCESS", String.valueOf(run))).isOne();
   }
 
+  /** Run list: newest first, paginated, permissioned. */
+  @Test
+  void listsRunsNewestFirst() throws Exception {
+    long id = json(post("/api/v1/assessment-profiles", "{\"name\":\"t26-" + tag + "\",\"selectors\":"
+        + selectors(String.valueOf(p1)) + "}", "RUN_ASSESSMENT"), "profileId");
+    long oldest = start("{\"runType\":\"BASELINE\",\"profileId\":" + id + "}");
+    long older = start("{\"runType\":\"BASELINE\",\"profileId\":" + id + "}");
+    long newer = start("{\"runType\":\"SCHEDULED_DELTA\",\"profileId\":" + id + "}");
+    long total = jdbc.sql("SELECT COUNT(*) FROM assessment_run").query(Long.class).single();
+    mvc.perform(get("/api/v1/assessment-runs?size=2").with(as("VIEW_ASSESSMENTS"))).andExpect(status().isOk())
+        .andExpect(jsonPath("$.total").value(total)).andExpect(jsonPath("$.page").value(0))
+        .andExpect(jsonPath("$.size").value(2)).andExpect(jsonPath("$.items.length()").value(2))
+        .andExpect(jsonPath("$.items[0].id").value(newer))
+        .andExpect(jsonPath("$.items[0].runType").value("SCHEDULED_DELTA"))
+        .andExpect(jsonPath("$.items[0].scopeKey").isString())
+        .andExpect(jsonPath("$.items[0].executionState").value("QUEUED"))
+        .andExpect(jsonPath("$.items[0].publicationState").value("UNPUBLISHED"))
+        .andExpect(jsonPath("$.items[0].createdAt").isString()).andExpect(jsonPath("$.items[1].id").value(older));
+    mvc.perform(get("/api/v1/assessment-runs?page=1&size=2").with(as("RUN_ASSESSMENT"))).andExpect(status().isOk())
+        .andExpect(jsonPath("$.items.length()").value(2)).andExpect(jsonPath("$.items[0].id").value(oldest));
+    mvc.perform(get("/api/v1/assessment-runs").with(as("VIEW_ASSESSMENTS"))).andExpect(status().isOk())
+        .andExpect(jsonPath("$.size").value(50)).andExpect(jsonPath("$.items[0].id").value(newer));
+    mvc.perform(get("/api/v1/assessment-runs").with(as("CONTROL_JOBS"))).andExpect(status().isForbidden());
+    mvc.perform(get("/api/v1/assessment-runs?size=0").with(as("VIEW_ASSESSMENTS"))).andExpect(status().isBadRequest());
+  }
+
   List<String> taskTypes(long run) {
     return jdbc.sql("SELECT t.task_type FROM task_subscriber s JOIN analysis_task t ON t.id = s.task_id "
         + "WHERE s.run_id = ? AND t.task_type <> 'SCORE' ORDER BY t.id").param(run).query(String.class).list();

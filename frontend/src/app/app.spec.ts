@@ -50,13 +50,13 @@ it('lists every page in the nav and lands on UI-02', async () => {
   const links = Array.from<HTMLAnchorElement>(fixture.nativeElement.querySelectorAll('nav a'));
   expect(links.map((a) => a.textContent)).toEqual(pages.map((p) => `${p.id} ${p.title}`));
   expect(links.map((a) => a.getAttribute('href'))).toEqual(pages.map((p) => `/${p.path}`));
-  expect(fixture.nativeElement.querySelector('main h1').textContent).toBe('Management overview (UI-02)');
+  expect(fixture.nativeElement.querySelector('main h1').textContent).toBe('Management overview');
   await TestBed.inject(Router).navigateByUrl('/ui-02');
   fixture.detectChanges();
   expect(links[0].classList).toContain('active');
   expect(links[0].getAttribute('aria-current')).toBe('page');
   expect(links[1].classList).not.toContain('active');
-  expect(fixture.nativeElement.querySelector('main h1').textContent).toBe('Management overview (UI-02)');
+  expect(fixture.nativeElement.querySelector('main h1').textContent).toBe('Management overview');
 });
 
 it('filters nav items by permission', async () => {
