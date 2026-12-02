@@ -409,7 +409,7 @@ tasks:
     branch: null
     base_commit: e400d18700397928c2c1480a96c78885a240e421
     head_commit: null
-    lease_expires_at: '2026-12-02T11:58:21Z'
+    lease_expires_at: '2026-12-02T12:58:22Z'
     retry_count: 0
   - id: T29
     parent: P8
@@ -513,7 +513,7 @@ tasks:
     branch: null
     base_commit: e400d18700397928c2c1480a96c78885a240e421
     head_commit: null
-    lease_expires_at: '2026-12-02T11:58:21Z'
+    lease_expires_at: '2026-12-02T12:58:23Z'
     retry_count: 0
   - id: R7
     parent: P7
@@ -747,7 +747,7 @@ tasks:
     branch: null
     base_commit: e400d18700397928c2c1480a96c78885a240e421
     head_commit: null
-    lease_expires_at: '2026-12-02T11:04:55Z'
+    lease_expires_at: '2026-12-02T12:58:22Z'
     retry_count: 0
   - id: T46
     parent: P8
