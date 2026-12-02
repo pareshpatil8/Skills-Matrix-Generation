@@ -20698,4 +20698,148 @@ WHERE S.PRINCIPAL_NAME = ?
 12:24:02?PM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
 12:24:02?PM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
 |/-\|/-\|/-\|/-\12:25:42?PM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
-|/-\|
+|/-\|/-\|/-\|/-\|/-\|/12:35:50?PM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
+-\|/-\|/-\12:42:09?PM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
+|/-\|/-\12:46:32?PM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
+|/-12:48:27?PM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
+\|/-\|/-\|/-\|/-\|/-\|/-\|/-\|/-1:06:16?PM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
+\|/-\|/-\|/-\|/-\|/-\|/-1:17:41?PM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
+\|/-\|/-\|/-\|/-\|/-\|/-\|/-\|/-\|/1:27:55?PM PIT >> INFO : Completed in 6932 seconds
+================================================================================
+- Mutators
+================================================================================
+> org.pitest.mutationtest.engine.gregor.mutators.returns.PrimitiveReturnsMutator
+>> Generated 90 Killed 90 (100%)
+> KILLED 88 SURVIVED 0 TIMED_OUT 2 NON_VIABLE 0 
+> MEMORY_ERROR 0 NOT_STARTED 0 STARTED 0 RUN_ERROR 0 
+> NO_COVERAGE 0 EQUIVALENT 0 
+--------------------------------------------------------------------------------
+> org.pitest.mutationtest.engine.gregor.mutators.ConditionalsBoundaryMutator
+>> Generated 165 Killed 165 (100%)
+> KILLED 162 SURVIVED 0 TIMED_OUT 3 NON_VIABLE 0 
+> MEMORY_ERROR 0 NOT_STARTED 0 STARTED 0 RUN_ERROR 0 
+> NO_COVERAGE 0 EQUIVALENT 0 
+--------------------------------------------------------------------------------
+> org.pitest.mutationtest.engine.gregor.mutators.IncrementsMutator
+>> Generated 20 Killed 20 (100%)
+> KILLED 18 SURVIVED 0 TIMED_OUT 2 NON_VIABLE 0 
+> MEMORY_ERROR 0 NOT_STARTED 0 STARTED 0 RUN_ERROR 0 
+> NO_COVERAGE 0 EQUIVALENT 0 
+--------------------------------------------------------------------------------
+> org.pitest.mutationtest.engine.gregor.mutators.VoidMethodCallMutator
+>> Generated 547 Killed 547 (100%)
+> KILLED 537 SURVIVED 0 TIMED_OUT 10 NON_VIABLE 0 
+> MEMORY_ERROR 0 NOT_STARTED 0 STARTED 0 RUN_ERROR 0 
+> NO_COVERAGE 0 EQUIVALENT 0 
+--------------------------------------------------------------------------------
+> org.pitest.mutationtest.engine.gregor.mutators.returns.BooleanTrueReturnValsMutator
+>> Generated 101 Killed 101 (100%)
+> KILLED 100 SURVIVED 0 TIMED_OUT 1 NON_VIABLE 0 
+> MEMORY_ERROR 0 NOT_STARTED 0 STARTED 0 RUN_ERROR 0 
+> NO_COVERAGE 0 EQUIVALENT 0 
+--------------------------------------------------------------------------------
+> org.pitest.mutationtest.engine.gregor.mutators.returns.NullReturnValsMutator
+>> Generated 420 Killed 420 (100%)
+> KILLED 417 SURVIVED 0 TIMED_OUT 3 NON_VIABLE 0 
+> MEMORY_ERROR 0 NOT_STARTED 0 STARTED 0 RUN_ERROR 0 
+> NO_COVERAGE 0 EQUIVALENT 0 
+--------------------------------------------------------------------------------
+> org.pitest.mutationtest.engine.gregor.mutators.MathMutator
+>> Generated 129 Killed 129 (100%)
+> KILLED 127 SURVIVED 0 TIMED_OUT 2 NON_VIABLE 0 
+> MEMORY_ERROR 0 NOT_STARTED 0 STARTED 0 RUN_ERROR 0 
+> NO_COVERAGE 0 EQUIVALENT 0 
+--------------------------------------------------------------------------------
+> org.pitest.mutationtest.engine.gregor.mutators.returns.EmptyObjectReturnValsMutator
+>> Generated 279 Killed 279 (100%)
+> KILLED 279 SURVIVED 0 TIMED_OUT 0 NON_VIABLE 0 
+> MEMORY_ERROR 0 NOT_STARTED 0 STARTED 0 RUN_ERROR 0 
+> NO_COVERAGE 0 EQUIVALENT 0 
+--------------------------------------------------------------------------------
+> org.pitest.mutationtest.engine.gregor.mutators.returns.BooleanFalseReturnValsMutator
+>> Generated 42 Killed 42 (100%)
+> KILLED 42 SURVIVED 0 TIMED_OUT 0 NON_VIABLE 0 
+> MEMORY_ERROR 0 NOT_STARTED 0 STARTED 0 RUN_ERROR 0 
+> NO_COVERAGE 0 EQUIVALENT 0 
+--------------------------------------------------------------------------------
+> org.pitest.mutationtest.engine.gregor.mutators.NegateConditionalsMutator
+>> Generated 1045 Killed 1045 (100%)
+> KILLED 1028 SURVIVED 0 TIMED_OUT 17 NON_VIABLE 0 
+> MEMORY_ERROR 0 NOT_STARTED 0 STARTED 0 RUN_ERROR 0 
+> NO_COVERAGE 0 EQUIVALENT 0 
+--------------------------------------------------------------------------------
+================================================================================
+- Timings
+================================================================================
+> pre-scan for mutations : < 1 second
+> scan classpath : < 1 second
+> coverage and dependency analysis : 3 minutes and 16 seconds
+> build mutation tests : < 1 second
+> run mutation analysis : 1 hours, 52 minutes and 15 seconds
+--------------------------------------------------------------------------------
+> Total  : 1 hours, 55 minutes and 32 seconds
+--------------------------------------------------------------------------------
+> 8 tests took longer than 2000 ms
+> Slowest test ([engine:junit-jupiter]/[class:com.smg.webhook.EvidenceSliceTest]/[method:aWebhookPushYieldsAcceptedEvidenceWithExactProvenance()]) took 62523 ms
+> Largest test ([engine:junit-jupiter]/[class:com.smg.webhook.EvidenceSliceTest]/[method:aWebhookPushYieldsAcceptedEvidenceWithExactProvenance()]) covered 6813 blocks
+================================================================================
+- Statistics
+================================================================================
+>> Line Coverage (for mutated classes only): 5664/5664 (100%)
+>> 575 tests examined
+>> Generated 2838 mutations Killed 2838 (100%)
+>> Mutations with no coverage 0. Test strength 100%
+>> Ran 6192 tests (2.18 tests per mutation)
+Enhanced functionality available at https://www.arcmutate.com/
+
+Build messages:- 
+* Project uses Spring, but the Arcmutate Spring plugin is not present. (https://docs.arcmutate.com/docs/spring.html)
+[INFO] 
+[INFO] --- enforcer:3.7.0:enforce (tests-must-have-run) @ smg-app ---
+[INFO] Rule 0: org.apache.maven.enforcer.rules.files.RequireFilesExist passed
+[INFO] ------------------------------------------------------------------------
+[INFO] Reactor Summary for Skill Matrix Generator 0.1.0-SNAPSHOT:
+[INFO] 
+[INFO] Skill Matrix Generator ............................. SUCCESS [  0.790 s]
+[INFO] taskctl ............................................ SUCCESS [ 14.484 s]
+[INFO] smg-db ............................................. SUCCESS [  3.152 s]
+[INFO] smg-app ............................................ SUCCESS [  01:59 h]
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD SUCCESS
+[INFO] ------------------------------------------------------------------------
+[INFO] Total time:  01:59 h
+[INFO] Finished at: 2026-12-02T13:27:55Z
+[INFO] ------------------------------------------------------------------------
+
+ RUN  v5.1.2 /home/user/Skills-Matrix-Generation/frontend
+      Coverage enabled with v8
+
+
+ Test Files  27 passed (27)
+      Tests  245 passed (245)
+   Start at  13:27:59
+   Duration  12.74s (tests 42%, environment 29%, setup 17%, import 8%, worker 2%, transform 1%)
+
+Environment  jsdom was created 27 times · 9.76s total, 29% of tracked time
+             create it once per worker with pool: 'vmThreads' (keeps per-file isolation) or isolate: false (shares it across files)
+             learn more: https://vitest.dev/guide/improving-performance#test-environments
+
+[34m % [39m[2mCoverage report from [22m[33mv8[39m
+No files with missing coverage.
+29 files fully covered.
+
+=============================== Coverage summary ===============================
+Statements   : 100% ( 915/915 )
+Branches     : 100% ( 234/234 )
+Functions    : 100% ( 290/290 )
+Lines        : 100% ( 836/836 )
+================================================================================
+[32m13:28:12 (3837) INFO ProjectReader[39m Found 29 of 127 file(s) to be mutated.
+[32m13:28:12 (3837) INFO Instrumenter[39m Instrumented 29 source file(s) with 1532 mutant(s)
+[32m13:28:13 (3837) INFO ConcurrencyTokenProvider[39m Creating 4 test runner process(es).
+[32m13:28:14 (3837) INFO DryRunExecutor[39m Starting initial test run (vitest test runner with "perTest" coverage analysis). This may take a while.
+[32m13:28:46 (3837) INFO DryRunExecutor[39m Initial test run succeeded. Ran 245 tests in 31 seconds (net 12618.775497000044 ms, overhead 19197.224502999954 ms).
+[33m13:28:46 (3837) WARN MutantTestPlanner[39m Detected 190 static mutants (12% of total) that are estimated to take 72% of the time running the tests!
+  You might want to enable "ignoreStatic" to ignore these static mutants for your next run. 
+  For more information about static mutants visit: https://stryker-mutator.io/docs/mutation-testing-elements/static-mutants
+  (disable "warnings.slow" to ignore this warning)
