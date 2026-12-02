@@ -780,11 +780,11 @@ tasks:
     title: 'PDF exports: embed a Unicode font so non-ASCII names render (T28 follow-up)'
     depends_on: [T28]
     effort: 1
-    status: RUNNING
+    status: TESTING
     external: false
     owner: agent-a
     branch: null
     base_commit: eed9618477ddb7362f60da9e857e8d0be7daec68
     head_commit: null
-    lease_expires_at: '2026-12-02T14:12:01Z'
+    lease_expires_at: '2026-12-02T14:18:48Z'
     retry_count: 0
