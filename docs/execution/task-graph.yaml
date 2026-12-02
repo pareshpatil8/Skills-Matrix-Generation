@@ -754,13 +754,13 @@ tasks:
     title: 'Write-path cost: set-based publication inserts, skip unchanged pairs in delta rescoring (R6 #9)'
     depends_on: [T41]
     effort: 3
-    status: RUNNING
+    status: TESTING
     external: false
     owner: agent-b
     branch: null
     base_commit: eed9618477ddb7362f60da9e857e8d0be7daec68
     head_commit: null
-    lease_expires_at: '2026-12-02T14:12:01Z'
+    lease_expires_at: '2026-12-02T14:47:41Z'
     retry_count: 0
   - id: T47
     parent: P8
