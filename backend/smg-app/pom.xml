@@ -97,6 +97,46 @@
         </plugins>
       </build>
     </profile>
+    <!-- T33: task-engine locking (FOR UPDATE SKIP LOCKED, leases, release) on real Oracle 19c.
+         Explicit only (-Poracle-it) and run with `mvn test`: it runs a subset, so the verify-phase gates do not apply.
+         See docs/runbooks/oracle-it.md. -->
+    <profile>
+      <id>oracle-it</id>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-enforcer-plugin</artifactId>
+            <version>3.7.0</version>
+            <executions>
+              <execution>
+                <id>oracle-env</id>
+                <phase>validate</phase>
+                <goals><goal>enforce</goal></goals>
+                <configuration>
+                  <rules>
+                    <requireEnvironmentVariable><variableName>SMG_ORACLE_URL</variableName></requireEnvironmentVariable>
+                    <requireEnvironmentVariable><variableName>SMG_ORACLE_USER</variableName></requireEnvironmentVariable>
+                    <requireEnvironmentVariable><variableName>SMG_ORACLE_PASSWORD</variableName></requireEnvironmentVariable>
+                    <requireEnvironmentVariable>
+                      <variableName>SMG_ORACLE_ALLOW_CLEAN</variableName><regex>true</regex>
+                      <message>oracle-it wipes the schema (flyway clean). Set SMG_ORACLE_ALLOW_CLEAN=true on a throwaway schema only.</message>
+                    </requireEnvironmentVariable>
+                  </rules>
+                </configuration>
+              </execution>
+            </executions>
+          </plugin>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-surefire-plugin</artifactId>
+            <configuration>
+              <test>com.smg.orchestration.TaskEngine*Test,com.smg.orchestration.TaskWorkersTest,com.smg.orchestration.JobServiceTest,com.smg.orchestration.RefreshTest,com.smg.orchestration.DeltaSchedulerTest</test>
+            </configuration>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
     <profile>
       <id>windows-npm</id>
       <activation><os><family>windows</family></os></activation>
