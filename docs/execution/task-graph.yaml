@@ -370,7 +370,7 @@ tasks:
     branch: null
     base_commit: b97ce71
     head_commit: null
-    lease_expires_at: '2026-12-02T00:15:28Z'
+    lease_expires_at: '2026-12-02T00:58:21Z'
     retry_count: 0
   - id: T26
     parent: P7
@@ -708,5 +708,5 @@ tasks:
     branch: null
     base_commit: 44db085
     head_commit: null
-    lease_expires_at: '2026-12-02T00:15:56Z'
+    lease_expires_at: '2026-12-02T00:58:21Z'
     retry_count: 0
