@@ -1,6 +1,7 @@
 import { Type } from '@angular/core';
 import { Routes } from '@angular/router';
 import { AccessDeniedPage } from './access-denied-page';
+import { AssessmentLaunchPage } from './assessment-launch-page';
 import { authGuard, permissionGuard } from './auth.guard';
 import { DirectoryPage } from './directory-page';
 import { EvidencePage } from './evidence-page';
@@ -13,6 +14,7 @@ import { ProgressionPage } from './progression-page';
 import { SourcesPage } from './sources-page';
 import { StaffingPage } from './staffing-page';
 import { TeamPage } from './team-page';
+import { TaxonomyPage } from './taxonomy-page';
 
 const built: Record<string, Type<unknown>> = {
   'UI-02': OverviewPage,
@@ -22,7 +24,9 @@ const built: Record<string, Type<unknown>> = {
   'UI-06': ProgressionPage,
   'UI-07': TeamPage,
   'UI-08': StaffingPage,
+  'UI-09': AssessmentLaunchPage,
   'UI-11': SourcesPage,
+  'UI-12': TaxonomyPage,
 };
 
 const page = ({

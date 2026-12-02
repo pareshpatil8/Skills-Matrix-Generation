@@ -1,5 +1,6 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Component, EventEmitter, inject, Input, Output, signal } from '@angular/core';
+import { FormGroup } from '@angular/forms';
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 
@@ -32,14 +33,32 @@ export class Loader {
     return firstValueFrom(this.http.get<T>(url, { params }));
   }
 
-  async run(work: () => Promise<void>) {
+  blob(url: string) {
+    return firstValueFrom(this.http.get(url, { responseType: 'blob' }));
+  }
+
+  write(method: 'POST' | 'PUT' | 'DELETE', url: string, body?: unknown) {
+    return firstValueFrom(this.http.request(method, url, { body }));
+  }
+
+  // 400/409/422 carry the server's reason (shown inline); other failures show `failure`.
+  // reason403: the user holds the permission, so a 403 is a business refusal with a reason (four-eyes), shown inline.
+  async run(
+    work: () => Promise<void>,
+    failure = 'Could not load the data. Reload the page to try again.',
+    reason403 = false,
+  ) {
     this.loading.set(true);
     this.error.set('');
     try {
       await work();
     } catch (e) {
-      if ((e as HttpErrorResponse).status === 403) void this.router.navigateByUrl('/access-denied');
-      else this.error.set('Could not load the data. Reload the page to try again.');
+      const { status, error } = e as HttpErrorResponse;
+      if (status === 403 && !reason403) void this.router.navigateByUrl('/access-denied');
+      else
+        this.error.set(
+          [400, 409, 422, 403].includes(status) && error?.detail ? error.detail : failure,
+        );
     }
     this.loading.set(false);
   }
@@ -144,3 +163,13 @@ export const cellText = (c: Cell, lowEciThreshold: number) =>
   c.proficiency === null
     ? `□ No score (${c.evidenceState})`
     : `${c.lowEci ? '▨' : '■'} ${c.proficiency}/10, ECI ${c.eci ?? 'n/a'}${c.lowEci ? `, low ECI (< ${lowEciThreshold})` : ''}`;
+// Form helpers shared by the administration pages: the touched-and-invalid fields, and a link click that focuses one.
+export const fieldErrors = (g: FormGroup, labels: Record<string, string>) =>
+  Object.keys(g.controls)
+    .filter((n) => g.controls[n].touched && g.controls[n].invalid)
+    .map((name) => ({ name, text: `${labels[name]} is missing or not valid.` }));
+
+export const focusField = (e: Event, id: string) => {
+  e.preventDefault();
+  document.getElementById(id)!.focus();
+};
