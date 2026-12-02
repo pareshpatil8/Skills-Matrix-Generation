@@ -364,13 +364,13 @@ tasks:
     title: Progression, backfill, corrections, human ratings
     depends_on: [T24]
     effort: 4
-    status: RECOVERING
+    status: TESTING
     external: false
     owner: agent-c
     branch: null
     base_commit: b97ce71
     head_commit: null
-    lease_expires_at: '2026-12-02T00:58:21Z'
+    lease_expires_at: '2026-12-02T02:03:42Z'
     retry_count: 1
   - id: T26
     parent: P7
@@ -702,11 +702,11 @@ tasks:
     title: 'Bound stored MR-revision payload size (R2 #9 part 1)'
     depends_on: [T07]
     effort: 2
-    status: RECOVERING
+    status: TESTING
     external: false
     owner: agent-b
     branch: null
     base_commit: 44db085
     head_commit: null
-    lease_expires_at: '2026-12-02T00:58:21Z'
+    lease_expires_at: '2026-12-02T02:03:42Z'
     retry_count: 1
