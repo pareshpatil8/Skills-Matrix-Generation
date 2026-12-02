@@ -403,13 +403,13 @@ tasks:
     title: Reports, exports, audit, users, operations UI
     depends_on: [T05, T15, T20, T24, T26, T27]
     effort: 5
-    status: RUNNING
+    status: TESTING
     external: false
     owner: agent-a
     branch: null
     base_commit: e400d18700397928c2c1480a96c78885a240e421
     head_commit: null
-    lease_expires_at: '2026-12-02T10:43:14Z'
+    lease_expires_at: '2026-12-02T11:58:21Z'
     retry_count: 0
   - id: T29
     parent: P8
@@ -507,13 +507,13 @@ tasks:
     title: Independent review of phase P6
     depends_on: [T23, T24, T25, T41]
     effort: 1
-    status: RUNNING
+    status: TESTING
     external: false
     owner: reviewer
     branch: null
     base_commit: e400d18700397928c2c1480a96c78885a240e421
     head_commit: null
-    lease_expires_at: '2026-12-02T10:43:14Z'
+    lease_expires_at: '2026-12-02T11:58:21Z'
     retry_count: 0
   - id: R7
     parent: P7
@@ -544,7 +544,7 @@ tasks:
   - id: R8
     parent: P8
     title: Final whole-product review
-    depends_on: [T29, T30, T42, T46, T47]
+    depends_on: [T29, T30, T42, T46, T47, T48]
     effort: 1
     status: BLOCKED
     external: false
@@ -767,6 +767,19 @@ tasks:
     title: Multi-instance AI config refresh and alias-secret rotation; UI-14 shows applied version (T45 follow-up)
     depends_on: [T45]
     effort: 2
+    status: BLOCKED
+    external: false
+    owner: null
+    branch: null
+    base_commit: null
+    head_commit: null
+    lease_expires_at: null
+    retry_count: 0
+  - id: T48
+    parent: P8
+    title: 'PDF exports: embed a Unicode font so non-ASCII names render (T28 follow-up)'
+    depends_on: [T28]
+    effort: 1
     status: BLOCKED
     external: false
     owner: null
