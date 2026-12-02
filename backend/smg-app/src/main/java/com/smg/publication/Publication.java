@@ -89,8 +89,7 @@ public class Publication {
       outbox.publishRun(runId, EVENT, event("UNPUBLISHED", done, 0), now);
       return;
     }
-    Run run = jdbc.sql("SELECT scope_json, scope_key, run_type, source_cutoff FROM assessment_run WHERE id = ?")
-        .param(runId).query(Run.class).single();
+    Run run = run(runId);
     List<Score> scores = jdbc.sql("SELECT id, developer_id, competency_id FROM competency_score WHERE scope_key = ? "
         + "AND methodology_version_id = ? AND as_of = ? ORDER BY id")
         .params(run.scopeKey(), methodologyId, LocalDateTime.ofInstant(asOf.toInstant(), ZoneOffset.UTC))
@@ -98,17 +97,15 @@ public class Publication {
     scores.forEach(s -> jdbc.sql("INSERT INTO scoped_result (run_id, score_id) VALUES (?, ?)").params(runId, s.id())
         .update());
     if (done.complete()) {
-      Optional<Config> config = jdbc.sql("SELECT id, window_months FROM canonical_profile_config "
-          + "WHERE status = 'ACTIVE'").query(Config.class).optional();
+      Optional<Config> config = canonical(run);
       Set<Long> oldMethods = new TreeSet<>();
-      if (config.isPresent() && orgWide(run, config.get())) {
-        scores.forEach(s -> project(config.get().id(), s, runId, done, run.sourceCutoff(), asOf, now)
-            .ifPresent(oldMethods::add));
-      }
+      config.ifPresent(c -> scores.forEach(s -> project(c.id(), s, runId, done, run.sourceCutoff(), asOf, now)
+          .ifPresent(oldMethods::add)));
       KeyHolder key = new GeneratedKeyHolder();
       jdbc.sql("INSERT INTO assessment_snapshot (run_id, methodology_version_id, scope_fingerprint, source_cutoff, "
-          + "coverage_json, finalized_at) VALUES (?, ?, ?, ?, ?, ?)")
-          .params(runId, methodologyId, run.scopeKey(), run.sourceCutoff(), done.coverageJson(), now)
+          + "coverage_json, finalized_at, canonical) VALUES (?, ?, ?, ?, ?, ?, ?)")
+          .params(runId, methodologyId, run.scopeKey(), run.sourceCutoff(), done.coverageJson(), now,
+              config.isPresent() ? 1 : 0)
           .update(key, "id");
       long snapshot = key.getKey().longValue();
       jdbc.sql("INSERT INTO snapshot_result (snapshot_id, score_id) SELECT ?, score_id FROM scoped_result "
@@ -124,6 +121,22 @@ public class Publication {
   private static String event(String publication, RunStates.Completion done, int results) {
     return "{\"publicationState\":\"" + publication + "\",\"executionState\":\"" + done.state() + "\",\"results\":"
         + results + "}";
+  }
+
+  /** Whether a complete publication of {@code runId} moves the canonical projection (see {@link #canonical}). */
+  public boolean orgWide(long runId) {
+    return canonical(run(runId)).isPresent();
+  }
+
+  private Run run(long runId) {
+    return jdbc.sql("SELECT scope_json, scope_key, run_type, source_cutoff FROM assessment_run WHERE id = ?")
+        .param(runId).query(Run.class).single();
+  }
+
+  /** The ACTIVE config when the run's scope is org-wide under it. */
+  private Optional<Config> canonical(Run run) {
+    return jdbc.sql("SELECT id, window_months FROM canonical_profile_config WHERE status = 'ACTIVE'")
+        .query(Config.class).optional().filter(c -> orgWide(run, c));
   }
 
   /** Unrestricted scope (every ACTIVE project and developer, no exclusions) with the config's window. */
@@ -144,15 +157,15 @@ public class Publication {
     Optional<Previous> previous = jdbc.sql("SELECT score_id, source_watermark FROM canonical_current_profile "
         + "WHERE config_id = ? AND developer_id = ? AND competency_id = ? FOR UPDATE") // concurrent runs queue here
         .params(configId, s.developerId(), s.competencyId()).query(Previous.class).optional();
-    if (previous.isEmpty()) {
-      jdbc.sql("INSERT INTO canonical_current_profile (config_id, developer_id, competency_id, score_id, run_id, "
-          + "coverage_json, source_watermark, analysis_watermark, published_watermark) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ? "
+    if (previous.isEmpty()) { // 0 rows inserted: a concurrent first publication committed after our lock found
+      // nothing; its row is lockable now, so take the locked update path
+      return jdbc.sql("INSERT INTO canonical_current_profile (config_id, developer_id, competency_id, score_id, "
+          + "run_id, coverage_json, source_watermark, analysis_watermark, published_watermark) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ? "
           + "FROM dual WHERE NOT EXISTS (SELECT 1 FROM canonical_current_profile WHERE config_id = ? "
-          + "AND developer_id = ? AND competency_id = ?)") // a concurrent first publication keeps its row
+          + "AND developer_id = ? AND competency_id = ?)")
           .params(configId, s.developerId(), s.competencyId(), s.id(), runId, coverage, cutoff, asOf, now, configId,
               s.developerId(), s.competencyId())
-          .update();
-      return Optional.empty();
+          .update() == 1 ? Optional.empty() : project(configId, s, runId, done, cutoff, asOf, now);
     }
     Previous p = previous.get();
     if (jdbc.sql("UPDATE canonical_current_profile SET score_id = ?, run_id = ?, coverage_json = ?, "

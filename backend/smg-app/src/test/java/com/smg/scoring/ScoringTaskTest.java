@@ -9,6 +9,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import com.smg.assessment.TestRuns;
 import com.smg.audit.AuditService;
@@ -146,6 +147,42 @@ class ScoringTaskTest {
     assertThat(db.count("competency_contribution")).isEqualTo(5);
     assertThat(db.count("competency_score")).isEqualTo(8);
     assertThat(db.count("sufficiency_result")).isEqualTo(8);
+  }
+
+  /**
+   * R6 #1: in an org-wide run, a canonical pair of a frozen member with no evidence left gets an INSUFFICIENT score
+   * (no proficiency, no ECI), so publication moves the projection with a reason. A member outside the scope and a
+   * narrower run leave such pairs alone.
+   */
+  @Test
+  void anOrgWideRunRetiresCanonicalPairsLeftWithoutEvidence() {
+    long m = db.methodology();
+    Methodology method = Methodology.load(db.jdbc, m);
+    db.observation(db.source(db.project1), "UNIT_TEST_ADDED", db.ann, 1, "VERIFIED");
+    assertThat(task.score(method, TestRuns.scoped(db.jdbc, 7), T1)).containsExactly(1, 1);
+    long annC = db.jdbc.sql("SELECT id FROM competency_score").query(Long.class).single();
+    for (long[] pair : new long[][] {{db.ann, db.competencyC}, {db.ann, db.competencyD}, {db.bob, db.competencyD}}) {
+      db.jdbc.sql("INSERT INTO canonical_current_profile (config_id, developer_id, competency_id, score_id, run_id, "
+          + "coverage_json, source_watermark, analysis_watermark, published_watermark) SELECT id, ?, ?, ?, 7, '{}', "
+          + "?, ?, ? FROM canonical_profile_config WHERE status = 'ACTIVE'").params(pair[0], pair[1], annC, T1, T1, T1)
+          .update();
+    }
+    long orgWide = TestRuns.scoped(db.jdbc, 8);
+    db.jdbc.sql("DELETE FROM run_scope_developer WHERE run_id = 8 AND developer_id = ?").param(db.bob).update();
+    when(publication.orgWide(orgWide)).thenReturn(true);
+    assertThat(task.score(method, orgWide, T2)).containsExactly(2, 2);
+    assertThat(task.score(method, TestRuns.scoped(db.jdbc, 9), T2.plusDays(1))).containsExactly(1, 1);
+    assertThat(scores()).containsExactly("ann C test-7 " + m + " NULL INSUFFICIENT",
+        "ann C test-8 " + m + " NULL INSUFFICIENT", "ann D test-8 " + m + " NULL INSUFFICIENT",
+        "ann C test-9 " + m + " NULL INSUFFICIENT");
+    assertThat(db.jdbc.sql("SELECT COALESCE(TO_CHAR(s.eci), 'NULL') || ' ' || s.explanation_json || ' ' || r.met "
+        + "|| ' ' || r.explanation_json FROM competency_score s JOIN sufficiency_result r ON r.scope_key = s.scope_key "
+        + "AND r.developer_id = s.developer_id AND r.competency_id = s.competency_id AND r.as_of = s.as_of "
+        + "WHERE s.competency_id = ?").param(db.competencyD).query(String.class).single())
+        .isEqualTo("NULL {\"experimental\":true,\"technology\":\"SQL\",\"reason\":\"NO_EVIDENCE\",\"contributions\":[]} "
+            + "0 {\"met\":false,\"failed\":[\"NO_EVIDENCE\"]}");
+    assertThat(db.jdbc.sql("SELECT COUNT(*) FROM eci_breakdown b JOIN competency_score s ON s.id = b.score_id "
+        + "WHERE s.competency_id = ?").param(db.competencyD).query(Long.class).single()).isZero();
   }
 
   /** DRD §8.2: an import or reference is not a validated claim, and counter-evidence has no rule: neither maps. */

@@ -186,12 +186,13 @@ class MethodologyService {
   }
 
   /**
-   * One RESCORE run per scope already scored, copying the frozen scope of that scope's latest run, each with its SCORE
-   * task, all in the activation transaction.
+   * One RESCORE run per scope already scored, copying the frozen scope of that scope's latest published run with
+   * frozen members (a running run may have none yet), each with its SCORE task, all in the activation transaction.
    */
   private int rescore(long id) {
-    List<Long> sources = jdbc.sql("SELECT MAX(r.id) FROM assessment_run r WHERE EXISTS (SELECT 1 FROM competency_score "
-        + "s WHERE s.scope_key = r.scope_key) GROUP BY r.scope_key").query(Long.class).list();
+    List<Long> sources = jdbc.sql("SELECT MAX(r.id) FROM assessment_run r WHERE r.members_frozen_at IS NOT NULL "
+        + "AND r.publication_state <> 'UNPUBLISHED' AND EXISTS (SELECT 1 FROM competency_score s "
+        + "WHERE s.scope_key = r.scope_key) GROUP BY r.scope_key").query(Long.class).list();
     sources.forEach(source -> scoring.enqueue(runs.rescoreRun(source, id), id));
     return sources.size();
   }

@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
 import com.smg.assessment.TestRuns;
+import com.smg.publication.Publication;
 import com.smg.scoring.ScoringController.EciRow;
 import com.smg.scoring.ScoringController.EvidenceRef;
 import com.smg.scoring.ScoringController.Explanation;
@@ -45,7 +46,7 @@ class ExplanationTest {
     reference(o2, "src/ATest.java", 3);
     reference(other, "src/Other.java", 1);
     // DEC-013: as_of is a zone-less key column holding UTC, whatever offset the caller's instant carries.
-    new ScoringTask(db.jdbc, db.txm, null, null, null, ScoringTaskTest.CLOCK).score(Methodology.load(db.jdbc, m), TestRuns.scoped(db.jdbc, 7),
+    new ScoringTask(db.jdbc, db.txm, null, null, mock(Publication.class), ScoringTaskTest.CLOCK).score(Methodology.load(db.jdbc, m), TestRuns.scoped(db.jdbc, 7),
         ScoringTaskTest.T1.withOffsetSameInstant(java.time.ZoneOffset.ofHours(5)));
     assertThat(db.jdbc.sql("SELECT DISTINCT as_of FROM sufficiency_result").query(java.time.LocalDateTime.class)
         .single()).isEqualTo(ScoringTaskTest.T1.toLocalDateTime());
@@ -83,7 +84,7 @@ class ExplanationTest {
     long m = db.methodology("tech", MethodologyTest.BASE.replace("\"eci\":{", "\"eci\":{\"SQL\":"
         + ScoringDb.ECI.replaceFirst("\\{\"EVIDENCE_COVERAGE\".*?}", "{\"RECENCY\":2}") + ","));
     db.observation(db.source(db.project1), "PARAMETERIZED_SQL", db.ann, 1, "VERIFIED");
-    new ScoringTask(db.jdbc, db.txm, null, null, null, ScoringTaskTest.CLOCK).score(Methodology.load(db.jdbc, m), TestRuns.scoped(db.jdbc, 7),
+    new ScoringTask(db.jdbc, db.txm, null, null, mock(Publication.class), ScoringTaskTest.CLOCK).score(Methodology.load(db.jdbc, m), TestRuns.scoped(db.jdbc, 7),
         ScoringTaskTest.T1);
     assertThat(controller.explanation(score(db.competencyD)).eciBreakdown()).extracting(EciRow::weight)
         .containsExactly(0.0, 0.0, 0.0, 2.0, 0.0);

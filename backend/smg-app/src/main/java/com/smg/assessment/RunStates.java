@@ -1,5 +1,6 @@
 package com.smg.assessment;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -12,9 +13,9 @@ import org.springframework.web.server.ResponseStatusException;
 /**
  * CR-08 run completion, derived from the run's task states (never from a client). Once every live task is terminal:
  * SUCCEEDED when all succeeded and every frozen project was fully collected; SUCCEEDED_WITH_LIMITATIONS when some work
- * succeeded but tasks or sources are limited; FAILED when none of the run's work (tasks other than SCORE, or SCORE for
- * a run that has nothing else) succeeded; CANCELLED without live subscriptions. Open work gives QUEUED, RUNNING or
- * WAITING_EXTERNAL; SCORE waiting for the run's own work is not an external wait.
+ * succeeded but tasks or sources (GitLab collection or Sonar coverage of a frozen project) are limited; FAILED when
+ * none of the run's work (tasks other than SCORE, or SCORE for a run that has nothing else) succeeded; CANCELLED
+ * without live subscriptions. Open work gives QUEUED, RUNNING or WAITING_EXTERNAL; SCORE waiting for the run's own work is not an external wait.
  */
 public interface RunStates {
   /** The derived state with its coverage: what failed (task types) and which sources are limited. */
@@ -51,10 +52,15 @@ public interface RunStates {
     List<TaskRow> rows = jdbc.sql("SELECT t.task_type, t.state, t.deferred_reason, s.status AS subscription "
         + "FROM task_subscriber s JOIN analysis_task t ON t.id = s.task_id WHERE s.run_id = ?").param(runId)
         .query(TaskRow.class).list();
-    List<String> limited = jdbc.sql("SELECT g.path_with_namespace || ' ' || c.item || ' ' || c.status "
+    List<String> limited = new ArrayList<>(jdbc.sql("SELECT g.path_with_namespace || ' ' || c.item || ' ' || c.status "
         + "FROM collection_coverage c JOIN run_scope_project p ON p.project_id = c.project_id "
         + "JOIN gitlab_project g ON g.id = c.project_id WHERE p.run_id = ? AND c.status <> 'COLLECTED' "
-        + "ORDER BY g.path_with_namespace, c.item").param(runId).query(String.class).list();
+        + "ORDER BY g.path_with_namespace, c.item").param(runId).query(String.class).list());
+    limited.addAll(jdbc.sql("SELECT 'sonar:' || c.project_key || ' ' || c.evidence || ' ' || c.status "
+        + "FROM sonar_coverage c JOIN sonar_project_link l ON l.endpoint_id = c.endpoint_id "
+        + "AND l.sonar_project_key = c.project_key JOIN run_scope_project p ON p.project_id = l.project_id "
+        + "WHERE p.run_id = ? AND c.status <> 'AVAILABLE' ORDER BY c.project_key, c.evidence").param(runId)
+        .query(String.class).list()); // e.g. FIX_ATTRIBUTION, DEVELOPER_COVERAGE
     List<TaskRow> live = rows.stream().filter(r -> r.subscription().equals("ACTIVE")).toList();
     Map<String, Long> failed = new TreeMap<>();
     live.stream().filter(r -> r.finished() && !r.state().equals("SUCCEEDED"))

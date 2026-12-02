@@ -85,6 +85,14 @@ interface Scorer {
         score.toString());
   }
 
+  /** No contribution left in scope (evidence aged out, corrected away): INSUFFICIENT, never a proficiency of 0. */
+  static Result none(String technology, Params p) {
+    ObjectNode score = JSON.createObjectNode().put("experimental", p.experimental()).put("technology", technology)
+        .put("reason", "NO_EVIDENCE");
+    score.putPOJO("contributions", List.of());
+    return new Result(false, null, "INSUFFICIENT", "{\"met\":false,\"failed\":[\"NO_EVIDENCE\"]}", score.toString());
+  }
+
   private static void check(List<String> failed, String name, boolean ok) {
     if (!ok) {
       failed.add(name);

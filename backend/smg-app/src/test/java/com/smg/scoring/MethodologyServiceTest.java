@@ -205,6 +205,7 @@ class MethodologyServiceTest {
     atomic.approve(m1, "approver", "sample-1");
     db.observation(db.source(db.project1), "PARAMETERIZED_SQL", db.ann, 1, "VERIFIED");
     scoring.score(Methodology.load(db.jdbc, m1), TestRuns.scoped(db.jdbc, 7), ScoringTaskTest.T1);
+    db.jdbc.sql("UPDATE assessment_run SET publication_state = 'FINALIZED' WHERE id = 7").update();
     atomic.submit(m2, "author");
     assertThatThrownBy(() -> atomic.approve(m2, "approver", "sample-1")).hasMessage("enqueue failed");
     assertThat(List.of(status(m1), status(m2))).containsExactly("ACTIVE", "PENDING");
@@ -236,7 +237,8 @@ class MethodologyServiceTest {
   }
 
   /**
-   * PR-F042, invariant 17: activation opens one RESCORE run per scored scope, a copy of that scope's latest run, and
+   * PR-F042, invariant 17: activation opens one RESCORE run per scored scope, a copy of that scope's latest published
+   * run with frozen members (R6 #7), and
    * re-scores from stored observations; Qwen cannot be called (ScoringIsolationTest).
    */
   @Test
@@ -246,13 +248,20 @@ class MethodologyServiceTest {
     db.observation(db.source(db.project1), "PARAMETERIZED_SQL", db.ann, 1, "VERIFIED");
     Methodology method1 = Methodology.load(db.jdbc, m1);
     scoring.score(method1, TestRuns.scoped(db.jdbc, 7), ScoringTaskTest.T1);
-    TestRuns.scoped(db.jdbc, 9); // same scope as 7, later, never scored itself
-    db.jdbc.sql("UPDATE assessment_run SET scope_key = 'test-7', window_from = ? WHERE id = 9")
-        .param(ScoringDb.EVENT_TIME.minusDays(1)).update();
+    db.jdbc.sql("UPDATE assessment_run SET window_from = ? WHERE id = 7").param(ScoringDb.EVENT_TIME.minusDays(1))
+        .update();
+    // same scope as 7, later, never a source: 9 published without frozen members, 11 frozen but unpublished
+    TestRuns.scoped(db.jdbc, 9);
+    db.jdbc.sql("DELETE FROM run_scope_developer WHERE run_id = 9").update();
+    db.jdbc.sql("UPDATE assessment_run SET members_frozen_at = NULL, publication_state = 'FINALIZED' WHERE id = 9")
+        .update();
+    TestRuns.scoped(db.jdbc, 11);
+    db.jdbc.sql("UPDATE assessment_run SET scope_key = 'test-7' WHERE id IN (9, 11)").update();
     long project1Only = TestRuns.scoped(db.jdbc, 8);
     db.jdbc.sql("DELETE FROM run_scope_project WHERE run_id = 8 AND project_id <> ?").param(db.project1).update();
     db.jdbc.sql("DELETE FROM run_scope_developer WHERE run_id = 8 AND developer_id <> ?").param(db.ann).update();
     scoring.score(method1, project1Only, ScoringTaskTest.T1);
+    db.jdbc.sql("UPDATE assessment_run SET publication_state = 'PARTIALLY_PUBLISHED' WHERE id IN (7, 8)").update();
     TestRuns.scoped(db.jdbc, 10); // never scored: no re-score
     long observations = db.count("technical_observation");
     service.submit(m2, "author");

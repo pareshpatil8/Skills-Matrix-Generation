@@ -85,7 +85,12 @@ public class SonarEvidence {
     Map<Project, Map<Long, String>> gaps = new LinkedHashMap<>(); // per project: unattributed issue -> reason
     int written = 0;
     for (Candidate c : jdbc.sql(CANDIDATES).query(Candidate.class).list()) {
-      String gap = tx.execute(s -> observe(c, config));
+      String gap;
+      try {
+        gap = tx.execute(s -> observe(c, config));
+      } catch (DuplicateKeyException e) {
+        gap = null; // a concurrent extraction observed this issue first
+      }
       Map<Long, String> issues = gaps.computeIfAbsent(new Project(c.endpointId(), c.projectKey()), k -> new TreeMap<>());
       if ("".equals(gap)) {
         written++;
@@ -127,15 +132,18 @@ public class SonarEvidence {
     if (mergeRequests.size() != 1) {
       return mergeRequests.isEmpty() ? "NO_MERGE_REQUEST" : "AMBIGUOUS_MERGE_REQUEST";
     }
-    Optional<Author> author = jdbc.sql("SELECT l.id AS link_id, l.confidence, COALESCE(d.merged_into_id, d.id) "
+    List<Author> authors = jdbc.sql("SELECT l.id AS link_id, l.confidence, COALESCE(d.merged_into_id, d.id) "
         + "AS developer_id FROM contribution_link l LEFT JOIN developer_alias a ON a.verified_key = l.actor_key "
         + "JOIN developer d ON d.id = COALESCE(l.developer_id, a.developer_id) WHERE l.object_version_id = ? "
-        + "AND l.role = 'AUTHOR' AND l.ambiguity_reason IS NULL ORDER BY l.confidence DESC, l.id "
-        + "FETCH FIRST 1 ROWS ONLY").param(mergeRequests.get(0)).query(Author.class).optional();
-    if (author.isEmpty()) {
+        + "AND l.role = 'AUTHOR' AND l.ambiguity_reason IS NULL ORDER BY l.confidence DESC, l.id")
+        .param(mergeRequests.get(0)).query(Author.class).list();
+    if (authors.isEmpty()) {
       return "UNATTRIBUTED";
     }
-    Author a = author.get();
+    if (authors.stream().map(Author::developerId).distinct().count() > 1) {
+      return "AMBIGUOUS_AUTHOR"; // e.g. a squash MR carrying several commit authors (DRD: ambiguous is unattributed)
+    }
+    Author a = authors.get(0);
     if (jdbc.sql("SELECT COUNT(*) FROM contribution_link l JOIN developer_alias s ON s.verified_key = l.actor_key "
         + "JOIN developer d ON d.id = s.developer_id WHERE l.object_version_id = ? AND l.role = 'SONAR_AUTHOR' "
         + "AND COALESCE(d.merged_into_id, d.id) = ?").params(c.versionId(), a.developerId()).query(Long.class)

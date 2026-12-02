@@ -63,6 +63,15 @@ public class ScoringTask implements TaskHandler {
       + "ON t.id = s.task_id WHERE s.run_id = ? AND s.status = 'ACTIVE' AND t.task_type <> 'SCORE' "
       + "AND t.state NOT IN ('SUCCEEDED', 'FAILED_TERMINAL', 'QUARANTINED', 'CANCELED')";
 
+  // Canonical pairs of frozen members in this taxonomy: an org-wide run must move each one (R6 #1).
+  private static final String CANONICAL = "SELECT p.developer_id, p.competency_id, t.code "
+      + "FROM canonical_current_profile p JOIN canonical_profile_config g ON g.id = p.config_id "
+      + "AND g.status = 'ACTIVE' "
+      + "JOIN run_scope_developer rd ON rd.run_id = ? AND rd.developer_id = p.developer_id "
+      + "JOIN competency c ON c.id = p.competency_id AND c.taxonomy_version_id = ? "
+      + "JOIN technology t ON t.id = c.technology_id ORDER BY p.developer_id, p.competency_id";
+  private static final Eci.Result NO_ECI = new Eci.Result(null, Map.of(), Map.of());
+
   private record Indicator(long id, long competencyId, String technology) {
   }
 
@@ -171,12 +180,23 @@ public class ScoringTask implements TaskHandler {
       eciDimensions.put(rs.getString(1), rs.getLong(2));
     });
     LocalDateTime asOfUtc = LocalDateTime.ofInstant(asOf.toInstant(), ZoneOffset.UTC); // key column: TIMESTAMP, UTC
-    int insufficient = 0;
-    for (Map.Entry<Key, List<Contribution>> g : groups.entrySet()) {
-      Key k = g.getKey();
+    Map<Key, Result> results = new LinkedHashMap<>();
+    Map<Key, Eci.Result> ecis = new LinkedHashMap<>();
+    groups.forEach((k, cs) -> {
       int total = perCompetency.get(k.competencyId());
-      Result res = Scorer.score(g.getValue(), total, technologies.get(k), m.params());
-      Eci.Result eci = Eci.score(g.getValue(), total, m.params().eci(technologies.get(k)), asOf);
+      results.put(k, Scorer.score(cs, total, technologies.get(k), m.params()));
+      ecis.put(k, Eci.score(cs, total, m.params().eci(technologies.get(k)), asOf));
+    });
+    if (publication.orgWide(run)) { // a canonical pair left without evidence retires as INSUFFICIENT, never as 0
+      jdbc.sql(CANONICAL).params(run, m.taxonomyVersionId()).query(rs -> {
+        results.putIfAbsent(new Key(rs.getLong(1), rs.getLong(2)), Scorer.none(rs.getString(3), m.params()));
+      });
+    }
+    int insufficient = 0;
+    for (Map.Entry<Key, Result> e : results.entrySet()) {
+      Key k = e.getKey();
+      Result res = e.getValue();
+      Eci.Result eci = ecis.getOrDefault(k, NO_ECI);
       jdbc.sql("INSERT INTO sufficiency_result (scope_key, developer_id, competency_id, methodology_version_id, as_of, "
           + "met, explanation_json) VALUES (?, ?, ?, ?, ?, ?, ?)")
           .params(scope, k.developerId(), k.competencyId(), m.id(), asOfUtc, res.met() ? 1 : 0, res.sufficiencyJson())
@@ -192,7 +212,7 @@ public class ScoringTask implements TaskHandler {
               BigDecimal.valueOf(v).setScale(4, RoundingMode.HALF_UP), eci.caps().get(d)).update());
       insufficient += res.met() ? 0 : 1;
     }
-    return new int[] {groups.size(), insufficient};
+    return new int[] {results.size(), insufficient};
   }
 
   /** Id of the row matching the unique key, inserted first when absent (idempotent re-map and re-score). */

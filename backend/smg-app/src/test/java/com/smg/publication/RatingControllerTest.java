@@ -1,6 +1,6 @@
 package com.smg.publication;
 
-import static com.smg.audit.AuditService.Category.CONFIG;
+import static com.smg.audit.AuditService.Category.RATING;
 import static com.smg.audit.AuditService.Outcome.DENIED;
 import static com.smg.audit.AuditService.Outcome.SUCCESS;
 import static com.smg.publication.PublicationDb.NOW;
@@ -71,7 +71,7 @@ class RatingControllerTest {
     Rating manager = api.rate(score, rating("MANAGER"), as("mgr"));
     assertThat(manager.state()).isEqualTo("ADVISORY");
     assertThat(api.ratings(score)).extracting(Rating::id).containsExactly(self.id(), manager.id());
-    verify(audit).record(CONFIG, "RATING_ADVISORY", SUCCESS, "mgr", "HUMAN_RATING", String.valueOf(self.id()),
+    verify(audit).record(RATING, "RATING_ADVISORY", SUCCESS, "mgr", "HUMAN_RATING", String.valueOf(self.id()),
         "why SELF");
     assertThat(db.jdbc.sql("SELECT proficiency FROM competency_score WHERE id = ?").param(score)
         .query(BigDecimal.class).single()).isEqualByComparingTo("3.75");
@@ -81,12 +81,12 @@ class RatingControllerTest {
   void anOfficialRatingIsApprovedByAnotherUserAsANewRow() {
     Rating pending = api.rate(score, rating("OFFICIAL"), as("mgr"));
     assertThat(pending.state()).isEqualTo("OFFICIAL_PENDING");
-    verify(audit).record(CONFIG, "RATING_OFFICIAL_PENDING", SUCCESS, "mgr", "HUMAN_RATING",
+    verify(audit).record(RATING, "RATING_OFFICIAL_PENDING", SUCCESS, "mgr", "HUMAN_RATING",
         String.valueOf(pending.id()), "why OFFICIAL");
     Rating approved = api.approve(pending.id(), new Decision("agreed"), as("boss"));
     assertThat(approved).isEqualTo(new Rating(approved.id(), score, "boss", "OFFICIAL", new BigDecimal("7.50"),
         "OFFICIAL_APPROVED", "agreed", pending.id(), approved.createdAt()));
-    verify(audit).record(CONFIG, "RATING_OFFICIAL_APPROVED", SUCCESS, "boss", "HUMAN_RATING",
+    verify(audit).record(RATING, "RATING_OFFICIAL_APPROVED", SUCCESS, "boss", "HUMAN_RATING",
         String.valueOf(pending.id()), "agreed");
     assertThat(api.ratings(score)).extracting(Rating::state).containsExactly("OFFICIAL_PENDING", "OFFICIAL_APPROVED");
     assertThat(status(() -> api.reject(pending.id(), new Decision("late"), as("boss")))).isEqualTo("409 CONFLICT");
@@ -108,7 +108,7 @@ class RatingControllerTest {
   void theRaterCannotDecideTheirOwnRatingAndTheRefusalIsAudited() {
     Rating pending = api.rate(score, rating("OFFICIAL"), as("mgr"));
     assertThat(status(() -> api.approve(pending.id(), new Decision("me"), as("mgr")))).isEqualTo("403 FORBIDDEN");
-    verify(audit).record(CONFIG, "RATING_OFFICIAL_APPROVED", DENIED, "mgr", "HUMAN_RATING",
+    verify(audit).record(RATING, "RATING_OFFICIAL_APPROVED", DENIED, "mgr", "HUMAN_RATING",
         String.valueOf(pending.id()), "The rater cannot decide on their own rating");
     assertThat(status(() -> api.reject(pending.id(), new Decision("me"), as("mgr")))).isEqualTo("403 FORBIDDEN");
     assertThat(api.ratings(score)).extracting(Rating::state).containsExactly("OFFICIAL_PENDING");

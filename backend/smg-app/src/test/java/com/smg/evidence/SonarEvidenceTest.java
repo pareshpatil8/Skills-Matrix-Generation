@@ -5,12 +5,17 @@ import static com.smg.evidence.SonarFixture.fixed;
 import static com.smg.evidence.SonarFixture.issue;
 import static com.smg.evidence.SonarFixture.mr;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.startsWith;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.spy;
 
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.jdbc.core.simple.JdbcClient;
 
 /**
  * T41 (DRD §6.2, §39): a fixed issue is credited to the author of the merge request whose commit is the closing
@@ -137,6 +142,43 @@ class SonarEvidenceTest {
     sonar.revision(issue("I1", "BUG", "FIXED", "ann@x"), T);
     sonar.revision(fixed("I1", "BUG", "ann@x", T), T);
     assertThat(evidence.observe()).isOne();
+    assertThat(fixAttribution()).isEqualTo("AVAILABLE 0 -");
+  }
+
+  /** R6 #2: a squash MR whose AUTHOR links name two developers is ambiguous, so nobody is credited. */
+  @Test
+  void aMergeRequestWithSeveralAuthorsIsAmbiguousAndOneAuthorTwiceIsNot() {
+    long squash = sonar.mergeRequest(mr("merged", sha(1), sha(1), sha(1)), db.otherDeveloper);
+    author(squash, db.developer, "0.60");
+    long repeated = sonar.mergeRequest(mr("merged", sha(2), null, sha(2)), db.otherDeveloper);
+    author(repeated, db.otherDeveloper, "0.60");
+    sonar.analysis("A1", T, sha(1));
+    sonar.revision(fixed("I1", "BUG", "x@x", T), T);
+    sonar.analysis("A2", T.plusHours(1), sha(2));
+    sonar.revision(fixed("I2", "BUG", "x@x", T.plusHours(1)), T);
+    assertThat(evidence.observe()).isOne();
+    assertThat(observations()).containsExactly("SONAR_RELIABILITY_FIX " + db.otherDeveloper);
+    assertThat(fixAttribution()).isEqualTo("UNAVAILABLE 1 " + SonarEvidence.NO_FIX_ATTRIBUTION + "{AMBIGUOUS_AUTHOR=1}");
+  }
+
+  void author(long version, long developer, String confidence) {
+    db.jdbc.sql("INSERT INTO contribution_link (object_version_id, developer_id, actor_key, role, provenance, "
+        + "confidence) VALUES (?, ?, ?, 'AUTHOR', 'COMMIT_METADATA', " + confidence + ")")
+        .params(version, developer, "DEV:" + developer).update();
+  }
+
+  /** R6 #6: an issue a concurrent extraction observed first is skipped; the other candidates still go through. */
+  @Test
+  void aConcurrentDuplicateObservationIsSkipped() {
+    sonar.mergeRequest(mr("merged", SHA, null, SHA), db.otherDeveloper);
+    sonar.analysis("A1", T, SHA);
+    sonar.revision(fixed("I1", "BUG", "x@x", T), T);
+    sonar.revision(fixed("I2", "BUG", "x@x", T), T);
+    JdbcClient racing = spy(db.jdbc);
+    doThrow(new DuplicateKeyException("uq_observation_input")).doCallRealMethod().when(racing)
+        .sql(startsWith("INSERT INTO technical_observation"));
+    assertThat(new SonarEvidence(racing, db.txm).observe()).isOne();
+    assertThat(observations()).containsExactly("SONAR_RELIABILITY_FIX " + db.otherDeveloper);
     assertThat(fixAttribution()).isEqualTo("AVAILABLE 0 -");
   }
 

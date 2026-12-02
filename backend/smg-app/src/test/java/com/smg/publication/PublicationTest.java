@@ -5,6 +5,11 @@ import static com.smg.publication.PublicationDb.NOW;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
+import java.sql.Connection;
+import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -13,7 +18,10 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import javax.sql.DataSource;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** Transactions 5 and 6: scoped results, canonical projection (org-wide only), snapshot, publication state. */
 class PublicationTest {
@@ -107,6 +115,8 @@ class PublicationTest {
     long s = db.score(db.ann, db.competencyA, "k", db.pilot, T1, "VERIFIED");
     db.publish(run, db.pilot, T1);
     assertThat(canonicalScores()).isEmpty();
+    assertThat(db.publication.orgWide(run)).isFalse();
+    assertThat(db.count("SELECT canonical FROM assessment_snapshot WHERE run_id = ?", run)).isZero();
     assertThat(db.count("SELECT COUNT(*) FROM scoped_result WHERE run_id = ? AND score_id = ?", run, s)).isOne();
     assertThat(run(run)).containsEntry("PUBLICATION_STATE", "FINALIZED");
   }
@@ -123,6 +133,8 @@ class PublicationTest {
     long s = db.score(db.ann, db.competencyA, "k", db.pilot, T1, "VERIFIED");
     db.publish(all, db.pilot, T1);
     assertThat(canonicalScores()).containsExactly(s);
+    assertThat(db.publication.orgWide(all)).isTrue();
+    assertThat(db.count("SELECT canonical FROM assessment_snapshot WHERE run_id = ?", all)).isOne();
   }
 
   @Test
@@ -132,7 +144,59 @@ class PublicationTest {
     db.score(db.ann, db.competencyA, "k", db.pilot, T1, "VERIFIED");
     db.publish(run, db.pilot, T1);
     assertThat(canonicalScores()).isEmpty();
+    assertThat(db.publication.orgWide(run)).isFalse();
     assertThat(run(run)).containsEntry("PUBLICATION_STATE", "FINALIZED");
+  }
+
+  /**
+   * R6 #5: another run's first publication of the pair commits after this run's lock found no row, so the insert
+   * adds nothing; the locked update path then moves the row to this newer score and records the reason.
+   */
+  @Test
+  void aConcurrentFirstPublicationIsReplacedThroughTheLockedPath() throws Exception {
+    long other = db.run(ORG, "BASELINE", "k", "SUCCEEDED");
+    long older = db.score(db.ann, db.competencyA, "k", db.pilot, T1.minusHours(1), "VERIFIED");
+    long run = db.run(ORG, "BASELINE", "k", "SUCCEEDED");
+    long newer = db.score(db.ann, db.competencyA, "k", db.pilot, T1, "VERIFIED");
+    boolean[] raced = {false};
+    DataSource racing = proxy(DataSource.class, db.ds, (m, a, r) -> m.getName().equals("getConnection")
+        ? proxy(Connection.class, r, (cm, ca, cr) -> cr, (cm, ca) -> {
+          if (cm.getName().equals("prepareStatement") && ((String) ca[0]).startsWith("INSERT INTO canonical_current")
+              && !raced[0]) {
+            raced[0] = true; // the other run commits its first publication now, on its own connection
+            db.jdbc.sql("INSERT INTO canonical_current_profile (config_id, developer_id, competency_id, score_id, "
+                + "run_id, coverage_json, source_watermark, analysis_watermark, published_watermark) SELECT id, ?, ?, "
+                + "?, ?, '{}', ?, ?, ? FROM canonical_profile_config WHERE status = 'ACTIVE'")
+                .params(db.ann, db.competencyA, older, other, CUTOFF, T1.minusHours(1), NOW).update();
+          }
+        }) : r, (m, a) -> { });
+    Publication publication = new Publication(racing, Clock.fixed(NOW.toInstant(), ZoneOffset.UTC));
+    new TransactionTemplate(new DataSourceTransactionManager(racing))
+        .executeWithoutResult(t -> publication.publish(run, db.pilot, T1));
+    assertThat(raced[0]).isTrue();
+    assertThat(canonicalScores()).containsExactly(newer);
+    assertThat(db.count("SELECT COUNT(*) FROM score_change_reason WHERE from_score_id = ? AND to_score_id = ?", older,
+        newer)).isOne();
+  }
+
+  interface After {
+    Object apply(Method m, Object[] args, Object result) throws Exception;
+  }
+
+  interface Before {
+    void accept(Method m, Object[] args) throws Exception;
+  }
+
+  /** A {@code type} proxy of {@code target}: runs {@code before}, the call, then maps its result with {@code after}. */
+  static <T> T proxy(Class<T> type, Object target, After after, Before before) {
+    return type.cast(Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[] {type}, (p, m, a) -> {
+      before.accept(m, a);
+      try {
+        return after.apply(m, a, m.invoke(target, a));
+      } catch (InvocationTargetException e) {
+        throw e.getCause();
+      }
+    }));
   }
 
   String publicationOfCanonical() {

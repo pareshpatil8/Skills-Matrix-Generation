@@ -3131,6 +3131,15 @@
             "exclusiveMinimum" : 0
           }
         }, {
+          "name" : "scopeKey",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "maxLength" : 100,
+            "minLength" : 1
+          }
+        }, {
           "name" : "page",
           "in" : "query",
           "required" : false,
@@ -3291,7 +3300,7 @@
           "required" : false,
           "schema" : {
             "type" : "string",
-            "enum" : [ "SECURITY", "CONFIG", "JOB_CONTROL", "EXPORT" ]
+            "enum" : [ "SECURITY", "CONFIG", "JOB_CONTROL", "EXPORT", "RATING" ]
           }
         }, {
           "name" : "action",

@@ -1,6 +1,6 @@
 package com.smg.publication;
 
-import static com.smg.audit.AuditService.Category.CONFIG;
+import static com.smg.audit.AuditService.Category.RATING;
 import static com.smg.audit.AuditService.Outcome.DENIED;
 import static com.smg.audit.AuditService.Outcome.SUCCESS;
 
@@ -35,7 +35,8 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * Optional human ratings of a result (PR-F032), insert-only and audited; they never change the automated score.
+ * Optional human ratings of a result (PR-F032), insert-only and audited (category RATING); they never change the
+ * automated score. Filing one needs RATE_RESULTS.
  * SELF and MANAGER ratings are ADVISORY. An OFFICIAL rating is OFFICIAL_PENDING until another user with
  * APPROVE_OFFICIAL_RATING approves or rejects it; the decision is a new row. A refused self-decision is audited.
  */
@@ -81,14 +82,14 @@ class RatingController {
   }
 
   @PostMapping("/competency-results/{scoreId}/ratings")
-  @PreAuthorize("hasAuthority('VIEW_ASSESSMENTS')")
+  @PreAuthorize("hasAuthority('RATE_RESULTS')")
   @ResponseStatus(HttpStatus.CREATED)
   Rating rate(@PathVariable("scoreId") long scoreId, @Valid @RequestBody NewRating body, Authentication auth) {
     return tx.execute(s -> {
       requireScore(scoreId);
       String state = body.kind().equals("OFFICIAL") ? "OFFICIAL_PENDING" : "ADVISORY";
       long id = insert(scoreId, auth.getName(), body.kind(), body.rating(), state, body.rationale(), null);
-      audit.record(CONFIG, "RATING_" + state, SUCCESS, auth.getName(), "HUMAN_RATING", String.valueOf(id),
+      audit.record(RATING, "RATING_" + state, SUCCESS, auth.getName(), "HUMAN_RATING", String.valueOf(id),
           body.rationale());
       return byId(id);
     });
@@ -122,12 +123,12 @@ class RatingController {
           throw new ResponseStatusException(HttpStatus.FORBIDDEN, "The rater cannot decide on their own rating");
         }
         long decision = insert(p.scoreId(), actor, "OFFICIAL", p.rating(), state, rationale, id);
-        audit.record(CONFIG, "RATING_" + state, SUCCESS, actor, "HUMAN_RATING", String.valueOf(id), rationale);
+        audit.record(RATING, "RATING_" + state, SUCCESS, actor, "HUMAN_RATING", String.valueOf(id), rationale);
         return byId(decision);
       });
     } catch (ResponseStatusException e) {
       if (e.getStatusCode().equals(HttpStatus.FORBIDDEN)) {
-        audit.record(CONFIG, "RATING_" + state, DENIED, actor, "HUMAN_RATING", String.valueOf(id), e.getReason());
+        audit.record(RATING, "RATING_" + state, DENIED, actor, "HUMAN_RATING", String.valueOf(id), e.getReason());
       }
       throw e;
     }

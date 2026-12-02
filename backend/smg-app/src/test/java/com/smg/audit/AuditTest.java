@@ -64,6 +64,17 @@ class AuditTest {
     }
   }
 
+  /** R6 #10: the schema accepts every category the service offers, RATING included. */
+  @Test
+  void everyCategoryIsStorable() {
+    String who = "categories-" + System.nanoTime();
+    for (AuditService.Category c : AuditService.Category.values()) {
+      audit.record(c, "CATEGORY_CHECK", SUCCESS, who, "X", null, null);
+    }
+    assertThat(audit.query(actor(who), 0, 10).items()).extracting(AuditService.Event::category)
+        .containsExactlyInAnyOrder("SECURITY", "CONFIG", "JOB_CONTROL", "EXPORT", "RATING");
+  }
+
   @Test
   void recordTruncatesToColumnSizes() {
     String who = "t".repeat(150);

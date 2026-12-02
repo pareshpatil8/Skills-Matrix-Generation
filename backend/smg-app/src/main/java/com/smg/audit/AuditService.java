@@ -16,7 +16,7 @@ import org.springframework.web.context.request.ServletRequestAttributes;
  */
 @Service
 public class AuditService {
-  public enum Category { SECURITY, CONFIG, JOB_CONTROL, EXPORT }
+  public enum Category { SECURITY, CONFIG, JOB_CONTROL, EXPORT, RATING }
 
   public enum Outcome { SUCCESS, DENIED, FAILURE }
 

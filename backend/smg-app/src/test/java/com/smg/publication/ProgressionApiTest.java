@@ -33,8 +33,10 @@ class ProgressionApiTest {
     mvc.perform(as(get("/api/v1/developers/1/progression?competencyId=1"), "RUN_ASSESSMENT"))
         .andExpect(status().isForbidden());
     mvc.perform(as(get("/api/v1/competency-results/1/ratings"), "RUN_ASSESSMENT")).andExpect(status().isForbidden());
-    mvc.perform(as(post("/api/v1/competency-results/1/ratings").content(RATING), "APPROVE_OFFICIAL_RATING"))
-        .andExpect(status().isForbidden());
+    for (String permission : new String[] {"APPROVE_OFFICIAL_RATING", "VIEW_ASSESSMENTS"}) { // R6 #8
+      mvc.perform(as(post("/api/v1/competency-results/1/ratings").content(RATING), permission))
+          .andExpect(status().isForbidden());
+    }
     for (String action : new String[] {"approve", "reject"}) {
       mvc.perform(as(post("/api/v1/ratings/1/" + action).content("{\"rationale\":\"r\"}"), "VIEW_ASSESSMENTS"))
           .andExpect(status().isForbidden());
@@ -55,7 +57,7 @@ class ProgressionApiTest {
     for (String body : new String[] {"{\"kind\":\"PEER\",\"rating\":5,\"rationale\":\"r\"}",
         "{\"kind\":\"SELF\",\"rating\":10.5,\"rationale\":\"r\"}", "{\"kind\":\"SELF\",\"rating\":5,\"rationale\":\" \"}",
         "{\"kind\":\"SELF\",\"rating\":5.555,\"rationale\":\"r\"}", "{\"rating\":5,\"rationale\":\"r\"}"}) {
-      mvc.perform(as(post("/api/v1/competency-results/1/ratings").content(body), "VIEW_ASSESSMENTS"))
+      mvc.perform(as(post("/api/v1/competency-results/1/ratings").content(body), "RATE_RESULTS"))
           .andExpect(status().isBadRequest());
     }
     mvc.perform(as(post("/api/v1/ratings/1/approve").content("{\"rationale\":\"\"}"), "APPROVE_OFFICIAL_RATING"))

@@ -184,7 +184,7 @@ class ProgressionTest {
     long last = publish(5, m2, "k");
     db.scoreWith(db.ann, db.competencyB, "k", db.pilot, t(6)); // other competency: not in the series
     publish(6, db.pilot, "k");
-    Page<Point> page = api.progression(db.ann, db.competencyA, 0, 50);
+    Page<Point> page = api.progression(db.ann, db.competencyA, null, 0, 50);
     assertThat(page.total()).isEqualTo(6);
     assertThat(page.items()).extracting(Point::scoreId).containsExactly(scores[0], scores[1], scores[2], scores[3],
         scores[4], insufficient);
@@ -211,19 +211,57 @@ class ProgressionTest {
     assertThat(broken.insufficientReason()).isEqualTo("INSUFFICIENT_EVIDENCE");
     assertThat(broken.changes()).containsExactly(new Change(scores[4], "METHODOLOGY_CHANGE"));
     assertThat(broken.methodologyBreaks()).containsExactly(new MethodologyBreak(db.pilot, m2));
-    Page<Point> second = api.progression(db.ann, db.competencyA, 1, 4);
+    Page<Point> second = api.progression(db.ann, db.competencyA, null, 1, 4);
     assertThat(second.items()).extracting(Point::scoreId).containsExactly(scores[4], insufficient);
     assertThat(second.total()).isEqualTo(6);
     assertThat(second.page()).isEqualTo(1);
     assertThat(second.size()).isEqualTo(4);
   }
 
+  /**
+   * R6 #4: canonical snapshots by default, one scope's on request; a break wherever the methodology changes between
+   * consecutive points, also in a narrower series (no marker there) and across a page edge.
+   */
+  @Test
+  void progressionShowsOneSeriesAndBreaksWheneverTheMethodologyChanges() {
+    long m2 = db.methodology("m2", false);
+    long first = db.score(db.ann, db.competencyA, "k", db.pilot, t(0), "VERIFIED");
+    long canonicalRun = publish(0, db.pilot, "k");
+    long scoped1 = db.score(db.ann, db.competencyA, "team", db.pilot, t(1), "VERIFIED");
+    long team = db.run(ORG, "TARGETED_DELTA", "team", "SUCCEEDED");
+    db.publish(team, db.pilot, t(1));
+    long scoped2 = db.score(db.ann, db.competencyA, "team", m2, t(2), "VERIFIED");
+    db.publish(db.run(ORG, "TARGETED_DELTA", "team", "SUCCEEDED"), m2, t(2));
+    long last = db.score(db.ann, db.competencyA, "k", m2, t(3), "VERIFIED");
+    publish(3, m2, "k");
+    assertThat(db.jdbc.sql("SELECT canonical FROM assessment_snapshot WHERE run_id IN (?, ?) ORDER BY run_id")
+        .params(canonicalRun, team).query(Integer.class).list()).containsExactly(1, 0);
+    Page<Point> canonical = api.progression(db.ann, db.competencyA, null, 0, 50);
+    assertThat(canonical.total()).isEqualTo(2);
+    assertThat(canonical.items()).extracting(Point::scoreId).containsExactly(first, last);
+    assertThat(canonical.items()).extracting(Point::methodologyBreaks).containsExactly(List.of(),
+        List.of(new MethodologyBreak(db.pilot, m2)));
+    Page<Point> scoped = api.progression(db.ann, db.competencyA, "team", 0, 50);
+    assertThat(scoped.total()).isEqualTo(2);
+    assertThat(scoped.items()).extracting(Point::scoreId).containsExactly(scoped1, scoped2);
+    assertThat(scoped.items()).extracting(Point::methodologyBreaks).containsExactly(List.of(),
+        List.of(new MethodologyBreak(db.pilot, m2)));
+    assertThat(api.progression(db.ann, db.competencyA, "team", 0, 1).items()).extracting(Point::methodologyBreaks)
+        .containsExactly(List.of());
+    Page<Point> edge = api.progression(db.ann, db.competencyA, "team", 1, 1);
+    assertThat(edge.items()).extracting(Point::scoreId).containsExactly(scoped2);
+    assertThat(edge.items()).extracting(Point::methodologyBreaks)
+        .containsExactly(List.of(new MethodologyBreak(db.pilot, m2)));
+    assertThat(api.progression(db.ann, db.competencyA, "team", 2, 1).items()).isEmpty();
+    assertThat(api.progression(db.ann, db.competencyA, "none", 0, 1).items()).isEmpty();
+  }
+
   @Test
   void anEmptySeriesAndAnUnknownDeveloper() {
-    Page<Point> empty = api.progression(db.bob, db.competencyA, 0, 10);
+    Page<Point> empty = api.progression(db.bob, db.competencyA, null, 0, 10);
     assertThat(empty.items()).isEmpty();
     assertThat(empty.total()).isZero();
-    assertThatThrownBy(() -> api.progression(-1, db.competencyA, 0, 10)).isInstanceOf(ResponseStatusException.class)
+    assertThatThrownBy(() -> api.progression(-1, db.competencyA, null, 0, 10)).isInstanceOf(ResponseStatusException.class)
         .hasMessageContaining("404");
   }
 }

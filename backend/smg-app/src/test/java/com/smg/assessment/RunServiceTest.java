@@ -19,6 +19,7 @@ import static org.mockito.Mockito.when;
 
 import com.smg.assessment.RunService.RunType;
 import com.smg.audit.AuditService;
+import com.smg.evidence.SonarFixture;
 import com.smg.extract.ExtractionTask;
 import com.smg.identity.AttributionTask;
 import com.smg.ingest.gitlab.GitLabCollector;
@@ -322,6 +323,21 @@ class RunServiceTest {
         + "\"succeeded\":1,\"failedTasks\":{},\"limitedSources\":[\"g/a PIPELINE TRUNCATED\"]}");
     assertThat(new RunStates.Completion("FAILED", 1, 0, Map.of(), List.of()).complete()).isFalse();
     assertThat(new RunStates.Completion("RUNNING", 1, 0, Map.of(), List.of()).complete()).isFalse();
+  }
+
+  /** R6 #3: a Sonar coverage row of a frozen project that is not AVAILABLE is a disclosed limitation. */
+  @Test
+  void aSonarLimitationOfAFrozenProjectGivesSucceededWithLimitations() {
+    long run = runs.start(RunType.BASELINE, null, select(null, Set.of(db.ga), null, null, null), "op");
+    task(jobs(), run, "lim", "SUCCEEDED", null);
+    SonarFixture inScope = new SonarFixture(db.jdbc, db.ga, "sa");
+    inScope.coverage("ISSUES", "AVAILABLE");
+    new SonarFixture(db.jdbc, db.gb, "sb").coverage("FIX_ATTRIBUTION", "UNAVAILABLE"); // not frozen in this run
+    assertThat(RunStates.of(db.jdbc, run).state()).isEqualTo("SUCCEEDED");
+    inScope.coverage("FIX_ATTRIBUTION", "UNAVAILABLE");
+    inScope.coverage("DEVELOPER_COVERAGE", "UNAVAILABLE");
+    assertThat(RunStates.of(db.jdbc, run)).isEqualTo(new RunStates.Completion("SUCCEEDED_WITH_LIMITATIONS", 1, 1,
+        Map.of(), List.of("sonar:sa DEVELOPER_COVERAGE UNAVAILABLE", "sonar:sa FIX_ATTRIBUTION UNAVAILABLE")));
   }
 
   RunStates.Completion completion(String... typedStates) {
