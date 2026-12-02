@@ -50,12 +50,17 @@ public class SonarEvidence {
   private static final Pattern SHA = Pattern.compile("[0-9a-f]{40,64}");
   private static final DateTimeFormatter SONAR_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ssZ");
   private static final JsonMapper JSON = JsonMapper.builder().build();
+  // A revision's payload never changes, so each issue revision is classified once (T46: no CLOB scan per pass).
   // Payloads are compact Jackson output, so the resolution filter is exact; an open issue has no resolution.
+  private static final String SCAN = "INSERT INTO sonar_issue_scan (version_id, fixed) SELECT v.id, "
+      + "CASE WHEN v.payload_json LIKE '%\"resolution\":\"FIXED\"%' THEN 1 ELSE 0 END FROM source_object_version v "
+      + "JOIN source_object o ON o.id = v.source_object_id WHERE o.object_type = 'SONAR_ISSUE' "
+      + "AND NOT EXISTS (SELECT 1 FROM sonar_issue_scan s WHERE s.version_id = v.id)";
   private static final String CANDIDATES = "SELECT v.id AS version_id, o.id AS issue_id, v.payload_json AS payload, "
       + "l.id AS link_id, l.project_id, l.endpoint_id, l.sonar_project_key AS project_key "
-      + "FROM source_object_version v JOIN source_object o ON o.id = v.source_object_id "
-      + "JOIN sonar_project_link l ON l.id = o.sonar_project_link_id "
-      + "WHERE o.object_type = 'SONAR_ISSUE' AND v.payload_json LIKE '%\"resolution\":\"FIXED\"%' "
+      + "FROM sonar_issue_scan s JOIN source_object_version v ON v.id = s.version_id "
+      + "JOIN source_object o ON o.id = v.source_object_id JOIN sonar_project_link l ON l.id = o.sonar_project_link_id "
+      + "WHERE s.fixed = 1 "
       + "AND NOT EXISTS (SELECT 1 FROM technical_observation t WHERE t.object_version_id = v.id "
       + "AND t.extractor_version = '" + VERSION + "') ORDER BY v.id";
 
@@ -81,6 +86,7 @@ public class SonarEvidence {
         + "FROM sonar_coverage c WHERE NOT EXISTS (SELECT 1 FROM sonar_coverage x WHERE x.endpoint_id = c.endpoint_id "
         + "AND x.project_key = c.project_key AND x.evidence = 'DEVELOPER_COVERAGE')").param(NO_DEVELOPER_COVERAGE)
         .update();
+    scan();
     long config = config();
     Map<Project, Map<Long, String>> gaps = new LinkedHashMap<>(); // per project: unattributed issue -> reason
     int written = 0;
@@ -101,6 +107,14 @@ public class SonarEvidence {
     }
     gaps.forEach(this::limitation);
     return written;
+  }
+
+  private void scan() {
+    try {
+      jdbc.sql(SCAN).update();
+    } catch (DuplicateKeyException e) {
+      scan(); // a concurrent pass classified some revisions first: classify the rest
+    }
   }
 
   /** "" when observed, null when nothing is to be credited, otherwise why the fix is not attributable. */

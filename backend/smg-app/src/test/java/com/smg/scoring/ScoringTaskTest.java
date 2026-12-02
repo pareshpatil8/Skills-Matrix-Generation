@@ -3,6 +3,7 @@ package com.smg.scoring;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doThrow;
@@ -47,6 +48,14 @@ class ScoringTaskTest {
     db.close();
   }
 
+  static List<Integer> counts(ScoringTask.Scored scored) {
+    return List.of(scored.scoreIds().size(), scored.insufficient());
+  }
+
+  List<Long> scoreIds() {
+    return db.jdbc.sql("SELECT id FROM competency_score ORDER BY id").query(Long.class).list();
+  }
+
   List<String> scores() {
     return db.jdbc.sql("SELECT d.username || ' ' || c.code || ' ' || s.scope_key || ' ' || s.methodology_version_id "
         + "|| ' ' || COALESCE(TO_CHAR(s.proficiency), 'NULL') || ' ' || s.evidence_state FROM competency_score s "
@@ -73,7 +82,7 @@ class ScoringTaskTest {
     task.run(lease);
     assertThat(db.jdbc.sql("SELECT state || ' ' || result_json FROM analysis_task WHERE id = ?").param(lease.taskId())
         .query(String.class).single()).isEqualTo("SUCCEEDED {\"scores\":4,\"insufficient\":3}");
-    verify(publication).publish(7, m, T1);
+    verify(publication).publish(7, m, T1, scoreIds());
     assertThat(db.jdbc.sql("SELECT COUNT(*) FROM progress_event WHERE run_id = 7 AND state_json LIKE "
         + "'%SUCCEEDED%'").query(Long.class).single()).isOne();
     assertThat(scores()).containsExactly("ann C test-7 " + m + " 3.75 VERIFIED", "ann D test-7 " + m + " NULL INSUFFICIENT",
@@ -141,12 +150,36 @@ class ScoringTaskTest {
     evidence();
     Methodology method = Methodology.load(db.jdbc, m);
     long run = TestRuns.scoped(db.jdbc, 7);
-    assertThat(task.score(method, run, T1)).containsExactly(4, 3);
-    assertThat(task.score(method, run, T2)).containsExactly(4, 3);
+    assertThat(counts(task.score(method, run, T1))).containsExactly(4, 3);
+    assertThat(counts(task.score(method, run, T2))).containsExactly(4, 3);
     assertThat(db.count("observation_competency_map")).isEqualTo(3);
     assertThat(db.count("competency_contribution")).isEqualTo(5);
     assertThat(db.count("competency_score")).isEqualTo(8);
     assertThat(db.count("sufficiency_result")).isEqualTo(8);
+  }
+
+  /**
+   * T46 (R6 #9): a rescore of the scope with unchanged inputs keeps every pair's score (no score, sufficiency or ECI
+   * row); new evidence rescores only its pair.
+   */
+  @Test
+  void aRescoreWithoutChangesKeepsTheScoresAndOnlyAChangedPairGetsANewOne() {
+    long m = db.methodology();
+    evidence();
+    Methodology method = Methodology.load(db.jdbc, m);
+    long run = TestRuns.scoped(db.jdbc, 7);
+    List<Long> first = task.score(method, run, T1).scoreIds();
+    long breakdowns = db.count("eci_breakdown");
+    assertThat(task.score(method, run, T1.plusHours(1)).scoreIds()).isEqualTo(first); // same day: same recency
+    assertThat(db.count("competency_score")).isEqualTo(4);
+    assertThat(db.count("sufficiency_result")).isEqualTo(4);
+    assertThat(db.count("eci_breakdown")).isEqualTo(breakdowns);
+    db.observation(db.source(db.project1), "UNIT_TEST_ADDED", db.ann, 1, "VERIFIED");
+    List<Long> third = task.score(method, run, T1.plusHours(2)).scoreIds();
+    assertThat(db.count("competency_score")).isEqualTo(5);
+    assertThat(third).hasSize(4).containsAll(first.subList(1, 4)).doesNotContain(first.get(0));
+    assertThat(scores()).filteredOn(s -> s.startsWith("ann C")).containsExactly("ann C test-7 " + m + " 3.75 VERIFIED",
+        "ann C test-7 " + m + " 4.06 VERIFIED");
   }
 
   /**
@@ -159,7 +192,7 @@ class ScoringTaskTest {
     long m = db.methodology();
     Methodology method = Methodology.load(db.jdbc, m);
     db.observation(db.source(db.project1), "UNIT_TEST_ADDED", db.ann, 1, "VERIFIED");
-    assertThat(task.score(method, TestRuns.scoped(db.jdbc, 7), T1)).containsExactly(1, 1);
+    assertThat(counts(task.score(method, TestRuns.scoped(db.jdbc, 7), T1))).containsExactly(1, 1);
     long annC = db.jdbc.sql("SELECT id FROM competency_score").query(Long.class).single();
     for (long[] pair : new long[][] {{db.ann, db.competencyC}, {db.ann, db.competencyD}, {db.bob, db.competencyD}}) {
       db.jdbc.sql("INSERT INTO canonical_current_profile (config_id, developer_id, competency_id, score_id, run_id, "
@@ -170,8 +203,9 @@ class ScoringTaskTest {
     long orgWide = TestRuns.scoped(db.jdbc, 8);
     db.jdbc.sql("DELETE FROM run_scope_developer WHERE run_id = 8 AND developer_id = ?").param(db.bob).update();
     when(publication.orgWide(orgWide)).thenReturn(true);
-    assertThat(task.score(method, orgWide, T2)).containsExactly(2, 2);
-    assertThat(task.score(method, TestRuns.scoped(db.jdbc, 9), T2.plusDays(1))).containsExactly(1, 1);
+    assertThat(counts(task.score(method, orgWide, T2))).containsExactly(2, 2);
+    assertThat(counts(task.score(method, orgWide, T2.plusHours(1)))).containsExactly(2, 2); // retired pairs stay retired
+    assertThat(counts(task.score(method, TestRuns.scoped(db.jdbc, 9), T2.plusDays(1)))).containsExactly(1, 1);
     assertThat(scores()).containsExactly("ann C test-7 " + m + " NULL INSUFFICIENT",
         "ann C test-8 " + m + " NULL INSUFFICIENT", "ann D test-8 " + m + " NULL INSUFFICIENT",
         "ann C test-9 " + m + " NULL INSUFFICIENT");
@@ -192,7 +226,7 @@ class ScoringTaskTest {
     long s = db.source(db.project1);
     db.observation(s, "LIBRARY_IMPORT", db.ann, 1, "VERIFIED");
     db.observation(s, "SQL_STRING_CONCATENATION", db.ann, 1, "VERIFIED");
-    assertThat(task.score(Methodology.load(db.jdbc, m), TestRuns.scoped(db.jdbc, 7), T1)).containsExactly(0, 0);
+    assertThat(counts(task.score(Methodology.load(db.jdbc, m), TestRuns.scoped(db.jdbc, 7), T1))).containsExactly(0, 0);
     assertThat(db.count("observation_competency_map")).isZero();
     assertThat(db.count("competency_score")).isZero();
   }
@@ -272,14 +306,14 @@ class ScoringTaskTest {
     long run = TestRuns.scoped(db.jdbc, 7);
     String window = "UPDATE assessment_run SET window_from = ?, source_cutoff = ? WHERE id = 7";
     db.jdbc.sql(window).params(ScoringDb.EVENT_TIME.plusSeconds(1), ScoringDb.EVENT_TIME.plusDays(1)).update();
-    assertThat(task.score(Methodology.load(db.jdbc, m), run, T1)).containsExactly(0, 0);
+    assertThat(counts(task.score(Methodology.load(db.jdbc, m), run, T1))).containsExactly(0, 0);
     db.jdbc.sql(window).params(ScoringDb.EVENT_TIME.minusDays(1), ScoringDb.EVENT_TIME.minusSeconds(1)).update();
-    assertThat(task.score(Methodology.load(db.jdbc, m), run, T1)).containsExactly(0, 0);
+    assertThat(counts(task.score(Methodology.load(db.jdbc, m), run, T1))).containsExactly(0, 0);
     db.jdbc.sql(window).params(ScoringDb.EVENT_TIME, ScoringDb.EVENT_TIME.plusDays(1)).update(); // from inclusive
     db.jdbc.sql("DELETE FROM run_scope_developer WHERE run_id = 7 AND developer_id = ?").param(db.bob).update();
-    assertThat(task.score(Methodology.load(db.jdbc, m), run, T1)).containsExactly(2, 1);
+    assertThat(counts(task.score(Methodology.load(db.jdbc, m), run, T1))).containsExactly(2, 1);
     db.jdbc.sql(window).params(null, ScoringDb.EVENT_TIME).update(); // all history, cutoff inclusive
-    assertThat(task.score(Methodology.load(db.jdbc, m), run, T2)).containsExactly(2, 1);
+    assertThat(counts(task.score(Methodology.load(db.jdbc, m), run, T2))).containsExactly(2, 1);
   }
 
   /** AT-03 on an empty scope: contributors found by attribution are frozen into the run, then scored. */
@@ -291,7 +325,7 @@ class ScoringTaskTest {
     db.jdbc.sql("UPDATE assessment_run SET members_frozen_at = NULL WHERE id = 7").update();
     evidence(); // collection and attribution: ann and bob contribute
     TestRuns.freezer(db.jdbc, db.txm, CLOCK).freezeContributors(run);
-    assertThat(task.score(Methodology.load(db.jdbc, m), run, T1)).containsExactly(4, 3);
+    assertThat(counts(task.score(Methodology.load(db.jdbc, m), run, T1))).containsExactly(4, 3);
     assertThat(scores()).extracting(s -> s.split(" ")[0]).containsOnly("ann", "bob");
   }
 
@@ -357,7 +391,7 @@ class ScoringTaskTest {
     assertThat(db.jdbc.sql("SELECT state FROM analysis_task WHERE id = ?").param(score.taskId()).query(String.class)
         .single()).isEqualTo("SUCCEEDED");
     assertThat(db.count("competency_score")).isEqualTo(4);
-    verify(publication).publish(7, m, T1);
+    verify(publication).publish(7, m, T1, scoreIds());
   }
 
   /** Publication shares the SCORE transaction: if it fails, scores and the task completion roll back. */
@@ -366,7 +400,7 @@ class ScoringTaskTest {
     long m = db.methodology();
     evidence();
     task.submit(TestRuns.scoped(db.jdbc, 7), m, Set.of());
-    doThrow(new IllegalStateException("publish")).when(publication).publish(anyLong(), anyLong(), any());
+    doThrow(new IllegalStateException("publish")).when(publication).publish(anyLong(), anyLong(), any(), anyList());
     Lease lease = engine.claimNext("w", Duration.ofMinutes(5)).orElseThrow();
     assertThatThrownBy(() -> task.run(lease)).hasMessage("publish");
     assertThat(db.count("competency_score")).isZero();

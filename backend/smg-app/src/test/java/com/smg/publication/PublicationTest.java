@@ -99,6 +99,63 @@ class PublicationTest {
     assertThat(db.count("SELECT COUNT(*) FROM assessment_snapshot")).isEqualTo(3); // each finalized on its own
   }
 
+  /** T46: a pair the scorer kept (its score already canonical) is snapshotted again; its projection row is untouched. */
+  @Test
+  void aKeptScoreIsSnapshottedAgainWithoutMovingTheProjection() {
+    long first = db.run(ORG, "BASELINE", "k", "SUCCEEDED");
+    long kept = db.score(db.ann, db.competencyA, "k", db.pilot, T1, "VERIFIED");
+    db.publish(first, db.pilot, T1);
+    long delta = db.run(ORG, "SCHEDULED_DELTA", "k", "SUCCEEDED");
+    long moved = db.score(db.bob, db.competencyA, "k", db.pilot, T1, "VERIFIED");
+    db.tx.executeWithoutResult(t -> db.publication.publish(delta, db.pilot, T1.plusHours(1), List.of(kept, moved)));
+    assertThat(db.jdbc.sql("SELECT run_id FROM canonical_current_profile ORDER BY developer_id").query(Long.class)
+        .list()).containsExactly(first, delta);
+    assertThat(db.count("SELECT COUNT(*) FROM score_change_reason")).isZero();
+    assertThat(db.count("SELECT COUNT(*) FROM snapshot_result r JOIN assessment_snapshot s ON s.id = r.snapshot_id "
+        + "WHERE s.run_id = ?", delta)).isEqualTo(2);
+  }
+
+  /**
+   * T46 (R6 #9): publication is set-based. 50 developers x 20 competencies (1000 scores) cost a fixed number of
+   * statements per chunk of 500, both on a first publication (inserts) and on a full move (updates and reasons).
+   */
+  @Test
+  void publishingAThousandScoresTakesAFixedNumberOfStatements() {
+    List<Long> developers = new java.util.ArrayList<>(List.of(db.ann, db.bob));
+    for (int i = 0; i < 48; i++) {
+      developers.add(db.insert("INSERT INTO developer (endpoint_id, gitlab_user_id, username, display_name) "
+          + "SELECT endpoint_id, ?, ?, 'D' FROM developer WHERE id = ?", 100 + i, "d" + i, db.ann));
+    }
+    List<Long> competencies = new java.util.ArrayList<>(List.of(db.competencyA, db.competencyB));
+    for (int i = 0; i < 18; i++) {
+      competencies.add(db.insert("INSERT INTO competency (taxonomy_version_id, technology_id, code, name) "
+          + "SELECT taxonomy_version_id, technology_id, ?, 'C' FROM competency WHERE id = ?", "C" + i, db.competencyA));
+    }
+    long contribution = db.contribution(db.observation(T1, null), db.ann, db.competencyA, db.pilot);
+    long[] statements = new long[2];
+    for (int round = 0; round < 2; round++) {
+      long run = db.run(ORG, "BASELINE", "k", "SUCCEEDED");
+      OffsetDateTime asOf = T1.plusHours(round);
+      List<Long> scores = new java.util.ArrayList<>();
+      developers.forEach(d -> competencies.forEach(c -> scores.add(
+          db.scoreWith(d, c, "k", db.pilot, asOf, contribution))));
+      long[] counted = statements;
+      int r = round;
+      DataSource counting = proxy(DataSource.class, db.ds, (m, a, res) -> m.getName().equals("getConnection")
+          ? proxy(Connection.class, res, (cm, ca, cr) -> cr, (cm, ca) -> {
+            if (cm.getName().startsWith("prepare")) {
+              counted[r]++;
+            }
+          }) : res, (m, a) -> { });
+      Publication publication = new Publication(counting, Clock.fixed(NOW.toInstant(), ZoneOffset.UTC));
+      new TransactionTemplate(new DataSourceTransactionManager(counting))
+          .executeWithoutResult(t -> publication.publish(run, db.pilot, asOf, scores));
+      assertThat(db.count("SELECT COUNT(*) FROM canonical_current_profile WHERE run_id = ?", run)).isEqualTo(1000);
+    }
+    assertThat(db.count("SELECT COUNT(*) FROM score_change_reason")).isEqualTo(1000);
+    assertThat(statements).containsExactly(16, 22); // before T46: 3012 and 8012
+  }
+
   /** Invariant 10: a narrower scope, another window or a targeted run writes scoped results only. */
   @ParameterizedTest
   @CsvSource(delimiter = '|', value = {
@@ -172,7 +229,7 @@ class PublicationTest {
         }) : r, (m, a) -> { });
     Publication publication = new Publication(racing, Clock.fixed(NOW.toInstant(), ZoneOffset.UTC));
     new TransactionTemplate(new DataSourceTransactionManager(racing))
-        .executeWithoutResult(t -> publication.publish(run, db.pilot, T1));
+        .executeWithoutResult(t -> publication.publish(run, db.pilot, T1, List.of(newer)));
     assertThat(raced[0]).isTrue();
     assertThat(canonicalScores()).containsExactly(newer);
     assertThat(db.count("SELECT COUNT(*) FROM score_change_reason WHERE from_score_id = ? AND to_score_id = ?", older,
@@ -280,6 +337,6 @@ class PublicationTest {
   @Test
   void publicationNeedsTheCallersTransaction() {
     long run = db.run(ORG, "BASELINE", "k", "SUCCEEDED");
-    assertThatThrownBy(() -> db.publication.publish(run, db.pilot, T1)).isInstanceOf(IllegalStateException.class);
+    assertThatThrownBy(() -> db.publication.publish(run, db.pilot, T1, List.of())).isInstanceOf(IllegalStateException.class);
   }
 }

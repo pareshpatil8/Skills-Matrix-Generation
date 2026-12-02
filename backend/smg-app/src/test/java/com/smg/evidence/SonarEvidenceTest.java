@@ -182,6 +182,20 @@ class SonarEvidenceTest {
     assertThat(fixAttribution()).isEqualTo("AVAILABLE 0 -");
   }
 
+  /** T46: each issue revision is classified once; revisions a concurrent pass classified first leave the rest to this one. */
+  @Test
+  void aConcurrentClassificationLeavesTheRestToThisPass() {
+    sonar.mergeRequest(mr("merged", SHA, null, SHA), db.otherDeveloper);
+    sonar.analysis("A1", T, SHA);
+    sonar.revision(fixed("I1", "BUG", "x@x", T), T);
+    JdbcClient racing = spy(db.jdbc);
+    doThrow(new DuplicateKeyException("pk_sonar_issue_scan")).doCallRealMethod().when(racing)
+        .sql(startsWith("INSERT INTO sonar_issue_scan"));
+    assertThat(new SonarEvidence(racing, db.txm).observe()).isOne();
+    assertThat(evidence.observe()).isZero();
+    assertThat(db.count("sonar_issue_scan")).isOne();
+  }
+
   @Test
   void anOpenOrUnfixedIssueEarnsNoCredit() {
     sonar.mergeRequest(mr("merged", SHA, null, SHA), db.otherDeveloper);

@@ -18,10 +18,12 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.jdbc.support.KeyHolder;
@@ -70,6 +72,14 @@ public class ScoringTask implements TaskHandler {
       + "JOIN run_scope_developer rd ON rd.run_id = ? AND rd.developer_id = p.developer_id "
       + "JOIN competency c ON c.id = p.competency_id AND c.taxonomy_version_id = ? "
       + "JOIN technology t ON t.id = c.technology_id ORDER BY p.developer_id, p.competency_id";
+  // T46: the newest score of each pair in the scope (any methodology, so an older score never returns to the projection)
+  // with its ECI breakdown. A pair whose new result equals it keeps it: no copy, no snapshot churn, no change reason.
+  private static final String LATEST = "SELECT s.id, s.developer_id, s.competency_id, s.methodology_version_id, "
+      + "s.proficiency, s.eci, s.evidence_state, s.explanation_json, d.code, b.observed_value, b.cap_reason "
+      + "FROM competency_score s LEFT JOIN eci_breakdown b ON b.score_id = s.id "
+      + "LEFT JOIN eci_dimension d ON d.id = b.dimension_id WHERE s.scope_key = ? AND s.id = (SELECT MAX(x.id) "
+      + "FROM competency_score x WHERE x.developer_id = s.developer_id AND x.competency_id = s.competency_id "
+      + "AND x.scope_key = s.scope_key)";
   private static final Eci.Result NO_ECI = new Eci.Result(null, Map.of(), Map.of());
 
   private record Indicator(long id, long competencyId, String technology) {
@@ -80,6 +90,14 @@ public class ScoringTask implements TaskHandler {
 
   private record Row(long observationId, String claimType, String technology, long sourceId, long developerId,
       double confidence, boolean verified, OffsetDateTime time) {
+  }
+
+  /** A stored or new result as compared: methodology, values, explanation (contributions) and ECI breakdown. */
+  private record Stored(long id, String head, Map<String, String> breakdown) {
+  }
+
+  /** The run's scores (new or kept) and how many of them are INSUFFICIENT. */
+  record Scored(List<Long> scoreIds, int insufficient) {
   }
 
   private final JdbcClient jdbc;
@@ -127,14 +145,15 @@ public class ScoringTask implements TaskHandler {
     engine.beginValidation(lease);
     OffsetDateTime asOf = OffsetDateTime.now(clock).truncatedTo(ChronoUnit.MICROS); // as stored, for publication
     tx.executeWithoutResult(s -> {
-      int[] counts = score(m, run, asOf);
-      engine.complete(lease, "{\"scores\":" + counts[0] + ",\"insufficient\":" + counts[1] + "}");
-      publication.publish(run, m.id(), asOf); // after complete: the run state counts this task as SUCCEEDED
+      Scored scored = score(m, run, asOf);
+      engine.complete(lease, "{\"scores\":" + scored.scoreIds().size() + ",\"insufficient\":"
+          + scored.insufficient() + "}");
+      publication.publish(run, m.id(), asOf, scored.scoreIds()); // after complete: the run state counts it SUCCEEDED
     });
   }
 
-  /** Returns {scores written, of which INSUFFICIENT}. */
-  int[] score(Methodology m, long run, OffsetDateTime asOf) {
+  /** Writes a score for each pair whose result changed and returns every pair's score. */
+  Scored score(Methodology m, long run, OffsetDateTime asOf) {
     String scope = jdbc.sql("SELECT scope_key FROM assessment_run WHERE id = ?").param(run).query(String.class)
         .single();
     Map<String, Indicator> indicators = new LinkedHashMap<>();
@@ -192,11 +211,32 @@ public class ScoringTask implements TaskHandler {
         results.putIfAbsent(new Key(rs.getLong(1), rs.getLong(2)), Scorer.none(rs.getString(3), m.params()));
       });
     }
+    Map<Key, Stored> latest = new HashMap<>();
+    jdbc.sql(LATEST).param(scope).query(rs -> {
+      Key k = new Key(rs.getLong(2), rs.getLong(3));
+      if (!latest.containsKey(k)) {
+        latest.put(k, new Stored(rs.getLong(1), head(rs.getLong(4), rs.getBigDecimal(5), rs.getBigDecimal(6),
+            rs.getString(7), rs.getString(8)), new TreeMap<>()));
+      }
+      if (rs.getString(9) != null) {
+        latest.get(k).breakdown().put(rs.getString(9), plain(rs.getBigDecimal(10)) + "/" + rs.getString(11));
+      }
+    });
+    List<Long> ids = new ArrayList<>();
     int insufficient = 0;
     for (Map.Entry<Key, Result> e : results.entrySet()) {
       Key k = e.getKey();
       Result res = e.getValue();
       Eci.Result eci = ecis.getOrDefault(k, NO_ECI);
+      insufficient += res.met() ? 0 : 1;
+      Map<String, String> breakdown = new TreeMap<>();
+      eci.observed().forEach((d, v) -> breakdown.put(d.name(), plain(observed(v)) + "/" + eci.caps().get(d)));
+      Stored before = latest.get(k);
+      if (before != null && before.head().equals(head(m.id(), res.proficiency(), eci.eci(), res.state(),
+          res.scoreJson())) && before.breakdown().equals(breakdown)) {
+        ids.add(before.id());
+        continue;
+      }
       jdbc.sql("INSERT INTO sufficiency_result (scope_key, developer_id, competency_id, methodology_version_id, as_of, "
           + "met, explanation_json) VALUES (?, ?, ?, ?, ?, ?, ?)")
           .params(scope, k.developerId(), k.competencyId(), m.id(), asOfUtc, res.met() ? 1 : 0, res.sufficiencyJson())
@@ -207,12 +247,26 @@ public class ScoringTask implements TaskHandler {
           .params(k.developerId(), k.competencyId(), scope, m.id(), asOfUtc, res.proficiency(), eci.eci(), res.state(),
               res.scoreJson())
           .update(scoreId, "id");
+      long id = scoreId.getKey().longValue();
       eci.observed().forEach((d, v) -> jdbc.sql("INSERT INTO eci_breakdown (score_id, dimension_id, observed_value, "
-          + "cap_reason) VALUES (?, ?, ?, ?)").params(scoreId.getKey().longValue(), eciDimensions.get(d.name()),
-              BigDecimal.valueOf(v).setScale(4, RoundingMode.HALF_UP), eci.caps().get(d)).update());
-      insufficient += res.met() ? 0 : 1;
+          + "cap_reason) VALUES (?, ?, ?, ?)").params(id, eciDimensions.get(d.name()), observed(v), eci.caps().get(d))
+          .update());
+      ids.add(id);
     }
-    return new int[] {results.size(), insufficient};
+    return new Scored(ids, insufficient);
+  }
+
+  private static BigDecimal observed(double value) {
+    return BigDecimal.valueOf(value).setScale(4, RoundingMode.HALF_UP);
+  }
+
+  /** Numbers without scale noise (Oracle drops trailing zeros), so equal results compare equal. */
+  private static String head(long methodology, BigDecimal proficiency, BigDecimal eci, String state, String json) {
+    return methodology + "|" + plain(proficiency) + "|" + plain(eci) + "|" + state + "|" + json;
+  }
+
+  private static String plain(BigDecimal value) {
+    return value == null ? null : value.stripTrailingZeros().toPlainString();
   }
 
   /** Id of the row matching the unique key, inserted first when absent (idempotent re-map and re-score). */

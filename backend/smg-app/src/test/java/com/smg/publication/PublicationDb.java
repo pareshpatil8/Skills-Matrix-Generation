@@ -163,7 +163,14 @@ final class PublicationDb implements AutoCloseable {
   }
 
   void publish(long run, long methodology, OffsetDateTime asOf) {
-    tx.executeWithoutResult(s -> publication.publish(run, methodology, asOf));
+    tx.executeWithoutResult(s -> publication.publish(run, methodology, asOf, scores(run, methodology, asOf)));
+  }
+
+  /** The run's scores as the scorer hands them over: its scope's, under {@code methodology} at {@code asOf}. */
+  List<Long> scores(long run, long methodology, OffsetDateTime asOf) {
+    return jdbc.sql("SELECT s.id FROM competency_score s JOIN assessment_run r ON r.scope_key = s.scope_key "
+        + "WHERE r.id = ? AND s.methodology_version_id = ? AND s.as_of = ? ORDER BY s.id")
+        .params(run, methodology, LocalDateTime.ofInstant(asOf.toInstant(), ZoneOffset.UTC)).query(Long.class).list();
   }
 
   long count(String sql, Object... params) {
