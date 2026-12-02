@@ -121,8 +121,8 @@ it('routes login to the sign-in form and pages to the placeholder', async () => 
   const h = await RouterTestingHarness.create();
   await h.navigateByUrl('/login');
   expect(h.routeNativeElement?.querySelector('h1')?.textContent).toBe('Sign in');
-  await h.navigateByUrl('/ui-17');
-  expect(h.routeNativeElement?.querySelector('h1')?.textContent).toBe('Pilot validation workspace (UI-17)');
+  await h.navigateByUrl('/ui-15');
+  expect(h.routeNativeElement?.querySelector('h1')?.textContent).toBe('Reports and exports (UI-15)');
 });
 
 it('sends signed-out visitors to login with the return URL', async () => {

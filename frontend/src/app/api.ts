@@ -173,3 +173,7 @@ export const focusField = (e: Event, id: string) => {
   e.preventDefault();
   document.getElementById(id)!.focus();
 };
+// The server's RFC 9457 detail for a rejected change (its validation reason), else a generic message.
+export const problem = (e: unknown) =>
+  ((e as HttpErrorResponse).error as { detail?: string } | null)?.detail ??
+  'The server rejected the request. Check the values and your permissions, then try again.';

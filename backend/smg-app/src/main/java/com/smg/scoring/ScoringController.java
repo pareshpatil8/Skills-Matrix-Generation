@@ -2,6 +2,7 @@ package com.smg.scoring;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -17,11 +18,13 @@ import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
 
 /** Score explanations (PR-F024, PR-F026) and the methodology lifecycle (PR-F041). */
 @RestController
@@ -35,6 +38,21 @@ class ScoringController {
   }
 
   record Rejection(@NotBlank @Size(max = 1000) String rationale) {
+  }
+
+  /** UI-13: a new DRAFT copied from {@code sourceId}. */
+  record Draft(@Positive long sourceId, @NotBlank @Size(max = 100) String name) {
+  }
+
+  record Version(long id, String name, String status, long taxonomyVersionId, String mappingRuleVersion,
+      OffsetDateTime activatedAt) {
+  }
+
+  record Decision(String decision, String approver, OffsetDateTime decidedAt, String rationale,
+      String sampleReviewRef) {
+  }
+
+  record Detail(Version version, JsonNode params, List<Decision> decisions) {
   }
 
   record Method(long id, String name, String status, boolean experimental) {
@@ -90,6 +108,43 @@ class ScoringController {
     return new Explanation(s.id(), s.developerId(), s.competency(), s.scopeKey(), s.asOf().atOffset(ZoneOffset.UTC), s.evidenceState(),
         s.proficiency(), breakdown.path("reason").asString(null), breakdown, s.eci(), eci,
         new Method(s.methodologyId(), s.methodologyName(), s.methodologyStatus(), params.experimental()), evidence);
+  }
+
+  /** Names and states only, so pilot reviewers (UI-17) can pick a version too. */
+  @GetMapping("/methodologies")
+  @PreAuthorize("hasAnyAuthority('MANAGE_METHODOLOGY', 'APPROVE_METHODOLOGY', 'VIEW_ASSESSMENTS')")
+  List<Version> methodologies() {
+    return jdbc.sql(VERSIONS + "ORDER BY id DESC").query(Version.class).list();
+  }
+
+  private static final String VERSIONS = "SELECT id, name, status, taxonomy_version_id, mapping_rule_version, "
+      + "activated_at FROM methodology_version ";
+
+  @GetMapping("/methodologies/{id}")
+  @PreAuthorize("hasAnyAuthority('MANAGE_METHODOLOGY', 'APPROVE_METHODOLOGY')")
+  Detail methodology(@PathVariable("id") long id) {
+    Version v = jdbc.sql(VERSIONS + "WHERE id = ?").param(id).query(Version.class).optional()
+        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown methodology version"));
+    String params = jdbc.sql("SELECT params_json FROM methodology_version WHERE id = ?").param(id)
+        .query(String.class).single();
+    List<Decision> decisions = jdbc.sql("SELECT a.decision, u.username AS approver, a.decided_at, a.rationale, "
+        + "a.sample_review_ref FROM method_approval a JOIN app_user u ON u.id = a.approver "
+        + "WHERE a.methodology_version_id = ? ORDER BY a.id").param(id).query(Decision.class).list();
+    return new Detail(v, Scorer.JSON.readTree(params), decisions);
+  }
+
+  @PostMapping("/methodologies")
+  @PreAuthorize("hasAuthority('MANAGE_METHODOLOGY')")
+  ResponseEntity<Map<String, Long>> draft(@Valid @RequestBody Draft body, Authentication auth) {
+    return ResponseEntity.status(HttpStatus.CREATED)
+        .body(Map.of("id", methodologies.draft(body.sourceId(), body.name(), auth.getName())));
+  }
+
+  @PutMapping("/methodologies/{id}/params")
+  @PreAuthorize("hasAuthority('MANAGE_METHODOLOGY')")
+  ResponseEntity<Void> edit(@PathVariable("id") long id, @RequestBody ObjectNode params, Authentication auth) {
+    methodologies.edit(id, params.toString(), auth.getName());
+    return ResponseEntity.noContent().build();
   }
 
   @PostMapping("/methodologies/{id}/submit")

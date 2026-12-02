@@ -4,6 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { Loader } from './api';
+import { problem } from './api';
 import { routes } from './app.routes';
 import { SessionService } from './session';
 
@@ -112,4 +113,14 @@ describe('Loader.run failures', () => {
     expect(nav).toHaveBeenCalledExactlyOnceWith('/access-denied');
     expect(ld.error()).toBe('');
   });
+});
+
+it('problem shows the server detail, else a generic message', () => {
+  expect(
+    problem(new HttpErrorResponse({ status: 400, error: { detail: 'invalid ECI policy' } })),
+  ).toBe('invalid ECI policy');
+  const generic =
+    'The server rejected the request. Check the values and your permissions, then try again.';
+  expect(problem(new HttpErrorResponse({ status: 500, error: null }))).toBe(generic);
+  expect(problem(new HttpErrorResponse({ status: 500, error: {} }))).toBe(generic);
 });

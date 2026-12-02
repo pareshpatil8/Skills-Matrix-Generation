@@ -1,0 +1,133 @@
+package com.smg.ai;
+
+import static com.smg.audit.AuditService.Category.CONFIG;
+import static com.smg.audit.AuditService.Outcome.SUCCESS;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.smg.ai.AiAdminController.Config;
+import com.smg.ai.AiAdminController.Effective;
+import com.smg.ai.AiAdminController.Model;
+import com.smg.ai.FallbackProperties.Authority;
+import com.smg.audit.AuditService;
+import com.smg.orchestration.WorkerProperties;
+import java.time.Duration;
+import java.util.List;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.authentication.TestingAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.web.server.ResponseStatusException;
+
+/** UI-14: effective settings, insert-only audited versions, the adapter's own transport rules, no secret values. */
+class AiAdminControllerTest {
+  static final Model PRIMARY = new Model("https://qwen.internal/v1", "qwen-2.5", 2048, 10, 120, 2);
+  static final Model LOCAL = new Model("http://127.0.0.1:8080", "small", 256, 5, 300, 1);
+
+  final AiDb db = new AiDb();
+  final AuditService audit = mock(AuditService.class);
+  @SuppressWarnings("unchecked")
+  final ObjectProvider<QwenProperties> qwen = mock(ObjectProvider.class);
+  @SuppressWarnings("unchecked")
+  final ObjectProvider<FallbackProperties> fallback = mock(ObjectProvider.class);
+  final WorkerProperties workers = new WorkerProperties(3, Duration.ofMinutes(2), Duration.ofSeconds(2),
+      Duration.ofSeconds(30), 0.8, 0.9);
+  final Authentication auth = new TestingAuthenticationToken("admin", "x");
+  final long admin;
+
+  AiAdminControllerTest() {
+    db.jdbc.sql("INSERT INTO app_user (username, display_name, password_hash) VALUES ('admin', 'A', 'x')").update();
+    admin = db.jdbc.sql("SELECT id FROM app_user WHERE username = 'admin'").query(Long.class).single();
+    db.jdbc.sql("INSERT INTO credential_alias (alias, secret_ciphertext, key_id, created_by) "
+        + "VALUES ('qwen-key', X'00', 'k1', ?)").param(admin).update();
+  }
+
+  @AfterEach
+  void close() {
+    db.close();
+  }
+
+  AiAdminController controller(boolean plaintextAllowed) {
+    return new AiAdminController(db.jdbc, db.tx, audit, qwen, fallback, workers, plaintextAllowed);
+  }
+
+  static void assertReason(Runnable call, String reason) {
+    assertThatThrownBy(call::run).isInstanceOfSatisfying(ResponseStatusException.class, e -> {
+      assertThat(e.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+      assertThat(e.getReason()).isEqualTo(reason);
+    });
+  }
+
+  @Test
+  void withoutAdaptersTheOverviewShowsResourcesAndNoVersions() {
+    AiAdminController.Overview o = controller(false).overview();
+    assertThat(o).isEqualTo(new AiAdminController.Overview(false, null, null, null, null, 2,
+        new AiAdminController.Workers(3, 0.8, 0.9), List.of()));
+  }
+
+  @Test
+  void theOverviewShowsTheEffectiveAdaptersWithoutSecrets() {
+    when(qwen.getIfAvailable()).thenReturn(new QwenProperties("https://qwen.internal/", "qwen-2.5", false,
+        Duration.ofSeconds(10), Duration.ofMinutes(2), 2048, 3, Duration.ofSeconds(1), Duration.ofSeconds(30), 5,
+        Duration.ofSeconds(30), Duration.ofMinutes(1), Duration.ofMinutes(2), null,
+        new QwenProperties.Store(java.nio.file.Path.of("ks.p12"), "store-pw", "PKCS12")));
+    when(fallback.getIfAvailable()).thenReturn(new FallbackProperties("http://localhost:8080", "small",
+        Authority.SEMANTIC_QUALIFIED, Duration.ofSeconds(5), Duration.ofMinutes(5), 256, 4, Duration.ofMinutes(1),
+        Duration.ofMinutes(1)));
+    AiAdminController.Overview o = controller(true).overview();
+    assertThat(o.plaintextHttpAllowed()).isTrue();
+    assertThat(o.primary()).isEqualTo(new Effective("https://qwen.internal", "HTTPS", "qwen-2.5", 2048, 10, 120));
+    assertThat(o.fallback()).isEqualTo(new Effective("http://localhost:8080", "HTTP (plaintext)", "small", 256, 5,
+        300));
+    assertThat(o.fallbackAuthority()).isEqualTo("SEMANTIC_QUALIFIED");
+    assertThat(o.fallbackMaxConcurrency()).isEqualTo(4);
+    assertThat(o.toString()).doesNotContain("store-pw");
+  }
+
+  @Test
+  void aNewVersionIsInsertOnlyAuditedAndDefaultsToTriageOnly() {
+    AiAdminController c = controller(false);
+    assertThat(c.create(new Config(PRIMARY, null, null, null), auth).getStatusCode()).isEqualTo(HttpStatus.CREATED);
+    long second = c.create(new Config(PRIMARY, LOCAL, Authority.SEMANTIC_QUALIFIED, "qwen-key"), auth).getBody()
+        .get("id");
+    c.create(new Config(PRIMARY, null, null, " "), auth);
+    List<AiAdminController.Version> versions = c.overview().versions();
+    assertThat(versions).hasSize(3);
+    assertThat(versions.get(2).config()).isEqualTo(new Config(PRIMARY, null, Authority.TRIAGE_ONLY, null));
+    assertThat(versions.get(1).id()).isEqualTo(second);
+    assertThat(versions.get(1).config())
+        .isEqualTo(new Config(PRIMARY, LOCAL, Authority.SEMANTIC_QUALIFIED, "qwen-key"));
+    assertThat(versions.get(1).createdBy()).isEqualTo("admin");
+    assertThat(versions.get(1).createdAt()).isNotNull();
+    assertThat(versions.get(0).config().credentialAlias()).isNull();
+    verify(audit).record(CONFIG, "AI_CONFIG_VERSION_CREATED", SUCCESS, "admin", "AI_CONFIG", String.valueOf(second),
+        "qwen-2.5 at https://qwen.internal/v1, fallback authority SEMANTIC_QUALIFIED");
+    verify(audit, times(3)).record(any(), any(), any(), any(), any(), any(), any());
+  }
+
+  @Test
+  void versionsFollowTheAdaptersTransportAndLimitRules() {
+    Model http = new Model("http://qwen.internal", "qwen", 1, 1, 1, 1);
+    assertReason(() -> controller(false).create(new Config(http, null, null, null), auth),
+        QwenProperties.PLAINTEXT_REFUSED);
+    assertThat(controller(true).create(new Config(http, null, null, null), auth).getStatusCode())
+        .isEqualTo(HttpStatus.CREATED);
+    Model remoteHttp = new Model("http://fallback.internal", "small", 1, 1, 1, 1);
+    assertReason(() -> controller(true).create(new Config(PRIMARY, remoteHttp, null, null), auth),
+        FallbackProperties.PLAINTEXT_REFUSED);
+    assertReason(() -> controller(false).create(new Config(new Model("ftp://q", "m", 1, 1, 1, 1), null, null, null),
+        auth), "smg.ai.qwen.base-url must be http(s)://host[:port][/path] without credentials");
+    assertReason(() -> controller(false).create(new Config(new Model("https://q", "m", 1, 1, 1, 3), null, null,
+        null), auth), "Primary concurrency is limited to the 2 API slots");
+    assertReason(() -> controller(false).create(new Config(PRIMARY, null, null, "missing"), auth),
+        "Unknown credential alias");
+    assertThat(db.jdbc.sql("SELECT COUNT(*) FROM ai_config_version").query(Long.class).single()).isOne();
+  }
+}

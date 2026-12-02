@@ -612,6 +612,36 @@
         }
       }
     },
+    "/api/v1/methodologies/{id}/params" : {
+      "put" : {
+        "tags" : [ "scoring-controller" ],
+        "operationId" : "edit",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "type" : "object"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK"
+          }
+        }
+      }
+    },
     "/api/v1/jobs/runs/{runId}/priority" : {
       "put" : {
         "tags" : [ "job-controller" ],
@@ -1404,6 +1434,78 @@
         }
       }
     },
+    "/api/v1/pilot/reviews" : {
+      "post" : {
+        "tags" : [ "pilot-controller" ],
+        "operationId" : "review",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/Review"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/methodologies" : {
+      "get" : {
+        "tags" : [ "scoring-controller" ],
+        "operationId" : "methodologies",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/Version"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post" : {
+        "tags" : [ "scoring-controller" ],
+        "operationId" : "draft",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/Draft"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "object",
+                  "additionalProperties" : {
+                    "type" : "integer",
+                    "format" : "int64"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/methodologies/{id}/submit" : {
       "post" : {
         "tags" : [ "scoring-controller" ],
@@ -2042,6 +2144,38 @@
         }
       }
     },
+    "/api/v1/ai/config-versions" : {
+      "post" : {
+        "tags" : [ "ai-admin-controller" ],
+        "operationId" : "create_4",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/Config"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "object",
+                  "additionalProperties" : {
+                    "type" : "integer",
+                    "format" : "int64"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/teams/{id}/heatmap" : {
       "get" : {
         "tags" : [ "intelligence-controller" ],
@@ -2660,6 +2794,82 @@
         }
       }
     },
+    "/api/v1/pilot/results" : {
+      "get" : {
+        "tags" : [ "pilot-controller" ],
+        "operationId" : "results",
+        "parameters" : [ {
+          "name" : "methodologyId",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }, {
+          "name" : "page",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 0,
+            "maximum" : 1000000,
+            "minimum" : 0
+          }
+        }, {
+          "name" : "size",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 20,
+            "maximum" : 100,
+            "minimum" : 1
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Page"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/pilot/distribution" : {
+      "get" : {
+        "tags" : [ "pilot-controller" ],
+        "operationId" : "distribution",
+        "parameters" : [ {
+          "name" : "methodologyId",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Distribution"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/ops/orchestration" : {
       "get" : {
         "tags" : [ "ops-controller" ],
@@ -2671,6 +2881,33 @@
               "*/*" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/State"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/methodologies/{id}" : {
+      "get" : {
+        "tags" : [ "scoring-controller" ],
+        "operationId" : "methodology",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Detail"
                 }
               }
             }
@@ -3155,6 +3392,24 @@
               "*/*" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/Run"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ai/config" : {
+      "get" : {
+        "tags" : [ "ai-admin-controller" ],
+        "operationId" : "overview",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Overview"
                 }
               }
             }
@@ -3700,6 +3955,47 @@
           }
         }
       },
+      "Review" : {
+        "type" : "object",
+        "properties" : {
+          "scoreId" : {
+            "type" : "integer",
+            "format" : "int64",
+            "exclusiveMinimum" : 0
+          },
+          "outcome" : {
+            "type" : "string",
+            "enum" : [ "AGREE", "DISAGREE" ]
+          },
+          "correctionNote" : {
+            "type" : "string",
+            "maxLength" : 1000,
+            "minLength" : 0
+          },
+          "deviation" : {
+            "type" : "string",
+            "maxLength" : 1000,
+            "minLength" : 0
+          }
+        },
+        "required" : [ "outcome" ]
+      },
+      "Draft" : {
+        "type" : "object",
+        "properties" : {
+          "sourceId" : {
+            "type" : "integer",
+            "format" : "int64",
+            "exclusiveMinimum" : 0
+          },
+          "name" : {
+            "type" : "string",
+            "maxLength" : 100,
+            "minLength" : 0
+          }
+        },
+        "required" : [ "name" ]
+      },
       "Rejection" : {
         "type" : "object",
         "properties" : {
@@ -3948,6 +4244,67 @@
           }
         }
       },
+      "Config" : {
+        "type" : "object",
+        "properties" : {
+          "primary" : {
+            "$ref" : "#/components/schemas/Model"
+          },
+          "fallback" : {
+            "$ref" : "#/components/schemas/Model"
+          },
+          "fallbackAuthority" : {
+            "type" : "string",
+            "enum" : [ "TRIAGE_ONLY", "SEMANTIC_QUALIFIED" ]
+          },
+          "credentialAlias" : {
+            "type" : "string",
+            "maxLength" : 100,
+            "minLength" : 0
+          }
+        },
+        "required" : [ "primary" ]
+      },
+      "Model" : {
+        "type" : "object",
+        "properties" : {
+          "baseUrl" : {
+            "type" : "string",
+            "maxLength" : 190,
+            "minLength" : 0
+          },
+          "model" : {
+            "type" : "string",
+            "maxLength" : 128,
+            "minLength" : 0
+          },
+          "maxOutputTokens" : {
+            "type" : "integer",
+            "format" : "int32",
+            "maximum" : 1000000,
+            "minimum" : 1
+          },
+          "connectTimeoutSeconds" : {
+            "type" : "integer",
+            "format" : "int32",
+            "maximum" : 3600,
+            "minimum" : 1
+          },
+          "requestTimeoutSeconds" : {
+            "type" : "integer",
+            "format" : "int32",
+            "maximum" : 3600,
+            "minimum" : 1
+          },
+          "maxConcurrency" : {
+            "type" : "integer",
+            "format" : "int32",
+            "maximum" : 999,
+            "minimum" : 1
+          }
+        },
+        "required" : [ "baseUrl", "model" ]
+      },
       "UserView" : {
         "type" : "object",
         "properties" : {
@@ -4149,35 +4506,6 @@
             "type" : "array",
             "items" : {
               "$ref" : "#/components/schemas/Cell"
-            }
-          }
-        }
-      },
-      "Model" : {
-        "type" : "object",
-        "properties" : {
-          "technologies" : {
-            "type" : "array",
-            "items" : {
-              "$ref" : "#/components/schemas/Tech"
-            }
-          },
-          "competencies" : {
-            "type" : "array",
-            "items" : {
-              "$ref" : "#/components/schemas/Comp"
-            }
-          },
-          "indicators" : {
-            "type" : "array",
-            "items" : {
-              "$ref" : "#/components/schemas/Ind"
-            }
-          },
-          "roleTargets" : {
-            "type" : "array",
-            "items" : {
-              "$ref" : "#/components/schemas/Target"
             }
           }
         }
@@ -4611,6 +4939,95 @@
           }
         }
       },
+      "Page" : {
+        "type" : "object",
+        "properties" : {
+          "methodologyId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Result"
+            }
+          },
+          "total" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "page" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "size" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "Cohort" : {
+        "type" : "object",
+        "properties" : {
+          "count" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "proficiency" : {
+            "type" : "array",
+            "items" : {
+              "type" : "integer",
+              "format" : "int32"
+            }
+          },
+          "eci" : {
+            "type" : "array",
+            "items" : {
+              "type" : "integer",
+              "format" : "int32"
+            }
+          }
+        }
+      },
+      "Distribution" : {
+        "type" : "object",
+        "properties" : {
+          "methodologyId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "confident" : {
+            "$ref" : "#/components/schemas/Cohort"
+          },
+          "lowConfidence" : {
+            "$ref" : "#/components/schemas/Cohort"
+          },
+          "noScore" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "type" : "integer",
+              "format" : "int64"
+            }
+          }
+        }
+      },
+      "Detail" : {
+        "type" : "object",
+        "properties" : {
+          "version" : {
+            "$ref" : "#/components/schemas/Version"
+          },
+          "params" : {
+            "$ref" : "#/components/schemas/JsonNode"
+          },
+          "decisions" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Decision"
+            }
+          }
+        }
+      },
       "Developer" : {
         "type" : "object",
         "properties" : {
@@ -4686,44 +5103,6 @@
           "unverifiedAliases" : {
             "type" : "integer",
             "format" : "int64"
-          }
-        }
-      },
-      "Page" : {
-        "type" : "object",
-        "properties" : {
-          "events" : {
-            "type" : "array",
-            "items" : {
-              "$ref" : "#/components/schemas/ProgressEvent"
-            }
-          },
-          "next" : {
-            "type" : "integer",
-            "format" : "int64"
-          }
-        }
-      },
-      "ProgressEvent" : {
-        "type" : "object",
-        "properties" : {
-          "id" : {
-            "type" : "integer",
-            "format" : "int64"
-          },
-          "runId" : {
-            "type" : "integer",
-            "format" : "int64"
-          },
-          "type" : {
-            "type" : "string"
-          },
-          "state" : {
-            "type" : "string"
-          },
-          "createdAt" : {
-            "type" : "string",
-            "format" : "date-time"
           }
         }
       },
@@ -5244,6 +5623,83 @@
               "type" : "integer",
               "format" : "int64"
             }
+          }
+        }
+      },
+      "Effective" : {
+        "type" : "object",
+        "properties" : {
+          "baseUrl" : {
+            "type" : "string"
+          },
+          "transport" : {
+            "type" : "string"
+          },
+          "model" : {
+            "type" : "string"
+          },
+          "maxOutputTokens" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "connectTimeoutSeconds" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "requestTimeoutSeconds" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "Overview" : {
+        "type" : "object",
+        "properties" : {
+          "plaintextHttpAllowed" : {
+            "type" : "boolean"
+          },
+          "primary" : {
+            "$ref" : "#/components/schemas/Effective"
+          },
+          "fallback" : {
+            "$ref" : "#/components/schemas/Effective"
+          },
+          "fallbackAuthority" : {
+            "type" : "string"
+          },
+          "fallbackMaxConcurrency" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "apiSlots" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "workers" : {
+            "$ref" : "#/components/schemas/Workers"
+          },
+          "versions" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Version"
+            }
+          }
+        }
+      },
+      "Workers" : {
+        "type" : "object",
+        "properties" : {
+          "workers" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "cpuMax" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "heapMax" : {
+            "type" : "number",
+            "format" : "double"
           }
         }
       }

@@ -60,6 +60,40 @@ class MethodologyServiceTest {
   }
 
   @Test
+  void aDraftCopiesItsSourceAndIsAudited() {
+    long source = db.methodology();
+    db.jdbc.sql("UPDATE methodology_version SET status = 'RETIRED' WHERE id = ?").param(source).update();
+    long copy = service.draft(source, "m2", "author");
+    assertThat(copy).isNotEqualTo(source);
+    assertThat(db.jdbc.sql("SELECT name || '|' || status || '|' || taxonomy_version_id || '|' || mapping_rule_version "
+        + "|| '|' || params_json FROM methodology_version WHERE id = ?").param(copy).query(String.class).single())
+        .isEqualTo("m2|DRAFT|" + db.taxonomy + "|map-1|" + MethodologyTest.BASE);
+    verify(audit).record(CONFIG, "METHODOLOGY_DRAFTED", SUCCESS, "author", "METHODOLOGY", String.valueOf(copy),
+        "m2 from " + source);
+    assertStatus(() -> service.draft(source, "m2", "author"), HttpStatus.CONFLICT);
+    assertStatus(() -> service.draft(999_999, "m3", "author"), HttpStatus.NOT_FOUND);
+    assertThat(db.count("methodology_version")).isEqualTo(3); // V18 seed, source, copy
+  }
+
+  @Test
+  void onlyADraftsParamsCanBeEditedAndOnlyWithValidParams() {
+    long m = db.methodology();
+    String edited = MethodologyTest.BASE.replace("\"decay\":0.5", "\"decay\":0.25");
+    service.edit(m, edited, "author");
+    assertThat(db.jdbc.sql("SELECT params_json FROM methodology_version WHERE id = ?").param(m).query(String.class)
+        .single()).isEqualTo(edited);
+    verify(audit).record(CONFIG, "METHODOLOGY_EDITED", SUCCESS, "author", "METHODOLOGY", String.valueOf(m), "m1");
+    assertReason(() -> service.edit(m, "{}", "author"), "Methodology params are invalid");
+    assertReason(() -> service.edit(m, MethodologyTest.BASE.replace("\"decay\":0.5", "\"decay\":1"), "author"),
+        "invalid methodology params");
+    service.submit(m, "author");
+    assertStatus(() -> service.edit(m, edited, "author"), HttpStatus.CONFLICT);
+    assertStatus(() -> service.edit(999_999, edited, "author"), HttpStatus.NOT_FOUND);
+    assertThat(db.jdbc.sql("SELECT params_json FROM methodology_version WHERE id = ?").param(m).query(String.class)
+        .single()).isEqualTo(edited);
+  }
+
+  @Test
   void submitMovesADraftToPendingAndRecordsTheSubmitter() {
     long m = db.methodology();
     service.submit(m, "author");

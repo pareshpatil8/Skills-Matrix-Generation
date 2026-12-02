@@ -211,7 +211,16 @@ class MigrationTest {
           + "activated_at) SELECT 'm1', id, 'r', '{}', 'ACTIVE', 1, CURRENT_TIMESTAMP FROM taxonomy_version "
           + "UNION ALL SELECT 'm2', id, 'r', '{}', 'ACTIVE', 1, CURRENT_TIMESTAMP FROM taxonomy_version",
       "INSERT INTO methodology_version (name, taxonomy_version_id, mapping_rule_version, params_json, status) "
-          + "SELECT 'Pilot methodology (EXPERIMENTAL)', id, 'r', '{}', 'DRAFT' FROM taxonomy_version"
+          + "SELECT 'Pilot methodology (EXPERIMENTAL)', id, 'r', '{}', 'DRAFT' FROM taxonomy_version",
+      // T44: three primary slots, a half-set fallback, an unknown authority
+      "INSERT INTO ai_config_version (primary_base_url, primary_model, primary_max_output, primary_connect_s, "
+          + "primary_request_s, primary_concurrency, created_by) VALUES ('https://q', 'm', 1, 1, 1, 3, 900001)",
+      "INSERT INTO ai_config_version (primary_base_url, primary_model, primary_max_output, primary_connect_s, "
+          + "primary_request_s, primary_concurrency, fallback_base_url, created_by) "
+          + "VALUES ('https://q', 'm', 1, 1, 1, 1, 'http://localhost', 900001)",
+      "INSERT INTO ai_config_version (primary_base_url, primary_model, primary_max_output, primary_connect_s, "
+          + "primary_request_s, primary_concurrency, fallback_authority, created_by) "
+          + "VALUES ('https://q', 'm', 1, 1, 1, 1, 'ANYTHING', 900001)"
   })
   void constraintsRejectInvalidRows(String sql) throws SQLException {
     try (Connection c = connect(); Statement s = c.createStatement()) {

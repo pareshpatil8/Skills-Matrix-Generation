@@ -11,6 +11,7 @@ import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Set;
 import java.util.function.ToIntBiFunction;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
@@ -76,14 +77,53 @@ class MethodologyService {
     try {
       m = Methodology.load(jdbc, id);
     } catch (JacksonException e) {
-      return List.of(e.getCause() instanceof IllegalArgumentException bad ? bad.getMessage()
-          : "Methodology params are invalid");
+      return List.of(reason(e));
     }
     Set<String> known = Set.copyOf(jdbc.sql("SELECT c.code || '/' || i.code FROM competency_indicator i "
         + "JOIN competency c ON c.id = i.competency_id WHERE c.taxonomy_version_id = ?").param(m.taxonomyVersionId())
         .query(String.class).list());
     return m.params().mapping().stream().flatMap(r -> r.indicators().stream()).filter(c -> !known.contains(c))
         .distinct().map(c -> "Unknown indicator " + c).toList();
+  }
+
+  private static String reason(JacksonException e) {
+    return e.getCause() instanceof IllegalArgumentException bad ? bad.getMessage() : "Methodology params are invalid";
+  }
+
+  /** UI-13: a new DRAFT copying the taxonomy, mapping-rule version and params of {@code sourceId}; returns its id. */
+  long draft(long sourceId, String name, String actor) {
+    return tx.execute(s -> {
+      try {
+        if (jdbc.sql("INSERT INTO methodology_version (name, taxonomy_version_id, mapping_rule_version, params_json, "
+            + "status) SELECT ?, taxonomy_version_id, mapping_rule_version, params_json, 'DRAFT' "
+            + "FROM methodology_version WHERE id = ?").params(name, sourceId).update() == 0) {
+          throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown methodology version");
+        }
+      } catch (DuplicateKeyException e) {
+        throw new ResponseStatusException(HttpStatus.CONFLICT, "A methodology with this name already exists");
+      }
+      long id = jdbc.sql("SELECT id FROM methodology_version WHERE name = ?").param(name).query(Long.class).single();
+      audit.record(CONFIG, "METHODOLOGY_DRAFTED", SUCCESS, actor, "METHODOLOGY", String.valueOf(id),
+          name + " from " + sourceId);
+      return id;
+    });
+  }
+
+  /** UI-13: replaces a DRAFT's params after strict validation (400 with the reason); other states are immutable. */
+  void edit(long id, String paramsJson, String actor) {
+    tx.executeWithoutResult(s -> {
+      Version v = lock(id);
+      if (!v.status().equals("DRAFT")) {
+        throw new ResponseStatusException(HttpStatus.CONFLICT, "Only a DRAFT methodology can be edited");
+      }
+      try {
+        Methodology.Params.parse(paramsJson);
+      } catch (JacksonException e) {
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, reason(e));
+      }
+      jdbc.sql("UPDATE methodology_version SET params_json = ? WHERE id = ?").params(paramsJson, id).update();
+      audit.record(CONFIG, "METHODOLOGY_EDITED", SUCCESS, actor, "METHODOLOGY", String.valueOf(id), v.name());
+    });
   }
 
   /**

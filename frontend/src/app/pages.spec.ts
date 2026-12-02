@@ -36,7 +36,7 @@ it('maps every page to a seeded permission code', () => {
     ['CONTROL_JOBS'],
     ['MANAGE_SOURCES', 'VIEW_ASSESSMENTS'],
     ['MANAGE_TAXONOMY'],
-    ['MANAGE_METHODOLOGY'],
+    ['MANAGE_METHODOLOGY', 'APPROVE_METHODOLOGY'],
     ['MANAGE_AI_CONFIG'],
     ['EXPORT_REPORTS'],
     ['MANAGE_USERS', 'VIEW_AUDIT'],
