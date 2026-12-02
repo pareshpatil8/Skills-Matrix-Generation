@@ -28,3 +28,8 @@
 - 2026-12-01 | R3/R4 | PASS_WITH_FIXES (Sev2 1+3) → fixes merged; DONE with T22 at gate PASS 8027928 (2073). Three gate reruns: Code.scan equivalent mutants, PIT line coverage of private ctors (helpers now interfaces), timing-dependent TaskWorkers test (made deterministic).
 - 2026-12-01 | T22 | DONE | ECI, explanations, methodology submit/approve/reject, atomic re-score.
 - 2026-12-01 | T40 | TESTING | recheck handler; triage only during primary outage (no extra Qwen calls). T23 claimed (agent-c, critical path).
+- 2026-12-01 | T23, T40, R5 | DONE | gate PASS 49e3305 (T40 94c940f). Run completion signals; outage triage.
+- 2026-12-01 | T24 | DONE | gate PASS f4bb491. Publication, canonical projection, immutable snapshots, M1 thin slice.
+- 2026-12-01 | T29, R2-fix | DONE | gate PASS f7ca143. Packaging (container, kustomize and PowerShell to be validated in the user's env); Sonar discovery, webhook limiter, V25.
+- 2026-12-02 | T25, T42 | DONE | gate PASS b7e81ee. Change reasons, comparison markers, human ratings (V26); MR payload slim + cap. The container restart killed the first gate; recovered with no loss.
+- 2026-12-02 | T26, T41 | IN_PROGRESS | claimed at 17d7944 (agent-a: dashboards UI-02..06, critical path; agent-b: Sonar observations into scoring).
