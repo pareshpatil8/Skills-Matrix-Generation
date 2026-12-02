@@ -35,3 +35,4 @@
 - 2026-12-02 | T26, T41 | IN_PROGRESS | claimed at 17d7944 (agent-a: dashboards UI-02..06, critical path; agent-b: Sonar observations into scoring).
 - 2026-12-02: Combined gate T41+T27+T43+T44 GATE PASS d681e5b → all four DONE. Next: T28 (critical), T45, R6.
 - 2026-12-02 | R6 | PASS_WITH_FIXES | 4 Sev2 (stale canonical, squash credit, sonar limits not disclosed, progression scopes). R6-fix launched; #9 perf → T46.
+- 2026-12-02 | T45 | TESTING | merged (04ded73), 293/293 PIT com.smg.ai. Follow-ups → T47 (multi-instance refresh, alias rotation, UI-14 applied version).

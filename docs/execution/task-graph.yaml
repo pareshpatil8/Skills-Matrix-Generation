@@ -544,7 +544,7 @@ tasks:
   - id: R8
     parent: P8
     title: Final whole-product review
-    depends_on: [T29, T30, T42, T46]
+    depends_on: [T29, T30, T42, T46, T47]
     effort: 1
     status: BLOCKED
     external: false
@@ -741,19 +741,32 @@ tasks:
     title: Apply active ai_config_version to AI adapters at runtime (UI-14 follow-up)
     depends_on: [T44]
     effort: 3
-    status: RUNNING
+    status: TESTING
     external: false
     owner: agent-b
     branch: null
     base_commit: e400d18700397928c2c1480a96c78885a240e421
     head_commit: null
-    lease_expires_at: '2026-12-02T10:43:14Z'
+    lease_expires_at: '2026-12-02T11:04:55Z'
     retry_count: 0
   - id: T46
     parent: P8
     title: 'Write-path cost: set-based publication inserts, skip unchanged pairs in delta rescoring (R6 #9)'
     depends_on: [T41]
     effort: 3
+    status: BLOCKED
+    external: false
+    owner: null
+    branch: null
+    base_commit: null
+    head_commit: null
+    lease_expires_at: null
+    retry_count: 0
+  - id: T47
+    parent: P8
+    title: Multi-instance AI config refresh and alias-secret rotation; UI-14 shows applied version (T45 follow-up)
+    depends_on: [T45]
+    effort: 2
     status: BLOCKED
     external: false
     owner: null
