@@ -1,0 +1,3834 @@
+diff --git a/api/openapi.json b/api/openapi.json
+index 587c32c..dfade9a 100644
+--- a/api/openapi.json
++++ b/api/openapi.json
+@@ -612,6 +612,36 @@
+         }
+       }
+     },
++    "/api/v1/methodologies/{id}/params" : {
++      "put" : {
++        "tags" : [ "scoring-controller" ],
++        "operationId" : "edit",
++        "parameters" : [ {
++          "name" : "id",
++          "in" : "path",
++          "required" : true,
++          "schema" : {
++            "type" : "integer",
++            "format" : "int64"
++          }
++        } ],
++        "requestBody" : {
++          "content" : {
++            "application/json" : {
++              "schema" : {
++                "type" : "object"
++              }
++            }
++          },
++          "required" : true
++        },
++        "responses" : {
++          "200" : {
++            "description" : "OK"
++          }
++        }
++      }
++    },
+     "/api/v1/jobs/runs/{runId}/priority" : {
+       "put" : {
+         "tags" : [ "job-controller" ],
+@@ -1404,6 +1434,78 @@
+         }
+       }
+     },
++    "/api/v1/pilot/reviews" : {
++      "post" : {
++        "tags" : [ "pilot-controller" ],
++        "operationId" : "review",
++        "requestBody" : {
++          "content" : {
++            "application/json" : {
++              "schema" : {
++                "$ref" : "#/components/schemas/Review"
++              }
++            }
++          },
++          "required" : true
++        },
++        "responses" : {
++          "200" : {
++            "description" : "OK"
++          }
++        }
++      }
++    },
++    "/api/v1/methodologies" : {
++      "get" : {
++        "tags" : [ "scoring-controller" ],
++        "operationId" : "methodologies",
++        "responses" : {
++          "200" : {
++            "description" : "OK",
++            "content" : {
++              "*/*" : {
++                "schema" : {
++                  "type" : "array",
++                  "items" : {
++                    "$ref" : "#/components/schemas/Version"
++                  }
++                }
++              }
++            }
++          }
++        }
++      },
++      "post" : {
++        "tags" : [ "scoring-controller" ],
++        "operationId" : "draft",
++        "requestBody" : {
++          "content" : {
++            "application/json" : {
++              "schema" : {
++                "$ref" : "#/components/schemas/Draft"
++              }
++            }
++          },
++          "required" : true
++        },
++        "responses" : {
++          "200" : {
++            "description" : "OK",
++            "content" : {
++              "*/*" : {
++                "schema" : {
++                  "type" : "object",
++                  "additionalProperties" : {
++                    "type" : "integer",
++                    "format" : "int64"
++                  }
++                }
++              }
++            }
++          }
++        }
++      }
++    },
+     "/api/v1/methodologies/{id}/submit" : {
+       "post" : {
+         "tags" : [ "scoring-controller" ],
+@@ -1992,6 +2094,38 @@
+         }
+       }
+     },
++    "/api/v1/ai/config-versions" : {
++      "post" : {
++        "tags" : [ "ai-admin-controller" ],
++        "operationId" : "create_4",
++        "requestBody" : {
++          "content" : {
++            "application/json" : {
++              "schema" : {
++                "$ref" : "#/components/schemas/Config"
++              }
++            }
++          },
++          "required" : true
++        },
++        "responses" : {
++          "200" : {
++            "description" : "OK",
++            "content" : {
++              "*/*" : {
++                "schema" : {
++                  "type" : "object",
++                  "additionalProperties" : {
++                    "type" : "integer",
++                    "format" : "int64"
++                  }
++                }
++              }
++            }
++          }
++        }
++      }
++    },
+     "/api/v1/taxonomy/versions" : {
+       "get" : {
+         "tags" : [ "taxonomy-controller" ],
+@@ -2436,6 +2570,82 @@
+         }
+       }
+     },
++    "/api/v1/pilot/results" : {
++      "get" : {
++        "tags" : [ "pilot-controller" ],
++        "operationId" : "results",
++        "parameters" : [ {
++          "name" : "methodologyId",
++          "in" : "query",
++          "required" : false,
++          "schema" : {
++            "type" : "integer",
++            "format" : "int64"
++          }
++        }, {
++          "name" : "page",
++          "in" : "query",
++          "required" : false,
++          "schema" : {
++            "type" : "integer",
++            "format" : "int32",
++            "default" : 0,
++            "maximum" : 1000000,
++            "minimum" : 0
++          }
++        }, {
++          "name" : "size",
++          "in" : "query",
++          "required" : false,
++          "schema" : {
++            "type" : "integer",
++            "format" : "int32",
++            "default" : 20,
++            "maximum" : 100,
++            "minimum" : 1
++          }
++        } ],
++        "responses" : {
++          "200" : {
++            "description" : "OK",
++            "content" : {
++              "*/*" : {
++                "schema" : {
++                  "$ref" : "#/components/schemas/Page"
++                }
++              }
++            }
++          }
++        }
++      }
++    },
++    "/api/v1/pilot/distribution" : {
++      "get" : {
++        "tags" : [ "pilot-controller" ],
++        "operationId" : "distribution",
++        "parameters" : [ {
++          "name" : "methodologyId",
++          "in" : "query",
++          "required" : false,
++          "schema" : {
++            "type" : "integer",
++            "format" : "int64"
++          }
++        } ],
++        "responses" : {
++          "200" : {
++            "description" : "OK",
++            "content" : {
++              "*/*" : {
++                "schema" : {
++                  "$ref" : "#/components/schemas/Distribution"
++                }
++              }
++            }
++          }
++        }
++      }
++    },
+     "/api/v1/ops/orchestration" : {
+       "get" : {
+         "tags" : [ "ops-controller" ],
+@@ -2454,6 +2664,33 @@
+         }
+       }
+     },
++    "/api/v1/methodologies/{id}" : {
++      "get" : {
++        "tags" : [ "scoring-controller" ],
++        "operationId" : "methodology",
++        "parameters" : [ {
++          "name" : "id",
++          "in" : "path",
++          "required" : true,
++          "schema" : {
++            "type" : "integer",
++            "format" : "int64"
++          }
++        } ],
++        "responses" : {
++          "200" : {
++            "description" : "OK",
++            "content" : {
++              "*/*" : {
++                "schema" : {
++                  "$ref" : "#/components/schemas/Detail"
++                }
++              }
++            }
++          }
++        }
++      }
++    },
+     "/api/v1/identity/developers" : {
+       "get" : {
+         "tags" : [ "identity-controller" ],
+@@ -2917,6 +3154,24 @@
+         }
+       }
+     },
++    "/api/v1/ai/config" : {
++      "get" : {
++        "tags" : [ "ai-admin-controller" ],
++        "operationId" : "overview",
++        "responses" : {
++          "200" : {
++            "description" : "OK",
++            "content" : {
++              "*/*" : {
++                "schema" : {
++                  "$ref" : "#/components/schemas/Overview"
++                }
++              }
++            }
++          }
++        }
++      }
++    },
+     "/api/v1/taxonomy/versions/{id}/role-targets/{role}/{competency}" : {
+       "delete" : {
+         "tags" : [ "taxonomy-controller" ],
+@@ -3455,6 +3710,47 @@
+           }
+         }
+       },
++      "Review" : {
++        "type" : "object",
++        "properties" : {
++          "scoreId" : {
++            "type" : "integer",
++            "format" : "int64",
++            "exclusiveMinimum" : 0
++          },
++          "outcome" : {
++            "type" : "string",
++            "enum" : [ "AGREE", "DISAGREE" ]
++          },
++          "correctionNote" : {
++            "type" : "string",
++            "maxLength" : 1000,
++            "minLength" : 0
++          },
++          "deviation" : {
++            "type" : "string",
++            "maxLength" : 1000,
++            "minLength" : 0
++          }
++        },
++        "required" : [ "outcome" ]
++      },
++      "Draft" : {
++        "type" : "object",
++        "properties" : {
++          "sourceId" : {
++            "type" : "integer",
++            "format" : "int64",
++            "exclusiveMinimum" : 0
++          },
++          "name" : {
++            "type" : "string",
++            "maxLength" : 100,
++            "minLength" : 0
++          }
++        },
++        "required" : [ "name" ]
++      },
+       "Rejection" : {
+         "type" : "object",
+         "properties" : {
+@@ -3683,6 +3979,67 @@
+           }
+         }
+       },
++      "Config" : {
++        "type" : "object",
++        "properties" : {
++          "primary" : {
++            "$ref" : "#/components/schemas/Model"
++          },
++          "fallback" : {
++            "$ref" : "#/components/schemas/Model"
++          },
++          "fallbackAuthority" : {
++            "type" : "string",
++            "enum" : [ "TRIAGE_ONLY", "SEMANTIC_QUALIFIED" ]
++          },
++          "credentialAlias" : {
++            "type" : "string",
++            "maxLength" : 100,
++            "minLength" : 0
++          }
++        },
++        "required" : [ "primary" ]
++      },
++      "Model" : {
++        "type" : "object",
++        "properties" : {
++          "baseUrl" : {
++            "type" : "string",
++            "maxLength" : 190,
++            "minLength" : 0
++          },
++          "model" : {
++            "type" : "string",
++            "maxLength" : 128,
++            "minLength" : 0
++          },
++          "maxOutputTokens" : {
++            "type" : "integer",
++            "format" : "int32",
++            "maximum" : 1000000,
++            "minimum" : 1
++          },
++          "connectTimeoutSeconds" : {
++            "type" : "integer",
++            "format" : "int32",
++            "maximum" : 3600,
++            "minimum" : 1
++          },
++          "requestTimeoutSeconds" : {
++            "type" : "integer",
++            "format" : "int32",
++            "maximum" : 3600,
++            "minimum" : 1
++          },
++          "maxConcurrency" : {
++            "type" : "integer",
++            "format" : "int32",
++            "maximum" : 999,
++            "minimum" : 1
++          }
++        },
++        "required" : [ "baseUrl", "model" ]
++      },
+       "UserView" : {
+         "type" : "object",
+         "properties" : {
+@@ -3743,35 +4100,6 @@
+           }
+         }
+       },
+-      "Model" : {
+-        "type" : "object",
+-        "properties" : {
+-          "technologies" : {
+-            "type" : "array",
+-            "items" : {
+-              "$ref" : "#/components/schemas/Tech"
+-            }
+-          },
+-          "competencies" : {
+-            "type" : "array",
+-            "items" : {
+-              "$ref" : "#/components/schemas/Comp"
+-            }
+-          },
+-          "indicators" : {
+-            "type" : "array",
+-            "items" : {
+-              "$ref" : "#/components/schemas/Ind"
+-            }
+-          },
+-          "roleTargets" : {
+-            "type" : "array",
+-            "items" : {
+-              "$ref" : "#/components/schemas/Target"
+-            }
+-          }
+-        }
+-      },
+       "Tree" : {
+         "type" : "object",
+         "properties" : {
+@@ -4068,6 +4396,95 @@
+           }
+         }
+       },
++      "Page" : {
++        "type" : "object",
++        "properties" : {
++          "methodologyId" : {
++            "type" : "integer",
++            "format" : "int64"
++          },
++          "items" : {
++            "type" : "array",
++            "items" : {
++              "$ref" : "#/components/schemas/Result"
++            }
++          },
++          "total" : {
++            "type" : "integer",
++            "format" : "int64"
++          },
++          "page" : {
++            "type" : "integer",
++            "format" : "int32"
++          },
++          "size" : {
++            "type" : "integer",
++            "format" : "int32"
++          }
++        }
++      },
++      "Cohort" : {
++        "type" : "object",
++        "properties" : {
++          "count" : {
++            "type" : "integer",
++            "format" : "int32"
++          },
++          "proficiency" : {
++            "type" : "array",
++            "items" : {
++              "type" : "integer",
++              "format" : "int32"
++            }
++          },
++          "eci" : {
++            "type" : "array",
++            "items" : {
++              "type" : "integer",
++              "format" : "int32"
++            }
++          }
++        }
++      },
++      "Distribution" : {
++        "type" : "object",
++        "properties" : {
++          "methodologyId" : {
++            "type" : "integer",
++            "format" : "int64"
++          },
++          "confident" : {
++            "$ref" : "#/components/schemas/Cohort"
++          },
++          "lowConfidence" : {
++            "$ref" : "#/components/schemas/Cohort"
++          },
++          "noScore" : {
++            "type" : "object",
++            "additionalProperties" : {
++              "type" : "integer",
++              "format" : "int64"
++            }
++          }
++        }
++      },
++      "Detail" : {
++        "type" : "object",
++        "properties" : {
++          "version" : {
++            "$ref" : "#/components/schemas/Version"
++          },
++          "params" : {
++            "$ref" : "#/components/schemas/JsonNode"
++          },
++          "decisions" : {
++            "type" : "array",
++            "items" : {
++              "$ref" : "#/components/schemas/Decision"
++            }
++          }
++        }
++      },
+       "Developer" : {
+         "type" : "object",
+         "properties" : {
+@@ -4146,44 +4563,6 @@
+           }
+         }
+       },
+-      "Page" : {
+-        "type" : "object",
+-        "properties" : {
+-          "events" : {
+-            "type" : "array",
+-            "items" : {
+-              "$ref" : "#/components/schemas/ProgressEvent"
+-            }
+-          },
+-          "next" : {
+-            "type" : "integer",
+-            "format" : "int64"
+-          }
+-        }
+-      },
+-      "ProgressEvent" : {
+-        "type" : "object",
+-        "properties" : {
+-          "id" : {
+-            "type" : "integer",
+-            "format" : "int64"
+-          },
+-          "runId" : {
+-            "type" : "integer",
+-            "format" : "int64"
+-          },
+-          "type" : {
+-            "type" : "string"
+-          },
+-          "state" : {
+-            "type" : "string"
+-          },
+-          "createdAt" : {
+-            "type" : "string",
+-            "format" : "date-time"
+-          }
+-        }
+-      },
+       "SseEmitter" : {
+         "type" : "object",
+         "properties" : {
+@@ -4668,6 +5047,83 @@
+             }
+           }
+         }
++      },
++      "Effective" : {
++        "type" : "object",
++        "properties" : {
++          "baseUrl" : {
++            "type" : "string"
++          },
++          "transport" : {
++            "type" : "string"
++          },
++          "model" : {
++            "type" : "string"
++          },
++          "maxOutputTokens" : {
++            "type" : "integer",
++            "format" : "int32"
++          },
++          "connectTimeoutSeconds" : {
++            "type" : "integer",
++            "format" : "int64"
++          },
++          "requestTimeoutSeconds" : {
++            "type" : "integer",
++            "format" : "int64"
++          }
++        }
++      },
++      "Overview" : {
++        "type" : "object",
++        "properties" : {
++          "plaintextHttpAllowed" : {
++            "type" : "boolean"
++          },
++          "primary" : {
++            "$ref" : "#/components/schemas/Effective"
++          },
++          "fallback" : {
++            "$ref" : "#/components/schemas/Effective"
++          },
++          "fallbackAuthority" : {
++            "type" : "string"
++          },
++          "fallbackMaxConcurrency" : {
++            "type" : "integer",
++            "format" : "int32"
++          },
++          "apiSlots" : {
++            "type" : "integer",
++            "format" : "int32"
++          },
++          "workers" : {
++            "$ref" : "#/components/schemas/Workers"
++          },
++          "versions" : {
++            "type" : "array",
++            "items" : {
++              "$ref" : "#/components/schemas/Version"
++            }
++          }
++        }
++      },
++      "Workers" : {
++        "type" : "object",
++        "properties" : {
++          "workers" : {
++            "type" : "integer",
++            "format" : "int32"
++          },
++          "cpuMax" : {
++            "type" : "number",
++            "format" : "double"
++          },
++          "heapMax" : {
++            "type" : "number",
++            "format" : "double"
++          }
++        }
+       }
+     },
+     "securitySchemes" : {
+diff --git a/backend/smg-app/src/main/java/com/smg/ai/AiAdminController.java b/backend/smg-app/src/main/java/com/smg/ai/AiAdminController.java
+new file mode 100644
+index 0000000..a7beb7b
+--- /dev/null
++++ b/backend/smg-app/src/main/java/com/smg/ai/AiAdminController.java
+@@ -0,0 +1,192 @@
++package com.smg.ai;
++
++import static com.smg.audit.AuditService.Category.CONFIG;
++import static com.smg.audit.AuditService.Outcome.SUCCESS;
++
++import com.smg.ai.FallbackProperties.Authority;
++import com.smg.audit.AuditService;
++import com.smg.orchestration.WorkerProperties;
++import jakarta.validation.Valid;
++import jakarta.validation.constraints.Max;
++import jakarta.validation.constraints.Min;
++import jakarta.validation.constraints.NotBlank;
++import jakarta.validation.constraints.NotNull;
++import jakarta.validation.constraints.Size;
++import java.sql.ResultSet;
++import java.sql.SQLException;
++import java.time.Duration;
++import java.time.OffsetDateTime;
++import java.util.ArrayList;
++import java.util.Arrays;
++import java.util.List;
++import java.util.Map;
++import java.util.Optional;
++import org.springframework.beans.factory.ObjectProvider;
++import org.springframework.beans.factory.annotation.Value;
++import org.springframework.http.HttpStatus;
++import org.springframework.http.ResponseEntity;
++import org.springframework.jdbc.core.simple.JdbcClient;
++import org.springframework.jdbc.support.GeneratedKeyHolder;
++import org.springframework.security.access.prepost.PreAuthorize;
++import org.springframework.security.core.Authentication;
++import org.springframework.transaction.PlatformTransactionManager;
++import org.springframework.transaction.support.TransactionTemplate;
++import org.springframework.web.bind.annotation.GetMapping;
++import org.springframework.web.bind.annotation.PostMapping;
++import org.springframework.web.bind.annotation.RequestBody;
++import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.RestController;
++import org.springframework.web.server.ResponseStatusException;
++
++/**
++ * UI-14 AI/resource administration (DRD §7.2, CR-02, D-06). Shows the effective adapter settings and records new,
++ * insert-only configuration versions, each audited. A version is validated by the same rules the adapter applies at
++ * startup (plain http:// for the primary only with smg.ai.qwen.allow-plaintext-http=true; for the fallback only on
++ * loopback). No secret value is accepted or returned: the API key is referenced by its credential alias.
++ * shortcut: the running adapter binds its settings at startup, so a saved version applies when the deployment is
++ * updated; hot-applying versions needs adapter rewiring.
++ */
++@RestController
++@RequestMapping("/api/v1/ai")
++class AiAdminController {
++  record Model(@NotBlank @Size(max = 190) String baseUrl, @NotBlank @Size(max = 128) String model,
++      @Min(1) @Max(1_000_000) int maxOutputTokens, @Min(1) @Max(3600) int connectTimeoutSeconds,
++      @Min(1) @Max(3600) int requestTimeoutSeconds, @Min(1) @Max(999) int maxConcurrency) {
++  }
++
++  /** The fallback is optional; its authority defaults to TRIAGE_ONLY (CR-02). */
++  record Config(@Valid @NotNull Model primary, @Valid Model fallback, Authority fallbackAuthority,
++      @Size(max = 100) String credentialAlias) {
++    Config {
++      fallbackAuthority = fallbackAuthority == null ? Authority.TRIAGE_ONLY : fallbackAuthority;
++    }
++  }
++
++  record Version(long id, Config config, String createdBy, OffsetDateTime createdAt) {
++  }
++
++  record Effective(String baseUrl, String transport, String model, int maxOutputTokens, long connectTimeoutSeconds,
++      long requestTimeoutSeconds) {
++  }
++
++  record Workers(int workers, double cpuMax, double heapMax) {
++  }
++
++  /** primary/fallback are null when that adapter is not configured. */
++  record Overview(boolean plaintextHttpAllowed, Effective primary, Effective fallback, String fallbackAuthority,
++      Integer fallbackMaxConcurrency, int apiSlots, Workers workers, List<Version> versions) {
++  }
++
++  private final JdbcClient jdbc;
++  private final TransactionTemplate tx;
++  private final AuditService audit;
++  private final ObjectProvider<QwenProperties> qwen;
++  private final ObjectProvider<FallbackProperties> fallback;
++  private final WorkerProperties workers;
++  private final boolean plaintextAllowed;
++
++  AiAdminController(JdbcClient jdbc, PlatformTransactionManager txManager, AuditService audit,
++      ObjectProvider<QwenProperties> qwen, ObjectProvider<FallbackProperties> fallback, WorkerProperties workers,
++      @Value("${smg.ai.qwen.allow-plaintext-http:false}") boolean plaintextAllowed) {
++    this.jdbc = jdbc;
++    this.tx = new TransactionTemplate(txManager);
++    this.audit = audit;
++    this.qwen = qwen;
++    this.fallback = fallback;
++    this.workers = workers;
++    this.plaintextAllowed = plaintextAllowed;
++  }
++
++  static String transport(String baseUrl) {
++    return baseUrl.startsWith("http:") ? "HTTP (plaintext)" : "HTTPS";
++  }
++
++  static Effective effective(QwenProperties p) {
++    return new Effective(p.baseUrl(), transport(p.baseUrl()), p.model(), p.maxOutputTokens(),
++        p.connectTimeout().toSeconds(), p.requestTimeout().toSeconds());
++  }
++
++  static Effective effective(FallbackProperties p) {
++    return new Effective(p.baseUrl(), transport(p.baseUrl()), p.model(), p.maxOutputTokens(),
++        p.connectTimeout().toSeconds(), p.requestTimeout().toSeconds());
++  }
++
++  @GetMapping("/config")
++  @PreAuthorize("hasAuthority('MANAGE_AI_CONFIG')")
++  Overview overview() {
++    Optional<FallbackProperties> f = Optional.ofNullable(fallback.getIfAvailable());
++    return new Overview(plaintextAllowed, Optional.ofNullable(qwen.getIfAvailable()).map(AiAdminController::effective)
++        .orElse(null), f.map(AiAdminController::effective).orElse(null),
++        f.map(p -> p.authority().name()).orElse(null), f.map(FallbackProperties::maxConcurrency).orElse(null),
++        jdbc.sql("SELECT COUNT(*) FROM api_slot_lease").query(Integer.class).single(),
++        new Workers(workers.workers(), workers.cpuMax(), workers.heapMax()),
++        jdbc.sql("SELECT v.*, a.alias, u.username FROM ai_config_version v JOIN app_user u ON u.id = v.created_by "
++            + "LEFT JOIN credential_alias a ON a.id = v.credential_alias_id ORDER BY v.id DESC")
++            .query((rs, n) -> new Version(rs.getLong("id"), new Config(model(rs, "primary"),
++                rs.getString("fallback_base_url") == null ? null : model(rs, "fallback"),
++                Authority.valueOf(rs.getString("fallback_authority")), rs.getString("alias")),
++                rs.getString("username"), rs.getObject("created_at", OffsetDateTime.class)))
++            .list());
++  }
++
++  private static Model model(ResultSet rs, String prefix) throws SQLException {
++    return new Model(rs.getString(prefix + "_base_url"), rs.getString(prefix + "_model"),
++        rs.getInt(prefix + "_max_output"), rs.getInt(prefix + "_connect_s"), rs.getInt(prefix + "_request_s"),
++        rs.getInt(prefix + "_concurrency"));
++  }
++
++  @PostMapping("/config-versions")
++  @PreAuthorize("hasAuthority('MANAGE_AI_CONFIG')")
++  ResponseEntity<Map<String, Long>> create(@Valid @RequestBody Config body, Authentication auth) {
++    validate(body);
++    long id = tx.execute(s -> {
++      Long alias = body.credentialAlias() == null || body.credentialAlias().isBlank() ? null
++          : jdbc.sql("SELECT id FROM credential_alias WHERE alias = ?").param(body.credentialAlias())
++              .query(Long.class).optional()
++              .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown credential alias"));
++      List<Object> params = new ArrayList<>(columns(body.primary()));
++      params.add(alias);
++      params.addAll(columns(body.fallback()));
++      params.add(body.fallbackAuthority().name());
++      params.add(jdbc.sql("SELECT id FROM app_user WHERE username = ?").param(auth.getName()).query(Long.class)
++          .single());
++      GeneratedKeyHolder key = new GeneratedKeyHolder();
++      jdbc.sql("INSERT INTO ai_config_version (primary_base_url, primary_model, primary_max_output, primary_connect_s, "
++          + "primary_request_s, primary_concurrency, credential_alias_id, fallback_base_url, fallback_model, "
++          + "fallback_max_output, fallback_connect_s, fallback_request_s, fallback_concurrency, fallback_authority, "
++          + "created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").params(params).update(key, "id");
++      long created = key.getKey().longValue();
++      audit.record(CONFIG, "AI_CONFIG_VERSION_CREATED", SUCCESS, auth.getName(), "AI_CONFIG",
++          String.valueOf(created), body.primary().model() + " at " + body.primary().baseUrl() + ", fallback authority "
++              + body.fallbackAuthority());
++      return created;
++    });
++    return ResponseEntity.status(HttpStatus.CREATED).body(Map.of("id", id));
++  }
++
++  private static List<Object> columns(Model m) {
++    return m == null ? Arrays.asList(new Object[6]) : List.of(m.baseUrl(), m.model(), m.maxOutputTokens(),
++        m.connectTimeoutSeconds(), m.requestTimeoutSeconds(), m.maxConcurrency());
++  }
++
++  /** The adapter's own startup rules, so a saved version is one the adapter would accept (400 with the reason). */
++  private void validate(Config c) {
++    Model p = c.primary();
++    if (p.maxConcurrency() > 2) {
++      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Primary concurrency is limited to the 2 API slots");
++    }
++    try {
++      new QwenProperties(p.baseUrl(), p.model(), plaintextAllowed, Duration.ofSeconds(p.connectTimeoutSeconds()),
++          Duration.ofSeconds(p.requestTimeoutSeconds()), p.maxOutputTokens(), 3, Duration.ofSeconds(1),
++          Duration.ofSeconds(30), 5, Duration.ofSeconds(30), Duration.ofMinutes(1), Duration.ofMinutes(2), null, null);
++      Model f = c.fallback();
++      if (f != null) {
++        new FallbackProperties(f.baseUrl(), f.model(), c.fallbackAuthority(), Duration.ofSeconds(f.connectTimeoutSeconds()),
++            Duration.ofSeconds(f.requestTimeoutSeconds()), f.maxOutputTokens(), f.maxConcurrency(),
++            Duration.ofMinutes(1), Duration.ofMinutes(1));
++      }
++    } catch (IllegalArgumentException | IllegalStateException e) {
++      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
++    }
++  }
++}
+diff --git a/backend/smg-app/src/main/java/com/smg/scoring/MethodologyService.java b/backend/smg-app/src/main/java/com/smg/scoring/MethodologyService.java
+index 26a7f0e..de1d350 100644
+--- a/backend/smg-app/src/main/java/com/smg/scoring/MethodologyService.java
++++ b/backend/smg-app/src/main/java/com/smg/scoring/MethodologyService.java
+@@ -11,6 +11,7 @@ import java.time.OffsetDateTime;
+ import java.util.List;
+ import java.util.Set;
+ import java.util.function.ToIntBiFunction;
++import org.springframework.dao.DuplicateKeyException;
+ import org.springframework.http.HttpStatus;
+ import org.springframework.jdbc.core.simple.JdbcClient;
+ import org.springframework.stereotype.Service;
+@@ -76,8 +77,7 @@ class MethodologyService {
+     try {
+       m = Methodology.load(jdbc, id);
+     } catch (JacksonException e) {
+-      return List.of(e.getCause() instanceof IllegalArgumentException bad ? bad.getMessage()
+-          : "Methodology params are invalid");
++      return List.of(reason(e));
+     }
+     Set<String> known = Set.copyOf(jdbc.sql("SELECT c.code || '/' || i.code FROM competency_indicator i "
+         + "JOIN competency c ON c.id = i.competency_id WHERE c.taxonomy_version_id = ?").param(m.taxonomyVersionId())
+@@ -86,6 +86,46 @@ class MethodologyService {
+         .distinct().map(c -> "Unknown indicator " + c).toList();
+   }
+ 
++  private static String reason(JacksonException e) {
++    return e.getCause() instanceof IllegalArgumentException bad ? bad.getMessage() : "Methodology params are invalid";
++  }
++
++  /** UI-13: a new DRAFT copying the taxonomy, mapping-rule version and params of {@code sourceId}; returns its id. */
++  long draft(long sourceId, String name, String actor) {
++    return tx.execute(s -> {
++      try {
++        if (jdbc.sql("INSERT INTO methodology_version (name, taxonomy_version_id, mapping_rule_version, params_json, "
++            + "status) SELECT ?, taxonomy_version_id, mapping_rule_version, params_json, 'DRAFT' "
++            + "FROM methodology_version WHERE id = ?").params(name, sourceId).update() == 0) {
++          throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown methodology version");
++        }
++      } catch (DuplicateKeyException e) {
++        throw new ResponseStatusException(HttpStatus.CONFLICT, "A methodology with this name already exists");
++      }
++      long id = jdbc.sql("SELECT id FROM methodology_version WHERE name = ?").param(name).query(Long.class).single();
++      audit.record(CONFIG, "METHODOLOGY_DRAFTED", SUCCESS, actor, "METHODOLOGY", String.valueOf(id),
++          name + " from " + sourceId);
++      return id;
++    });
++  }
++
++  /** UI-13: replaces a DRAFT's params after strict validation (400 with the reason); other states are immutable. */
++  void edit(long id, String paramsJson, String actor) {
++    tx.executeWithoutResult(s -> {
++      Version v = lock(id);
++      if (!v.status().equals("DRAFT")) {
++        throw new ResponseStatusException(HttpStatus.CONFLICT, "Only a DRAFT methodology can be edited");
++      }
++      try {
++        Methodology.Params.parse(paramsJson);
++      } catch (JacksonException e) {
++        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, reason(e));
++      }
++      jdbc.sql("UPDATE methodology_version SET params_json = ? WHERE id = ?").params(paramsJson, id).update();
++      audit.record(CONFIG, "METHODOLOGY_EDITED", SUCCESS, actor, "METHODOLOGY", String.valueOf(id), v.name());
++    });
++  }
++
+   /**
+    * Approves on recorded sampled-validation evidence (PR-F041) and activates; returns the number of re-scoring tasks
+    * enqueued in the same transaction.
+diff --git a/backend/smg-app/src/main/java/com/smg/scoring/PilotController.java b/backend/smg-app/src/main/java/com/smg/scoring/PilotController.java
+new file mode 100644
+index 0000000..c3472b0
+--- /dev/null
++++ b/backend/smg-app/src/main/java/com/smg/scoring/PilotController.java
+@@ -0,0 +1,160 @@
++package com.smg.scoring;
++
++import static com.smg.audit.AuditService.Category.CONFIG;
++import static com.smg.audit.AuditService.Outcome.SUCCESS;
++
++import com.smg.audit.AuditService;
++import jakarta.validation.Valid;
++import jakarta.validation.constraints.Max;
++import jakarta.validation.constraints.Min;
++import jakarta.validation.constraints.NotNull;
++import jakarta.validation.constraints.Positive;
++import jakarta.validation.constraints.Size;
++import java.math.BigDecimal;
++import java.time.Clock;
++import java.time.OffsetDateTime;
++import java.util.ArrayList;
++import java.util.List;
++import java.util.Map;
++import java.util.TreeMap;
++import org.springframework.http.HttpStatus;
++import org.springframework.http.ResponseEntity;
++import org.springframework.jdbc.core.simple.JdbcClient;
++import org.springframework.security.access.prepost.PreAuthorize;
++import org.springframework.security.core.Authentication;
++import org.springframework.transaction.PlatformTransactionManager;
++import org.springframework.transaction.support.TransactionTemplate;
++import org.springframework.web.bind.annotation.GetMapping;
++import org.springframework.web.bind.annotation.PostMapping;
++import org.springframework.web.bind.annotation.RequestBody;
++import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.RequestParam;
++import org.springframework.web.bind.annotation.RestController;
++import org.springframework.web.server.ResponseStatusException;
++
++/**
++ * UI-17 pilot validation (PR-F040, DRD §9.3): the latest result per developer, competency and scope of one methodology
++ * (default: the ACTIVE one) with its latest review, score/ECI distributions, and append-only, audited reviews. A result
++ * is low-confidence when its methodology's ECI policy capped it, so no fixed threshold is introduced (DRD 178).
++ */
++@RestController
++@RequestMapping("/api/v1/pilot")
++class PilotController {
++  enum Outcome { AGREE, DISAGREE }
++
++  record Review(@Positive long scoreId, @NotNull Outcome outcome, @Size(max = 1000) String correctionNote,
++      @Size(max = 1000) String deviation) {
++  }
++
++  record Result(long scoreId, long developerId, String developer, String competency, String scopeKey,
++      String evidenceState, BigDecimal proficiency, BigDecimal eci, boolean lowConfidence, String outcome,
++      String correctionNote, String deviation, String reviewer, OffsetDateTime reviewedAt) {
++  }
++
++  record Page(Long methodologyId, List<Result> items, long total, int page, int size) {
++  }
++
++  /** Ten equal bins: proficiency 0-10 (10 falls in the last bin), ECI 0-100. */
++  record Cohort(int count, int[] proficiency, int[] eci) {
++    static Cohort of(List<BigDecimal[]> rows) {
++      int[] p = new int[10];
++      int[] e = new int[10];
++      rows.forEach(r -> {
++        p[Math.min(9, r[0].intValue())]++;
++        e[Math.min(9, r[1].intValue() / 10)]++;
++      });
++      return new Cohort(rows.size(), p, e);
++    }
++  }
++
++  /** Scored results split into confident and low-confidence cohorts; results without a score counted by state. */
++  record Distribution(Long methodologyId, Cohort confident, Cohort lowConfidence, Map<String, Long> noScore) {
++  }
++
++  private static final String LATEST = " FROM competency_score s WHERE s.methodology_version_id = ? AND s.as_of = "
++      + "(SELECT MAX(x.as_of) FROM competency_score x WHERE x.developer_id = s.developer_id AND x.competency_id = "
++      + "s.competency_id AND x.scope_key = s.scope_key AND x.methodology_version_id = s.methodology_version_id)";
++  private static final String CAPPED = "CASE WHEN EXISTS (SELECT 1 FROM eci_breakdown b WHERE b.score_id = s.id "
++      + "AND b.cap_reason IS NOT NULL) THEN 1 ELSE 0 END";
++
++  private final JdbcClient jdbc;
++  private final TransactionTemplate tx;
++  private final AuditService audit;
++  private final Clock clock;
++
++  PilotController(JdbcClient jdbc, PlatformTransactionManager txManager, AuditService audit, Clock clock) {
++    this.jdbc = jdbc;
++    this.tx = new TransactionTemplate(txManager);
++    this.audit = audit;
++    this.clock = clock;
++  }
++
++  private Long methodology(Long requested) {
++    return requested != null ? requested : jdbc.sql("SELECT id FROM methodology_version WHERE status = 'ACTIVE'")
++        .query(Long.class).optional().orElse(null);
++  }
++
++  @GetMapping("/results")
++  @PreAuthorize("hasAuthority('VIEW_ASSESSMENTS')")
++  Page results(@RequestParam(name = "methodologyId", required = false) Long methodologyId,
++      @RequestParam(name = "page", defaultValue = "0") @Min(0) @Max(1_000_000) int page,
++      @RequestParam(name = "size", defaultValue = "20") @Min(1) @Max(100) int size) {
++    Long m = methodology(methodologyId);
++    long total = jdbc.sql("SELECT COUNT(*)" + LATEST).param(m).query(Long.class).single();
++    List<Result> items = jdbc.sql("SELECT s.id AS score_id, s.developer_id, d.display_name AS developer, "
++        + "c.code AS competency, s.scope_key, s.evidence_state, s.proficiency, s.eci, " + CAPPED + " AS low_confidence, "
++        + "r.outcome, r.correction_note, r.deviation, u.username AS reviewer, r.reviewed_at" + LATEST.replace(
++            " FROM competency_score s ", " FROM competency_score s JOIN developer d ON d.id = s.developer_id "
++            + "JOIN competency c ON c.id = s.competency_id LEFT JOIN pilot_review r ON r.id = (SELECT MAX(p.id) "
++            + "FROM pilot_review p WHERE p.score_id = s.id) LEFT JOIN app_user u ON u.id = r.reviewer ")
++        + " ORDER BY s.id OFFSET ? ROWS FETCH NEXT ? ROWS ONLY").params(m, page * size, size).query(Result.class)
++        .list();
++    return new Page(m, items, total, page, size);
++  }
++
++  @GetMapping("/distribution")
++  @PreAuthorize("hasAuthority('VIEW_ASSESSMENTS')")
++  Distribution distribution(@RequestParam(name = "methodologyId", required = false) Long methodologyId) {
++    Long m = methodology(methodologyId);
++    List<BigDecimal[]> confident = new ArrayList<>();
++    List<BigDecimal[]> low = new ArrayList<>();
++    Map<String, Long> noScore = new TreeMap<>();
++    jdbc.sql("SELECT s.proficiency, s.eci, s.evidence_state, " + CAPPED + LATEST).param(m).query(rs -> {
++      BigDecimal p = rs.getBigDecimal(1);
++      if (p == null) {
++        noScore.merge(rs.getString(3), 1L, Long::sum);
++      } else {
++        (rs.getInt(4) == 1 ? low : confident).add(new BigDecimal[] {p, rs.getBigDecimal(2)});
++      }
++    });
++    return new Distribution(m, Cohort.of(confident), Cohort.of(low), noScore);
++  }
++
++  /** Reviewing is methodology work: authors and the approvers who rely on the sample (PR-F041) may record. */
++  @PostMapping("/reviews")
++  @PreAuthorize("hasAnyAuthority('MANAGE_METHODOLOGY', 'APPROVE_METHODOLOGY')")
++  ResponseEntity<Void> review(@Valid @RequestBody Review body, Authentication auth) {
++    String note = blankToNull(body.correctionNote());
++    if (body.outcome() == Outcome.DISAGREE && note == null) {
++      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A disagreement needs a correction note");
++    }
++    tx.executeWithoutResult(s -> {
++      if (jdbc.sql("SELECT COUNT(*) FROM competency_score WHERE id = ?").param(body.scoreId()).query(Long.class)
++          .single() == 0) {
++        throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown competency result");
++      }
++      long reviewer = jdbc.sql("SELECT id FROM app_user WHERE username = ?").param(auth.getName()).query(Long.class)
++          .single();
++      jdbc.sql("INSERT INTO pilot_review (score_id, reviewer, outcome, correction_note, deviation, reviewed_at) "
++          + "VALUES (?, ?, ?, ?, ?, ?)").params(body.scoreId(), reviewer, body.outcome().name(), note,
++          blankToNull(body.deviation()), OffsetDateTime.now(clock)).update();
++      audit.record(CONFIG, "PILOT_REVIEW_RECORDED", SUCCESS, auth.getName(), "COMPETENCY_RESULT",
++          String.valueOf(body.scoreId()), body.outcome().name());
++    });
++    return ResponseEntity.status(HttpStatus.CREATED).build();
++  }
++
++  private static String blankToNull(String s) {
++    return s == null || s.isBlank() ? null : s;
++  }
++}
+diff --git a/backend/smg-app/src/main/java/com/smg/scoring/ScoringController.java b/backend/smg-app/src/main/java/com/smg/scoring/ScoringController.java
+index 20b71b5..2db1787 100644
+--- a/backend/smg-app/src/main/java/com/smg/scoring/ScoringController.java
++++ b/backend/smg-app/src/main/java/com/smg/scoring/ScoringController.java
+@@ -2,6 +2,7 @@ package com.smg.scoring;
+ 
+ import jakarta.validation.Valid;
+ import jakarta.validation.constraints.NotBlank;
++import jakarta.validation.constraints.Positive;
+ import jakarta.validation.constraints.Size;
+ import java.math.BigDecimal;
+ import java.time.LocalDateTime;
+@@ -17,11 +18,13 @@ import org.springframework.security.core.Authentication;
+ import org.springframework.web.bind.annotation.GetMapping;
+ import org.springframework.web.bind.annotation.PathVariable;
+ import org.springframework.web.bind.annotation.PostMapping;
++import org.springframework.web.bind.annotation.PutMapping;
+ import org.springframework.web.bind.annotation.RequestBody;
+ import org.springframework.web.bind.annotation.RequestMapping;
+ import org.springframework.web.bind.annotation.RestController;
+ import org.springframework.web.server.ResponseStatusException;
+ import tools.jackson.databind.JsonNode;
++import tools.jackson.databind.node.ObjectNode;
+ 
+ /** Score explanations (PR-F024, PR-F026) and the methodology lifecycle (PR-F041). */
+ @RestController
+@@ -37,6 +40,21 @@ class ScoringController {
+   record Rejection(@NotBlank @Size(max = 1000) String rationale) {
+   }
+ 
++  /** UI-13: a new DRAFT copied from {@code sourceId}. */
++  record Draft(@Positive long sourceId, @NotBlank @Size(max = 100) String name) {
++  }
++
++  record Version(long id, String name, String status, long taxonomyVersionId, String mappingRuleVersion,
++      OffsetDateTime activatedAt) {
++  }
++
++  record Decision(String decision, String approver, OffsetDateTime decidedAt, String rationale,
++      String sampleReviewRef) {
++  }
++
++  record Detail(Version version, JsonNode params, List<Decision> decisions) {
++  }
++
+   record Method(long id, String name, String status, boolean experimental) {
+   }
+ 
+@@ -92,6 +110,43 @@ class ScoringController {
+         new Method(s.methodologyId(), s.methodologyName(), s.methodologyStatus(), params.experimental()), evidence);
+   }
+ 
++  /** Names and states only, so pilot reviewers (UI-17) can pick a version too. */
++  @GetMapping("/methodologies")
++  @PreAuthorize("hasAnyAuthority('MANAGE_METHODOLOGY', 'APPROVE_METHODOLOGY', 'VIEW_ASSESSMENTS')")
++  List<Version> methodologies() {
++    return jdbc.sql(VERSIONS + "ORDER BY id DESC").query(Version.class).list();
++  }
++
++  private static final String VERSIONS = "SELECT id, name, status, taxonomy_version_id, mapping_rule_version, "
++      + "activated_at FROM methodology_version ";
++
++  @GetMapping("/methodologies/{id}")
++  @PreAuthorize("hasAnyAuthority('MANAGE_METHODOLOGY', 'APPROVE_METHODOLOGY')")
++  Detail methodology(@PathVariable("id") long id) {
++    Version v = jdbc.sql(VERSIONS + "WHERE id = ?").param(id).query(Version.class).optional()
++        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown methodology version"));
++    String params = jdbc.sql("SELECT params_json FROM methodology_version WHERE id = ?").param(id)
++        .query(String.class).single();
++    List<Decision> decisions = jdbc.sql("SELECT a.decision, u.username AS approver, a.decided_at, a.rationale, "
++        + "a.sample_review_ref FROM method_approval a JOIN app_user u ON u.id = a.approver "
++        + "WHERE a.methodology_version_id = ? ORDER BY a.id").param(id).query(Decision.class).list();
++    return new Detail(v, Scorer.JSON.readTree(params), decisions);
++  }
++
++  @PostMapping("/methodologies")
++  @PreAuthorize("hasAuthority('MANAGE_METHODOLOGY')")
++  ResponseEntity<Map<String, Long>> draft(@Valid @RequestBody Draft body, Authentication auth) {
++    return ResponseEntity.status(HttpStatus.CREATED)
++        .body(Map.of("id", methodologies.draft(body.sourceId(), body.name(), auth.getName())));
++  }
++
++  @PutMapping("/methodologies/{id}/params")
++  @PreAuthorize("hasAuthority('MANAGE_METHODOLOGY')")
++  ResponseEntity<Void> edit(@PathVariable("id") long id, @RequestBody ObjectNode params, Authentication auth) {
++    methodologies.edit(id, params.toString(), auth.getName());
++    return ResponseEntity.noContent().build();
++  }
++
+   @PostMapping("/methodologies/{id}/submit")
+   @PreAuthorize("hasAuthority('MANAGE_METHODOLOGY')")
+   ResponseEntity<Void> submit(@PathVariable("id") long id, Authentication auth) {
+diff --git a/backend/smg-app/src/test/java/com/smg/ai/AiAdminApiTest.java b/backend/smg-app/src/test/java/com/smg/ai/AiAdminApiTest.java
+new file mode 100644
+index 0000000..862b30e
+--- /dev/null
++++ b/backend/smg-app/src/test/java/com/smg/ai/AiAdminApiTest.java
+@@ -0,0 +1,69 @@
++package com.smg.ai;
++
++import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
++import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
++import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
++import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
++import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
++
++import jakarta.servlet.http.Cookie;
++import java.util.List;
++import org.junit.jupiter.api.BeforeEach;
++import org.junit.jupiter.api.Test;
++import org.springframework.beans.factory.annotation.Autowired;
++import org.springframework.boot.test.context.SpringBootTest;
++import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
++import org.springframework.http.MediaType;
++import org.springframework.jdbc.core.simple.JdbcClient;
++import org.springframework.test.context.ActiveProfiles;
++import org.springframework.test.web.servlet.MockMvc;
++import org.springframework.test.web.servlet.ResultActions;
++
++/** UI-14 over HTTP: MANAGE_AI_CONFIG only, and request bodies validated before anything is stored. */
++@SpringBootTest(classes = com.smg.app.SmgApplication.class)
++@AutoConfigureMockMvc
++@ActiveProfiles("test")
++class AiAdminApiTest {
++  static final Cookie XSRF = new Cookie("XSRF-TOKEN", "t");
++  static final String MODEL = "\"baseUrl\":\"https://q.internal\",\"model\":\"qwen\",\"maxOutputTokens\":1,"
++      + "\"connectTimeoutSeconds\":1,\"requestTimeoutSeconds\":1,\"maxConcurrency\":1";
++
++  @Autowired MockMvc mvc;
++  @Autowired JdbcClient jdbc;
++
++  @BeforeEach
++  void seed() {
++    jdbc.sql("INSERT INTO app_user (username, display_name, password_hash) SELECT 't44-ai-admin', 'A', 'x' FROM dual "
++        + "WHERE NOT EXISTS (SELECT 1 FROM app_user WHERE username = 't44-ai-admin')").update();
++  }
++
++  ResultActions create(String json, String permission) throws Exception {
++    return mvc.perform(post("/api/v1/ai/config-versions").cookie(XSRF).header("X-XSRF-TOKEN", "t")
++        .contentType(MediaType.APPLICATION_JSON).content(json).with(user("t44-ai-admin").authorities(() -> permission)));
++  }
++
++  @Test
++  void onlyAiAdminsReadAndWrite() throws Exception {
++    mvc.perform(get("/api/v1/ai/config").with(user("u").authorities(() -> "VIEW_ASSESSMENTS")))
++        .andExpect(status().isForbidden());
++    mvc.perform(get("/api/v1/ai/config").with(user("u").authorities(() -> "MANAGE_AI_CONFIG")))
++        .andExpect(status().isOk()).andExpect(jsonPath("$.plaintextHttpAllowed").value(false))
++        .andExpect(jsonPath("$.apiSlots").value(2)).andExpect(jsonPath("$.workers.workers").isNumber());
++    create("{\"primary\":{" + MODEL + "}}", "MANAGE_SOURCES").andExpect(status().isForbidden());
++    create("{\"primary\":{" + MODEL + "}}", "MANAGE_AI_CONFIG").andExpect(status().isCreated())
++        .andExpect(jsonPath("$.id").isNumber());
++  }
++
++  @Test
++  void invalidBodiesAreRejected() throws Exception {
++    for (String bad : List.of("{}", "{\"primary\":{" + MODEL.replace("\"qwen\"", "\" \"") + "}}",
++        "{\"primary\":{" + MODEL.replace("\"maxOutputTokens\":1", "\"maxOutputTokens\":0") + "}}",
++        "{\"primary\":{" + MODEL.replace("\"requestTimeoutSeconds\":1", "\"requestTimeoutSeconds\":3601") + "}}",
++        "{\"primary\":{" + MODEL + "},\"fallback\":{" + MODEL.replace("\"maxConcurrency\":1", "\"maxConcurrency\":0")
++            + "}}",
++        "{\"primary\":{" + MODEL + "},\"fallbackAuthority\":\"ANYTHING\"}",
++        "{\"primary\":{" + MODEL + "},\"credentialAlias\":\"" + "x".repeat(101) + "\"}")) {
++      create(bad, "MANAGE_AI_CONFIG").andExpect(status().isBadRequest());
++    }
++  }
++}
+diff --git a/backend/smg-app/src/test/java/com/smg/ai/AiAdminControllerTest.java b/backend/smg-app/src/test/java/com/smg/ai/AiAdminControllerTest.java
+new file mode 100644
+index 0000000..bd5834c
+--- /dev/null
++++ b/backend/smg-app/src/test/java/com/smg/ai/AiAdminControllerTest.java
+@@ -0,0 +1,133 @@
++package com.smg.ai;
++
++import static com.smg.audit.AuditService.Category.CONFIG;
++import static com.smg.audit.AuditService.Outcome.SUCCESS;
++import static org.assertj.core.api.Assertions.assertThat;
++import static org.assertj.core.api.Assertions.assertThatThrownBy;
++import static org.mockito.ArgumentMatchers.any;
++import static org.mockito.Mockito.mock;
++import static org.mockito.Mockito.times;
++import static org.mockito.Mockito.verify;
++import static org.mockito.Mockito.when;
++
++import com.smg.ai.AiAdminController.Config;
++import com.smg.ai.AiAdminController.Effective;
++import com.smg.ai.AiAdminController.Model;
++import com.smg.ai.FallbackProperties.Authority;
++import com.smg.audit.AuditService;
++import com.smg.orchestration.WorkerProperties;
++import java.time.Duration;
++import java.util.List;
++import org.junit.jupiter.api.AfterEach;
++import org.junit.jupiter.api.Test;
++import org.springframework.beans.factory.ObjectProvider;
++import org.springframework.http.HttpStatus;
++import org.springframework.security.authentication.TestingAuthenticationToken;
++import org.springframework.security.core.Authentication;
++import org.springframework.web.server.ResponseStatusException;
++
++/** UI-14: effective settings, insert-only audited versions, the adapter's own transport rules, no secret values. */
++class AiAdminControllerTest {
++  static final Model PRIMARY = new Model("https://qwen.internal/v1", "qwen-2.5", 2048, 10, 120, 2);
++  static final Model LOCAL = new Model("http://127.0.0.1:8080", "small", 256, 5, 300, 1);
++
++  final AiDb db = new AiDb();
++  final AuditService audit = mock(AuditService.class);
++  @SuppressWarnings("unchecked")
++  final ObjectProvider<QwenProperties> qwen = mock(ObjectProvider.class);
++  @SuppressWarnings("unchecked")
++  final ObjectProvider<FallbackProperties> fallback = mock(ObjectProvider.class);
++  final WorkerProperties workers = new WorkerProperties(3, Duration.ofMinutes(2), Duration.ofSeconds(2),
++      Duration.ofSeconds(30), 0.8, 0.9);
++  final Authentication auth = new TestingAuthenticationToken("admin", "x");
++  final long admin;
++
++  AiAdminControllerTest() {
++    db.jdbc.sql("INSERT INTO app_user (username, display_name, password_hash) VALUES ('admin', 'A', 'x')").update();
++    admin = db.jdbc.sql("SELECT id FROM app_user WHERE username = 'admin'").query(Long.class).single();
++    db.jdbc.sql("INSERT INTO credential_alias (alias, secret_ciphertext, key_id, created_by) "
++        + "VALUES ('qwen-key', X'00', 'k1', ?)").param(admin).update();
++  }
++
++  @AfterEach
++  void close() {
++    db.close();
++  }
++
++  AiAdminController controller(boolean plaintextAllowed) {
++    return new AiAdminController(db.jdbc, db.tx, audit, qwen, fallback, workers, plaintextAllowed);
++  }
++
++  static void assertReason(Runnable call, String reason) {
++    assertThatThrownBy(call::run).isInstanceOfSatisfying(ResponseStatusException.class, e -> {
++      assertThat(e.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
++      assertThat(e.getReason()).isEqualTo(reason);
++    });
++  }
++
++  @Test
++  void withoutAdaptersTheOverviewShowsResourcesAndNoVersions() {
++    AiAdminController.Overview o = controller(false).overview();
++    assertThat(o).isEqualTo(new AiAdminController.Overview(false, null, null, null, null, 2,
++        new AiAdminController.Workers(3, 0.8, 0.9), List.of()));
++  }
++
++  @Test
++  void theOverviewShowsTheEffectiveAdaptersWithoutSecrets() {
++    when(qwen.getIfAvailable()).thenReturn(new QwenProperties("https://qwen.internal/", "qwen-2.5", false,
++        Duration.ofSeconds(10), Duration.ofMinutes(2), 2048, 3, Duration.ofSeconds(1), Duration.ofSeconds(30), 5,
++        Duration.ofSeconds(30), Duration.ofMinutes(1), Duration.ofMinutes(2), null,
++        new QwenProperties.Store(java.nio.file.Path.of("ks.p12"), "store-pw", "PKCS12")));
++    when(fallback.getIfAvailable()).thenReturn(new FallbackProperties("http://localhost:8080", "small",
++        Authority.SEMANTIC_QUALIFIED, Duration.ofSeconds(5), Duration.ofMinutes(5), 256, 4, Duration.ofMinutes(1),
++        Duration.ofMinutes(1)));
++    AiAdminController.Overview o = controller(true).overview();
++    assertThat(o.plaintextHttpAllowed()).isTrue();
++    assertThat(o.primary()).isEqualTo(new Effective("https://qwen.internal", "HTTPS", "qwen-2.5", 2048, 10, 120));
++    assertThat(o.fallback()).isEqualTo(new Effective("http://localhost:8080", "HTTP (plaintext)", "small", 256, 5,
++        300));
++    assertThat(o.fallbackAuthority()).isEqualTo("SEMANTIC_QUALIFIED");
++    assertThat(o.fallbackMaxConcurrency()).isEqualTo(4);
++    assertThat(o.toString()).doesNotContain("store-pw");
++  }
++
++  @Test
++  void aNewVersionIsInsertOnlyAuditedAndDefaultsToTriageOnly() {
++    AiAdminController c = controller(false);
++    assertThat(c.create(new Config(PRIMARY, null, null, null), auth).getStatusCode()).isEqualTo(HttpStatus.CREATED);
++    long second = c.create(new Config(PRIMARY, LOCAL, Authority.SEMANTIC_QUALIFIED, "qwen-key"), auth).getBody()
++        .get("id");
++    c.create(new Config(PRIMARY, null, null, " "), auth);
++    List<AiAdminController.Version> versions = c.overview().versions();
++    assertThat(versions).hasSize(3);
++    assertThat(versions.get(2).config()).isEqualTo(new Config(PRIMARY, null, Authority.TRIAGE_ONLY, null));
++    assertThat(versions.get(1).id()).isEqualTo(second);
++    assertThat(versions.get(1).config())
++        .isEqualTo(new Config(PRIMARY, LOCAL, Authority.SEMANTIC_QUALIFIED, "qwen-key"));
++    assertThat(versions.get(1).createdBy()).isEqualTo("admin");
++    assertThat(versions.get(1).createdAt()).isNotNull();
++    assertThat(versions.get(0).config().credentialAlias()).isNull();
++    verify(audit).record(CONFIG, "AI_CONFIG_VERSION_CREATED", SUCCESS, "admin", "AI_CONFIG", String.valueOf(second),
++        "qwen-2.5 at https://qwen.internal/v1, fallback authority SEMANTIC_QUALIFIED");
++    verify(audit, times(3)).record(any(), any(), any(), any(), any(), any(), any());
++  }
++
++  @Test
++  void versionsFollowTheAdaptersTransportAndLimitRules() {
++    Model http = new Model("http://qwen.internal", "qwen", 1, 1, 1, 1);
++    assertReason(() -> controller(false).create(new Config(http, null, null, null), auth),
++        QwenProperties.PLAINTEXT_REFUSED);
++    assertThat(controller(true).create(new Config(http, null, null, null), auth).getStatusCode())
++        .isEqualTo(HttpStatus.CREATED);
++    Model remoteHttp = new Model("http://fallback.internal", "small", 1, 1, 1, 1);
++    assertReason(() -> controller(true).create(new Config(PRIMARY, remoteHttp, null, null), auth),
++        FallbackProperties.PLAINTEXT_REFUSED);
++    assertReason(() -> controller(false).create(new Config(new Model("ftp://q", "m", 1, 1, 1, 1), null, null, null),
++        auth), "smg.ai.qwen.base-url must be http(s)://host[:port][/path] without credentials");
++    assertReason(() -> controller(false).create(new Config(new Model("https://q", "m", 1, 1, 1, 3), null, null,
++        null), auth), "Primary concurrency is limited to the 2 API slots");
++    assertReason(() -> controller(false).create(new Config(PRIMARY, null, null, "missing"), auth),
++        "Unknown credential alias");
++    assertThat(db.jdbc.sql("SELECT COUNT(*) FROM ai_config_version").query(Long.class).single()).isOne();
++  }
++}
+diff --git a/backend/smg-app/src/test/java/com/smg/scoring/MethodologyServiceTest.java b/backend/smg-app/src/test/java/com/smg/scoring/MethodologyServiceTest.java
+index 8e334f9..93ae914 100644
+--- a/backend/smg-app/src/test/java/com/smg/scoring/MethodologyServiceTest.java
++++ b/backend/smg-app/src/test/java/com/smg/scoring/MethodologyServiceTest.java
+@@ -59,6 +59,40 @@ class MethodologyServiceTest {
+         e -> assertThat(e.getStatusCode()).isEqualTo(status));
+   }
+ 
++  @Test
++  void aDraftCopiesItsSourceAndIsAudited() {
++    long source = db.methodology();
++    db.jdbc.sql("UPDATE methodology_version SET status = 'RETIRED' WHERE id = ?").param(source).update();
++    long copy = service.draft(source, "m2", "author");
++    assertThat(copy).isNotEqualTo(source);
++    assertThat(db.jdbc.sql("SELECT name || '|' || status || '|' || taxonomy_version_id || '|' || mapping_rule_version "
++        + "|| '|' || params_json FROM methodology_version WHERE id = ?").param(copy).query(String.class).single())
++        .isEqualTo("m2|DRAFT|" + db.taxonomy + "|map-1|" + MethodologyTest.BASE);
++    verify(audit).record(CONFIG, "METHODOLOGY_DRAFTED", SUCCESS, "author", "METHODOLOGY", String.valueOf(copy),
++        "m2 from " + source);
++    assertStatus(() -> service.draft(source, "m2", "author"), HttpStatus.CONFLICT);
++    assertStatus(() -> service.draft(999_999, "m3", "author"), HttpStatus.NOT_FOUND);
++    assertThat(db.count("methodology_version")).isEqualTo(3); // V18 seed, source, copy
++  }
++
++  @Test
++  void onlyADraftsParamsCanBeEditedAndOnlyWithValidParams() {
++    long m = db.methodology();
++    String edited = MethodologyTest.BASE.replace("\"decay\":0.5", "\"decay\":0.25");
++    service.edit(m, edited, "author");
++    assertThat(db.jdbc.sql("SELECT params_json FROM methodology_version WHERE id = ?").param(m).query(String.class)
++        .single()).isEqualTo(edited);
++    verify(audit).record(CONFIG, "METHODOLOGY_EDITED", SUCCESS, "author", "METHODOLOGY", String.valueOf(m), "m1");
++    assertReason(() -> service.edit(m, "{}", "author"), "Methodology params are invalid");
++    assertReason(() -> service.edit(m, MethodologyTest.BASE.replace("\"decay\":0.5", "\"decay\":1"), "author"),
++        "invalid methodology params");
++    service.submit(m, "author");
++    assertStatus(() -> service.edit(m, edited, "author"), HttpStatus.CONFLICT);
++    assertStatus(() -> service.edit(999_999, edited, "author"), HttpStatus.NOT_FOUND);
++    assertThat(db.jdbc.sql("SELECT params_json FROM methodology_version WHERE id = ?").param(m).query(String.class)
++        .single()).isEqualTo(edited);
++  }
++
+   @Test
+   void submitMovesADraftToPendingAndRecordsTheSubmitter() {
+     long m = db.methodology();
+diff --git a/backend/smg-app/src/test/java/com/smg/scoring/PilotControllerTest.java b/backend/smg-app/src/test/java/com/smg/scoring/PilotControllerTest.java
+new file mode 100644
+index 0000000..ab64721
+--- /dev/null
++++ b/backend/smg-app/src/test/java/com/smg/scoring/PilotControllerTest.java
+@@ -0,0 +1,136 @@
++package com.smg.scoring;
++
++import static com.smg.audit.AuditService.Category.CONFIG;
++import static com.smg.audit.AuditService.Outcome.SUCCESS;
++import static org.assertj.core.api.Assertions.assertThat;
++import static org.mockito.ArgumentMatchers.any;
++import static org.mockito.Mockito.mock;
++import static org.mockito.Mockito.times;
++import static org.mockito.Mockito.verify;
++
++import com.smg.audit.AuditService;
++import com.smg.scoring.PilotController.Outcome;
++import com.smg.scoring.PilotController.Review;
++import java.math.BigDecimal;
++import java.util.Arrays;
++import java.util.Map;
++import org.junit.jupiter.api.AfterEach;
++import org.junit.jupiter.api.Test;
++import org.springframework.http.HttpStatus;
++import org.springframework.jdbc.support.GeneratedKeyHolder;
++import org.springframework.security.authentication.TestingAuthenticationToken;
++import org.springframework.security.core.Authentication;
++
++/** UI-17 (PR-F040, DRD §9.3): latest results with reviews, separate cohorts, append-only audited reviews. */
++class PilotControllerTest {
++  final ScoringDb db = new ScoringDb();
++  final AuditService audit = mock(AuditService.class);
++  final PilotController pilot = new PilotController(db.jdbc, db.txm, audit, ScoringTaskTest.CLOCK);
++  final long reviewer = db.user("reviewer");
++  final Authentication auth = new TestingAuthenticationToken("reviewer", "x");
++  final long m = db.methodology();
++
++  @AfterEach
++  void close() {
++    db.close();
++  }
++
++  long score(long developer, long competency, String asOf, String proficiency, String eci, String state,
++      boolean capped) {
++    long id = insert("INSERT INTO competency_score (developer_id, competency_id, scope_key, methodology_version_id, "
++        + "as_of, proficiency, eci, evidence_state, explanation_json) VALUES (?, ?, 'org', ?, TIMESTAMP '" + asOf
++        + "', ?, ?, ?, '{}')", developer, competency, m, proficiency == null ? null : new BigDecimal(proficiency),
++        new BigDecimal(eci), state);
++    insert("INSERT INTO eci_breakdown (score_id, dimension_id, observed_value, cap_reason) SELECT ?, id, 0.5, ? "
++        + "FROM eci_dimension WHERE code = 'RECENCY'", id, capped ? "STALE_EVIDENCE" : null);
++    return id;
++  }
++
++  /** ScoringDb.insert rejects null parameters. */
++  long insert(String sql, Object... params) {
++    GeneratedKeyHolder key = new GeneratedKeyHolder();
++    db.jdbc.sql(sql).params(Arrays.asList(params)).update(key, "id");
++    return key.getKey().longValue();
++  }
++
++  void activate() {
++    db.jdbc.sql("UPDATE methodology_version SET status = 'ACTIVE', active_slot = 1, activated_at = CURRENT_TIMESTAMP "
++        + "WHERE id = ?").param(m).update();
++  }
++
++  @Test
++  void resultsAreTheLatestPerDeveloperCompetencyAndScopeWithTheirLatestReview() {
++    long old = score(db.ann, db.competencyC, "2026-01-01 00:00:00", "3", "40", "VERIFIED", false);
++    long annC = score(db.ann, db.competencyC, "2026-02-01 00:00:00", "7.5", "80", "VERIFIED", true);
++    long bobC = score(db.bob, db.competencyC, "2026-02-01 00:00:00", null, "10", "INSUFFICIENT", false);
++    long annD = score(db.ann, db.competencyD, "2026-02-01 00:00:00", "5", "55", "PARTIAL", false);
++    pilot.review(new Review(annC, Outcome.AGREE, " ", null), auth);
++    pilot.review(new Review(annC, Outcome.DISAGREE, "too high", "attribution missed a co-author"), auth);
++
++    // No ACTIVE methodology: nothing to show unless one is named.
++    assertThat(pilot.results(null, 0, 20).items()).isEmpty();
++    assertThat(pilot.results(null, 0, 20).methodologyId()).isNull();
++    activate();
++    PilotController.Page page = pilot.results(null, 0, 2);
++    assertThat(page.methodologyId()).isEqualTo(m);
++    assertThat(page.total()).isEqualTo(3);
++    assertThat(page.items()).extracting(PilotController.Result::scoreId).containsExactly(annC, bobC);
++    PilotController.Result r = page.items().get(0);
++    assertThat(r).isEqualTo(new PilotController.Result(annC, db.ann, "Ann", "C", "org", "VERIFIED",
++        new BigDecimal("7.5"), new BigDecimal("80"), true, "DISAGREE", "too high",
++        "attribution missed a co-author", "reviewer", r.reviewedAt()));
++    assertThat(r.reviewedAt()).isNotNull();
++    PilotController.Result unreviewed = page.items().get(1);
++    assertThat(unreviewed.lowConfidence()).isFalse();
++    assertThat(unreviewed.outcome()).isNull();
++    assertThat(unreviewed.reviewer()).isNull();
++    assertThat(pilot.results(m, 1, 2).items()).extracting(PilotController.Result::scoreId).containsExactly(annD);
++    assertThat(pilot.results(m, 0, 20).items()).extracting(PilotController.Result::scoreId).doesNotContain(old);
++    assertThat(db.count("pilot_review")).isEqualTo(2);
++  }
++
++  @Test
++  void distributionsReportLowConfidenceAndNoScoreCohortsSeparately() {
++    score(db.ann, db.competencyC, "2026-01-01 00:00:00", "1", "5", "VERIFIED", false); // superseded below
++    score(db.ann, db.competencyC, "2026-02-01 00:00:00", "10", "100", "VERIFIED", false);
++    score(db.bob, db.competencyC, "2026-02-01 00:00:00", "4.9", "55", "VERIFIED", false);
++    score(db.ann, db.competencyD, "2026-02-01 00:00:00", "2", "19.99", "PARTIAL", true);
++    score(db.bob, db.competencyD, "2026-02-01 00:00:00", null, "0", "INSUFFICIENT", false);
++    db.insert("INSERT INTO competency (taxonomy_version_id, technology_id, code, name) SELECT ?, technology_id, 'E', "
++        + "'E' FROM competency WHERE id = ?", db.taxonomy, db.competencyC);
++    long e = db.jdbc.sql("SELECT id FROM competency WHERE code = 'E'").query(Long.class).single();
++    score(db.ann, e, "2026-02-01 00:00:00", null, "0", "UNVERIFIABLE", true);
++    score(db.bob, e, "2026-02-01 00:00:00", null, "0", "INSUFFICIENT", false);
++
++    PilotController.Distribution d = pilot.distribution(m);
++    assertThat(d.methodologyId()).isEqualTo(m);
++    assertThat(d.confident().count()).isEqualTo(2);
++    assertThat(d.confident().proficiency()).containsExactly(0, 0, 0, 0, 1, 0, 0, 0, 0, 1);
++    assertThat(d.confident().eci()).containsExactly(0, 0, 0, 0, 0, 1, 0, 0, 0, 1);
++    assertThat(d.lowConfidence().count()).isEqualTo(1);
++    assertThat(d.lowConfidence().proficiency()).containsExactly(0, 0, 1, 0, 0, 0, 0, 0, 0, 0);
++    assertThat(d.lowConfidence().eci()).containsExactly(0, 1, 0, 0, 0, 0, 0, 0, 0, 0);
++    assertThat(d.noScore()).isEqualTo(Map.of("INSUFFICIENT", 2L, "UNVERIFIABLE", 1L));
++    assertThat(pilot.distribution(null).confident().count()).isZero();
++  }
++
++  @Test
++  void aReviewIsAuditedAndADisagreementNeedsANote() {
++    long s = score(db.ann, db.competencyC, "2026-02-01 00:00:00", "6", "60", "VERIFIED", false);
++    assertThat(pilot.review(new Review(s, Outcome.AGREE, null, " "), auth).getStatusCode())
++        .isEqualTo(HttpStatus.CREATED);
++    verify(audit).record(CONFIG, "PILOT_REVIEW_RECORDED", SUCCESS, "reviewer", "COMPETENCY_RESULT",
++        String.valueOf(s), "AGREE");
++    assertThat(db.jdbc.sql("SELECT reviewer || '|' || outcome || '|' || COALESCE(correction_note, '-') || '|' || "
++        + "COALESCE(deviation, '-') FROM pilot_review").query(String.class).single())
++        .isEqualTo(reviewer + "|AGREE|-|-");
++    MethodologyServiceTest.assertReason(() -> pilot.review(new Review(s, Outcome.DISAGREE, null, null), auth),
++        "A disagreement needs a correction note");
++    MethodologyServiceTest.assertReason(() -> pilot.review(new Review(s, Outcome.DISAGREE, "  ", null), auth),
++        "A disagreement needs a correction note");
++    MethodologyServiceTest.assertStatus(() -> pilot.review(new Review(999_999, Outcome.AGREE, null, null), auth),
++        HttpStatus.NOT_FOUND);
++    verify(audit, times(1)).record(any(), any(), any(), any(), any(), any(), any());
++    assertThat(db.count("pilot_review")).isOne();
++  }
++}
+diff --git a/backend/smg-app/src/test/java/com/smg/scoring/ScoringApiTest.java b/backend/smg-app/src/test/java/com/smg/scoring/ScoringApiTest.java
+index bb506b2..aeeb011 100644
+--- a/backend/smg-app/src/test/java/com/smg/scoring/ScoringApiTest.java
++++ b/backend/smg-app/src/test/java/com/smg/scoring/ScoringApiTest.java
+@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
+ import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
++import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+ 
+@@ -21,6 +22,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
+ import org.springframework.test.context.ActiveProfiles;
+ import org.springframework.test.web.servlet.MockMvc;
+ import org.springframework.test.web.servlet.ResultActions;
++import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+ 
+ /** HTTP boundary: RBAC on explanation and lifecycle, four-eyes approval and audit rows. */
+ @SpringBootTest(classes = com.smg.app.SmgApplication.class)
+@@ -68,7 +70,7 @@ class ScoringApiTest {
+   @AfterEach
+   void clean() {
+     jdbc.sql("DELETE FROM method_approval WHERE methodology_version_id = ?").param(methodology).update();
+-    jdbc.sql("DELETE FROM methodology_version WHERE id = ?").param(methodology).update();
++    jdbc.sql("DELETE FROM methodology_version WHERE id = ? OR name = ?").params(methodology, "t44-" + tag).update();
+     jdbc.sql("DELETE FROM competency_indicator WHERE competency_id IN (SELECT id FROM competency "
+         + "WHERE taxonomy_version_id = ?)").param(taxonomy).update();
+     jdbc.sql("DELETE FROM competency WHERE taxonomy_version_id = ?").param(taxonomy).update();
+@@ -131,4 +133,85 @@ class ScoringApiTest {
+         .single()).isEqualTo("DRAFT");
+     assertThat(audits("METHODOLOGY_REJECTED", "SUCCESS")).isOne();
+   }
++
++  ResultActions call(MockHttpServletRequestBuilder req, String permission) throws Exception {
++    return mvc.perform(req.cookie(XSRF).header("X-XSRF-TOKEN", "t").contentType(MediaType.APPLICATION_JSON)
++        .with(user("t22-author").authorities(() -> permission)));
++  }
++
++  /** UI-13: list, detail, draft from a version and edit a DRAFT's params, permission-checked and audited. */
++  @Test
++  void studioListsDraftsAndEditsOverHttp() throws Exception {
++    call(get("/api/v1/methodologies"), "RUN_ASSESSMENT").andExpect(status().isForbidden());
++    for (String p : List.of("MANAGE_METHODOLOGY", "APPROVE_METHODOLOGY", "VIEW_ASSESSMENTS")) {
++      call(get("/api/v1/methodologies"), p).andExpect(status().isOk())
++          .andExpect(jsonPath("$[?(@.id == " + methodology + ")].status").value("DRAFT"))
++          .andExpect(jsonPath("$[?(@.id == " + methodology + ")].mappingRuleVersion").value("map-1"));
++    }
++    String detail = "/api/v1/methodologies/" + methodology;
++    call(get(detail), "VIEW_ASSESSMENTS").andExpect(status().isForbidden());
++    call(get("/api/v1/methodologies/999999999"), "MANAGE_METHODOLOGY").andExpect(status().isNotFound());
++    send("/submit", "t22-author", "MANAGE_METHODOLOGY").andExpect(status().isNoContent());
++    send("/reject", "t22-approver", "APPROVE_METHODOLOGY", "{\"rationale\":\"recalibrate\"}");
++    call(get(detail), "APPROVE_METHODOLOGY").andExpect(status().isOk())
++        .andExpect(jsonPath("$.version.name").value("t22-" + tag))
++        .andExpect(jsonPath("$.version.taxonomyVersionId").value(taxonomy))
++        .andExpect(jsonPath("$.params.decay").value(0.5))
++        .andExpect(jsonPath("$.decisions[0].decision").value("REJECTED"))
++        .andExpect(jsonPath("$.decisions[0].approver").value("t22-approver"))
++        .andExpect(jsonPath("$.decisions[0].rationale").value("recalibrate"))
++        .andExpect(jsonPath("$.decisions[0].decidedAt").isString());
++
++    String draft = "{\"sourceId\":" + methodology + ",\"name\":\"t44-" + tag + "\"}";
++    call(post("/api/v1/methodologies").content(draft), "APPROVE_METHODOLOGY").andExpect(status().isForbidden());
++    for (String bad : List.of("{\"sourceId\":0,\"name\":\"x\"}", "{\"sourceId\":1,\"name\":\" \"}",
++        "{\"sourceId\":1,\"name\":\"" + "x".repeat(101) + "\"}")) {
++      call(post("/api/v1/methodologies").content(bad), "MANAGE_METHODOLOGY").andExpect(status().isBadRequest());
++    }
++    String id = call(post("/api/v1/methodologies").content(draft), "MANAGE_METHODOLOGY")
++        .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString().replaceAll("\\D", "");
++    assertThat(jdbc.sql("SELECT status FROM methodology_version WHERE id = ?").param(Long.parseLong(id))
++        .query(String.class).single()).isEqualTo("DRAFT");
++
++    String edit = "/api/v1/methodologies/" + id + "/params";
++    String params = MethodologyTest.BASE.replace("\"decay\":0.5", "\"decay\":0.25");
++    call(put(edit).content(params), "APPROVE_METHODOLOGY").andExpect(status().isForbidden());
++    for (String bad : List.of("[1]", "null", "")) {
++      call(put(edit).content(bad), "MANAGE_METHODOLOGY").andExpect(status().isBadRequest());
++    }
++    call(put(edit).content("{\"decay\":0.25}"), "MANAGE_METHODOLOGY").andExpect(status().isBadRequest())
++        .andExpect(jsonPath("$.detail").value("Methodology params are invalid"));
++    call(put(edit).content(params), "MANAGE_METHODOLOGY").andExpect(status().isNoContent());
++    assertThat(jdbc.sql("SELECT params_json FROM methodology_version WHERE id = ?").param(Long.parseLong(id))
++        .query(String.class).single()).contains("\"decay\":0.25");
++    assertThat(jdbc.sql("SELECT COUNT(*) FROM audit_event WHERE action IN ('METHODOLOGY_DRAFTED', "
++        + "'METHODOLOGY_EDITED') AND target_id = ?").param(id).query(Long.class).single()).isEqualTo(2);
++  }
++
++  /** UI-17: viewing needs VIEW_ASSESSMENTS; recording needs methodology authoring or approval; bodies validated. */
++  @Test
++  void pilotEndpointsArePermissionCheckedAndValidated() throws Exception {
++    String results = "/api/v1/pilot/results?methodologyId=" + methodology;
++    call(get(results), "MANAGE_METHODOLOGY").andExpect(status().isForbidden());
++    call(get(results), "VIEW_ASSESSMENTS").andExpect(status().isOk()).andExpect(jsonPath("$.total").value(0))
++        .andExpect(jsonPath("$.methodologyId").value(methodology)).andExpect(jsonPath("$.size").value(20));
++    for (String bad : List.of("&size=0", "&size=101", "&page=-1")) {
++      call(get(results + bad), "VIEW_ASSESSMENTS").andExpect(status().isBadRequest());
++    }
++    call(get("/api/v1/pilot/distribution"), "MANAGE_METHODOLOGY").andExpect(status().isForbidden());
++    call(get("/api/v1/pilot/distribution?methodologyId=" + methodology), "VIEW_ASSESSMENTS")
++        .andExpect(status().isOk()).andExpect(jsonPath("$.confident.proficiency.length()").value(10))
++        .andExpect(jsonPath("$.lowConfidence.count").value(0));
++    String review = "{\"scoreId\":999999999,\"outcome\":\"AGREE\"}";
++    call(post("/api/v1/pilot/reviews").content(review), "VIEW_ASSESSMENTS").andExpect(status().isForbidden());
++    for (String bad : List.of("{\"scoreId\":1}", "{\"scoreId\":0,\"outcome\":\"AGREE\"}",
++        "{\"scoreId\":1,\"outcome\":\"MAYBE\"}",
++        "{\"scoreId\":1,\"outcome\":\"AGREE\",\"deviation\":\"" + "x".repeat(1001) + "\"}",
++        "{\"scoreId\":1,\"outcome\":\"DISAGREE\",\"correctionNote\":\"" + "x".repeat(1001) + "\"}")) {
++      call(post("/api/v1/pilot/reviews").content(bad), "MANAGE_METHODOLOGY").andExpect(status().isBadRequest());
++    }
++    for (String p : List.of("MANAGE_METHODOLOGY", "APPROVE_METHODOLOGY")) {
++      call(post("/api/v1/pilot/reviews").content(review), p).andExpect(status().isNotFound());
++    }
++  }
+ }
+diff --git a/backend/smg-db/src/main/resources/db/migration/V31__ai_config_pilot_review.sql b/backend/smg-db/src/main/resources/db/migration/V31__ai_config_pilot_review.sql
+new file mode 100644
+index 0000000..65c1522
+--- /dev/null
++++ b/backend/smg-db/src/main/resources/db/migration/V31__ai_config_pilot_review.sql
+@@ -0,0 +1,55 @@
++-- T44 (UI-14, UI-17; PR-F040; DRD §7.2, §9.3; CR-02, D-06): AI configuration versions and pilot reviews.
++-- Both tables are insert-only: a new configuration version never mutates an older one, and a review is never edited.
++-- No secret is stored here: the API key is referenced by its credential alias only (DRD 265).
++
++CREATE TABLE ai_config_version (
++  id                     NUMBER(19) GENERATED BY DEFAULT AS IDENTITY,
++  primary_base_url       VARCHAR2(190 CHAR) NOT NULL,
++  primary_model          VARCHAR2(128 CHAR) NOT NULL,
++  primary_max_output     NUMBER(7) NOT NULL,
++  primary_connect_s      NUMBER(4) NOT NULL,
++  primary_request_s      NUMBER(4) NOT NULL,
++  primary_concurrency    NUMBER(1) NOT NULL,
++  credential_alias_id    NUMBER(19),
++  fallback_base_url      VARCHAR2(190 CHAR),
++  fallback_model         VARCHAR2(128 CHAR),
++  fallback_max_output    NUMBER(7),
++  fallback_connect_s     NUMBER(4),
++  fallback_request_s     NUMBER(4),
++  fallback_concurrency   NUMBER(3),
++  fallback_authority     VARCHAR2(20 CHAR) DEFAULT 'TRIAGE_ONLY' NOT NULL,
++  created_by             NUMBER(19) NOT NULL,
++  created_at             TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL,
++  CONSTRAINT pk_ai_config_version PRIMARY KEY (id),
++  CONSTRAINT fk_ai_config_alias FOREIGN KEY (credential_alias_id) REFERENCES credential_alias (id),
++  CONSTRAINT fk_ai_config_creator FOREIGN KEY (created_by) REFERENCES app_user (id),
++  CONSTRAINT ck_ai_config_authority CHECK (fallback_authority IN ('TRIAGE_ONLY', 'SEMANTIC_QUALIFIED')),
++  -- api_slot_lease holds exactly two primary slots (PR-F018).
++  CONSTRAINT ck_ai_config_primary CHECK (primary_max_output >= 1 AND primary_connect_s >= 1
++    AND primary_request_s >= 1 AND primary_concurrency BETWEEN 1 AND 2),
++  CONSTRAINT ck_ai_config_fallback CHECK ((fallback_base_url IS NULL AND fallback_model IS NULL
++      AND fallback_max_output IS NULL AND fallback_connect_s IS NULL AND fallback_request_s IS NULL
++      AND fallback_concurrency IS NULL)
++    OR (fallback_base_url IS NOT NULL AND fallback_model IS NOT NULL AND fallback_max_output >= 1
++      AND fallback_connect_s >= 1 AND fallback_request_s >= 1 AND fallback_concurrency >= 1))
++);
++CREATE INDEX ix_ai_config_alias ON ai_config_version (credential_alias_id);
++CREATE INDEX ix_ai_config_creator ON ai_config_version (created_by);
++
++-- UI-17: a reviewer's outcome on one sampled competency result. Disagreeing needs a correction note.
++CREATE TABLE pilot_review (
++  id              NUMBER(19) GENERATED BY DEFAULT AS IDENTITY,
++  score_id        NUMBER(19) NOT NULL,
++  reviewer        NUMBER(19) NOT NULL,
++  outcome         VARCHAR2(8 CHAR) NOT NULL,
++  correction_note VARCHAR2(1000 CHAR),
++  deviation       VARCHAR2(1000 CHAR),
++  reviewed_at     TIMESTAMP WITH TIME ZONE NOT NULL,
++  CONSTRAINT pk_pilot_review PRIMARY KEY (id),
++  CONSTRAINT fk_pilot_review_score FOREIGN KEY (score_id) REFERENCES competency_score (id),
++  CONSTRAINT fk_pilot_review_reviewer FOREIGN KEY (reviewer) REFERENCES app_user (id),
++  CONSTRAINT ck_pilot_review_outcome CHECK (outcome IN ('AGREE', 'DISAGREE')),
++  CONSTRAINT ck_pilot_review_note CHECK (outcome = 'AGREE' OR correction_note IS NOT NULL)
++);
++CREATE INDEX ix_pilot_review_score ON pilot_review (score_id, reviewed_at);
++CREATE INDEX ix_pilot_review_reviewer ON pilot_review (reviewer);
+diff --git a/backend/smg-db/src/test/java/com/smg/db/MigrationTest.java b/backend/smg-db/src/test/java/com/smg/db/MigrationTest.java
+index b3e90f2..3a4c97c 100644
+--- a/backend/smg-db/src/test/java/com/smg/db/MigrationTest.java
++++ b/backend/smg-db/src/test/java/com/smg/db/MigrationTest.java
+@@ -211,7 +211,16 @@ class MigrationTest {
+           + "activated_at) SELECT 'm1', id, 'r', '{}', 'ACTIVE', 1, CURRENT_TIMESTAMP FROM taxonomy_version "
+           + "UNION ALL SELECT 'm2', id, 'r', '{}', 'ACTIVE', 1, CURRENT_TIMESTAMP FROM taxonomy_version",
+       "INSERT INTO methodology_version (name, taxonomy_version_id, mapping_rule_version, params_json, status) "
+-          + "SELECT 'Pilot methodology (EXPERIMENTAL)', id, 'r', '{}', 'DRAFT' FROM taxonomy_version"
++          + "SELECT 'Pilot methodology (EXPERIMENTAL)', id, 'r', '{}', 'DRAFT' FROM taxonomy_version",
++      // T44: three primary slots, a half-set fallback, an unknown authority
++      "INSERT INTO ai_config_version (primary_base_url, primary_model, primary_max_output, primary_connect_s, "
++          + "primary_request_s, primary_concurrency, created_by) VALUES ('https://q', 'm', 1, 1, 1, 3, 900001)",
++      "INSERT INTO ai_config_version (primary_base_url, primary_model, primary_max_output, primary_connect_s, "
++          + "primary_request_s, primary_concurrency, fallback_base_url, created_by) "
++          + "VALUES ('https://q', 'm', 1, 1, 1, 1, 'http://localhost', 900001)",
++      "INSERT INTO ai_config_version (primary_base_url, primary_model, primary_max_output, primary_connect_s, "
++          + "primary_request_s, primary_concurrency, fallback_authority, created_by) "
++          + "VALUES ('https://q', 'm', 1, 1, 1, 1, 'ANYTHING', 900001)"
+   })
+   void constraintsRejectInvalidRows(String sql) throws SQLException {
+     try (Connection c = connect(); Statement s = c.createStatement()) {
+diff --git a/backend/smg-db/src/test/resources/expected-tables.txt b/backend/smg-db/src/test/resources/expected-tables.txt
+index 9b1a420..b3b32a2 100644
+--- a/backend/smg-db/src/test/resources/expected-tables.txt
++++ b/backend/smg-db/src/test/resources/expected-tables.txt
+@@ -1,3 +1,4 @@
++AI_CONFIG_VERSION
+ ANALYSIS_TASK
+ API_SLOT_LEASE
+ APP_PERMISSION
+@@ -38,6 +39,7 @@ METHOD_COMPARISON_MARKER
+ MODEL_CONFIG_VERSION
+ OBSERVATION_ATTRIBUTION
+ OBSERVATION_COMPETENCY_MAP
++PILOT_REVIEW
+ PROFILE_VERSION
+ PROGRESS_EVENT
+ PROGRESS_EVENT_LOCK
+diff --git a/docs/execution/reports/T44.md b/docs/execution/reports/T44.md
+new file mode 100644
+index 0000000..7f2602a
+--- /dev/null
++++ b/docs/execution/reports/T44.md
+@@ -0,0 +1,30 @@
++# T44 report (agent-c)
++
++- **Task:** T44 (UI-13, UI-14, UI-17)
++- **Parent:** P7
++- **Status:** READY FOR GATE
++- **Progress:** 100%
++- **Commit:** code at `78b9bb9`, `task/T44`, not pushed
++- **Tests:**
++  - backend: 1152 tests, 0 failures; JaCoCo 0 missed lines or branches; PIT on the changed classes 95/95, strength 100%
++  - frontend: 139 Vitest tests at 100% on all four measures; Stryker 100% (727 killed, 3 timeouts, 0 survived)
++- **Acceptance:** 4/4
++- **Built:**
++  - V31 adds two insert-only tables: `ai_config_version` and `pilot_review`.
++  - Methodology endpoints: list, detail, draft-from, DRAFT param edit.
++  - AI config: read, plus new versions checked by the adapter's startup rules. Plain HTTP needs the flag, and only the credential alias is stored.
++  - Pilot: results, distribution, reviews.
++  - All writes are audited and permission-checked.
++- **Deviations:**
++  1. Saved AI config versions are not applied at runtime. The adapter binds its properties at startup, and the UI says so.
++  2. `APPROVE_METHODOLOGY` can also record reviews and open UI-13.
++  3. "Low confidence" means the methodology capped the ECI. No fixed threshold is used.
++  4. Parameters are edited as one JSON document.
++- **Blockers:** none
++- **NEW_TASK_REQUEST:** apply the active `ai_config_version` to the adapters at runtime.
++  - Parent: P7. Deps: T44.
++  - Blocking impact: none.
++  - Evidence: an adapter test that uses the DB version.
++  - Effort: M.
++- **Next action:** lead gate and merge, including the `openapi.json` merge.
++- **Last update:** 2026-12-02
+diff --git a/frontend/src/app/ai-admin-page.spec.ts b/frontend/src/app/ai-admin-page.spec.ts
+new file mode 100644
+index 0000000..f814686
+--- /dev/null
++++ b/frontend/src/app/ai-admin-page.spec.ts
+@@ -0,0 +1,335 @@
++import { provideHttpClient } from '@angular/common/http';
++import {
++  HttpTestingController,
++  provideHttpClientTesting,
++  TestRequest,
++} from '@angular/common/http/testing';
++import { TestBed } from '@angular/core/testing';
++import { provideRouter } from '@angular/router';
++import { RouterTestingHarness } from '@angular/router/testing';
++import { routes } from './app.routes';
++import { SessionService } from './session';
++
++const EFFECTIVE = (o = {}) => ({
++  baseUrl: 'https://qwen.internal',
++  transport: 'HTTPS',
++  model: 'qwen-2.5',
++  maxOutputTokens: 2048,
++  connectTimeoutSeconds: 10,
++  requestTimeoutSeconds: 120,
++  ...o,
++});
++const MODEL = (o = {}) => ({
++  baseUrl: 'https://qwen.internal',
++  model: 'qwen-2.5',
++  maxOutputTokens: 2048,
++  connectTimeoutSeconds: 10,
++  requestTimeoutSeconds: 120,
++  maxConcurrency: 2,
++  ...o,
++});
++const OVERVIEW = (o = {}) => ({
++  plaintextHttpAllowed: false,
++  primary: EFFECTIVE(),
++  fallback: null,
++  fallbackAuthority: null,
++  fallbackMaxConcurrency: null,
++  apiSlots: 2,
++  workers: { workers: 3, cpuMax: 0.8, heapMax: 0.9 },
++  versions: [],
++  ...o,
++});
++const HEALTH = { transport: 'HTTPS', breaker: 'CLOSED', slotsInUse: 1, lastLatencyMs: 250 };
++const FAIL = { status: 500, statusText: 'x' };
++const CONFIG = '/api/v1/ai/config';
++const HEALTH_URL = '/api/v1/ai/health';
++const SAVE = '/api/v1/ai/config-versions';
++
++async function open(overview: object = OVERVIEW(), health: object | null = HEALTH) {
++  TestBed.configureTestingModule({
++    providers: [provideRouter(routes), provideHttpClient(), provideHttpClientTesting()],
++  });
++  const ctl = TestBed.inject(HttpTestingController);
++  const me = TestBed.inject(SessionService).load();
++  ctl
++    .expectOne('/api/v1/auth/me')
++    .flush({ username: 'u', displayName: 'U', permissions: ['MANAGE_AI_CONFIG'] });
++  await me;
++  const h = await RouterTestingHarness.create('/ui-14');
++  const el = () => h.routeNativeElement!;
++  const settle = async () => {
++    await new Promise((r) => setTimeout(r));
++    await h.fixture.whenStable();
++    h.detectChanges();
++  };
++  const req = async (url: string) => {
++    let r!: TestRequest;
++    await vi.waitFor(() => (r = ctl.expectOne(url)));
++    return r;
++  };
++  const load = async (o: object, hl: object | null) => {
++    (await req(CONFIG)).flush(o);
++    const r = await req(HEALTH_URL);
++    if (hl) r.flush(hl);
++    else r.flush(null, { status: 404, statusText: 'x' });
++    await settle();
++  };
++  await load(overview, health);
++  const q = <T extends HTMLElement>(s: string) => el().querySelector<T>(s)!;
++  const norm = (s: string | null) => s!.replace(/\s+/g, ' ').trim();
++  const alerts = () => [...el().querySelectorAll('[role=alert]')].map((a) => norm(a.textContent));
++  const dl = (n: number) =>
++    [...el().querySelectorAll('dl')[n].children].map((c) => norm(c.textContent)).join(' ');
++  const type = async (id: string, v: string) => {
++    const i = q<HTMLInputElement>('#' + id);
++    i.value = v;
++    i.dispatchEvent(new Event('input'));
++    await settle();
++  };
++  const submit = async () => {
++    q('form').dispatchEvent(new Event('submit'));
++    await settle();
++  };
++  const invalid = (id: string) => q('#' + id).getAttribute('aria-invalid');
++  return { h, ctl, el, q, alerts, dl, type, submit, invalid, req, load, settle, norm };
++}
++
++it('shows the effective adapters, health, resource settings and saved versions', async () => {
++  const t = await open(
++    OVERVIEW({
++      versions: [
++        {
++          id: 2,
++          config: {
++            primary: MODEL(),
++            fallback: MODEL({
++              baseUrl: 'http://127.0.0.1:8080',
++              model: 'small',
++              maxConcurrency: 1,
++            }),
++            fallbackAuthority: 'SEMANTIC_QUALIFIED',
++            credentialAlias: 'qwen-key',
++          },
++          createdBy: 'admin',
++          createdAt: '2026-04-05T06:07:00Z',
++        },
++        {
++          id: 1,
++          config: {
++            primary: MODEL(),
++            fallback: null,
++            fallbackAuthority: 'TRIAGE_ONLY',
++            credentialAlias: null,
++          },
++          createdBy: 'ops',
++          createdAt: '2026-04-01T00:00:00Z',
++        },
++      ],
++    }),
++  );
++  expect(t.alerts()).toEqual([]);
++  expect(t.el().querySelector('[role=status]')).toBeNull();
++  expect(t.q<HTMLButtonElement>('button[type=submit]').disabled).toBe(false);
++  expect(t.q<HTMLInputElement>('#primary-baseUrl').value).toBe('https://');
++  expect(t.q<HTMLInputElement>('#ai-alias').value).toBe('');
++  expect(t.dl(0)).toBe(
++    'Endpoint https://qwen.internal (HTTPS) Model ID qwen-2.5 Max output tokens 2048 Timeouts (connect / request) 10 s / 120 s',
++  );
++  expect(t.norm(t.el().querySelectorAll('h3')[1].nextElementSibling!.textContent)).toBe(
++    'Not configured.',
++  );
++  expect(t.dl(1)).toBe(
++    'Transport HTTPS Circuit breaker CLOSED Slots in use 1 of 2 Last latency 250 ms',
++  );
++  expect(t.dl(2)).toBe(
++    'Primary API concurrency slots 2 Fallback concurrency not configured Fallback authority not configured Workers 3 Throttle limits (CPU / heap) 0.8 / 0.9',
++  );
++  const rows = [...t.el().querySelectorAll('tbody tr')].map((r) =>
++    [...r.children].map((c) => t.norm(c.textContent)),
++  );
++  expect(rows).toEqual([
++    [
++      '#2',
++      '2026-04-05 06:07',
++      'admin',
++      'qwen-2.5 at https://qwen.internal; 2048 tokens; 10 s / 120 s; concurrency 2',
++      'small at http://127.0.0.1:8080; 2048 tokens; 10 s / 120 s; concurrency 1',
++      'SEMANTIC_QUALIFIED',
++      'qwen-key',
++    ],
++    [
++      '#1',
++      '2026-04-01 00:00',
++      'ops',
++      'qwen-2.5 at https://qwen.internal; 2048 tokens; 10 s / 120 s; concurrency 2',
++      'none',
++      'TRIAGE_ONLY',
++      'none',
++    ],
++  ]);
++  // Secrets are never asked for: no password field on the page.
++  expect(t.el().querySelector('input[type=password]')).toBeNull();
++});
++
++it('warns about a plaintext primary and shows missing health, fallback settings and no versions', async () => {
++  const t = await open(
++    OVERVIEW({
++      primary: EFFECTIVE({ baseUrl: 'http://qwen.internal', transport: 'HTTP (plaintext)' }),
++      fallback: EFFECTIVE({
++        baseUrl: 'http://localhost:8080',
++        transport: 'HTTP (plaintext)',
++        model: 'small',
++      }),
++      fallbackAuthority: 'TRIAGE_ONLY',
++      fallbackMaxConcurrency: 1,
++    }),
++    null,
++  );
++  expect(t.alerts()).toEqual([
++    'Qwen transport is HTTP (plaintext): prompts, source snippets and the API key cross the network unencrypted (D-06 risk exception).',
++  ]);
++  expect(t.dl(1)).toContain('Endpoint http://localhost:8080 (HTTP (plaintext)) Model ID small');
++  expect(t.norm(t.q('h2:nth-of-type(2) + p').textContent)).toBe(
++    'API health is unavailable: the primary adapter is not configured or did not answer.',
++  );
++  expect(t.dl(2)).toContain('Fallback concurrency 1 Fallback authority TRIAGE_ONLY');
++  expect(t.norm(t.q('tbody').textContent)).toBe('No saved versions.');
++});
++
++it('validates a version before saving it', async () => {
++  const t = await open();
++  expect(t.invalid('primary-model')).toBe('false');
++  expect(t.el().querySelector('#fallback-model')).toBeNull();
++  await t.submit();
++  t.ctl.expectNone(SAVE);
++  expect(t.invalid('primary-baseUrl')).toBe('true');
++  expect(t.invalid('primary-model')).toBe('true');
++  expect(t.invalid('primary-maxOutputTokens')).toBe('false');
++  for (const [url, bad] of [
++    ['https://', 'true'],
++    ['xhttps://a', 'true'],
++    ['https://a b', 'true'],
++    ['https://a', 'false'],
++    ['http://a', 'false'],
++  ]) {
++    await t.type('primary-baseUrl', url);
++    expect(t.invalid('primary-baseUrl')).toBe(bad);
++  }
++  await t.type('primary-maxConcurrency', '3');
++  expect(t.invalid('primary-maxConcurrency')).toBe('true');
++  await t.type('primary-maxOutputTokens', '');
++  expect(t.invalid('primary-maxOutputTokens')).toBe('true');
++});
++
++it('warns about plain HTTP by rule: refused, allowed, or loopback-only for the fallback', async () => {
++  const t = await open();
++  const warnings = () => t.alerts().filter((a) => a.startsWith('Plain HTTP'));
++  expect(warnings()).toEqual([]);
++  await t.type('primary-baseUrl', 'http://qwen.internal');
++  expect(warnings()).toEqual([
++    'Plain HTTP is not encrypted. It is refused: smg.ai.qwen.allow-plaintext-http is not true.',
++  ]);
++  await t.type('primary-baseUrl', 'https://x/http://');
++  expect(warnings()).toEqual([]);
++  t.q<HTMLInputElement>('#ai-useFallback').click();
++  await t.settle();
++  expect(t.q<HTMLInputElement>('#fallback-model').disabled).toBe(false);
++  await t.type('fallback-baseUrl', 'http://localhost:8080');
++  expect(warnings()).toEqual([
++    'Plain HTTP is not encrypted. It is accepted only for a loopback (localhost) fallback.',
++  ]);
++
++  t.h.fixture.destroy();
++  TestBed.resetTestingModule();
++  const allowed = await open(OVERVIEW({ plaintextHttpAllowed: true }));
++  await allowed.type('primary-baseUrl', 'http://qwen.internal');
++  expect(allowed.alerts()).toEqual([
++    'Plain HTTP is not encrypted. This deployment allows it (smg.ai.qwen.allow-plaintext-http=true).',
++  ]);
++});
++
++it('saves a primary-only version with the triage-only default and reloads', async () => {
++  const t = await open();
++  await t.type('primary-baseUrl', 'https://qwen.internal/v1');
++  await t.type('primary-model', 'qwen-2.5');
++  await t.submit();
++  expect(t.q<HTMLButtonElement>('button[type=submit]').disabled).toBe(true);
++  const r = await t.req(SAVE);
++  expect(r.request.body).toEqual({
++    primary: MODEL({ baseUrl: 'https://qwen.internal/v1' }),
++    fallback: null,
++    fallbackAuthority: 'TRIAGE_ONLY',
++    credentialAlias: null,
++  });
++  r.flush({ id: 9 });
++  await t.load(OVERVIEW(), null);
++  expect(t.alerts()).toEqual([]);
++  expect(t.norm(t.q('[role=status]').textContent)).toBe('Version #9 saved.');
++  expect(t.norm(t.q('h2:nth-of-type(2) + p').textContent)).toContain('API health is unavailable');
++  expect(t.q<HTMLButtonElement>('button[type=submit]').disabled).toBe(false);
++
++  t.q<HTMLInputElement>('#ai-useFallback').click();
++  await t.settle();
++  t.q<HTMLInputElement>('#ai-useFallback').click(); // off again: the invalid, empty fallback is ignored
++  await t.settle();
++  await t.submit();
++  expect((await t.req(SAVE)).request.body.fallback).toBeNull();
++});
++
++it('saves a fallback with its authority and alias, and shows the server reason on refusal', async () => {
++  const t = await open();
++  await t.type('primary-baseUrl', 'https://qwen.internal');
++  await t.type('primary-model', 'qwen-2.5');
++  t.q<HTMLInputElement>('#ai-useFallback').click();
++  await t.settle();
++  await t.type('fallback-baseUrl', 'http://fallback.internal');
++  await t.type('fallback-model', 'small');
++  const select = t.q<HTMLSelectElement>('#ai-authority');
++  select.value = 'SEMANTIC_QUALIFIED';
++  select.dispatchEvent(new Event('change'));
++  await t.type('ai-alias', 'qwen-key');
++  await t.submit();
++  const r = await t.req(SAVE);
++  expect(r.request.body).toEqual({
++    primary: MODEL(),
++    fallback: {
++      ...MODEL({ baseUrl: 'http://fallback.internal', model: 'small' }),
++      maxOutputTokens: 256,
++      connectTimeoutSeconds: 5,
++      requestTimeoutSeconds: 300,
++      maxConcurrency: 1,
++    },
++    fallbackAuthority: 'SEMANTIC_QUALIFIED',
++    credentialAlias: 'qwen-key',
++  });
++  r.flush({ detail: 'plaintext refused' }, { status: 400, statusText: 'x' });
++  await t.settle();
++  expect(t.alerts()).toContain('plaintext refused');
++  expect(t.el().querySelector('[role=status]')).toBeNull();
++  await t.submit();
++  (await t.req(SAVE)).flush({ id: 3 });
++  await t.load(OVERVIEW(), HEALTH);
++  expect(t.alerts()).not.toContain('plaintext refused');
++});
++
++it('shows a load error', async () => {
++  TestBed.configureTestingModule({
++    providers: [provideRouter(routes), provideHttpClient(), provideHttpClientTesting()],
++  });
++  const ctl = TestBed.inject(HttpTestingController);
++  const me = TestBed.inject(SessionService).load();
++  ctl
++    .expectOne('/api/v1/auth/me')
++    .flush({ username: 'u', displayName: 'U', permissions: ['MANAGE_AI_CONFIG'] });
++  await me;
++  const h = await RouterTestingHarness.create('/ui-14');
++  ctl.expectOne(CONFIG).flush(null, FAIL);
++  await vi.waitFor(() => ctl.expectOne(HEALTH_URL).flush(HEALTH));
++  await vi.waitFor(() => {
++    h.detectChanges();
++    expect(h.routeNativeElement!.querySelector('[role=alert]')!.textContent).toBe(
++      'Could not load the data. Reload the page to try again.',
++    );
++  });
++  expect(h.routeNativeElement!.querySelector('form')).toBeNull();
++});
+diff --git a/frontend/src/app/ai-admin-page.ts b/frontend/src/app/ai-admin-page.ts
+new file mode 100644
+index 0000000..438a97a
+--- /dev/null
++++ b/frontend/src/app/ai-admin-page.ts
+@@ -0,0 +1,339 @@
++import { DatePipe } from '@angular/common';
++import { HttpClient } from '@angular/common/http';
++import { Component, inject, signal } from '@angular/core';
++import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
++import { firstValueFrom } from 'rxjs';
++import { Loader, LoadState, problem } from './api';
++
++interface Model {
++  baseUrl: string;
++  model: string;
++  maxOutputTokens: number;
++  connectTimeoutSeconds: number;
++  requestTimeoutSeconds: number;
++  maxConcurrency: number;
++}
++interface Effective {
++  baseUrl: string;
++  transport: string;
++  model: string;
++  maxOutputTokens: number;
++  connectTimeoutSeconds: number;
++  requestTimeoutSeconds: number;
++}
++interface Version {
++  id: number;
++  config: {
++    primary: Model;
++    fallback: Model | null;
++    fallbackAuthority: string;
++    credentialAlias: string | null;
++  };
++  createdBy: string;
++  createdAt: string;
++}
++interface Overview {
++  plaintextHttpAllowed: boolean;
++  primary: Effective | null;
++  fallback: Effective | null;
++  fallbackAuthority: string | null;
++  fallbackMaxConcurrency: number | null;
++  apiSlots: number;
++  workers: { workers: number; cpuMax: number; heapMax: number };
++  versions: Version[];
++}
++interface Health {
++  transport: string;
++  breaker: string;
++  slotsInUse: number;
++  lastLatencyMs: number | null;
++}
++
++const plaintext = (url: string) => url.startsWith('http://');
++
++// UI-14 (DRD §7.2, CR-02, D-06). Secrets never cross the UI: the API key is named by its credential alias only.
++// A saved version is insert-only and audited; the running adapter keeps its deployed settings until redeployed.
++@Component({
++  imports: [LoadState, ReactiveFormsModule, DatePipe],
++  selector: 'app-ai-admin-page',
++  template: `
++    <h1>AI/resource administration</h1>
++    <app-load-state [loader]="ld" />
++    @if (data(); as d) {
++      @if (d.primary?.transport === 'HTTP (plaintext)') {
++        <p role="alert" class="warn">
++          Qwen transport is HTTP (plaintext): prompts, source snippets and the API key cross the
++          network unencrypted (D-06 risk exception).
++        </p>
++      }
++      <h2>Effective adapters</h2>
++      <p>
++        These are the settings the running service uses; a saved version applies when the deployment
++        is updated.
++      </p>
++      @for (
++        row of [
++          ['Primary (Qwen)', d.primary],
++          ['Fallback', d.fallback],
++        ];
++        track $index
++      ) {
++        <h3>{{ row[0] }}</h3>
++        @if (asEffective(row[1]); as e) {
++          <dl>
++            <dt>Endpoint</dt>
++            <dd>{{ e.baseUrl }} ({{ e.transport }})</dd>
++            <dt>Model ID</dt>
++            <dd>{{ e.model }}</dd>
++            <dt>Max output tokens</dt>
++            <dd>{{ e.maxOutputTokens }}</dd>
++            <dt>Timeouts (connect / request)</dt>
++            <dd>{{ e.connectTimeoutSeconds }} s / {{ e.requestTimeoutSeconds }} s</dd>
++          </dl>
++        } @else {
++          <p>Not configured.</p>
++        }
++      }
++      <h2>API health</h2>
++      @if (health(); as h) {
++        <dl>
++          <dt>Transport</dt>
++          <dd>{{ h.transport }}</dd>
++          <dt>Circuit breaker</dt>
++          <dd>{{ h.breaker }}</dd>
++          <dt>Slots in use</dt>
++          <dd>{{ h.slotsInUse }} of {{ d.apiSlots }}</dd>
++          <dt>Last latency</dt>
++          <dd>{{ h.lastLatencyMs === null ? 'none yet' : h.lastLatencyMs + ' ms' }}</dd>
++        </dl>
++      } @else {
++        <p>API health is unavailable: the primary adapter is not configured or did not answer.</p>
++      }
++      <h2>Resource settings</h2>
++      <dl>
++        <dt>Primary API concurrency slots</dt>
++        <dd>{{ d.apiSlots }}</dd>
++        <dt>Fallback concurrency</dt>
++        <dd>{{ d.fallbackMaxConcurrency ?? 'not configured' }}</dd>
++        <dt>Fallback authority</dt>
++        <dd>{{ d.fallbackAuthority ?? 'not configured' }}</dd>
++        <dt>Workers</dt>
++        <dd>{{ d.workers.workers }}</dd>
++        <dt>Throttle limits (CPU / heap)</dt>
++        <dd>{{ d.workers.cpuMax }} / {{ d.workers.heapMax }}</dd>
++      </dl>
++
++      <table>
++        <caption>
++          Saved configuration versions (newest first; never changed once saved)
++        </caption>
++        <thead>
++          <tr>
++            <th scope="col">Version</th>
++            <th scope="col">Saved (UTC)</th>
++            <th scope="col">By</th>
++            <th scope="col">Primary</th>
++            <th scope="col">Fallback</th>
++            <th scope="col">Fallback authority</th>
++            <th scope="col">Credential alias</th>
++          </tr>
++        </thead>
++        <tbody>
++          @for (v of d.versions; track v.id) {
++            <tr>
++              <th scope="row">#{{ v.id }}</th>
++              <td>{{ v.createdAt | date: 'yyyy-MM-dd HH:mm' : 'UTC' }}</td>
++              <td>{{ v.createdBy }}</td>
++              <td>{{ describe(v.config.primary) }}</td>
++              <td>{{ v.config.fallback ? describe(v.config.fallback) : 'none' }}</td>
++              <td>{{ v.config.fallbackAuthority }}</td>
++              <td>{{ v.config.credentialAlias ?? 'none' }}</td>
++            </tr>
++          } @empty {
++            <tr>
++              <td colspan="7">No saved versions.</td>
++            </tr>
++          }
++        </tbody>
++      </table>
++
++      <form [formGroup]="form" (ngSubmit)="save()" novalidate aria-labelledby="ai-form-title">
++        <h2 id="ai-form-title">New configuration version</h2>
++        @if (message(); as m) {
++          <p role="status">{{ m }}</p>
++        }
++        @if (failure(); as f) {
++          <p role="alert">{{ f }}</p>
++        }
++        @for (g of groups; track g.key) {
++          @if (g.key === 'primary' || form.controls.useFallback.value) {
++            <fieldset [formGroupName]="g.key">
++              <legend>{{ g.legend }}</legend>
++              @for (f of fields; track f.name) {
++                <p>
++                  <label [for]="g.key + '-' + f.name">{{ f.label }}</label>
++                  <input
++                    [id]="g.key + '-' + f.name"
++                    [type]="f.type"
++                    [formControlName]="f.name"
++                    [attr.aria-invalid]="bad(g.key, f.name)"
++                  />
++                </p>
++              }
++              @if (plain(g.key)) {
++                <p role="alert" class="warn">
++                  Plain HTTP is not encrypted.
++                  {{
++                    g.key === 'fallback'
++                      ? 'It is accepted only for a loopback (localhost) fallback.'
++                      : d.plaintextHttpAllowed
++                        ? 'This deployment allows it (smg.ai.qwen.allow-plaintext-http=true).'
++                        : 'It is refused: smg.ai.qwen.allow-plaintext-http is not true.'
++                  }}
++                </p>
++              }
++            </fieldset>
++          }
++        }
++        <p>
++          <input id="ai-useFallback" type="checkbox" formControlName="useFallback" />
++          <label for="ai-useFallback">Configure a fallback model</label>
++        </p>
++        <p>
++          <label for="ai-authority">Fallback authority</label>
++          <select id="ai-authority" formControlName="fallbackAuthority">
++            <option value="TRIAGE_ONLY">Triage only (default)</option>
++            <option value="SEMANTIC_QUALIFIED">Semantic, qualified by benchmark</option>
++          </select>
++        </p>
++        <p>
++          <label for="ai-alias"
++            >API key credential alias (the secret itself is managed under source
++            administration)</label
++          >
++          <input id="ai-alias" formControlName="credentialAlias" maxlength="100" />
++        </p>
++        <button type="submit" [disabled]="busy()">Save version</button>
++      </form>
++    }
++  `,
++  styles: `
++    .warn {
++      background: #fff3cd;
++      color: #5c4400;
++      border: 1px solid #5c4400;
++      padding: 0 0.25rem;
++    }
++  `,
++})
++export class AiAdminPage {
++  private readonly http = inject(HttpClient);
++  private readonly fb = inject(FormBuilder).nonNullable;
++  protected readonly ld = new Loader();
++  protected readonly data = signal<Overview | null>(null);
++  protected readonly health = signal<Health | null>(null);
++  protected readonly message = signal('');
++  protected readonly failure = signal('');
++  protected readonly busy = signal(false);
++  protected readonly groups = [
++    { key: 'primary', legend: 'Primary model (Qwen)' },
++    { key: 'fallback', legend: 'Fallback model' },
++  ] as const;
++  protected readonly fields = [
++    { name: 'baseUrl', label: 'Endpoint URL', type: 'url' },
++    { name: 'model', label: 'Model ID', type: 'text' },
++    { name: 'maxOutputTokens', label: 'Max output tokens', type: 'number' },
++    { name: 'connectTimeoutSeconds', label: 'Connect timeout (seconds)', type: 'number' },
++    { name: 'requestTimeoutSeconds', label: 'Request timeout (seconds)', type: 'number' },
++    { name: 'maxConcurrency', label: 'Max concurrency', type: 'number' },
++  ] as const;
++
++  private model(
++    maxOut: number,
++    connect: number,
++    request: number,
++    concurrency: number,
++    maxConcurrency: number,
++  ) {
++    const range = (max: number) => [Validators.required, Validators.min(1), Validators.max(max)];
++    return this.fb.group({
++      baseUrl: [
++        'https://',
++        [Validators.required, Validators.maxLength(190), Validators.pattern(/^https?:\/\/\S+$/)],
++      ],
++      model: ['', [Validators.required, Validators.maxLength(128)]],
++      maxOutputTokens: [maxOut, range(1_000_000)],
++      connectTimeoutSeconds: [connect, range(3600)],
++      requestTimeoutSeconds: [request, range(3600)],
++      maxConcurrency: [concurrency, range(maxConcurrency)],
++    });
++  }
++
++  protected readonly form = this.fb.group({
++    primary: this.model(2048, 10, 120, 2, 2),
++    fallback: this.model(256, 5, 300, 1, 999),
++    useFallback: false,
++    fallbackAuthority: ['TRIAGE_ONLY'],
++    credentialAlias: '',
++  });
++
++  constructor() {
++    const fallback = this.form.controls.fallback;
++    fallback.disable();
++    this.form.controls.useFallback.valueChanges.subscribe((on) =>
++      on ? fallback.enable() : fallback.disable(),
++    );
++    void this.load();
++  }
++
++  private async load() {
++    await this.ld.run(async () => this.data.set(await this.ld.get<Overview>('/api/v1/ai/config')));
++    try {
++      this.health.set(await this.ld.get<Health>('/api/v1/ai/health'));
++    } catch {
++      this.health.set(null);
++    }
++  }
++
++  protected asEffective(v: unknown) {
++    return v as Effective | null;
++  }
++
++  protected describe(m: Model) {
++    return `${m.model} at ${m.baseUrl}; ${m.maxOutputTokens} tokens; ${m.connectTimeoutSeconds} s / ${m.requestTimeoutSeconds} s; concurrency ${m.maxConcurrency}`;
++  }
++
++  protected plain(group: 'primary' | 'fallback') {
++    return plaintext(this.form.controls[group].controls.baseUrl.value);
++  }
++
++  protected bad(group: 'primary' | 'fallback', name: string) {
++    const c = this.form.controls[group].get(name)!;
++    return c.touched && c.invalid;
++  }
++
++  protected async save() {
++    const { useFallback, primary, fallback, fallbackAuthority, credentialAlias } =
++      this.form.getRawValue();
++    this.form.markAllAsTouched();
++    if (this.form.invalid) return;
++    this.busy.set(true);
++    this.message.set('');
++    this.failure.set('');
++    try {
++      const r = await firstValueFrom(
++        this.http.post<{ id: number }>('/api/v1/ai/config-versions', {
++          primary,
++          fallback: useFallback ? fallback : null,
++          fallbackAuthority,
++          credentialAlias: credentialAlias || null,
++        }),
++      );
++      this.message.set(`Version #${r.id} saved.`);
++      await this.load();
++    } catch (e) {
++      this.failure.set(problem(e));
++    }
++    this.busy.set(false);
++  }
++}
+diff --git a/frontend/src/app/api.spec.ts b/frontend/src/app/api.spec.ts
+index 9ba182d..dccfccb 100644
+--- a/frontend/src/app/api.spec.ts
++++ b/frontend/src/app/api.spec.ts
+@@ -1,8 +1,9 @@
+-import { provideHttpClient } from '@angular/common/http';
++import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
+ import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+ import { TestBed } from '@angular/core/testing';
+ import { provideRouter, Router } from '@angular/router';
+ import { RouterTestingHarness } from '@angular/router/testing';
++import { problem } from './api';
+ import { routes } from './app.routes';
+ import { SessionService } from './session';
+ 
+@@ -63,3 +64,13 @@ it.each(PAGES)('%s needs VIEW_ASSESSMENTS', async (url) => {
+   expect(TestBed.inject(Router).url).toBe('/access-denied');
+   ctl.verify();
+ });
++
++it('problem shows the server detail, else a generic message', () => {
++  expect(
++    problem(new HttpErrorResponse({ status: 400, error: { detail: 'invalid ECI policy' } })),
++  ).toBe('invalid ECI policy');
++  const generic =
++    'The server rejected the request. Check the values and your permissions, then try again.';
++  expect(problem(new HttpErrorResponse({ status: 500, error: null }))).toBe(generic);
++  expect(problem(new HttpErrorResponse({ status: 500, error: {} }))).toBe(generic);
++});
+diff --git a/frontend/src/app/api.ts b/frontend/src/app/api.ts
+index 42c32b7..564ed6c 100644
+--- a/frontend/src/app/api.ts
++++ b/frontend/src/app/api.ts
+@@ -98,3 +98,8 @@ export const proficiency = (r: Scored) =>
+ 
+ export const coverage = (c: RunCoverage) =>
+   `${c.succeeded} of ${c.tasks} tasks succeeded; limited sources: ${c.limitedSources.join(', ') || 'none'}`;
++
++// The server's RFC 9457 detail for a rejected change (its validation reason), else a generic message.
++export const problem = (e: unknown) =>
++  ((e as HttpErrorResponse).error as { detail?: string } | null)?.detail ??
++  'The server rejected the request. Check the values and your permissions, then try again.';
+diff --git a/frontend/src/app/app.routes.ts b/frontend/src/app/app.routes.ts
+index 0581cc1..3f73428 100644
+--- a/frontend/src/app/app.routes.ts
++++ b/frontend/src/app/app.routes.ts
+@@ -1,12 +1,15 @@
+ import { Type } from '@angular/core';
+ import { Routes } from '@angular/router';
+ import { AccessDeniedPage } from './access-denied-page';
++import { AiAdminPage } from './ai-admin-page';
+ import { authGuard, permissionGuard } from './auth.guard';
+ import { DirectoryPage } from './directory-page';
+ import { EvidencePage } from './evidence-page';
+ import { LoginPage } from './login-page';
++import { MethodologyPage } from './methodology-page';
+ import { OverviewPage } from './overview-page';
+ import { pages } from './pages';
++import { PilotPage } from './pilot-page';
+ import { PlaceholderPage } from './placeholder-page';
+ import { ProfilePage } from './profile-page';
+ import { ProgressionPage } from './progression-page';
+@@ -19,6 +22,9 @@ const built: Record<string, Type<unknown>> = {
+   'UI-05': EvidencePage,
+   'UI-06': ProgressionPage,
+   'UI-11': SourcesPage,
++  'UI-13': MethodologyPage,
++  'UI-14': AiAdminPage,
++  'UI-17': PilotPage,
+ };
+ 
+ const page = ({ id, title, path, permission }: { id: string; title: string; path: string; permission: string[] }) => ({
+diff --git a/frontend/src/app/app.spec.ts b/frontend/src/app/app.spec.ts
+index 6af7e81..788c938 100644
+--- a/frontend/src/app/app.spec.ts
++++ b/frontend/src/app/app.spec.ts
+@@ -121,8 +121,8 @@ it('routes login to the sign-in form and pages to the placeholder', async () =>
+   const h = await RouterTestingHarness.create();
+   await h.navigateByUrl('/login');
+   expect(h.routeNativeElement?.querySelector('h1')?.textContent).toBe('Sign in');
+-  await h.navigateByUrl('/ui-17');
+-  expect(h.routeNativeElement?.querySelector('h1')?.textContent).toBe('Pilot validation workspace (UI-17)');
++  await h.navigateByUrl('/ui-08');
++  expect(h.routeNativeElement?.querySelector('h1')?.textContent).toBe('Staffing/training insights (UI-08)');
+ });
+ 
+ it('sends signed-out visitors to login with the return URL', async () => {
+diff --git a/frontend/src/app/methodology-page.spec.ts b/frontend/src/app/methodology-page.spec.ts
+new file mode 100644
+index 0000000..b4d7414
+--- /dev/null
++++ b/frontend/src/app/methodology-page.spec.ts
+@@ -0,0 +1,284 @@
++import { provideHttpClient } from '@angular/common/http';
++import {
++  HttpTestingController,
++  provideHttpClientTesting,
++  TestRequest,
++} from '@angular/common/http/testing';
++import { TestBed } from '@angular/core/testing';
++import { provideRouter, Router } from '@angular/router';
++import { RouterTestingHarness } from '@angular/router/testing';
++import { routes } from './app.routes';
++import { SessionService } from './session';
++
++const V = (o = {}) => ({
++  id: 3,
++  name: 'm-3',
++  status: 'DRAFT',
++  taxonomyVersionId: 2,
++  mappingRuleVersion: 'map-1',
++  activatedAt: null,
++  ...o,
++});
++const DETAIL = (o = {}, decisions: unknown[] = []) => ({
++  version: V(o),
++  params: { decay: 0.5 },
++  decisions,
++});
++const FAIL = { status: 500, statusText: 'x' };
++const LIST = '/api/v1/methodologies';
++
++async function open(permissions = ['MANAGE_METHODOLOGY'], list: unknown[] = [V()]) {
++  TestBed.configureTestingModule({
++    providers: [provideRouter(routes), provideHttpClient(), provideHttpClientTesting()],
++  });
++  const ctl = TestBed.inject(HttpTestingController);
++  const me = TestBed.inject(SessionService).load();
++  ctl.expectOne('/api/v1/auth/me').flush({ username: 'u', displayName: 'U', permissions });
++  await me;
++  const h = await RouterTestingHarness.create('/ui-13');
++  const el = () => h.routeNativeElement!;
++  const settle = async () => {
++    await new Promise((r) => setTimeout(r));
++    await h.fixture.whenStable();
++    h.detectChanges();
++  };
++  const req = async (url: string, method = 'GET') => {
++    let r!: TestRequest;
++    await vi.waitFor(
++      () => (r = ctl.expectOne((x) => x.urlWithParams === url && x.method === method)),
++    );
++    return r;
++  };
++  const flush = async (url: string, body: object | null, method = 'GET') => {
++    (await req(url, method)).flush(body);
++    await settle();
++  };
++  const q = <T extends HTMLElement>(s: string) => el().querySelector<T>(s)!;
++  const text = (s: string) => q(s)?.textContent?.replace(/\s+/g, ' ').trim();
++  const click = async (label: string) => {
++    [...el().querySelectorAll('button')]
++      .find((b) => b.textContent!.trim() === label || b.getAttribute('aria-label') === label)!
++      .click();
++    await settle();
++  };
++  const type = async (id: string, v: string) => {
++    const i = q<HTMLInputElement>('#' + id);
++    i.value = v;
++    i.dispatchEvent(new Event('input'));
++    await settle();
++  };
++  const submit = async (button: string) => {
++    [...el().querySelectorAll('button')]
++      .find((b) => b.textContent!.trim() === button)!
++      .form!.dispatchEvent(new Event('submit'));
++    await settle();
++  };
++  await flush(LIST, list);
++  return { h, ctl, el, q, text, click, type, submit, flush, req, settle };
++}
++type T = Awaited<ReturnType<typeof open>>;
++
++const openDetail = async (t: T, detail: object = DETAIL()) => {
++  await t.click('Open m-3');
++  await t.flush(`${LIST}/3`, detail);
++};
++
++it('lists versions with their state and activation, or says there are none', async () => {
++  const t = await open(
++    ['MANAGE_METHODOLOGY'],
++    [V(), V({ id: 4, name: 'm-4', status: 'ACTIVE', activatedAt: '2026-03-04T05:06:00Z' })],
++  );
++  expect(t.text('h1')).toBe('Methodology studio');
++  expect(t.text('p')).toBe(
++    'A version becomes active only after submission and approval, by someone else, on a recorded sample review.',
++  );
++  const rows = [...t.el().querySelectorAll('tbody tr')].map((r) =>
++    [...r.children].map((c) => c.textContent!.trim()).join(' '),
++  );
++  expect(rows).toEqual([
++    'm-3 DRAFT #2 map-1 never Open',
++    'm-4 ACTIVE #2 map-1 2026-03-04 05:06 Open',
++  ]);
++  expect(t.q('[role=status]')).toBeNull();
++  expect(t.q('[role=alert]')).toBeNull();
++  expect(t.el().querySelector('h2')).toBeNull();
++  t.h.fixture.destroy();
++  TestBed.resetTestingModule();
++  const empty = await open(['MANAGE_METHODOLOGY'], []);
++  expect(empty.text('tbody')).toBe('No methodology versions.');
++});
++
++it('shows a load error, and goes to access-denied on 403', async () => {
++  TestBed.configureTestingModule({
++    providers: [provideRouter(routes), provideHttpClient(), provideHttpClientTesting()],
++  });
++  const ctl = TestBed.inject(HttpTestingController);
++  const me = TestBed.inject(SessionService).load();
++  ctl
++    .expectOne('/api/v1/auth/me')
++    .flush({ username: 'u', displayName: 'U', permissions: ['APPROVE_METHODOLOGY'] });
++  await me;
++  const h = await RouterTestingHarness.create('/ui-13');
++  expect(h.routeNativeElement!.querySelector('[role=status]')!.textContent).toBe('Loading…');
++  ctl.expectOne(LIST).flush(null, FAIL);
++  await vi.waitFor(() => {
++    h.detectChanges();
++    expect(h.routeNativeElement!.querySelector('[role=alert]')!.textContent).toBe(
++      'Could not load the data. Reload the page to try again.',
++    );
++  });
++  expect(h.routeNativeElement!.querySelector('tbody')!.textContent!.trim()).toBe(
++    'No methodology versions.',
++  );
++});
++
++it('opens a DRAFT for editing, saves parameters and reports server validation', async () => {
++  const t = await open();
++  await openDetail(
++    t,
++    DETAIL({}, [
++      {
++        decision: 'REJECTED',
++        approver: 'sme',
++        decidedAt: '2026-01-02T03:04:00Z',
++        rationale: 'recalibrate',
++        sampleReviewRef: null,
++      },
++    ]),
++  );
++  expect(t.text('h2')).toBe('m-3 (DRAFT)');
++  expect(t.text('ul')).toBe('REJECTED by sme on 2026-01-02 03:04: recalibrate');
++  expect(t.q<HTMLTextAreaElement>('#m-params').value).toBe('{\n  "decay": 0.5\n}');
++  expect(t.el().querySelector('pre')).toBeNull();
++  expect(t.el().querySelector('#m-sample')).toBeNull();
++
++  await t.type('m-params', '{ not json');
++  await t.submit('Save parameters');
++  expect(t.text('[role=alert]')).toBe('The parameters are not valid JSON.');
++  t.ctl.expectNone(`${LIST}/3/params`);
++
++  await t.type('m-params', '{"decay": 2}');
++  await t.submit('Save parameters');
++  expect(t.q<HTMLButtonElement>('form button').disabled).toBe(true);
++  const put = await t.req(`${LIST}/3/params`, 'PUT');
++  expect(put.request.body).toEqual({ decay: 2 });
++  put.flush({ detail: 'invalid methodology params' }, { status: 400, statusText: 'x' });
++  await t.settle();
++  expect(t.text('[role=alert]')).toBe('invalid methodology params');
++  expect(t.q('[role=status]')).toBeNull();
++  expect(t.q<HTMLButtonElement>('form button').disabled).toBe(false);
++
++  await t.submit('Save parameters');
++  await t.flush(`${LIST}/3/params`, null, 'PUT');
++  await t.flush(LIST, [V()]);
++  await t.flush(`${LIST}/3`, { ...DETAIL(), params: { decay: 2 } });
++  expect(t.text('[role=status]')).toBe('Parameters saved.');
++  expect(t.q('[role=alert]')).toBeNull();
++  expect(t.q<HTMLTextAreaElement>('#m-params').value).toBe('{\n  "decay": 2\n}');
++});
++
++it('submits a DRAFT and then shows it read-only', async () => {
++  const t = await open();
++  await openDetail(t);
++  await t.click('Submit for approval');
++  const r = await t.req(`${LIST}/3/submit`, 'POST');
++  expect(r.request.body).toBeNull();
++  r.flush(null);
++  await t.flush(LIST, [V({ status: 'PENDING' })]);
++  await t.flush(`${LIST}/3`, DETAIL({ status: 'PENDING' }));
++  expect(t.text('[role=status]')).toBe('Submitted for approval.');
++  expect(t.text('h2')).toBe('m-3 (PENDING)');
++  expect(t.el().querySelector('#m-params')).toBeNull();
++  expect(t.text('pre')).toBe('{ "decay": 0.5 }');
++  expect(t.el().querySelector('#m-sample')).toBeNull(); // an author without APPROVE_METHODOLOGY cannot decide
++});
++
++it('lets an approver approve on a sample reference or reject with a rationale', async () => {
++  const t = await open(['APPROVE_METHODOLOGY']);
++  await openDetail(t, DETAIL({ status: 'PENDING' }));
++  expect(t.text('ul')).toBe('No decisions recorded.');
++  expect(t.el().querySelector('#m-name')).toBeNull();
++  expect(t.el().querySelector('#m-params')).toBeNull();
++
++  await t.submit('Approve and activate');
++  expect(t.q('#m-sample').getAttribute('aria-invalid')).toBe('true');
++  expect(t.q('#m-rationale').getAttribute('aria-invalid')).toBe('false');
++  t.ctl.expectNone(`${LIST}/3/approve`);
++  await t.type('m-sample', 'pilot-review:3');
++  expect(t.q('#m-sample').getAttribute('aria-invalid')).toBe('false');
++  await t.submit('Approve and activate');
++  const a = await t.req(`${LIST}/3/approve`, 'POST');
++  expect(a.request.body).toEqual({ sampleReviewRef: 'pilot-review:3' });
++  a.flush(
++    { detail: 'The submitter cannot decide on their own methodology' },
++    { status: 403, statusText: 'x' },
++  );
++  await t.settle();
++  expect(t.text('[role=alert]')).toBe('The submitter cannot decide on their own methodology');
++
++  await t.submit('Reject');
++  expect(t.q('#m-rationale').getAttribute('aria-invalid')).toBe('true');
++  t.ctl.expectNone(`${LIST}/3/reject`);
++  await t.type('m-rationale', 'weights not calibrated');
++  await t.submit('Reject');
++  const r = await t.req(`${LIST}/3/reject`, 'POST');
++  expect(r.request.body).toEqual({ rationale: 'weights not calibrated' });
++  r.flush(null);
++  await t.flush(LIST, [V()]);
++  await t.flush(`${LIST}/3`, DETAIL());
++  expect(t.text('[role=status]')).toBe('Rejected: the version is a draft again.');
++  expect(t.text('pre')).toBe('{ "decay": 0.5 }'); // an approver cannot edit a DRAFT
++
++  await t.click('Open m-3');
++  expect([...t.el().querySelectorAll('[role=status]')].map((x) => x.textContent)).toEqual([
++    'Loading…',
++  ]);
++  expect(t.q('[role=alert]')).toBeNull();
++  await t.flush(`${LIST}/3`, DETAIL({ status: 'PENDING' }));
++  await t.submit('Approve and activate');
++  await t.flush(`${LIST}/3/approve`, { rescoreTasks: 2 }, 'POST');
++  await t.flush(LIST, [V({ status: 'ACTIVE' })]);
++  await t.flush(
++    `${LIST}/3`,
++    DETAIL({ status: 'ACTIVE' }, [
++      {
++        decision: 'APPROVED',
++        approver: 'u',
++        decidedAt: '2026-01-02T03:04:00Z',
++        rationale: null,
++        sampleReviewRef: 'pilot-review:3',
++      },
++    ]),
++  );
++  expect(t.text('[role=status]')).toBe('Approved and activated.');
++  expect(t.text('ul')).toBe('APPROVED by u on 2026-01-02 03:04: pilot-review:3');
++});
++
++it('creates a new draft from a version and opens it', async () => {
++  const t = await open(['MANAGE_METHODOLOGY'], [V({ status: 'ACTIVE' })]);
++  await openDetail(t, DETAIL({ status: 'ACTIVE' }));
++  await t.submit('Create draft');
++  expect(t.q('#m-name').getAttribute('aria-invalid')).toBe('true');
++  t.ctl.expectNone(LIST, 'POST');
++  await t.type('m-name', 'm-5');
++  await t.submit('Create draft');
++  const r = await t.req(LIST, 'POST');
++  expect(r.request.body).toEqual({ sourceId: 3, name: 'm-5' });
++  r.flush({ id: 5 });
++  await t.flush(LIST, [V({ status: 'ACTIVE' }), V({ id: 5, name: 'm-5' })]);
++  await t.flush(`${LIST}/5`, DETAIL({ id: 5, name: 'm-5' }));
++  expect(t.text('[role=status]')).toBe('Draft created.');
++  expect(t.text('h2')).toBe('m-5 (DRAFT)');
++  expect(TestBed.inject(Router).url).toBe('/ui-13');
++});
++
++it('reports a failure without details generically', async () => {
++  const t = await open();
++  await openDetail(t);
++  await t.click('Submit for approval');
++  (await t.req(`${LIST}/3/submit`, 'POST')).flush(null, FAIL);
++  await t.settle();
++  expect(t.text('[role=alert]')).toBe(
++    'The server rejected the request. Check the values and your permissions, then try again.',
++  );
++});
+diff --git a/frontend/src/app/methodology-page.ts b/frontend/src/app/methodology-page.ts
+new file mode 100644
+index 0000000..487be1c
+--- /dev/null
++++ b/frontend/src/app/methodology-page.ts
+@@ -0,0 +1,287 @@
++import { DatePipe } from '@angular/common';
++import { HttpClient } from '@angular/common/http';
++import { Component, computed, inject, signal } from '@angular/core';
++import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
++import { firstValueFrom } from 'rxjs';
++import { Loader, LoadState, problem } from './api';
++import { SessionService } from './session';
++
++interface Version {
++  id: number;
++  name: string;
++  status: string;
++  taxonomyVersionId: number;
++  mappingRuleVersion: string;
++  activatedAt: string | null;
++}
++interface Detail {
++  version: Version;
++  params: object;
++  decisions: {
++    decision: string;
++    approver: string;
++    decidedAt: string;
++    rationale: string | null;
++    sampleReviewRef: string | null;
++  }[];
++}
++
++const text = (max: number) => new FormControl('', [Validators.required, Validators.maxLength(max)]);
++
++// UI-13 (PR-F041): versions, DRAFT copies and edits validated by the server, submit, and four-eyes approval that
++// needs a recorded sampled-validation reference. Only an approved version becomes ACTIVE.
++@Component({
++  imports: [LoadState, ReactiveFormsModule, DatePipe],
++  selector: 'app-methodology-page',
++  template: `
++    <h1>Methodology studio</h1>
++    <p>
++      A version becomes active only after submission and approval, by someone else, on a recorded
++      sample review.
++    </p>
++    <app-load-state [loader]="ld" />
++    @if (message(); as m) {
++      <p role="status">{{ m }}</p>
++    }
++    @if (failure(); as f) {
++      <p role="alert">{{ f }}</p>
++    }
++    <table>
++      <caption>
++        Methodology versions
++      </caption>
++      <thead>
++        <tr>
++          <th scope="col">Name</th>
++          <th scope="col">State</th>
++          <th scope="col">Taxonomy version</th>
++          <th scope="col">Mapping rules</th>
++          <th scope="col">Activated (UTC)</th>
++          <th scope="col">Actions</th>
++        </tr>
++      </thead>
++      <tbody>
++        @for (v of versions(); track v.id) {
++          <tr>
++            <th scope="row">{{ v.name }}</th>
++            <td>{{ v.status }}</td>
++            <td>#{{ v.taxonomyVersionId }}</td>
++            <td>{{ v.mappingRuleVersion }}</td>
++            <td>{{ (v.activatedAt | date: 'yyyy-MM-dd HH:mm' : 'UTC') ?? 'never' }}</td>
++            <td>
++              <button type="button" (click)="open(v.id)" [attr.aria-label]="'Open ' + v.name">
++                Open
++              </button>
++            </td>
++          </tr>
++        } @empty {
++          <tr>
++            <td colspan="6">No methodology versions.</td>
++          </tr>
++        }
++      </tbody>
++    </table>
++
++    @if (selected(); as d) {
++      <h2>{{ d.version.name }} ({{ d.version.status }})</h2>
++      <h3>Decisions</h3>
++      <ul>
++        @for (x of d.decisions; track $index) {
++          <li>
++            {{ x.decision }} by {{ x.approver }} on
++            {{ x.decidedAt | date: 'yyyy-MM-dd HH:mm' : 'UTC' }}:
++            {{ x.sampleReviewRef ?? x.rationale }}
++          </li>
++        } @empty {
++          <li>No decisions recorded.</li>
++        }
++      </ul>
++
++      @if (canManage() && d.version.status === 'DRAFT') {
++        <form (submit)="$event.preventDefault(); save(d)" novalidate>
++          <p>
++            <label for="m-params"
++              >Parameters (JSON: rules, gates, weights, ECI caps, minimum attribution)</label
++            >
++            <textarea id="m-params" rows="20" cols="80" [formControl]="params"></textarea>
++          </p>
++          <button type="submit" [disabled]="busy()">Save parameters</button>
++          <button type="button" [disabled]="busy()" (click)="submit(d)">Submit for approval</button>
++        </form>
++      } @else {
++        <pre aria-label="Parameters">{{ params.value }}</pre>
++      }
++
++      @if (canApprove() && d.version.status === 'PENDING') {
++        <form (submit)="$event.preventDefault(); approve(d)" novalidate>
++          <p>
++            <label for="m-sample">Sample review reference (for example the pilot review set)</label>
++            <input
++              id="m-sample"
++              maxlength="500"
++              [formControl]="sample"
++              [attr.aria-invalid]="bad(sample)"
++            />
++          </p>
++          <button type="submit" [disabled]="busy()">Approve and activate</button>
++        </form>
++        <form (submit)="$event.preventDefault(); reject(d)" novalidate>
++          <p>
++            <label for="m-rationale">Rejection rationale</label>
++            <textarea
++              id="m-rationale"
++              maxlength="1000"
++              [formControl]="rationale"
++              [attr.aria-invalid]="bad(rationale)"
++            ></textarea>
++          </p>
++          <button type="submit" [disabled]="busy()">Reject</button>
++        </form>
++      }
++
++      @if (canManage()) {
++        <form (submit)="$event.preventDefault(); draft(d)" novalidate>
++          <p>
++            <label for="m-name">New draft name (copies this version)</label>
++            <input
++              id="m-name"
++              maxlength="100"
++              [formControl]="name"
++              [attr.aria-invalid]="bad(name)"
++            />
++          </p>
++          <button type="submit" [disabled]="busy()">Create draft</button>
++        </form>
++      }
++    }
++  `,
++})
++export class MethodologyPage {
++  private readonly http = inject(HttpClient);
++  private readonly session = inject(SessionService);
++  protected readonly canManage = computed(() => this.session.can(['MANAGE_METHODOLOGY']));
++  protected readonly canApprove = computed(() => this.session.can(['APPROVE_METHODOLOGY']));
++  protected readonly ld = new Loader();
++  protected readonly versions = signal<Version[]>([]);
++  protected readonly selected = signal<Detail | null>(null);
++  protected readonly message = signal('');
++  protected readonly failure = signal('');
++  protected readonly busy = signal(false);
++  protected readonly params = new FormControl();
++  protected readonly sample = text(500);
++  protected readonly rationale = text(1000);
++  protected readonly name = text(100);
++
++  constructor() {
++    void this.ld.run(() => this.list());
++  }
++
++  private async list() {
++    this.versions.set(await this.ld.get<Version[]>('/api/v1/methodologies'));
++  }
++
++  protected bad(c: FormControl<string | null>) {
++    return c.touched && c.invalid;
++  }
++
++  protected open(id: number) {
++    this.message.set('');
++    this.failure.set('');
++    void this.ld.run(() => this.load(id));
++  }
++
++  private async load(id: number) {
++    const d = await this.ld.get<Detail>(`/api/v1/methodologies/${id}`);
++    this.selected.set(d);
++    this.params.setValue(JSON.stringify(d.params, null, 2));
++  }
++
++  // Runs a change, then reloads the list and shows the version the change returns.
++  private async act(work: () => Promise<number>, done: string) {
++    this.busy.set(true);
++    this.failure.set('');
++    this.message.set('');
++    try {
++      const id = await work();
++      await this.list();
++      await this.load(id);
++      this.message.set(done);
++    } catch (e) {
++      this.failure.set(problem(e));
++    }
++    this.busy.set(false);
++  }
++
++  private async post(url: string, body: unknown, id: number) {
++    await firstValueFrom(this.http.post(url, body));
++    return id;
++  }
++
++  protected save(d: Detail) {
++    let body: unknown;
++    try {
++      body = JSON.parse(this.params.value);
++    } catch {
++      this.failure.set('The parameters are not valid JSON.');
++      return;
++    }
++    const id = d.version.id;
++    void this.act(async () => {
++      await firstValueFrom(this.http.put(`/api/v1/methodologies/${id}/params`, body));
++      return id;
++    }, 'Parameters saved.');
++  }
++
++  protected submit(d: Detail) {
++    const id = d.version.id;
++    void this.act(
++      () => this.post(`/api/v1/methodologies/${id}/submit`, null, id),
++      'Submitted for approval.',
++    );
++  }
++
++  private valid(c: FormControl<string | null>) {
++    c.markAsTouched();
++    return c.valid;
++  }
++
++  protected approve(d: Detail) {
++    if (!this.valid(this.sample)) return;
++    const id = d.version.id;
++    void this.act(
++      () =>
++        this.post(
++          `/api/v1/methodologies/${id}/approve`,
++          { sampleReviewRef: this.sample.value },
++          id,
++        ),
++      'Approved and activated.',
++    );
++  }
++
++  protected reject(d: Detail) {
++    if (!this.valid(this.rationale)) return;
++    const id = d.version.id;
++    void this.act(
++      () =>
++        this.post(`/api/v1/methodologies/${id}/reject`, { rationale: this.rationale.value }, id),
++      'Rejected: the version is a draft again.',
++    );
++  }
++
++  protected draft(d: Detail) {
++    if (!this.valid(this.name)) return;
++    void this.act(
++      async () =>
++        (
++          await firstValueFrom(
++            this.http.post<{ id: number }>('/api/v1/methodologies', {
++              sourceId: d.version.id,
++              name: this.name.value,
++            }),
++          )
++        ).id,
++      'Draft created.',
++    );
++  }
++}
+diff --git a/frontend/src/app/pages.spec.ts b/frontend/src/app/pages.spec.ts
+index e315a37..e3bb887 100644
+--- a/frontend/src/app/pages.spec.ts
++++ b/frontend/src/app/pages.spec.ts
+@@ -36,7 +36,7 @@ it('maps every page to a seeded permission code', () => {
+     ['CONTROL_JOBS'],
+     ['MANAGE_SOURCES', 'VIEW_ASSESSMENTS'],
+     ['MANAGE_TAXONOMY'],
+-    ['MANAGE_METHODOLOGY'],
++    ['MANAGE_METHODOLOGY', 'APPROVE_METHODOLOGY'],
+     ['MANAGE_AI_CONFIG'],
+     ['EXPORT_REPORTS'],
+     ['MANAGE_USERS', 'VIEW_AUDIT'],
+diff --git a/frontend/src/app/pages.ts b/frontend/src/app/pages.ts
+index eefbcc6..d6f5de6 100644
+--- a/frontend/src/app/pages.ts
++++ b/frontend/src/app/pages.ts
+@@ -11,7 +11,8 @@ export const pages = ([
+   ['UI-10', 'Job operations', ['CONTROL_JOBS']],
+   ['UI-11', 'Source administration', ['MANAGE_SOURCES', 'VIEW_ASSESSMENTS']],
+   ['UI-12', 'Skills & role target administration', ['MANAGE_TAXONOMY']],
+-  ['UI-13', 'Methodology studio', ['MANAGE_METHODOLOGY']],
++  // Approvers open UI-13 to decide on PENDING versions.
++  ['UI-13', 'Methodology studio', ['MANAGE_METHODOLOGY', 'APPROVE_METHODOLOGY']],
+   ['UI-14', 'AI/resource administration', ['MANAGE_AI_CONFIG']],
+   ['UI-15', 'Reports and exports', ['EXPORT_REPORTS']],
+   ['UI-16', 'Users/roles/audit', ['MANAGE_USERS', 'VIEW_AUDIT']],
+diff --git a/frontend/src/app/pilot-page.spec.ts b/frontend/src/app/pilot-page.spec.ts
+new file mode 100644
+index 0000000..ad25297
+--- /dev/null
++++ b/frontend/src/app/pilot-page.spec.ts
+@@ -0,0 +1,289 @@
++import { provideHttpClient } from '@angular/common/http';
++import {
++  HttpTestingController,
++  provideHttpClientTesting,
++  TestRequest,
++} from '@angular/common/http/testing';
++import { TestBed } from '@angular/core/testing';
++import { provideRouter } from '@angular/router';
++import { RouterTestingHarness } from '@angular/router/testing';
++import { routes } from './app.routes';
++import { SessionService } from './session';
++
++const bins = (...n: number[]) => [...n, ...Array(10 - n.length).fill(0)];
++const DIST = (o = {}) => ({
++  confident: {
++    count: 2,
++    proficiency: bins(0, 0, 0, 0, 1, 0, 0, 0, 0, 1),
++    eci: bins(0, 0, 0, 0, 0, 1, 0, 0, 0, 1),
++  },
++  lowConfidence: { count: 1, proficiency: bins(0, 0, 1), eci: bins(0, 1) },
++  noScore: { INSUFFICIENT: 2, UNVERIFIABLE: 1 },
++  ...o,
++});
++const RESULT = (o = {}) => ({
++  scoreId: 11,
++  developer: 'Ann',
++  competency: 'C',
++  scopeKey: 'org',
++  evidenceState: 'VERIFIED',
++  proficiency: 7.5,
++  eci: 80,
++  lowConfidence: false,
++  outcome: null,
++  correctionNote: null,
++  deviation: null,
++  reviewer: null,
++  reviewedAt: null,
++  ...o,
++});
++const PAGE = (items: unknown[], total = items.length, page = 0) => ({
++  methodologyId: 3,
++  items,
++  total,
++  page,
++  size: 20,
++});
++const METHODS = [
++  { id: 3, name: 'm-3', status: 'ACTIVE' },
++  { id: 4, name: 'm-4', status: 'PENDING' },
++];
++const DIST_URL = '/api/v1/pilot/distribution';
++const RESULTS = (page = 0, m = '') =>
++  `/api/v1/pilot/results?${m ? `methodologyId=${m}&` : ''}page=${page}&size=20`;
++const REVIEWS = '/api/v1/pilot/reviews';
++
++async function open(
++  permissions = ['VIEW_ASSESSMENTS', 'MANAGE_METHODOLOGY'],
++  dist: object = DIST(),
++  results: object = PAGE([RESULT()]),
++) {
++  TestBed.configureTestingModule({
++    providers: [provideRouter(routes), provideHttpClient(), provideHttpClientTesting()],
++  });
++  const ctl = TestBed.inject(HttpTestingController);
++  const me = TestBed.inject(SessionService).load();
++  ctl.expectOne('/api/v1/auth/me').flush({ username: 'u', displayName: 'U', permissions });
++  await me;
++  const h = await RouterTestingHarness.create('/ui-17');
++  const el = () => h.routeNativeElement!;
++  const settle = async () => {
++    await new Promise((r) => setTimeout(r));
++    await h.fixture.whenStable();
++    h.detectChanges();
++  };
++  const req = async (url: string) => {
++    let r!: TestRequest;
++    await vi.waitFor(() => (r = ctl.expectOne((x) => x.urlWithParams === url)));
++    return r;
++  };
++  const flush = async (url: string, body: object | null) => {
++    (await req(url)).flush(body);
++    await settle();
++  };
++  await flush('/api/v1/methodologies', METHODS);
++  await flush(DIST_URL, dist);
++  await flush(RESULTS(), results);
++  const q = <T extends HTMLElement>(s: string) => el().querySelector<T>(s)!;
++  const norm = (s: string | null) => s!.replace(/\s+/g, ' ').trim();
++  const rows = (table: number) =>
++    [...el().querySelectorAll('table')[table].querySelectorAll('tbody tr')].map((r) =>
++      [...r.children].map((c) => norm(c.textContent)).join(' | '),
++    );
++  const button = async (label: string) => {
++    [...el().querySelectorAll('button')]
++      .find((b) => b.textContent!.trim() === label || b.getAttribute('aria-label') === label)!
++      .click();
++    await settle();
++  };
++  const choose = async (id: string, v: string) => {
++    const s = q<HTMLSelectElement>('#' + id);
++    s.value = v;
++    s.dispatchEvent(new Event('change'));
++    await settle();
++  };
++  const type = async (id: string, v: string) => {
++    const i = q<HTMLTextAreaElement>('#' + id);
++    i.value = v;
++    i.dispatchEvent(new Event('input'));
++    await settle();
++  };
++  const submit = async () => {
++    q('form').dispatchEvent(new Event('submit'));
++    await settle();
++  };
++  return { h, ctl, el, q, norm, rows, button, choose, type, submit, req, flush, settle };
++}
++
++it('shows distributions by cohort, no-score counts and the sampled results with reviews', async () => {
++  const t = await open(
++    ['VIEW_ASSESSMENTS'],
++    DIST(),
++    PAGE([
++      RESULT({
++        lowConfidence: true,
++        outcome: 'DISAGREE',
++        correctionNote: 'too high',
++        deviation: 'co-author missed',
++        reviewer: 'sme',
++        reviewedAt: '2026-03-04T05:06:00Z',
++      }),
++      RESULT({
++        scoreId: 12,
++        developer: 'Bob',
++        proficiency: null,
++        evidenceState: 'INSUFFICIENT',
++        eci: 10,
++        outcome: 'AGREE',
++        reviewer: 'sme',
++        reviewedAt: '2026-03-05T00:00:00Z',
++      }),
++    ]),
++  );
++  expect(
++    [...t.q('#p-method').querySelectorAll('option')].map((o) => o.textContent!.trim()),
++  ).toEqual(['Active version', 'm-3 (ACTIVE)', 'm-4 (PENDING)']);
++  expect([...t.q('thead').querySelectorAll('th')].map((c) => c.textContent!.trim())).toEqual([
++    'Bin',
++    'Proficiency, confident (2)',
++    'Proficiency, low confidence (1)',
++    'ECI bin',
++    'ECI, confident',
++    'ECI, low confidence',
++  ]);
++  const dist = t.rows(0);
++  expect(dist).toHaveLength(10);
++  expect(dist[0]).toBe('0–1 | 0 | 0 | 0–10 | 0 | 0');
++  expect(dist[1]).toBe('1–2 | 0 | 0 | 10–20 | 0 | 1');
++  expect(dist[2]).toBe('2–3 | 0 | 1 | 20–30 | 0 | 0');
++  expect(dist[4]).toBe('4–5 | 1 | 0 | 40–50 | 0 | 0');
++  expect(dist[9]).toBe('9–10 | 1 | 0 | 90–100 | 1 | 0');
++  expect([...t.q('ul').children].map((li) => t.norm(li.textContent))).toEqual([
++    'INSUFFICIENT: 2',
++    'UNVERIFIABLE: 1',
++  ]);
++  expect(t.rows(1)).toEqual([
++    'Ann | C | org | 7.5/10 | 80 | Low (ECI capped) | DISAGREE by sme on 2026-03-04. Correction: too high. Deviation: co-author missed.',
++    'Bob | C | org | No score (INSUFFICIENT): no reason recorded | 10 | Not capped | AGREE by sme on 2026-03-05. Correction: none. Deviation: none.',
++  ]);
++  expect(t.el().querySelector('[role=status]')).toBeNull();
++  expect(t.el().querySelector('[role=alert]')).toBeNull();
++  expect(t.el().querySelector('button')).toBeNull(); // a viewer cannot review, and one page needs no pager
++});
++
++it('reports empty cohorts and results', async () => {
++  const t = await open(['VIEW_ASSESSMENTS'], DIST({ noScore: {} }), PAGE([]));
++  expect(t.norm(t.q('ul').textContent)).toBe('None.');
++  expect(t.rows(1)).toEqual(['No results for this methodology.']);
++  expect(t.el().querySelectorAll('table')[1].querySelector('td')!.getAttribute('colspan')).toBe(
++    '7',
++  );
++  t.h.fixture.destroy();
++  TestBed.resetTestingModule();
++  const reviewer = await open(['VIEW_ASSESSMENTS', 'APPROVE_METHODOLOGY'], DIST(), PAGE([]));
++  expect(
++    reviewer.el().querySelectorAll('table')[1].querySelector('td')!.getAttribute('colspan'),
++  ).toBe('8');
++});
++
++it('switches methodology and pages through results', async () => {
++  const t = await open(undefined, DIST(), PAGE([RESULT()], 45));
++  await t.button('Review Ann C');
++  expect(t.q('form')).not.toBeNull();
++  await t.choose('p-method', '4');
++  expect(t.el().querySelector('form')).toBeNull();
++  await t.flush(`${DIST_URL}?methodologyId=4`, DIST());
++  await t.flush(RESULTS(0, '4'), PAGE([RESULT()], 45));
++  await t.button('Next');
++  await t.flush(RESULTS(1, '4'), PAGE([RESULT({ scoreId: 13, developer: 'Cy' })], 45, 1));
++  expect(t.rows(1)[0]).toContain('Cy');
++  await t.choose('p-method', '');
++  await t.flush(DIST_URL, DIST());
++  await t.flush(RESULTS(), PAGE([RESULT()]));
++  t.ctl.verify();
++});
++
++it('records a review: a disagreement needs a note, the outcome resets, results reload', async () => {
++  const t = await open(undefined, DIST(), PAGE([RESULT()], 45, 0));
++  await t.button('Review Ann C');
++  expect(t.norm(t.q('h2#p-form-title').textContent)).toBe('Review Ann, C');
++  expect(t.el().querySelector('[role=alert]')).toBeNull();
++  expect(t.q<HTMLButtonElement>('form button[type=submit]').disabled).toBe(false);
++  await t.choose('p-outcome', 'DISAGREE');
++  expect(t.q('#p-note').getAttribute('aria-invalid')).toBe('false');
++  await t.submit();
++  expect(t.q('#p-note').getAttribute('aria-invalid')).toBe('true');
++  t.ctl.expectNone(REVIEWS);
++  await t.type('p-note', 'too high');
++  expect(t.q('#p-note').getAttribute('aria-invalid')).toBe('false');
++  await t.type('p-deviation', 'co-author missed');
++  await t.submit();
++  expect(t.q<HTMLButtonElement>('form button[type=submit]').disabled).toBe(true);
++  const r = await t.req(REVIEWS);
++  expect(r.request.method).toBe('POST');
++  expect(r.request.body).toEqual({
++    scoreId: 11,
++    outcome: 'DISAGREE',
++    correctionNote: 'too high',
++    deviation: 'co-author missed',
++  });
++  r.flush({ detail: 'Unknown competency result' }, { status: 404, statusText: 'x' });
++  await t.settle();
++  expect(t.norm(t.q('[role=alert]').textContent)).toBe('Unknown competency result');
++  expect(t.q<HTMLButtonElement>('form button[type=submit]').disabled).toBe(false);
++  await t.submit();
++  expect(t.el().querySelector('[role=alert]')).toBeNull();
++  (await t.req(REVIEWS)).flush(null, { status: 500, statusText: 'x' });
++  await t.settle();
++  expect(t.norm(t.q('[role=alert]').textContent)).toBe(
++    'The server rejected the request. Check the values and your permissions, then try again.',
++  );
++
++  await t.button('Review Ann C');
++  expect(t.el().querySelector('[role=alert]')).toBeNull();
++  expect(t.q<HTMLSelectElement>('#p-outcome').value).toBe('AGREE');
++  await t.submit();
++  const ok = await t.req(REVIEWS);
++  expect(ok.request.body).toEqual({
++    scoreId: 11,
++    outcome: 'AGREE',
++    correctionNote: '',
++    deviation: '',
++  });
++  ok.flush(null);
++  await t.flush(
++    RESULTS(0),
++    PAGE([RESULT({ outcome: 'AGREE', reviewer: 'u', reviewedAt: '2026-03-06T00:00:00Z' })], 45, 0),
++  );
++  expect(t.el().querySelector('form')).toBeNull();
++  expect(t.norm(t.q('[role=status]').textContent)).toBe('Review recorded.');
++  expect(t.rows(1)[0]).toContain('AGREE by u on 2026-03-06');
++
++  await t.button('Review Ann C');
++  expect(t.el().querySelector('[role=status]')).toBeNull();
++  await t.button('Cancel');
++  expect(t.el().querySelector('form')).toBeNull();
++});
++
++it('shows a load error', async () => {
++  TestBed.configureTestingModule({
++    providers: [provideRouter(routes), provideHttpClient(), provideHttpClientTesting()],
++  });
++  const ctl = TestBed.inject(HttpTestingController);
++  const me = TestBed.inject(SessionService).load();
++  ctl
++    .expectOne('/api/v1/auth/me')
++    .flush({ username: 'u', displayName: 'U', permissions: ['VIEW_ASSESSMENTS'] });
++  await me;
++  const h = await RouterTestingHarness.create('/ui-17');
++  expect(h.routeNativeElement!.querySelector('[role=status]')!.textContent).toBe('Loading…');
++  ctl.expectOne('/api/v1/methodologies').flush(null, { status: 500, statusText: 'x' });
++  await vi.waitFor(() => {
++    h.detectChanges();
++    expect(h.routeNativeElement!.querySelector('[role=alert]')!.textContent).toBe(
++      'Could not load the data. Reload the page to try again.',
++    );
++  });
++  expect(h.routeNativeElement!.querySelectorAll('option')).toHaveLength(1);
++  ctl.verify();
++});
+diff --git a/frontend/src/app/pilot-page.ts b/frontend/src/app/pilot-page.ts
+new file mode 100644
+index 0000000..3f85175
+--- /dev/null
++++ b/frontend/src/app/pilot-page.ts
+@@ -0,0 +1,295 @@
++import { DatePipe } from '@angular/common';
++import { HttpClient } from '@angular/common/http';
++import { Component, computed, inject, signal } from '@angular/core';
++import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
++import { firstValueFrom } from 'rxjs';
++import { Loader, LoadState, Pager, problem, proficiency } from './api';
++import { SessionService } from './session';
++
++interface Result {
++  scoreId: number;
++  developer: string;
++  competency: string;
++  scopeKey: string;
++  evidenceState: string;
++  proficiency: number | null;
++  eci: number;
++  lowConfidence: boolean;
++  outcome: string | null;
++  correctionNote: string | null;
++  deviation: string | null;
++  reviewer: string | null;
++  reviewedAt: string | null;
++}
++interface Results {
++  methodologyId: number | null;
++  items: Result[];
++  total: number;
++  page: number;
++  size: number;
++}
++interface Cohort {
++  count: number;
++  proficiency: number[];
++  eci: number[];
++}
++interface Distribution {
++  confident: Cohort;
++  lowConfidence: Cohort;
++  noScore: Record<string, number>;
++}
++
++// UI-17 (PR-F040, DRD §9.3): a sample of results with review outcomes and deviations, and distributions with the
++// low-confidence (ECI capped by the methodology) and no-score cohorts reported separately.
++@Component({
++  imports: [LoadState, Pager, ReactiveFormsModule, DatePipe],
++  selector: 'app-pilot-page',
++  template: `
++    <h1>Pilot validation workspace</h1>
++    <app-load-state [loader]="ld" />
++    <p>
++      <label for="p-method">Methodology version</label>
++      <select id="p-method" (change)="pick($any($event.target).value)">
++        <option value="">Active version</option>
++        @for (m of methods(); track m.id) {
++          <option [value]="m.id">{{ m.name }} ({{ m.status }})</option>
++        }
++      </select>
++    </p>
++    @if (dist(); as d) {
++      <h2>Distributions</h2>
++      <p>
++        Low-confidence results are those whose ECI the methodology capped; they are kept apart so
++        averages do not mislead.
++      </p>
++      <table>
++        <caption>
++          Score and ECI distribution by cohort (count per bin)
++        </caption>
++        <thead>
++          <tr>
++            <th scope="col">Bin</th>
++            <th scope="col">Proficiency, confident ({{ d.confident.count }})</th>
++            <th scope="col">Proficiency, low confidence ({{ d.lowConfidence.count }})</th>
++            <th scope="col">ECI bin</th>
++            <th scope="col">ECI, confident</th>
++            <th scope="col">ECI, low confidence</th>
++          </tr>
++        </thead>
++        <tbody>
++          @for (b of bins; track b) {
++            <tr>
++              <th scope="row">{{ b }}–{{ b + 1 }}</th>
++              <td>{{ d.confident.proficiency[b] }}</td>
++              <td>{{ d.lowConfidence.proficiency[b] }}</td>
++              <td>{{ b * 10 }}–{{ b * 10 + 10 }}</td>
++              <td>{{ d.confident.eci[b] }}</td>
++              <td>{{ d.lowConfidence.eci[b] }}</td>
++            </tr>
++          }
++        </tbody>
++      </table>
++      <h3>Results without a score</h3>
++      <ul>
++        @for (s of states(d); track s[0]) {
++          <li>{{ s[0] }}: {{ s[1] }}</li>
++        } @empty {
++          <li>None.</li>
++        }
++      </ul>
++    }
++    @if (results(); as r) {
++      <table>
++        <caption>
++          Sampled results ({{
++            r.total
++          }})
++        </caption>
++        <thead>
++          <tr>
++            <th scope="col">Developer</th>
++            <th scope="col">Competency</th>
++            <th scope="col">Scope</th>
++            <th scope="col">Proficiency</th>
++            <th scope="col">ECI</th>
++            <th scope="col">Confidence</th>
++            <th scope="col">Latest review</th>
++            @if (canReview()) {
++              <th scope="col">Actions</th>
++            }
++          </tr>
++        </thead>
++        <tbody>
++          @for (x of r.items; track x.scoreId) {
++            <tr>
++              <th scope="row">{{ x.developer }}</th>
++              <td>{{ x.competency }}</td>
++              <td>{{ x.scopeKey }}</td>
++              <td>{{ score(x) }}</td>
++              <td>{{ x.eci }}</td>
++              <td>{{ x.lowConfidence ? 'Low (ECI capped)' : 'Not capped' }}</td>
++              <td>
++                @if (x.outcome) {
++                  {{ x.outcome }} by {{ x.reviewer }} on
++                  {{ x.reviewedAt | date: 'yyyy-MM-dd' : 'UTC' }}. Correction:
++                  {{ x.correctionNote ?? 'none' }}. Deviation: {{ x.deviation ?? 'none' }}.
++                } @else {
++                  Not reviewed
++                }
++              </td>
++              @if (canReview()) {
++                <td>
++                  <button
++                    type="button"
++                    (click)="review(x)"
++                    [attr.aria-label]="'Review ' + x.developer + ' ' + x.competency"
++                  >
++                    Review
++                  </button>
++                </td>
++              }
++            </tr>
++          } @empty {
++            <tr>
++              <td [attr.colspan]="canReview() ? 8 : 7">No results for this methodology.</td>
++            </tr>
++          }
++        </tbody>
++      </table>
++      <app-pager [page]="r" label="Result pages" (go)="loadResults($event)" />
++    }
++    @if (reviewing(); as x) {
++      <form [formGroup]="form" (ngSubmit)="save(x)" novalidate aria-labelledby="p-form-title">
++        <h2 id="p-form-title">Review {{ x.developer }}, {{ x.competency }}</h2>
++        <p>
++          <label for="p-outcome">Outcome</label>
++          <select id="p-outcome" formControlName="outcome">
++            <option value="AGREE">Agree</option>
++            <option value="DISAGREE">Disagree</option>
++          </select>
++        </p>
++        <p>
++          <label for="p-note">Correction note (required when disagreeing)</label>
++          <textarea
++            id="p-note"
++            formControlName="correctionNote"
++            maxlength="1000"
++            [attr.aria-invalid]="bad('correctionNote')"
++          ></textarea>
++        </p>
++        <p>
++          <label for="p-deviation"
++            >Deviations observed (attribution, missing evidence, explanation)</label
++          >
++          <textarea id="p-deviation" formControlName="deviation" maxlength="1000"></textarea>
++        </p>
++        <button type="submit" [disabled]="busy()">Record review</button>
++        <button type="button" (click)="reviewing.set(null)">Cancel</button>
++      </form>
++    }
++    @if (message(); as m) {
++      <p role="status">{{ m }}</p>
++    }
++    @if (failure(); as f) {
++      <p role="alert">{{ f }}</p>
++    }
++  `,
++})
++export class PilotPage {
++  private readonly http = inject(HttpClient);
++  private readonly session = inject(SessionService);
++  private readonly fb = inject(FormBuilder).nonNullable;
++  protected readonly canReview = computed(() =>
++    this.session.can(['MANAGE_METHODOLOGY', 'APPROVE_METHODOLOGY']),
++  );
++  protected readonly ld = new Loader();
++  protected readonly bins = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
++  protected readonly methods = signal<{ id: number; name: string; status: string }[]>([]);
++  protected readonly dist = signal<Distribution | null>(null);
++  protected readonly results = signal<Results | null>(null);
++  protected readonly reviewing = signal<Result | null>(null);
++  protected readonly message = signal('');
++  protected readonly failure = signal('');
++  protected readonly busy = signal(false);
++  private method = '';
++  protected readonly form = this.fb.group({
++    outcome: ['AGREE'],
++    correctionNote: [''],
++    deviation: [''],
++  });
++
++  constructor() {
++    void this.ld.run(async () => {
++      this.methods.set(
++        await this.ld.get<{ id: number; name: string; status: string }[]>('/api/v1/methodologies'),
++      );
++      await this.refresh();
++    });
++  }
++
++  private scope(): Record<string, string> {
++    return this.method ? { methodologyId: this.method } : {};
++  }
++
++  private async refresh() {
++    this.dist.set(await this.ld.get<Distribution>('/api/v1/pilot/distribution', this.scope()));
++    await this.fetch(0);
++  }
++
++  private async fetch(page: number) {
++    this.results.set(
++      await this.ld.get<Results>('/api/v1/pilot/results', { ...this.scope(), page, size: 20 }),
++    );
++  }
++
++  protected pick(id: string) {
++    this.method = id;
++    this.reviewing.set(null);
++    void this.ld.run(() => this.refresh());
++  }
++
++  protected loadResults(page: number) {
++    void this.ld.run(() => this.fetch(page));
++  }
++
++  // The reason for a missing score is in the result's explanation (UI-05), not repeated here.
++  protected score(x: Result) {
++    return proficiency({ ...x, insufficientReason: null });
++  }
++
++  protected states(d: Distribution) {
++    return Object.entries(d.noScore);
++  }
++
++  protected bad(name: 'correctionNote') {
++    const c = this.form.controls[name];
++    return c.touched && c.invalid;
++  }
++
++  protected review(x: Result) {
++    this.message.set('');
++    this.failure.set('');
++    this.form.reset();
++    this.reviewing.set(x);
++  }
++
++  protected async save(x: Result) {
++    const v = this.form.getRawValue();
++    const note = this.form.controls.correctionNote;
++    note.setValidators(v.outcome === 'DISAGREE' ? Validators.required : null);
++    note.updateValueAndValidity();
++    this.form.markAllAsTouched();
++    if (this.form.invalid) return;
++    this.busy.set(true);
++    this.failure.set('');
++    try {
++      await firstValueFrom(this.http.post('/api/v1/pilot/reviews', { scoreId: x.scoreId, ...v }));
++      this.reviewing.set(null);
++      this.message.set('Review recorded.');
++      await this.ld.run(() => this.fetch(this.results()!.page));
++    } catch (e) {
++      this.failure.set(problem(e));
++    }
++    this.busy.set(false);
++  }
++}
