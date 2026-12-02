@@ -591,7 +591,7 @@ tasks:
     branch: null
     base_commit: b29aec2
     head_commit: null
-    lease_expires_at: '2026-12-02T17:55:01Z'
+    lease_expires_at: '2026-12-02T18:58:01Z'
     retry_count: 0
   - id: T34
     parent: P1
