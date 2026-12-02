@@ -585,13 +585,13 @@ tasks:
     title: oracle-it profile for smg-app (task-engine SKIP LOCKED concurrency on real Oracle)
     depends_on: [T12]
     effort: 1
-    status: TESTING
+    status: DONE
     external: false
     owner: lead
     branch: null
     base_commit: b29aec2
-    head_commit: null
-    lease_expires_at: '2026-12-02T18:58:01Z'
+    head_commit: 3d8c111edba873c944ef1b2a9cc75e99537147e9
+    lease_expires_at: null
     retry_count: 0
   - id: T34
     parent: P1
