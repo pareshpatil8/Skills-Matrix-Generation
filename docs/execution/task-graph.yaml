@@ -390,13 +390,13 @@ tasks:
     title: Team heatmaps, gaps, staffing, training insights
     depends_on: [T20, T22, T24, T26]
     effort: 4
-    status: BLOCKED
+    status: RUNNING
     external: false
-    owner: null
+    owner: agent-a
     branch: null
-    base_commit: null
+    base_commit: ffc740a223e773ed8c83a6fd9ce8d11f90d93fc7
     head_commit: null
-    lease_expires_at: null
+    lease_expires_at: '2026-12-02T06:32:19Z'
     retry_count: 0
   - id: T28
     parent: P7
@@ -689,13 +689,13 @@ tasks:
     title: Sonar evidence into observations, attribution-aware scoring and LATE_SONAR_FINDING
     depends_on: [T11, T21, T25]
     effort: 3
-    status: RUNNING
+    status: TESTING
     external: false
     owner: agent-b
     branch: null
     base_commit: 17d79442633a4ffed27fc3a1a9326f757b332f2d
     head_commit: null
-    lease_expires_at: '2026-12-02T04:00:04Z'
+    lease_expires_at: '2026-12-02T06:32:19Z'
     retry_count: 0
   - id: T42
     parent: P2
