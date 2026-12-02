@@ -43,3 +43,4 @@
 - 2026-12-02 | T46, T48 | TESTING | merged. T46: V33 sonar_issue_scan, publication 3012→16 statements (50×20), unchanged pairs skipped. T48: DejaVu Sans Mono embedded.
 - 2026-12-02 | R7-fix | TESTING | merged (e1dba4d), V34 launch idempotency; 1133 tests; PIT 100% touched pkgs; Stryker 100%. #13 partial (overlap → 409).
 - 2026-12-02 | T47 | TESTING | merged (ceaefbe), ai PIT 318/318, Stryker 1532/1532. Combined gate T46 T47 T48 R7 started.
+- 2026-12-02T17:22:47Z lead: combined gate GATE PASS 82feb6d (T46 T47 T48 R7); all four DONE. Remaining: T33 (READY, needs Docker/Oracle, unavailable here), T30, R8; T02b, T09-ENV EXTERNAL_WAIT.

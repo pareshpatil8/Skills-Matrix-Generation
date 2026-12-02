@@ -520,13 +520,13 @@ tasks:
     title: Independent review of phase P7
     depends_on: [T26, T27, T28, T43, T44, T45]
     effort: 1
-    status: TESTING
+    status: DONE
     external: false
     owner: reviewer
     branch: null
     base_commit: eed9618477ddb7362f60da9e857e8d0be7daec68
-    head_commit: null
-    lease_expires_at: '2026-12-02T15:57:52Z'
+    head_commit: 82feb6d7c5592c139452075ae7868f5a2cf3a50b
+    lease_expires_at: null
     retry_count: 0
   - id: T30
     parent: P8
@@ -754,37 +754,37 @@ tasks:
     title: 'Write-path cost: set-based publication inserts, skip unchanged pairs in delta rescoring (R6 #9)'
     depends_on: [T41]
     effort: 3
-    status: TESTING
+    status: DONE
     external: false
     owner: agent-b
     branch: null
     base_commit: eed9618477ddb7362f60da9e857e8d0be7daec68
-    head_commit: null
-    lease_expires_at: '2026-12-02T15:57:51Z'
+    head_commit: 82feb6d7c5592c139452075ae7868f5a2cf3a50b
+    lease_expires_at: null
     retry_count: 0
   - id: T47
     parent: P8
     title: Multi-instance AI config refresh and alias-secret rotation; UI-14 shows applied version (T45 follow-up)
     depends_on: [T45]
     effort: 2
-    status: TESTING
+    status: DONE
     external: false
     owner: agent-a
     branch: null
     base_commit: 6791a13c8636e2d990effa3092faf1a3ea4c9820
-    head_commit: null
-    lease_expires_at: '2026-12-02T15:57:52Z'
+    head_commit: 82feb6d7c5592c139452075ae7868f5a2cf3a50b
+    lease_expires_at: null
     retry_count: 0
   - id: T48
     parent: P8
     title: 'PDF exports: embed a Unicode font so non-ASCII names render (T28 follow-up)'
     depends_on: [T28]
     effort: 1
-    status: TESTING
+    status: DONE
     external: false
     owner: agent-a
     branch: null
     base_commit: eed9618477ddb7362f60da9e857e8d0be7daec68
-    head_commit: null
-    lease_expires_at: '2026-12-02T15:57:52Z'
+    head_commit: 82feb6d7c5592c139452075ae7868f5a2cf3a50b
+    lease_expires_at: null
     retry_count: 0
