@@ -17,3 +17,4 @@ smg.bootstrap.admin:
 smg.worker.enabled: false
 smg.webhook.drain-cron: "-"
 smg.gitlab.discovery-cron: "-"
+smg.reports.drain-cron: "-"

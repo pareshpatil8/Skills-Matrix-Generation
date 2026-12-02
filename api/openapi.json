@@ -1360,6 +1360,53 @@
         }
       }
     },
+    "/api/v1/reports/exports" : {
+      "get" : {
+        "tags" : [ "report-controller" ],
+        "operationId" : "list_4",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/Job"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post" : {
+        "tags" : [ "report-controller" ],
+        "operationId" : "request",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/Request"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "202" : {
+            "description" : "Accepted",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Created"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/ratings/{id}/reject" : {
       "post" : {
         "tags" : [ "rating-controller" ],
@@ -1870,7 +1917,7 @@
     "/api/v1/credentials" : {
       "get" : {
         "tags" : [ "credential-controller" ],
-        "operationId" : "list_4",
+        "operationId" : "list_5",
         "responses" : {
           "200" : {
             "description" : "OK",
@@ -2176,6 +2223,27 @@
         }
       }
     },
+    "/api/v1/users/roles" : {
+      "get" : {
+        "tags" : [ "user-admin-controller" ],
+        "operationId" : "roles",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "type" : "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/teams/{id}/heatmap" : {
       "get" : {
         "tags" : [ "intelligence-controller" ],
@@ -2406,7 +2474,7 @@
     "/api/v1/sources/{id}/webhook-events" : {
       "get" : {
         "tags" : [ "webhook-event-controller" ],
-        "operationId" : "list_5",
+        "operationId" : "list_6",
         "parameters" : [ {
           "name" : "id",
           "in" : "path",
@@ -2728,6 +2796,61 @@
               "*/*" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/RoleGaps"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/reports/exports/{id}" : {
+      "get" : {
+        "tags" : [ "report-controller" ],
+        "operationId" : "job",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Job"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/reports/exports/{id}/file" : {
+      "get" : {
+        "tags" : [ "report-controller" ],
+        "operationId" : "file",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "string",
+                  "format" : "byte"
                 }
               }
             }
@@ -3293,7 +3416,7 @@
     "/api/v1/audit" : {
       "get" : {
         "tags" : [ "audit-controller" ],
-        "operationId" : "list_6",
+        "operationId" : "list_7",
         "parameters" : [ {
           "name" : "category",
           "in" : "query",
@@ -3917,6 +4040,57 @@
         },
         "required" : [ "gitlabProjectRef", "sonarProjectKey" ]
       },
+      "Request" : {
+        "type" : "object",
+        "properties" : {
+          "format" : {
+            "type" : "string",
+            "enum" : [ "XLSX", "PDF" ]
+          },
+          "fields" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "enum" : [ "DEVELOPER", "USERNAME", "COMPETENCY", "EVIDENCE_STATE", "PROFICIENCY", "ECI", "AS_OF", "STATUS", "METHODOLOGY" ]
+            },
+            "maxItems" : 9,
+            "minItems" : 0
+          },
+          "mask" : {
+            "type" : "boolean"
+          },
+          "snapshotIds" : {
+            "type" : "array",
+            "items" : {
+              "type" : "integer",
+              "format" : "int64",
+              "exclusiveMinimum" : 0
+            },
+            "maxItems" : 50,
+            "minItems" : 0
+          },
+          "teamId" : {
+            "type" : "integer",
+            "format" : "int64",
+            "exclusiveMinimum" : 0
+          },
+          "developerId" : {
+            "type" : "integer",
+            "format" : "int64",
+            "exclusiveMinimum" : 0
+          }
+        },
+        "required" : [ "fields", "format", "mask" ]
+      },
+      "Created" : {
+        "type" : "object",
+        "properties" : {
+          "jobId" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
       "Decision" : {
         "type" : "object",
         "properties" : {
@@ -4015,30 +4189,6 @@
           }
         },
         "required" : [ "rationale" ]
-      },
-      "Request" : {
-        "type" : "object",
-        "properties" : {
-          "runId" : {
-            "type" : "integer",
-            "format" : "int64",
-            "minimum" : 1
-          },
-          "endpointId" : {
-            "type" : "integer",
-            "format" : "int64",
-            "minimum" : 1
-          },
-          "projectIds" : {
-            "type" : "array",
-            "items" : {
-              "type" : "integer",
-              "format" : "int64",
-              "minimum" : 1
-            },
-            "uniqueItems" : true
-          }
-        }
       },
       "Merge" : {
         "type" : "object",
@@ -4230,19 +4380,6 @@
           }
         },
         "required" : [ "name", "selectors" ]
-      },
-      "Created" : {
-        "type" : "object",
-        "properties" : {
-          "profileId" : {
-            "type" : "integer",
-            "format" : "int64"
-          },
-          "versionNo" : {
-            "type" : "integer",
-            "format" : "int32"
-          }
-        }
       },
       "Version" : {
         "type" : "object",
@@ -4889,6 +5026,39 @@
             "items" : {
               "$ref" : "#/components/schemas/Priority"
             }
+          }
+        }
+      },
+      "Job" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "format" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "error" : {
+            "type" : "string"
+          },
+          "request" : {
+            "$ref" : "#/components/schemas/Request"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "finishedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "expiresAt" : {
+            "type" : "string",
+            "format" : "date-time"
           }
         }
       },

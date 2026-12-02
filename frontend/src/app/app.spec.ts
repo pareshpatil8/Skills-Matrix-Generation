@@ -115,14 +115,16 @@ it('skip link focuses main without navigating', async () => {
   expect(document.activeElement).toBe(fixture.nativeElement.querySelector('main'));
 });
 
-it('routes login to the sign-in form and pages to the placeholder', async () => {
+it('routes login to the sign-in form and every page to its built component', async () => {
   const ctl = configure();
   await signIn(ctl, ALL);
   const h = await RouterTestingHarness.create();
   await h.navigateByUrl('/login');
   expect(h.routeNativeElement?.querySelector('h1')?.textContent).toBe('Sign in');
+  expect(routes.filter((r) => !r.component)).toEqual([]);
+  expect(routes.find((r) => r.path === 'ui-15')?.title).toBe('Reports and exports (UI-15)');
   await h.navigateByUrl('/ui-15');
-  expect(h.routeNativeElement?.querySelector('h1')?.textContent).toBe('Reports and exports (UI-15)');
+  expect(h.routeNativeElement?.querySelector('h1')?.textContent).toBe('Reports and exports');
 });
 
 it('sends signed-out visitors to login with the return URL', async () => {

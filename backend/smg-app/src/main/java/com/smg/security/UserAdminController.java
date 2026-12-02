@@ -46,6 +46,11 @@ class UserAdminController {
     return users.list();
   }
 
+  @GetMapping("/roles")
+  List<String> roles() {
+    return users.roles();
+  }
+
   @PostMapping
   ResponseEntity<Void> create(@Valid @RequestBody CreateUser body, Authentication auth) {
     long id = users.create(body.username(), body.displayName(), body.password(), body.roles(), auth.getName());

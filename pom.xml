@@ -25,6 +25,7 @@
     <pitest-junit5.version>1.2.3</pitest-junit5.version>
     <springdoc.version>3.2.1</springdoc.version>
     <poi.version>5.4.1</poi.version>
+    <pdfbox.version>3.0.8</pdfbox.version>
     <!-- Mandatory quality gate for every author (U-06/U-06a). Never lower. -->
     <gate.coverage>1.00</gate.coverage>
     <gate.mutation>100</gate.mutation>

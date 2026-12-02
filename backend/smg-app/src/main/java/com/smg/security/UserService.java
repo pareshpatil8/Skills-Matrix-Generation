@@ -146,6 +146,11 @@ class UserService implements UserDetailsService {
         .toList();
   }
 
+  /** Role codes a user can be granted. */
+  List<String> roles() {
+    return jdbc.sql("SELECT code FROM app_role ORDER BY code").query(String.class).list();
+  }
+
   @Transactional
   long create(String username, String displayName, String password, List<String> roles, String actor) {
     String name = username.toLowerCase(Locale.ROOT);

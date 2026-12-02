@@ -347,6 +347,7 @@ class SecurityTest {
     String create = "{\"username\":\"perm-%d\",\"displayName\":\"P\",\"password\":\"" + PW + "\",\"roles\":[\"NO_SUCH_ROLE\"]}";
     List<Endpoint> endpoints = List.of(
         new Endpoint(() -> get("/api/v1/users"), "MANAGE_USERS"),
+        new Endpoint(() -> get("/api/v1/users/roles"), "MANAGE_USERS"),
         new Endpoint(() -> post("/api/v1/users").contentType(MediaType.APPLICATION_JSON).content(create.formatted(System.nanoTime())),
             "MANAGE_USERS"),
         new Endpoint(() -> put("/api/v1/users/0/status").contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"ACTIVE\"}"),
@@ -388,6 +389,13 @@ class SecurityTest {
   }
 
   // ---- user administration -----------------------------------------------------------------------------------
+
+  @Test
+  void rolesListsTheGrantableRoleCodes() throws Exception {
+    mvc.perform(get("/api/v1/users/roles").with(admin())).andExpect(status().isOk())
+        .andExpect(jsonPath("$[0]").value("ASSESSMENT_OPERATOR"))
+        .andExpect(jsonPath("$[?(@ == 'SECURITY_ADMIN')]").isNotEmpty());
+  }
 
   @Test
   void createListGrantRevokeAreAudited() throws Exception {
