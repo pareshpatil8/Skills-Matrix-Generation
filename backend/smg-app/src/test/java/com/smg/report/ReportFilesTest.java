@@ -67,16 +67,16 @@ class ReportFilesTest {
   }
 
   @Test
-  void pdfPrintsLinesTopLeftJoinedWrappedAndAsciiOnly() throws IOException {
+  void pdfPrintsLinesTopLeftJoinedAndWrapped() throws IOException {
     String longLine = "x".repeat(181);
     byte[] file = ReportFiles.pdf(List.of(new String[] {"Title"}, new String[] {"a", "b"},
-        new String[] {"Zoë\u001f~"}, new String[] {longLine}));
+        new String[] {"z\u001f~"}, new String[] {longLine}));
     Pdf pdf = text(file);
     try (PDDocument doc = Loader.loadPDF(file)) { // the text object is closed (BT ... ET)
       List<Object> ops = new PDFStreamParser(doc.getPage(0)).parse();
       assertThat(ops.getLast()).isEqualTo(Operator.getOperator("ET"));
     }
-    assertThat(pdf.pages()).containsExactly("Title\na | b\nZo??~\n" + "x".repeat(180) + "\nx\n");
+    assertThat(pdf.pages()).containsExactly("Title\na | b\nz?~\n" + "x".repeat(180) + "\nx\n");
     assertThat(pdf.x()).isEqualTo(36f);
     assertThat(pdf.y()).isEqualTo(595.27563f - 559f, org.assertj.core.data.Offset.offset(0.5f));
   }
@@ -89,5 +89,17 @@ class ReportFilesTest {
     assertThat(pages).hasSize(3);
     assertThat(pages.get(1)).startsWith("l55\n").endsWith("l109\n");
     assertThat(pages.get(2)).isEqualTo("l110\n");
+  }
+
+  @Test
+  void pdfEmbedsUnicodeAndReplacesWhatTheFontLacks() throws IOException {
+    String supported = "José Zoë Łódź Ωμέγα Привет";
+    byte[] file = ReportFiles.pdf(List.<String[]>of(new String[] {supported, "漢字", "😀", "a\tb\u001fc", "\ud800x"}));
+    assertThat(text(file).pages()).containsExactly(supported + " | ?? | ? | a?b?c | ?x\n");
+    try (PDDocument doc = Loader.loadPDF(file)) {
+      assertThat(doc.getPage(0).getResources().getFontNames()).hasSize(1);
+      assertThat(doc.getPage(0).getResources().getFont(doc.getPage(0).getResources().getFontNames().iterator().next())
+          .getName()).matches("[A-Z]{6}\\+DejaVuSansMono");
+    }
   }
 }

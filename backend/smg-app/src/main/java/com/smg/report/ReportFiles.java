@@ -3,14 +3,17 @@ package com.smg.report;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.List;
+import org.apache.fontbox.ttf.CmapLookup;
+import org.apache.fontbox.ttf.TTFParser;
+import org.apache.fontbox.ttf.TrueTypeFont;
+import org.apache.pdfbox.io.RandomAccessReadBuffer;
 import java.util.regex.MatchResult;
 import java.util.regex.Pattern;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.PDPageContentStream;
 import org.apache.pdfbox.pdmodel.common.PDRectangle;
-import org.apache.pdfbox.pdmodel.font.PDType1Font;
-import org.apache.pdfbox.pdmodel.font.Standard14Fonts;
+import org.apache.pdfbox.pdmodel.font.PDType0Font;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.xssf.usermodel.XSSFSheet;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
@@ -22,8 +25,10 @@ interface ReportFiles {
   int PAGE_LINES = 55;
   /** Courier 7 pt is 4.2 pt per character: 180 characters fit the landscape A4 text width. */
   Pattern WRAP = Pattern.compile(".{1,180}");
-  /** shortcut: the standard Courier font only encodes WinAnsi, so non-ASCII prints as '?'; embed a TTF if needed. */
-  Pattern NON_ASCII = Pattern.compile("[^\\x20-\\x7E]");
+  /** DejaVu Sans Mono (license beside it) is monospaced (0.602 em), so the 180-column wrap holds; it has no CJK or emoji. */
+  String FONT = "/fonts/DejaVuSansMono.ttf";
+  /** A code point the font lacks (control, CJK, emoji, unpaired surrogate) prints as this. */
+  String REPLACEMENT = "?";
 
   static byte[] xlsx(List<String[]> lines) throws IOException {
     try (XSSFWorkbook wb = new XSSFWorkbook(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
@@ -41,10 +46,12 @@ interface ReportFiles {
   }
 
   static byte[] pdf(List<String[]> lines) throws IOException {
-    List<String> text = lines.stream().map(l -> NON_ASCII.matcher(String.join(" | ", l)).replaceAll("?"))
-        .flatMap(l -> WRAP.matcher(l).results().map(MatchResult::group)).toList();
-    try (PDDocument doc = new PDDocument(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
-      PDType1Font font = new PDType1Font(Standard14Fonts.FontName.COURIER);
+    try (TrueTypeFont ttf = new TTFParser().parse(new RandomAccessReadBuffer(ReportFiles.class.getResourceAsStream(FONT)));
+        PDDocument doc = new PDDocument(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+      CmapLookup cmap = ttf.getUnicodeCmapLookup();
+      List<String> text = lines.stream().map(l -> printable(String.join(" | ", l), cmap))
+          .flatMap(l -> WRAP.matcher(l).results().map(MatchResult::group)).toList();
+      PDType0Font font = PDType0Font.load(doc, ttf, true);
       for (int from = 0; from < text.size(); from += PAGE_LINES) {
         PDPage page = new PDPage(new PDRectangle(PDRectangle.A4.getHeight(), PDRectangle.A4.getWidth()));
         doc.addPage(page);
@@ -63,5 +70,12 @@ interface ReportFiles {
       doc.save(out);
       return out.toByteArray();
     }
+  }
+
+  /** Control characters (tab, CR, LF, ...) have no glyph in the font either, so they are replaced too. */
+  static String printable(String line, CmapLookup cmap) {
+    StringBuilder sb = new StringBuilder();
+    line.codePoints().forEach(cp -> sb.append(cmap.getGlyphId(cp) == 0 ? REPLACEMENT : Character.toString(cp)));
+    return sb.toString();
   }
 }
