@@ -22394,4 +22394,10 @@ WHERE S.PRINCIPAL_NAME = ?
 6:22:35?PM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
 |/-\|/-\|/-\|/-\|/-6:24:21?PM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
 6:26:02?PM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
-\|/-\|
+\|/-\|/-\|/-\|/-\|6:34:23?PM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
+/-\|/-\|/-\6:41:33?PM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
+|/-\|/-\6:45:29?PM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
+|/-6:47:52?PM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
+\|/-\|/-\|/-\|/-\|/-\|/-\7:02:28?PM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
+|/-\|/-\|/-\|/-\|/-\|/-\|/-\|/-7:16:47?PM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
+\|/-\|/-\|/-\|/-\|/-\|/
