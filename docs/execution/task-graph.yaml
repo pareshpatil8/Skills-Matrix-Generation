@@ -364,20 +364,20 @@ tasks:
     title: Progression, backfill, corrections, human ratings
     depends_on: [T24]
     effort: 4
-    status: TESTING
+    status: DONE
     external: false
     owner: agent-c
     branch: null
     base_commit: b97ce71
-    head_commit: null
-    lease_expires_at: '2026-12-02T03:57:51Z'
+    head_commit: b7e81ee3f13e2eed00da1108b032e23c2d523301
+    lease_expires_at: null
     retry_count: 1
   - id: T26
     parent: P7
     title: Management dashboards, profiles, evidence UX
     depends_on: [T15, T24, T25]
     effort: 5
-    status: BLOCKED
+    status: READY
     external: false
     owner: null
     branch: null
@@ -689,7 +689,7 @@ tasks:
     title: Sonar evidence into observations, attribution-aware scoring and LATE_SONAR_FINDING
     depends_on: [T11, T21, T25]
     effort: 3
-    status: BLOCKED
+    status: READY
     external: false
     owner: null
     branch: null
@@ -702,11 +702,11 @@ tasks:
     title: 'Bound stored MR-revision payload size (R2 #9 part 1)'
     depends_on: [T07]
     effort: 2
-    status: TESTING
+    status: DONE
     external: false
     owner: agent-b
     branch: null
     base_commit: 44db085
-    head_commit: null
-    lease_expires_at: '2026-12-02T03:57:51Z'
+    head_commit: b7e81ee3f13e2eed00da1108b032e23c2d523301
+    lease_expires_at: null
     retry_count: 1
