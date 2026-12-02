@@ -518,7 +518,7 @@ tasks:
   - id: R7
     parent: P7
     title: Independent review of phase P7
-    depends_on: [T26, T27, T28, T43, T44]
+    depends_on: [T26, T27, T28, T43, T44, T45]
     effort: 1
     status: BLOCKED
     external: false
@@ -735,4 +735,17 @@ tasks:
     base_commit: d1ad0d78e8af4f326b5e620933fe75dc8dab1391
     head_commit: null
     lease_expires_at: '2026-12-02T07:20:38Z'
+    retry_count: 0
+  - id: T45
+    parent: P7
+    title: Apply active ai_config_version to AI adapters at runtime (UI-14 follow-up)
+    depends_on: [T44]
+    effort: 3
+    status: BLOCKED
+    external: false
+    owner: null
+    branch: null
+    base_commit: null
+    head_commit: null
+    lease_expires_at: null
     retry_count: 0
