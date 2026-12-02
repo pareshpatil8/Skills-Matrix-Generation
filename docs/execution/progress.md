@@ -39,3 +39,4 @@
 - 2026-12-02 | R6-fix | TESTING | merged (1bbb042). Lead decisions: (1) DEVELOPER_COVERAGE UNAVAILABLE makes Sonar-linked runs SUCCEEDED_WITH_LIMITATIONS — accepted as honest disclosure; (2) RATE_RESULTS seeded to SME_REVIEWER + OFFICIAL_RATING_APPROVER, others grantable via UI-16; (3) pre-V32 snapshots not marked canonical — accepted (pre-production, no data).
 - 2026-12-02 | T28 | TESTING | merged (597afac): V29 export_job/export_audit, PDFBox 3.0.8, UI-10/15/16; 1181 BE tests, report PIT 85/85, Stryker 1532/1532. Accepted: UI-10 and exports also need VIEW_ASSESSMENTS (operators have RUN_ASSESSMENT; exporters need a viewer role too). PDF non-ASCII → T48.
 - 2026-12-02 | T28, T45, R6 | DONE | gate PASS f085592. Next: R7, T46, T47, T48.
+- 2026-12-02 | R7 | PASS_WITH_FIXES | 3 Sev2 (mixed-methodology meanGap, export metadata PRD 9.3, SSE resume gap). R7-fix launched; #5/#6 → T47.
