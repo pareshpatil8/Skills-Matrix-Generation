@@ -17132,3 +17132,20 @@ WHERE S.PRINCIPAL_NAME = ?
 6:49:15?AM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
 6:50:17?AM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
 6:50:41?AM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
+6:51:36?AM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
+6:52:06?AM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
+6:53:30?AM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
+6:54:40?AM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
+6:54:54?AM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
+6:54:58?AM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
+6:55:09?AM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
+6:56:22?AM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
+6:57:46?AM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
+6:59:15?AM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
+|/-\|/-\|/-\|/-\|/7:01:13?AM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
+7:03:07?AM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
+-\|/-\|/-\|/-\|/-\7:13:47?AM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
+|/-\|/-7:21:34?AM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
+\|/-\|/-\7:27:56?AM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
+|/-7:30:39?AM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
+\|
