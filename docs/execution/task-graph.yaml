@@ -377,13 +377,13 @@ tasks:
     title: Management dashboards, profiles, evidence UX
     depends_on: [T15, T24, T25]
     effort: 5
-    status: TESTING
+    status: DONE
     external: false
     owner: agent-a
     branch: null
     base_commit: 17d79442633a4ffed27fc3a1a9326f757b332f2d
-    head_commit: null
-    lease_expires_at: '2026-12-02T04:35:31Z'
+    head_commit: 90a583ab7c8e7f91cd10ee8757b04a1f18546b1e
+    lease_expires_at: null
     retry_count: 0
   - id: T27
     parent: P7
