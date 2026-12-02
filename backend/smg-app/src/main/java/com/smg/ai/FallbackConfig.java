@@ -21,9 +21,10 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 class FallbackConfig {
   @Bean
   FallbackService fallbackService(FallbackProperties props,
-      @Value("${smg.ai.fallback.api-key:${SMG_FALLBACK_API_KEY:}}") String apiKey, DataSource ds) {
+      @Value("${smg.ai.fallback.api-key:${SMG_FALLBACK_API_KEY:}}") String apiKey, AiConfigResolver config,
+      DataSource ds) {
     JdbcClient jdbc = JdbcClient.create(ds);
-    return new FallbackService(props, apiKey, jdbc, Clock.systemUTC(), new FallbackQualifications(jdbc),
+    return new FallbackService(props, config, apiKey, jdbc, Clock.systemUTC(), new FallbackQualifications(jdbc),
         new FallbackRecheck(jdbc));
   }
 

@@ -43,8 +43,7 @@ import org.springframework.web.server.ResponseStatusException;
  * insert-only configuration versions, each audited. A version is validated by the same rules the adapter applies at
  * startup (plain http:// for the primary only with smg.ai.qwen.allow-plaintext-http=true; for the fallback only on
  * loopback). No secret value is accepted or returned: the API key is referenced by its credential alias.
- * shortcut: the running adapter binds its settings at startup, so a saved version applies when the deployment is
- * updated; hot-applying versions needs adapter rewiring.
+ * A saved version applies to the next AI call (AiConfigResolver, T45).
  */
 @RestController
 @RequestMapping("/api/v1/ai")
@@ -82,17 +81,20 @@ class AiAdminController {
   private final AuditService audit;
   private final ObjectProvider<QwenProperties> qwen;
   private final ObjectProvider<FallbackProperties> fallback;
+  private final ObjectProvider<AiConfigResolver> resolver;
   private final WorkerProperties workers;
   private final boolean plaintextAllowed;
 
   AiAdminController(JdbcClient jdbc, PlatformTransactionManager txManager, AuditService audit,
-      ObjectProvider<QwenProperties> qwen, ObjectProvider<FallbackProperties> fallback, WorkerProperties workers,
+      ObjectProvider<QwenProperties> qwen, ObjectProvider<FallbackProperties> fallback, ObjectProvider<AiConfigResolver> resolver,
+      WorkerProperties workers,
       @Value("${smg.ai.qwen.allow-plaintext-http:false}") boolean plaintextAllowed) {
     this.jdbc = jdbc;
     this.tx = new TransactionTemplate(txManager);
     this.audit = audit;
     this.qwen = qwen;
     this.fallback = fallback;
+    this.resolver = resolver;
     this.workers = workers;
     this.plaintextAllowed = plaintextAllowed;
   }
@@ -161,6 +163,7 @@ class AiAdminController {
               + body.fallbackAuthority());
       return created;
     });
+    resolver.ifAvailable(AiConfigResolver::invalidate);
     return ResponseEntity.status(HttpStatus.CREATED).body(Map.of("id", id));
   }
 

@@ -8,6 +8,7 @@ import com.smg.evidence.EvidenceAnalysisTask;
 import com.smg.evidence.Reassessment;
 import com.smg.evidence.TriageRecheckTask;
 import com.smg.orchestration.TaskEngine;
+import com.smg.source.CredentialService;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
@@ -22,6 +23,7 @@ class FallbackConfigTest {
         .withBean(AuditService.class, () -> mock(AuditService.class)).withBean(DataSource.class, () -> db.ds)
         .withBean(EvidenceAnalysisTask.class, () -> mock(EvidenceAnalysisTask.class))
         .withBean(PlatformTransactionManager.class, () -> db.tx)
+        .withBean(CredentialService.class, () -> mock(CredentialService.class))
         .withBean(TaskEngine.class, () -> com.smg.orchestration.EngineFixture.engine(db.ds, java.time.Clock.systemUTC()));
   }
 

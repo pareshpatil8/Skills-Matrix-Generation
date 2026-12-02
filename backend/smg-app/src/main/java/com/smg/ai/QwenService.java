@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.concurrent.Semaphore;
 import java.util.function.DoubleSupplier;
 import javax.sql.DataSource;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -22,15 +23,26 @@ public class QwenService {
 
   public record Health(String transport, String breaker, int slotsInUse, Long lastLatencyMs) {}
 
-  private final QwenProperties props;
-  private final QwenClient client;
+  /** One applied configuration: in-flight calls finish on the engine they started with. */
+  private record Engine(AiConfigResolver.Snapshot snap, QwenClient client, CircuitBreaker breaker,
+      Semaphore permits) {}
+
+  private record Lease(SlotLeases.Slot slot, Semaphore permits) implements AutoCloseable {
+    @Override
+    public void close() {
+      slot.close();
+      permits.release();
+    }
+  }
+
+  private final AiConfigResolver config;
   private final SlotLeases slots;
-  private final CircuitBreaker breaker;
   private final AttemptLog log;
   private final Clock clock;
   private final Sleeper sleeper;
   private final DoubleSupplier jitter;
   private volatile Long lastLatencyMs;
+  private Engine engine;
 
   public QwenService(QwenProperties props, String apiKey, DataSource ds, PlatformTransactionManager txManager) {
     this(props, apiKey, ds, txManager, Clock.systemUTC(), Sleeper.REAL, Math::random);
@@ -38,10 +50,14 @@ public class QwenService {
 
   QwenService(QwenProperties props, String apiKey, DataSource ds, PlatformTransactionManager txManager, Clock clock,
       Sleeper sleeper, DoubleSupplier jitter) {
-    this.props = props;
-    this.client = new QwenClient(props, apiKey);
+    this(props, AiConfigResolver.fixed(props, apiKey, null), ds, txManager, clock, sleeper, jitter);
+  }
+
+  /** {@code props} fixes what no saved version changes: slot lease and wait. */
+  QwenService(QwenProperties props, AiConfigResolver config, DataSource ds, PlatformTransactionManager txManager,
+      Clock clock, Sleeper sleeper, DoubleSupplier jitter) {
+    this.config = config;
     this.slots = new SlotLeases(ds, txManager, clock, props.slotLease(), props.slotWait(), sleeper);
-    this.breaker = new CircuitBreaker(props.breakerFailureThreshold(), props.breakerOpenDuration(), clock);
     this.log = new AttemptLog(JdbcClient.create(ds), clock);
     this.clock = clock;
     this.sleeper = sleeper;
@@ -50,23 +66,25 @@ public class QwenService {
 
   /** Runs one completion for {@code taskId}; non-retryable failures and the last retryable one are rethrown. */
   public ChatResult chat(long taskId, long modelConfigId, List<Message> messages) {
+    Engine e = engine();
+    QwenProperties props = e.snap().primary();
     String requestId = AttemptLog.requestId();
     for (int attempt = 1; ; attempt++) {
-      breaker.check();
-      SlotLeases.Slot slot = slots.acquire();
+      e.breaker().check();
+      Lease lease = acquire(e);
       Instant start = clock.instant();
-      try (slot) {
-        ChatResult r = client.chat(messages, requestId);
-        breaker.success();
+      try (lease) {
+        ChatResult r = e.client().chat(messages, requestId);
+        e.breaker().success();
         record(taskId, modelConfigId, "SUCCEEDED", r.promptTokens(), r.completionTokens(), start, null, requestId);
         return r;
-      } catch (QwenException e) {
-        if (e.kind().retryable()) {
-          breaker.failure();
+      } catch (QwenException ex) {
+        if (ex.kind().retryable()) {
+          e.breaker().failure();
         }
-        record(taskId, modelConfigId, e.kind().attemptStatus(), null, null, start, e.getMessage(), requestId);
-        if (!e.kind().retryable() || attempt >= props.retryMaxAttempts()) {
-          throw e;
+        record(taskId, modelConfigId, ex.kind().attemptStatus(), null, null, start, ex.getMessage(), requestId);
+        if (!ex.kind().retryable() || attempt >= props.retryMaxAttempts()) {
+          throw ex;
         }
       }
       sleeper.sleep(backoff(props.retryBackoffInitial(), props.retryBackoffMax(), attempt, jitter.getAsDouble()));
@@ -75,28 +93,53 @@ public class QwenService {
 
   /** Served model ids (one try, same breaker and slot rules). */
   public List<String> models() {
-    breaker.check();
-    SlotLeases.Slot slot = slots.acquire();
-    try (slot) {
-      List<String> ids = client.models(AttemptLog.requestId());
-      breaker.success();
+    Engine e = engine();
+    e.breaker().check();
+    Lease lease = acquire(e);
+    try (lease) {
+      List<String> ids = e.client().models(AttemptLog.requestId());
+      e.breaker().success();
       return ids;
-    } catch (QwenException e) {
-      if (e.kind().retryable()) {
-        breaker.failure();
+    } catch (QwenException ex) {
+      if (ex.kind().retryable()) {
+        e.breaker().failure();
       }
-      throw e;
+      throw ex;
     }
   }
 
   /** Id of the model_config_version row for the configured model and the caller's prompt/schema versions. */
   public long modelConfigId(String promptVersion, String schemaVersion) {
+    QwenProperties props = engine().snap().primary();
     return log.modelConfigId(props.model(), props.baseUrl(), props.plaintext(), promptVersion, schemaVersion);
   }
 
   public Health health() {
-    return new Health(props.plaintext() ? "HTTP (plaintext)" : "HTTPS", breaker.state().name(), slots.inUse(),
-        lastLatencyMs);
+    Engine e = engine();
+    return new Health(e.snap().primary().plaintext() ? "HTTP (plaintext)" : "HTTPS", e.breaker().state().name(),
+        slots.inUse(), lastLatencyMs);
+  }
+
+  /** The engine for the effective configuration; a new version gets a fresh client and breaker. */
+  private synchronized Engine engine() {
+    AiConfigResolver.Snapshot s = config.current();
+    if (engine == null || engine.snap() != s) {
+      engine = new Engine(s, new QwenClient(s.primary(), s.apiKey()),
+          new CircuitBreaker(s.primary().breakerFailureThreshold(), s.primary().breakerOpenDuration(), clock),
+          new Semaphore(s.concurrency()));
+    }
+    return engine;
+  }
+
+  /** The version's own concurrency first, then the global slot (never more than the 2 api_slot_lease rows). */
+  private Lease acquire(Engine e) {
+    Permits.acquire(e.permits(), e.snap().primary().slotWait());
+    try {
+      return new Lease(slots.acquire(), e.permits());
+    } catch (RuntimeException ex) {
+      e.permits().release();
+      throw ex;
+    }
   }
 
   /** Delay after failed attempt n (1-based): min(max, initial * 2^(n-1)) scaled by a jitter factor in [0.5, 1). */
@@ -113,6 +156,6 @@ public class QwenService {
 
   /** Whether the breaker would let a call through (closed, or open period over). Used to decide fallback recovery. */
   public boolean available() {
-    return !breaker.isOpen();
+    return !engine().breaker().isOpen();
   }
 }

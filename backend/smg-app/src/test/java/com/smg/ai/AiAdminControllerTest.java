@@ -18,9 +18,13 @@ import com.smg.audit.AuditService;
 import com.smg.orchestration.WorkerProperties;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.TestingAuthenticationToken;
 import org.springframework.security.core.Authentication;
@@ -37,6 +41,14 @@ class AiAdminControllerTest {
   final ObjectProvider<QwenProperties> qwen = mock(ObjectProvider.class);
   @SuppressWarnings("unchecked")
   final ObjectProvider<FallbackProperties> fallback = mock(ObjectProvider.class);
+  final AtomicInteger reads = new AtomicInteger();
+  final AiConfigResolver resolver = new AiConfigResolver(AiConfigResolverTest.PRIMARY, "", null,
+      () -> {
+        reads.incrementAndGet();
+        return Optional.empty();
+      }, null, null, null);
+  final ObjectProvider<AiConfigResolver> resolvers =
+      new StaticListableBeanFactory(Map.of("r", resolver)).getBeanProvider(AiConfigResolver.class);
   final WorkerProperties workers = new WorkerProperties(3, Duration.ofMinutes(2), Duration.ofSeconds(2),
       Duration.ofSeconds(30), 0.8, 0.9);
   final Authentication auth = new TestingAuthenticationToken("admin", "x");
@@ -55,7 +67,7 @@ class AiAdminControllerTest {
   }
 
   AiAdminController controller(boolean plaintextAllowed) {
-    return new AiAdminController(db.jdbc, db.tx, audit, qwen, fallback, workers, plaintextAllowed);
+    return new AiAdminController(db.jdbc, db.tx, audit, qwen, fallback, resolvers, workers, plaintextAllowed);
   }
 
   static void assertReason(Runnable call, String reason) {
@@ -129,5 +141,24 @@ class AiAdminControllerTest {
     assertReason(() -> controller(false).create(new Config(PRIMARY, null, null, "missing"), auth),
         "Unknown credential alias");
     assertThat(db.jdbc.sql("SELECT COUNT(*) FROM ai_config_version").query(Long.class).single()).isOne();
+  }
+
+  @Test
+  void aSavedVersionMakesTheResolverReReadTheNewestRow() {
+    resolver.current();
+    resolver.current();
+    assertThat(reads).hasValue(1);
+    controller(false).create(new Config(PRIMARY, null, null, null), auth);
+    resolver.current();
+    assertThat(reads).hasValue(2);
+  }
+
+  @Test
+  void aRejectedVersionLeavesTheResolverCached() {
+    resolver.current();
+    assertReason(() -> controller(false).create(new Config(PRIMARY, null, null, "missing"), auth),
+        "Unknown credential alias");
+    resolver.current();
+    assertThat(reads).hasValue(1);
   }
 }

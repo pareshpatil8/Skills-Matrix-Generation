@@ -1,7 +1,6 @@
 package com.smg.ai;
 
 import com.smg.ai.FallbackProperties.Authority;
-import com.smg.ai.QwenException.Kind;
 import com.smg.ai.QwenService.ChatResult;
 import com.smg.ai.QwenService.Message;
 import com.smg.ai.TriageResult.Source;
@@ -20,33 +19,54 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 public class FallbackService {
   private record Done<T>(T value, long attemptId) {}
 
-  private final FallbackProperties props;
-  private final QwenClient client;
+  /** One applied configuration: in-flight calls finish on the engine they started with. */
+  private record Engine(AiConfigResolver.Snapshot snap, QwenClient client, Semaphore permits) {}
+
+  private final AiConfigResolver config;
+  private final String apiKey;
   private final AttemptLog log;
   private final FallbackRecheck rechecks;
-  private final Semaphore permits;
   private final Clock clock;
+  private Engine engine;
 
-  /** Fails startup when SEMANTIC_QUALIFIED is configured for a model without a stored qualification record. */
   FallbackService(FallbackProperties props, String apiKey, JdbcClient jdbc, Clock clock,
       FallbackQualifications qualifications, FallbackRecheck rechecks) {
+    this(props, AiConfigResolver.fixed(null, null, props), apiKey, jdbc, clock, qualifications, rechecks);
+  }
+
+  /** Fails startup when SEMANTIC_QUALIFIED is configured for a model without a stored qualification record. */
+  FallbackService(FallbackProperties props, AiConfigResolver config, String apiKey, JdbcClient jdbc, Clock clock,
+      FallbackQualifications qualifications, FallbackRecheck rechecks) {
+    requireQualified(props, qualifications);
+    this.config = config;
+    this.apiKey = apiKey;
+    this.log = new AttemptLog(jdbc, clock);
+    this.rechecks = rechecks;
+    this.clock = clock;
+  }
+
+  /** The same rule at startup and when a saved version is applied. */
+  static void requireQualified(FallbackProperties props, FallbackQualifications qualifications) {
     if (props.authority() == Authority.SEMANTIC_QUALIFIED && !qualifications.isQualified(props.model())) {
       throw new IllegalStateException("smg.ai.fallback.authority=SEMANTIC_QUALIFIED needs a fallback_qualification "
           + "record for model '" + props.model() + "'; run the benchmark and record the qualification first");
     }
-    this.props = props;
-    this.client = new QwenClient(props.transport(), apiKey);
-    this.log = new AttemptLog(jdbc, clock);
-    this.rechecks = rechecks;
-    this.permits = new Semaphore(props.maxConcurrency());
-    this.clock = clock;
+  }
+
+  private synchronized Engine engine() {
+    AiConfigResolver.Snapshot s = config.current();
+    if (engine == null || engine.snap() != s) {
+      engine = new Engine(s, new QwenClient(s.fallback().transport(), apiKey), new Semaphore(s.fallback().maxConcurrency()));
+    }
+    return engine;
   }
 
   public Authority authority() {
-    return props.authority();
+    return engine().snap().fallback().authority();
   }
 
   public long modelConfigId(String promptVersion, String schemaVersion) {
+    FallbackProperties props = engine().snap().fallback();
     return log.modelConfigId(props.model(), props.baseUrl(), props.plaintext(), promptVersion, schemaVersion);
   }
 
@@ -59,40 +79,31 @@ public class FallbackService {
 
   /** Free-form completion for semantic work. Refused unless the authority is SEMANTIC_QUALIFIED. */
   public ChatResult complete(long taskId, long modelConfigId, List<Message> messages) {
-    if (props.authority() != Authority.SEMANTIC_QUALIFIED) {
-      throw new IllegalStateException("fallback authority is " + props.authority() + ": semantic work is not allowed");
+    Authority authority = authority();
+    if (authority != Authority.SEMANTIC_QUALIFIED) {
+      throw new IllegalStateException("fallback authority is " + authority + ": semantic work is not allowed");
     }
     return attempt(taskId, modelConfigId, messages, Function.identity()).value();
   }
 
   private <T> Done<T> attempt(long taskId, long modelConfigId, List<Message> messages,
       Function<ChatResult, T> parse) {
+    Engine e = engine();
     String requestId = AttemptLog.requestId();
-    acquire();
+    Permits.acquire(e.permits(), e.snap().fallback().concurrencyWait());
     Instant start = clock.instant();
     try {
-      ChatResult r = client.chat(messages, requestId);
+      ChatResult r = e.client().chat(messages, requestId);
       T value = parse.apply(r);
       long id = log.record("FALLBACK", taskId, modelConfigId, "SUCCEEDED", r.promptTokens(), r.completionTokens(),
           start, null, requestId).id();
       return new Done<>(value, id);
-    } catch (QwenException e) {
-      log.record("FALLBACK", taskId, modelConfigId, e.kind().attemptStatus(), null, null, start, e.getMessage(),
+    } catch (QwenException ex) {
+      log.record("FALLBACK", taskId, modelConfigId, ex.kind().attemptStatus(), null, null, start, ex.getMessage(),
           requestId);
-      throw e;
+      throw ex;
     } finally {
-      permits.release();
-    }
-  }
-
-  private void acquire() {
-    try {
-      if (!permits.tryAcquire(props.concurrencyWait().toMillis(), java.util.concurrent.TimeUnit.MILLISECONDS)) {
-        throw new QwenException(Kind.NO_SLOT, 0);
-      }
-    } catch (InterruptedException e) {
-      Thread.currentThread().interrupt();
-      throw new QwenException(Kind.INTERRUPTED, 0);
+      e.permits().release();
     }
   }
 }

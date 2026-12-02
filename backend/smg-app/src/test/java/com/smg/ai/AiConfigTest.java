@@ -6,6 +6,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 import com.smg.audit.AuditService;
+import com.smg.source.CredentialService;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
@@ -20,7 +21,8 @@ class AiConfigTest {
   ApplicationContextRunner runner() {
     return new ApplicationContextRunner().withUserConfiguration(AiConfig.class)
         .withBean(AuditService.class, () -> audit).withBean(DataSource.class, () -> ds)
-        .withBean(PlatformTransactionManager.class, () -> tx);
+        .withBean(PlatformTransactionManager.class, () -> tx)
+        .withBean(CredentialService.class, () -> mock(CredentialService.class));
   }
 
   @Test
@@ -55,5 +57,14 @@ class AiConfigTest {
       assertThat(logs.text()).doesNotContain("plaintext");
     }
     verifyNoInteractions(audit);
+  }
+
+  @Test
+  void theResolverBeanIsWiredOverThePropertiesWithTheConfiguredKey() {
+    runner().withPropertyValues("smg.ai.qwen.base-url=https://qwen.example", "smg.ai.qwen.model=m",
+        "smg.ai.qwen.api-key=sk-prop").run(ctx -> {
+          assertThat(ctx.getBean(QwenService.class)).isNotNull();
+          assertThat(ctx.getBean(AiConfigResolver.class)).isNotNull();
+        });
   }
 }

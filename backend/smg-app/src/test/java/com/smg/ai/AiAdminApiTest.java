@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import jakarta.servlet.http.Cookie;
 import java.util.List;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -35,6 +36,12 @@ class AiAdminApiTest {
   void seed() {
     jdbc.sql("INSERT INTO app_user (username, display_name, password_hash) SELECT 't44-ai-admin', 'A', 'x' FROM dual "
         + "WHERE NOT EXISTS (SELECT 1 FROM app_user WHERE username = 't44-ai-admin')").update();
+  }
+
+  /** The shared H2 outlives this class and a saved version now reaches any AI adapter in the same JVM (T45). */
+  @AfterEach
+  void removeSavedVersions() {
+    jdbc.sql("DELETE FROM ai_config_version").update();
   }
 
   ResultActions create(String json, String permission) throws Exception {
