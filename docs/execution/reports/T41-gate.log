@@ -17120,3 +17120,13 @@ WHERE S.PRINCIPAL_NAME = ?
 |/6:28:49?AM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
 6:31:24?AM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
 6:33:44?AM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
+-\|/-\6:36:48?AM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
+6:38:18?AM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
+6:39:49?AM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
+6:41:17?AM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
+6:42:51?AM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
+6:43:39?AM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
+6:44:21?AM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
+6:46:04?AM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
+6:47:37?AM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
+6:49:15?AM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT

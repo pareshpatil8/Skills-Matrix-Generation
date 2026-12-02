@@ -1,0 +1,3061 @@
+diff --git a/api/openapi.json b/api/openapi.json
+index 587c32c..572b659 100644
+--- a/api/openapi.json
++++ b/api/openapi.json
+@@ -1715,6 +1715,56 @@
+         }
+       }
+     },
++    "/api/v1/developer-roles" : {
++      "get" : {
++        "tags" : [ "developer-role-controller" ],
++        "operationId" : "current",
++        "parameters" : [ {
++          "name" : "developerId",
++          "in" : "query",
++          "required" : false,
++          "schema" : {
++            "type" : "integer",
++            "format" : "int64",
++            "exclusiveMinimum" : 0
++          }
++        } ],
++        "responses" : {
++          "200" : {
++            "description" : "OK",
++            "content" : {
++              "*/*" : {
++                "schema" : {
++                  "type" : "array",
++                  "items" : {
++                    "$ref" : "#/components/schemas/Role"
++                  }
++                }
++              }
++            }
++          }
++        }
++      },
++      "post" : {
++        "tags" : [ "developer-role-controller" ],
++        "operationId" : "assign",
++        "requestBody" : {
++          "content" : {
++            "application/json" : {
++              "schema" : {
++                "$ref" : "#/components/schemas/Assign"
++              }
++            }
++          },
++          "required" : true
++        },
++        "responses" : {
++          "200" : {
++            "description" : "OK"
++          }
++        }
++      }
++    },
+     "/api/v1/credentials" : {
+       "get" : {
+         "tags" : [ "credential-controller" ],
+@@ -1992,6 +2042,55 @@
+         }
+       }
+     },
++    "/api/v1/teams/{id}/heatmap" : {
++      "get" : {
++        "tags" : [ "intelligence-controller" ],
++        "operationId" : "heatmap",
++        "parameters" : [ {
++          "name" : "id",
++          "in" : "path",
++          "required" : true,
++          "schema" : {
++            "type" : "integer",
++            "format" : "int64"
++          }
++        }, {
++          "name" : "page",
++          "in" : "query",
++          "required" : false,
++          "schema" : {
++            "type" : "integer",
++            "format" : "int32",
++            "default" : 0,
++            "maximum" : 1000000,
++            "minimum" : 0
++          }
++        }, {
++          "name" : "size",
++          "in" : "query",
++          "required" : false,
++          "schema" : {
++            "type" : "integer",
++            "format" : "int32",
++            "default" : 50,
++            "maximum" : 200,
++            "minimum" : 1
++          }
++        } ],
++        "responses" : {
++          "200" : {
++            "description" : "OK",
++            "content" : {
++              "*/*" : {
++                "schema" : {
++                  "$ref" : "#/components/schemas/Heatmap"
++                }
++              }
++            }
++          }
++        }
++      }
++    },
+     "/api/v1/taxonomy/versions" : {
+       "get" : {
+         "tags" : [ "taxonomy-controller" ],
+@@ -2104,6 +2203,72 @@
+         }
+       }
+     },
++    "/api/v1/staffing-insights" : {
++      "get" : {
++        "tags" : [ "intelligence-controller" ],
++        "operationId" : "staffing",
++        "parameters" : [ {
++          "name" : "competencyIds",
++          "in" : "query",
++          "required" : true,
++          "schema" : {
++            "type" : "array",
++            "items" : {
++              "type" : "integer",
++              "format" : "int64",
++              "exclusiveMinimum" : 0
++            },
++            "maxItems" : 50,
++            "minItems" : 0
++          }
++        }, {
++          "name" : "minLevel",
++          "in" : "query",
++          "required" : false,
++          "schema" : {
++            "type" : "integer",
++            "format" : "int32",
++            "default" : 0,
++            "maximum" : 10,
++            "minimum" : 0
++          }
++        }, {
++          "name" : "page",
++          "in" : "query",
++          "required" : false,
++          "schema" : {
++            "type" : "integer",
++            "format" : "int32",
++            "default" : 0,
++            "maximum" : 1000000,
++            "minimum" : 0
++          }
++        }, {
++          "name" : "size",
++          "in" : "query",
++          "required" : false,
++          "schema" : {
++            "type" : "integer",
++            "format" : "int32",
++            "default" : 50,
++            "maximum" : 200,
++            "minimum" : 1
++          }
++        } ],
++        "responses" : {
++          "200" : {
++            "description" : "OK",
++            "content" : {
++              "*/*" : {
++                "schema" : {
++                  "$ref" : "#/components/schemas/Staffing"
++                }
++              }
++            }
++          }
++        }
++      }
++    },
+     "/api/v1/sources/{id}/webhook-events" : {
+       "get" : {
+         "tags" : [ "webhook-event-controller" ],
+@@ -2377,10 +2542,69 @@
+         }
+       }
+     },
++    "/api/v1/role-gaps" : {
++      "get" : {
++        "tags" : [ "intelligence-controller" ],
++        "operationId" : "roleGaps",
++        "parameters" : [ {
++          "name" : "teamId",
++          "in" : "query",
++          "required" : false,
++          "schema" : {
++            "type" : "integer",
++            "format" : "int64",
++            "exclusiveMinimum" : 0
++          }
++        }, {
++          "name" : "developerId",
++          "in" : "query",
++          "required" : false,
++          "schema" : {
++            "type" : "integer",
++            "format" : "int64",
++            "exclusiveMinimum" : 0
++          }
++        }, {
++          "name" : "page",
++          "in" : "query",
++          "required" : false,
++          "schema" : {
++            "type" : "integer",
++            "format" : "int32",
++            "default" : 0,
++            "maximum" : 1000000,
++            "minimum" : 0
++          }
++        }, {
++          "name" : "size",
++          "in" : "query",
++          "required" : false,
++          "schema" : {
++            "type" : "integer",
++            "format" : "int32",
++            "default" : 50,
++            "maximum" : 200,
++            "minimum" : 1
++          }
++        } ],
++        "responses" : {
++          "200" : {
++            "description" : "OK",
++            "content" : {
++              "*/*" : {
++                "schema" : {
++                  "$ref" : "#/components/schemas/RoleGaps"
++                }
++              }
++            }
++          }
++        }
++      }
++    },
+     "/api/v1/profiles/current" : {
+       "get" : {
+         "tags" : [ "publication-controller" ],
+-        "operationId" : "current",
++        "operationId" : "current_1",
+         "parameters" : [ {
+           "name" : "developerId",
+           "in" : "query",
+@@ -2781,6 +3005,27 @@
+         }
+       }
+     },
++    "/api/v1/competencies" : {
++      "get" : {
++        "tags" : [ "intelligence-controller" ],
++        "operationId" : "competencies",
++        "responses" : {
++          "200" : {
++            "description" : "OK",
++            "content" : {
++              "*/*" : {
++                "schema" : {
++                  "type" : "array",
++                  "items" : {
++                    "$ref" : "#/components/schemas/Competency"
++                  }
++                }
++              }
++            }
++          }
++        }
++      }
++    },
+     "/api/v1/auth/me" : {
+       "get" : {
+         "tags" : [ "auth-controller" ],
+@@ -3509,6 +3754,26 @@
+           }
+         }
+       },
++      "Assign" : {
++        "type" : "object",
++        "properties" : {
++          "developerId" : {
++            "type" : "integer",
++            "format" : "int64",
++            "exclusiveMinimum" : 0
++          },
++          "roleCode" : {
++            "type" : "string",
++            "maxLength" : 64,
++            "minLength" : 0
++          },
++          "validFrom" : {
++            "type" : "string",
++            "format" : "date"
++          }
++        },
++        "required" : [ "developerId", "roleCode", "validFrom" ]
++      },
+       "NewRating" : {
+         "type" : "object",
+         "properties" : {
+@@ -3743,6 +4008,151 @@
+           }
+         }
+       },
++      "Cell" : {
++        "type" : "object",
++        "properties" : {
++          "competencyId" : {
++            "type" : "integer",
++            "format" : "int64"
++          },
++          "scoreId" : {
++            "type" : "integer",
++            "format" : "int64"
++          },
++          "proficiency" : {
++            "type" : "number"
++          },
++          "eci" : {
++            "type" : "number"
++          },
++          "evidenceState" : {
++            "type" : "string"
++          },
++          "lowEci" : {
++            "type" : "boolean"
++          },
++          "methodologyId" : {
++            "type" : "integer",
++            "format" : "int64"
++          },
++          "scopeKey" : {
++            "type" : "string"
++          },
++          "asOf" : {
++            "type" : "string",
++            "format" : "date-time"
++          }
++        }
++      },
++      "Column" : {
++        "type" : "object",
++        "properties" : {
++          "competencyId" : {
++            "type" : "integer",
++            "format" : "int64"
++          },
++          "code" : {
++            "type" : "string"
++          },
++          "name" : {
++            "type" : "string"
++          },
++          "denominator" : {
++            "type" : "integer",
++            "format" : "int32"
++          },
++          "scored" : {
++            "type" : "integer",
++            "format" : "int32"
++          },
++          "missingEvidence" : {
++            "type" : "integer",
++            "format" : "int32"
++          },
++          "lowEci" : {
++            "type" : "integer",
++            "format" : "int32"
++          },
++          "mixed" : {
++            "type" : "boolean"
++          },
++          "mean" : {
++            "type" : "number"
++          }
++        }
++      },
++      "Heatmap" : {
++        "type" : "object",
++        "properties" : {
++          "teamId" : {
++            "type" : "integer",
++            "format" : "int64"
++          },
++          "asOf" : {
++            "type" : "string",
++            "format" : "date"
++          },
++          "lowEciThreshold" : {
++            "type" : "number"
++          },
++          "competencies" : {
++            "type" : "array",
++            "items" : {
++              "$ref" : "#/components/schemas/Column"
++            }
++          },
++          "developers" : {
++            "$ref" : "#/components/schemas/PageRow"
++          }
++        }
++      },
++      "PageRow" : {
++        "type" : "object",
++        "properties" : {
++          "items" : {
++            "type" : "array",
++            "items" : {
++              "$ref" : "#/components/schemas/Row"
++            }
++          },
++          "total" : {
++            "type" : "integer",
++            "format" : "int64"
++          },
++          "page" : {
++            "type" : "integer",
++            "format" : "int32"
++          },
++          "size" : {
++            "type" : "integer",
++            "format" : "int32"
++          }
++        }
++      },
++      "Row" : {
++        "type" : "object",
++        "properties" : {
++          "developerId" : {
++            "type" : "integer",
++            "format" : "int64"
++          },
++          "username" : {
++            "type" : "string"
++          },
++          "displayName" : {
++            "type" : "string"
++          },
++          "roleCode" : {
++            "type" : "string"
++          },
++          "cells" : {
++            "type" : "array",
++            "items" : {
++              "$ref" : "#/components/schemas/Cell"
++            }
++          }
++        }
++      },
+       "Model" : {
+         "type" : "object",
+         "properties" : {
+@@ -3840,6 +4250,40 @@
+           }
+         }
+       },
++      "PageCandidate" : {
++        "type" : "object",
++        "properties" : {
++          "items" : {
++            "type" : "array",
++            "items" : {
++              "$ref" : "#/components/schemas/Candidate"
++            }
++          },
++          "total" : {
++            "type" : "integer",
++            "format" : "int64"
++          },
++          "page" : {
++            "type" : "integer",
++            "format" : "int32"
++          },
++          "size" : {
++            "type" : "integer",
++            "format" : "int32"
++          }
++        }
++      },
++      "Staffing" : {
++        "type" : "object",
++        "properties" : {
++          "lowEciThreshold" : {
++            "type" : "number"
++          },
++          "candidates" : {
++            "$ref" : "#/components/schemas/PageCandidate"
++          }
++        }
++      },
+       "View" : {
+         "type" : "object",
+         "properties" : {
+@@ -4012,6 +4456,105 @@
+           }
+         }
+       },
++      "DeveloperGaps" : {
++        "type" : "object",
++        "properties" : {
++          "developerId" : {
++            "type" : "integer",
++            "format" : "int64"
++          },
++          "username" : {
++            "type" : "string"
++          },
++          "displayName" : {
++            "type" : "string"
++          },
++          "roleCode" : {
++            "type" : "string"
++          },
++          "gaps" : {
++            "type" : "array",
++            "items" : {
++              "$ref" : "#/components/schemas/Gap"
++            }
++          }
++        }
++      },
++      "Gap" : {
++        "type" : "object",
++        "properties" : {
++          "competencyId" : {
++            "type" : "integer",
++            "format" : "int64"
++          },
++          "competency" : {
++            "type" : "string"
++          },
++          "target" : {
++            "type" : "integer",
++            "format" : "int32"
++          },
++          "status" : {
++            "type" : "string"
++          },
++          "gap" : {
++            "type" : "number"
++          },
++          "result" : {
++            "$ref" : "#/components/schemas/Cell"
++          }
++        }
++      },
++      "PageDeveloperGaps" : {
++        "type" : "object",
++        "properties" : {
++          "items" : {
++            "type" : "array",
++            "items" : {
++              "$ref" : "#/components/schemas/DeveloperGaps"
++            }
++          },
++          "total" : {
++            "type" : "integer",
++            "format" : "int64"
++          },
++          "page" : {
++            "type" : "integer",
++            "format" : "int32"
++          },
++          "size" : {
++            "type" : "integer",
++            "format" : "int32"
++          }
++        }
++      },
++      "RoleGaps" : {
++        "type" : "object",
++        "properties" : {
++          "asOf" : {
++            "type" : "string",
++            "format" : "date"
++          },
++          "lowEciThreshold" : {
++            "type" : "number"
++          },
++          "developers" : {
++            "$ref" : "#/components/schemas/PageDeveloperGaps"
++          },
++          "priorities" : {
++            "type" : "array",
++            "items" : {
++              "$ref" : "#/components/schemas/Priority"
++            }
++          },
++          "unknowns" : {
++            "type" : "array",
++            "items" : {
++              "$ref" : "#/components/schemas/Priority"
++            }
++          }
++        }
++      },
+       "Current" : {
+         "type" : "object",
+         "properties" : {
+@@ -4303,6 +4846,26 @@
+           }
+         }
+       },
++      "Role" : {
++        "type" : "object",
++        "properties" : {
++          "developerId" : {
++            "type" : "integer",
++            "format" : "int64"
++          },
++          "roleCode" : {
++            "type" : "string"
++          },
++          "validFrom" : {
++            "type" : "string",
++            "format" : "date"
++          },
++          "validTo" : {
++            "type" : "string",
++            "format" : "date"
++          }
++        }
++      },
+       "EciRow" : {
+         "type" : "object",
+         "properties" : {
+@@ -4553,6 +5116,21 @@
+           }
+         }
+       },
++      "Competency" : {
++        "type" : "object",
++        "properties" : {
++          "id" : {
++            "type" : "integer",
++            "format" : "int64"
++          },
++          "code" : {
++            "type" : "string"
++          },
++          "name" : {
++            "type" : "string"
++          }
++        }
++      },
+       "Me" : {
+         "type" : "object",
+         "properties" : {
+diff --git a/backend/smg-app/src/main/java/com/smg/identity/DeveloperRoleController.java b/backend/smg-app/src/main/java/com/smg/identity/DeveloperRoleController.java
+new file mode 100644
+index 0000000..eaaa500
+--- /dev/null
++++ b/backend/smg-app/src/main/java/com/smg/identity/DeveloperRoleController.java
+@@ -0,0 +1,85 @@
++package com.smg.identity;
++
++import static com.smg.audit.AuditService.Category.CONFIG;
++import static com.smg.audit.AuditService.Outcome.SUCCESS;
++
++import com.smg.audit.AuditService;
++import jakarta.validation.Valid;
++import jakarta.validation.constraints.NotBlank;
++import jakarta.validation.constraints.NotNull;
++import jakarta.validation.constraints.Positive;
++import jakarta.validation.constraints.Size;
++import java.time.Clock;
++import java.time.LocalDate;
++import java.util.List;
++import org.springframework.http.HttpStatus;
++import org.springframework.http.ResponseEntity;
++import org.springframework.jdbc.core.simple.JdbcClient;
++import org.springframework.security.access.prepost.PreAuthorize;
++import org.springframework.security.core.Authentication;
++import org.springframework.transaction.annotation.Transactional;
++import org.springframework.web.bind.annotation.GetMapping;
++import org.springframework.web.bind.annotation.PostMapping;
++import org.springframework.web.bind.annotation.RequestBody;
++import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.RequestParam;
++import org.springframework.web.bind.annotation.RestController;
++import org.springframework.web.server.ResponseStatusException;
++
++/**
++ * Effective-dated developer roles (PR-F033): readers see today's roles, source managers (the team administrators)
++ * assign one from a date (audited). An assignment ends the open period on its start day; history is never rewritten.
++ */
++@RestController
++@RequestMapping("/api/v1/developer-roles")
++class DeveloperRoleController {
++  record Role(long developerId, String roleCode, LocalDate validFrom, LocalDate validTo) {}
++
++  record Assign(@NotNull @Positive Long developerId, @NotBlank @Size(max = 64) String roleCode,
++      @NotNull LocalDate validFrom) {}
++
++  private final JdbcClient jdbc;
++  private final AuditService audit;
++  private final IdentityService identities;
++  private final Clock clock;
++
++  DeveloperRoleController(JdbcClient jdbc, AuditService audit, IdentityService identities, Clock clock) {
++    this.jdbc = jdbc;
++    this.audit = audit;
++    this.identities = identities;
++    this.clock = clock;
++  }
++
++  /** Roles valid today, optionally of one developer. */
++  @GetMapping
++  @PreAuthorize("hasAnyAuthority('MANAGE_SOURCES', 'VIEW_ASSESSMENTS')")
++  List<Role> current(@RequestParam(name = "developerId", required = false) @Positive Long developerId) {
++    return jdbc.sql("SELECT developer_id, role_code, valid_from, valid_to FROM developer_role WHERE valid_from <= :d "
++        + "AND (valid_to IS NULL OR valid_to > :d) AND (:dev = 0 OR developer_id = :dev) ORDER BY developer_id")
++        .param("d", LocalDate.now(clock)).param("dev", developerId == null ? 0L : developerId).query(Role.class).list();
++  }
++
++  @PostMapping
++  @PreAuthorize("hasAuthority('MANAGE_SOURCES')")
++  @Transactional
++  ResponseEntity<Void> assign(@Valid @RequestBody Assign body, Authentication auth) {
++    long dev = identities.canonical(body.developerId());
++    jdbc.sql("SELECT id FROM developer WHERE id = ? FOR UPDATE").param(dev).query(Long.class).single();
++    String role = body.roleCode().strip();
++    if (jdbc.sql("SELECT COUNT(*) FROM role_target r JOIN taxonomy_version v ON v.id = r.taxonomy_version_id "
++        + "WHERE v.status = 'ACTIVE' AND r.role_code = ?").param(role).query(Long.class).single() == 0) {
++      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown role code in the active taxonomy");
++    }
++    if (jdbc.sql("SELECT COUNT(*) FROM developer_role WHERE developer_id = ? AND valid_from >= ?")
++        .params(dev, body.validFrom()).query(Long.class).single() > 0) {
++      throw new ResponseStatusException(HttpStatus.CONFLICT, "A role assignment starts on or after this date");
++    }
++    jdbc.sql("UPDATE developer_role SET valid_to = ? WHERE developer_id = ? AND (valid_to IS NULL OR valid_to > ?)")
++        .params(body.validFrom(), dev, body.validFrom()).update();
++    jdbc.sql("INSERT INTO developer_role (developer_id, role_code, valid_from) VALUES (?, ?, ?)")
++        .params(dev, role, body.validFrom()).update();
++    audit.record(CONFIG, "DEVELOPER_ROLE_ASSIGNED", SUCCESS, auth.getName(), "DEVELOPER", String.valueOf(dev),
++        role + " from " + body.validFrom());
++    return ResponseEntity.status(HttpStatus.CREATED).build();
++  }
++}
+diff --git a/backend/smg-app/src/main/java/com/smg/intelligence/IntelligenceController.java b/backend/smg-app/src/main/java/com/smg/intelligence/IntelligenceController.java
+new file mode 100644
+index 0000000..923c9a0
+--- /dev/null
++++ b/backend/smg-app/src/main/java/com/smg/intelligence/IntelligenceController.java
+@@ -0,0 +1,273 @@
++package com.smg.intelligence;
++
++import jakarta.validation.constraints.Max;
++import jakarta.validation.constraints.Min;
++import jakarta.validation.constraints.NotEmpty;
++import jakarta.validation.constraints.Positive;
++import jakarta.validation.constraints.Size;
++import java.math.BigDecimal;
++import java.math.RoundingMode;
++import java.time.Clock;
++import java.time.LocalDate;
++import java.time.LocalDateTime;
++import java.time.OffsetDateTime;
++import java.time.ZoneOffset;
++import java.util.ArrayList;
++import java.util.Comparator;
++import java.util.HashMap;
++import java.util.LinkedHashMap;
++import java.util.List;
++import java.util.Map;
++import java.util.Objects;
++import java.util.TreeMap;
++import org.springframework.boot.context.properties.EnableConfigurationProperties;
++import org.springframework.http.HttpStatus;
++import org.springframework.jdbc.core.simple.JdbcClient;
++import org.springframework.security.access.prepost.PreAuthorize;
++import org.springframework.web.bind.annotation.GetMapping;
++import org.springframework.web.bind.annotation.PathVariable;
++import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.RequestParam;
++import org.springframework.web.bind.annotation.RestController;
++import org.springframework.web.server.ResponseStatusException;
++
++/**
++ * Team and staffing intelligence over the ACTIVE canonical profile (PR-F033..F035, DRD §9.2, §9.3), as of today's team
++ * membership and roles. Each read is a fixed number of set-based queries (no N+1). Nothing here ranks or averages
++ * results of different methodologies or scopes, and INSUFFICIENT or missing evidence is an unknown, never a gap.
++ */
++@RestController
++@EnableConfigurationProperties(IntelligenceProperties.class)
++@RequestMapping("/api/v1")
++@PreAuthorize("hasAuthority('VIEW_ASSESSMENTS')")
++class IntelligenceController {
++  private static final String TEAM = "d.id IN (SELECT developer_id FROM team_member WHERE team_id = :t "
++      + "AND valid_from <= :d AND (valid_to IS NULL OR valid_to > :d))";
++  private static final String CELLS = "SELECT d.username, d.display_name, x.developer_id, x.competency_id, c.code, "
++      + "s.id AS score_id, s.proficiency, s.eci, s.evidence_state, s.methodology_version_id, s.scope_key, s.as_of "
++      + "FROM canonical_current_profile x JOIN canonical_profile_config g ON g.id = x.config_id "
++      + "JOIN competency_score s ON s.id = x.score_id JOIN competency c ON c.id = x.competency_id "
++      + "JOIN developer d ON d.id = x.developer_id WHERE g.status = 'ACTIVE' AND ";
++
++  record Page<T>(List<T> items, long total, int page, int size) {}
++
++  /** A developer's canonical result for one competency; MISSING (all nulls) when there is none. */
++  record Cell(long competencyId, Long scoreId, BigDecimal proficiency, BigDecimal eci, String evidenceState,
++      boolean lowEci, Long methodologyId, String scopeKey, OffsetDateTime asOf) {}
++
++  /**
++   * Per competency: denominator (current members), scored, missing (INSUFFICIENT or no result) and the low-ECI cohort,
++   * kept apart. {@code mean} is null when nothing is scored or the scores mix methodologies or scopes.
++   */
++  record Column(long competencyId, String code, String name, int denominator, int scored, int missingEvidence,
++      int lowEci, boolean mixed, BigDecimal mean) {}
++
++  record Row(long developerId, String username, String displayName, String roleCode, List<Cell> cells) {}
++
++  record Heatmap(long teamId, LocalDate asOf, BigDecimal lowEciThreshold, List<Column> competencies,
++      Page<Row> developers) {}
++
++  /** {@code status}: MET, GAP or UNKNOWN (no number without sufficient evidence; DRD 198). */
++  record Gap(long competencyId, String competency, int target, String status, BigDecimal gap, Cell result) {}
++
++  record DeveloperGaps(long developerId, String username, String displayName, String roleCode, List<Gap> gaps) {}
++
++  /**
++   * One competency's evidence-backed need: {@code below} members under target by {@code meanGap} on average;
++   * {@code priority} = meanGap x below, null when the results mix methodologies or scopes (then unranked).
++   */
++  record Priority(long competencyId, String competency, int targeted, int below, int unknown, BigDecimal meanGap,
++      BigDecimal priority, boolean mixed) {}
++
++  record RoleGaps(LocalDate asOf, BigDecimal lowEciThreshold, Page<DeveloperGaps> developers,
++      List<Priority> priorities, List<Priority> unknowns) {}
++
++  /** A low-ECI result ({@code result.lowEci}) means "verify before high-impact assignment", never exclusion (§9.2). */
++  record Match(String competency, Cell result) {}
++
++  /** Candidates with the low-ECI threshold their flags were computed with. */
++  record Staffing(BigDecimal lowEciThreshold, Page<Candidate> candidates) {}
++
++  record Candidate(long developerId, String username, String displayName, int requested, List<Match> matches) {}
++
++  record Competency(long id, String code, String name) {}
++
++  private record Person(long id, String username, String displayName, String roleCode) {}
++
++  private record Target(String roleCode, long competencyId, String code, int targetLevel) {}
++
++  private final JdbcClient jdbc;
++  private final Clock clock;
++  private final BigDecimal lowEci;
++
++  IntelligenceController(JdbcClient jdbc, Clock clock, IntelligenceProperties properties) {
++    this.jdbc = jdbc;
++    this.clock = clock;
++    this.lowEci = properties.lowEciThreshold();
++  }
++
++  /** Current members x competencies (the ACTIVE taxonomy's plus any the members have results for). */
++  @GetMapping("/teams/{id}/heatmap")
++  Heatmap heatmap(@PathVariable("id") long id,
++      @RequestParam(name = "page", defaultValue = "0") @Min(0) @Max(1_000_000) int page,
++      @RequestParam(name = "size", defaultValue = "50") @Min(1) @Max(200) int size) {
++    Map<String, Object> p = params(team(id));
++    List<Person> people = people(TEAM, p);
++    Map<Long, Map<Long, Cell>> cells = cells(TEAM, p);
++    List<Column> columns = new ArrayList<>();
++    jdbc.sql("SELECT id, code, name FROM competency WHERE taxonomy_version_id IN (SELECT id FROM taxonomy_version "
++        + "WHERE status = 'ACTIVE') OR id IN (SELECT competency_id FROM canonical_current_profile WHERE developer_id IN "
++        + "(SELECT d.id FROM developer d WHERE " + TEAM + ")) ORDER BY code, id").params(p).query(rs -> {
++          long c = rs.getLong(1);
++          List<Cell> column = people.stream().map(m -> cell(cells, m.id(), c)).toList();
++          List<Cell> scored = column.stream().filter(x -> x.proficiency() != null).toList();
++          boolean mixed = mixed(scored);
++          columns.add(new Column(c, rs.getString(2), rs.getString(3), column.size(), scored.size(),
++              column.size() - scored.size(), (int) scored.stream().filter(Cell::lowEci).count(), mixed,
++              mixed ? null : mean(scored.stream().map(Cell::proficiency).toList())));
++        });
++    List<Row> rows = people.stream().map(m -> new Row(m.id(), m.username(), m.displayName(), m.roleCode(),
++        columns.stream().map(c -> cell(cells, m.id(), c.competencyId())).toList())).toList();
++    return new Heatmap(id, today(), lowEci, columns, page(rows, page, size));
++  }
++
++  /** Target minus demonstrated score per competency of each developer's current role, with training priorities. */
++  @GetMapping("/role-gaps")
++  RoleGaps roleGaps(@RequestParam(name = "teamId", required = false) @Positive Long teamId,
++      @RequestParam(name = "developerId", required = false) @Positive Long developerId,
++      @RequestParam(name = "page", defaultValue = "0") @Min(0) @Max(1_000_000) int page,
++      @RequestParam(name = "size", defaultValue = "50") @Min(1) @Max(200) int size) {
++    if ((teamId == null) == (developerId == null)) {
++      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Give exactly one of teamId and developerId");
++    }
++    String who = teamId == null ? "d.id = :t" : TEAM;
++    Map<String, Object> p = params(teamId == null ? developer(developerId) : team(teamId));
++    List<Person> people = people(who, p);
++    Map<Long, Map<Long, Cell>> cells = cells(who, p);
++    List<Target> targets = jdbc.sql("SELECT r.role_code, r.competency_id, c.code, r.target_level FROM role_target r "
++        + "JOIN taxonomy_version v ON v.id = r.taxonomy_version_id JOIN competency c ON c.id = r.competency_id "
++        + "WHERE v.status = 'ACTIVE' ORDER BY c.code").query(Target.class).list();
++    List<DeveloperGaps> all = people.stream().map(m -> new DeveloperGaps(m.id(), m.username(), m.displayName(),
++        m.roleCode(), targets.stream().filter(t -> t.roleCode().equals(m.roleCode()))
++            .map(t -> gap(t, cell(cells, m.id(), t.competencyId()))).toList())).toList();
++    Map<String, List<Gap>> byCompetency = new TreeMap<>();
++    all.forEach(d -> d.gaps().forEach(g -> byCompetency.computeIfAbsent(g.competency(), k -> new ArrayList<>())
++        .add(g)));
++    List<Priority> priorities = byCompetency.values().stream().map(IntelligenceController::priority).toList();
++    return new RoleGaps(today(), lowEci, page(all, page, size), priorities.stream().filter(x -> x.below() > 0)
++        .sorted(Comparator.comparing(Priority::priority, Comparator.nullsLast(Comparator.reverseOrder()))).toList(),
++        priorities.stream().filter(x -> x.unknown() > 0).toList());
++  }
++
++  /**
++   * Developers with a result of at least {@code minLevel} in any requested competency, listed by name (not ranked:
++   * results of different methodologies or scopes are not comparable). No one is excluded for a low ECI.
++   */
++  @GetMapping("/staffing-insights")
++  Staffing staffing(@RequestParam("competencyIds") @NotEmpty @Size(max = 50) List<@Positive Long> competencyIds,
++      @RequestParam(name = "minLevel", defaultValue = "0") @Min(0) @Max(10) int minLevel,
++      @RequestParam(name = "page", defaultValue = "0") @Min(0) @Max(1_000_000) int page,
++      @RequestParam(name = "size", defaultValue = "50") @Min(1) @Max(200) int size) {
++    List<Long> ids = competencyIds.stream().distinct().toList();
++    Map<Long, Candidate> candidates = new LinkedHashMap<>();
++    jdbc.sql(CELLS + "x.competency_id IN (:ids) AND s.proficiency >= :min ORDER BY d.username, d.id, c.code")
++        .param("ids", ids).param("min", minLevel).query(rs -> {
++          Candidate c = new Candidate(rs.getLong("developer_id"), rs.getString("username"),
++              rs.getString("display_name"), ids.size(), new ArrayList<>());
++          candidates.putIfAbsent(c.developerId(), c);
++          candidates.get(c.developerId()).matches().add(new Match(rs.getString("code"), cell(rs)));
++        });
++    return new Staffing(lowEci, page(List.copyOf(candidates.values()), page, size));
++  }
++
++  /** The ACTIVE taxonomy's competencies (ids for the staffing query). */
++  @GetMapping("/competencies")
++  List<Competency> competencies() {
++    return jdbc.sql("SELECT c.id, c.code, c.name FROM competency c JOIN taxonomy_version v "
++        + "ON v.id = c.taxonomy_version_id WHERE v.status = 'ACTIVE' ORDER BY c.code").query(Competency.class).list();
++  }
++
++  private long team(long id) {
++    if (jdbc.sql("SELECT COUNT(*) FROM team WHERE id = ?").param(id).query(Long.class).single() == 0) {
++      throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown team");
++    }
++    return id;
++  }
++
++  /** The canonical developer (a merged duplicate resolves to its canonical profile). */
++  private long developer(long id) {
++    return jdbc.sql("SELECT COALESCE(merged_into_id, id) FROM developer WHERE id = ?").param(id).query(Long.class)
++        .optional().orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown developer"));
++  }
++
++  private Map<String, Object> params(long id) {
++    return Map.of("t", id, "d", today());
++  }
++
++  private LocalDate today() {
++    return LocalDate.now(clock);
++  }
++
++  private List<Person> people(String who, Map<String, Object> p) {
++    return jdbc.sql("SELECT d.id, d.username, d.display_name, r.role_code FROM developer d LEFT JOIN developer_role r "
++        + "ON r.developer_id = d.id AND r.valid_from <= :d AND (r.valid_to IS NULL OR r.valid_to > :d) WHERE " + who
++        + " ORDER BY d.username, d.id").params(p).query(Person.class).list();
++  }
++
++  /** developer -> competency -> cell. */
++  private Map<Long, Map<Long, Cell>> cells(String who, Map<String, Object> p) {
++    Map<Long, Map<Long, Cell>> cells = new HashMap<>();
++    jdbc.sql(CELLS + who).params(p).query(rs -> {
++      cells.computeIfAbsent(rs.getLong("developer_id"), k -> new HashMap<>()).put(rs.getLong("competency_id"),
++          cell(rs));
++    });
++    return cells;
++  }
++
++  private Cell cell(java.sql.ResultSet rs) throws java.sql.SQLException {
++    BigDecimal proficiency = rs.getBigDecimal("proficiency");
++    BigDecimal eci = rs.getBigDecimal("eci");
++    return new Cell(rs.getLong("competency_id"), rs.getLong("score_id"), proficiency, eci,
++        rs.getString("evidence_state"), proficiency != null && (eci == null || eci.compareTo(lowEci) < 0),
++        rs.getLong("methodology_version_id"), rs.getString("scope_key"),
++        rs.getObject("as_of", LocalDateTime.class).atOffset(ZoneOffset.UTC));
++  }
++
++  private static Cell cell(Map<Long, Map<Long, Cell>> cells, long developer, long competency) {
++    Cell c = cells.getOrDefault(developer, Map.of()).get(competency);
++    return c == null ? new Cell(competency, null, null, null, "MISSING", false, null, null, null) : c;
++  }
++
++  private static Gap gap(Target t, Cell c) {
++    if (c.proficiency() == null) {
++      return new Gap(t.competencyId(), t.code(), t.targetLevel(), "UNKNOWN", null, c);
++    }
++    BigDecimal gap = BigDecimal.valueOf(t.targetLevel()).subtract(c.proficiency());
++    return new Gap(t.competencyId(), t.code(), t.targetLevel(), gap.signum() > 0 ? "GAP" : "MET", gap, c);
++  }
++
++  private static Priority priority(List<Gap> gaps) {
++    Gap first = gaps.get(0);
++    List<BigDecimal> below = gaps.stream().map(Gap::gap).filter(Objects::nonNull).filter(g -> g.signum() > 0).toList();
++    boolean mixed = mixed(gaps.stream().map(Gap::result).filter(c -> c.proficiency() != null).toList());
++    BigDecimal mean = mean(below);
++    return new Priority(first.competencyId(), first.competency(), gaps.size(), below.size(),
++        (int) gaps.stream().filter(g -> g.gap() == null).count(), mean,
++        mixed || mean == null ? null : mean.multiply(BigDecimal.valueOf(below.size())), mixed);
++  }
++
++  /** More than one methodology or scope among these results: never averaged or ranked together. */
++  private static boolean mixed(List<Cell> results) {
++    return results.stream().map(c -> c.methodologyId() + "/" + c.scopeKey()).distinct().count() > 1;
++  }
++
++  private static BigDecimal mean(List<BigDecimal> values) {
++    return values.isEmpty() ? null : values.stream().reduce(BigDecimal.ZERO, BigDecimal::add)
++        .divide(BigDecimal.valueOf(values.size()), 2, RoundingMode.HALF_UP);
++  }
++
++  private static <T> Page<T> page(List<T> all, int page, int size) {
++    long from = Math.min((long) page * size, all.size());
++    return new Page<>(all.subList((int) from, (int) Math.min(from + size, all.size())), all.size(), page, size);
++  }
++}
+diff --git a/backend/smg-app/src/main/java/com/smg/intelligence/IntelligenceProperties.java b/backend/smg-app/src/main/java/com/smg/intelligence/IntelligenceProperties.java
+new file mode 100644
+index 0000000..8421197
+--- /dev/null
++++ b/backend/smg-app/src/main/java/com/smg/intelligence/IntelligenceProperties.java
+@@ -0,0 +1,19 @@
++package com.smg.intelligence;
++
++import java.math.BigDecimal;
++import org.springframework.boot.context.properties.ConfigurationProperties;
++
++/**
++ * Intelligence parameters. {@code lowEciThreshold}: a scored result with ECI below it (or no ECI) is in the low-ECI
++ * cohort and flagged "verify before high-impact assignment". The DRD fixes no value (§9 [O]); the default lives in
++ * application.yml. A missing or out-of-range (0-100) value fails startup.
++ */
++@ConfigurationProperties("smg.intelligence")
++record IntelligenceProperties(BigDecimal lowEciThreshold) {
++  IntelligenceProperties {
++    if (lowEciThreshold == null || lowEciThreshold.signum() < 0
++        || lowEciThreshold.compareTo(BigDecimal.valueOf(100)) > 0) {
++      throw new IllegalArgumentException("smg.intelligence.low-eci-threshold must be between 0 and 100");
++    }
++  }
++}
+diff --git a/backend/smg-app/src/main/resources/application.yml b/backend/smg-app/src/main/resources/application.yml
+index f0d5360..4d84adb 100644
+--- a/backend/smg-app/src/main/resources/application.yml
++++ b/backend/smg-app/src/main/resources/application.yml
+@@ -14,6 +14,8 @@ smg.security.lockout-duration: ${SMG_LOCKOUT_DURATION:PT15M}
+ # Login attempts and anonymous 403s per client IP per minute (token bucket). Behind a reverse proxy set
+ # server.forward-headers-strategy so the client IP, not the proxy's, is used.
+ smg.security.client-rate-limit: ${SMG_CLIENT_RATE_LIMIT:30}
++# UI-07/UI-08 low-ECI cohort and staffing "verify first" flag: ECI below this (0-100; DRD fixes no value).
++smg.intelligence.low-eci-threshold: ${SMG_LOW_ECI_THRESHOLD:50}
+ management:
+   endpoints.web.exposure.include: health,info
+ springdoc:
+diff --git a/backend/smg-app/src/test/java/com/smg/identity/DeveloperRoleControllerTest.java b/backend/smg-app/src/test/java/com/smg/identity/DeveloperRoleControllerTest.java
+new file mode 100644
+index 0000000..5295aaa
+--- /dev/null
++++ b/backend/smg-app/src/test/java/com/smg/identity/DeveloperRoleControllerTest.java
+@@ -0,0 +1,90 @@
++package com.smg.identity;
++
++import static com.smg.audit.AuditService.Category.CONFIG;
++import static com.smg.audit.AuditService.Outcome.SUCCESS;
++import static org.assertj.core.api.Assertions.assertThat;
++import static org.assertj.core.api.Assertions.assertThatThrownBy;
++import static org.mockito.Mockito.verify;
++import static org.mockito.Mockito.verifyNoInteractions;
++
++import com.smg.identity.DeveloperRoleController.Assign;
++import com.smg.identity.DeveloperRoleController.Role;
++import java.time.Clock;
++import java.time.LocalDate;
++import java.time.ZoneOffset;
++import org.junit.jupiter.api.AfterEach;
++import org.junit.jupiter.api.Test;
++import org.springframework.security.authentication.TestingAuthenticationToken;
++
++/** Effective-dated roles: today's view, assignment ends the open period, checks and audit. */
++class DeveloperRoleControllerTest {
++  static final LocalDate TODAY = LocalDate.of(2026, 6, 1);
++  final IdentityDb db = new IdentityDb();
++  final DeveloperRoleController api = new DeveloperRoleController(db.jdbc, db.audit, db.identities,
++      Clock.fixed(TODAY.atStartOfDay().toInstant(ZoneOffset.UTC), ZoneOffset.UTC));
++  final TestingAuthenticationToken admin = new TestingAuthenticationToken("admin", "x");
++  final long ann;
++  final long bob;
++
++  DeveloperRoleControllerTest() {
++    ann = developer(1, "ann");
++    bob = developer(2, "bob");
++    db.jdbc.sql("UPDATE taxonomy_version SET status = 'ACTIVE', active_slot = 1, approved_by = 1, "
++        + "activated_at = CURRENT_TIMESTAMP").update();
++    db.jdbc.sql("INSERT INTO role_target (taxonomy_version_id, role_code, competency_id, target_level) "
++        + "SELECT taxonomy_version_id, 'DEV', MIN(id), 5 FROM competency GROUP BY taxonomy_version_id").update();
++  }
++
++  private long developer(int gitlabId, String username) {
++    db.jdbc.sql("INSERT INTO developer (endpoint_id, gitlab_user_id, username, display_name) VALUES (?, ?, ?, ?)")
++        .params(db.gitlab, gitlabId, username, username).update();
++    return db.developerId(username);
++  }
++
++  @AfterEach
++  void close() {
++    db.close();
++  }
++
++  @Test
++  void assignmentEndsTheOpenPeriodAndTodaysRoleIsShown() {
++    assertThat(api.assign(new Assign(ann, " DEV ", TODAY.minusDays(10)), admin).getStatusCode().value())
++        .isEqualTo(201);
++    verify(db.audit).record(CONFIG, "DEVELOPER_ROLE_ASSIGNED", SUCCESS, "admin", "DEVELOPER", String.valueOf(ann),
++        "DEV from 2026-05-22");
++    api.assign(new Assign(ann, "DEV", TODAY.plusDays(1)), admin);
++    api.assign(new Assign(bob, "DEV", TODAY), admin);
++    assertThat(api.current(null)).containsExactly(new Role(ann, "DEV", TODAY.minusDays(10), TODAY.plusDays(1)),
++        new Role(bob, "DEV", TODAY, null));
++    assertThat(api.current(bob)).containsExactly(new Role(bob, "DEV", TODAY, null));
++    assertThat(db.count("SELECT COUNT(*) FROM developer_role WHERE developer_id = ? AND valid_to IS NULL", ann))
++        .isOne();
++  }
++
++  @Test
++  void aMergedDuplicateResolvesToItsCanonicalDeveloper() {
++    db.jdbc.sql("UPDATE developer SET status = 'MERGED', merged_into_id = ? WHERE id = ?").params(ann, bob).update();
++    api.assign(new Assign(bob, "DEV", TODAY), admin);
++    assertThat(api.current(null)).extracting(Role::developerId).containsExactly(ann);
++  }
++
++  @Test
++  void unknownRolesDevelopersAndEarlierStartsAreRefusedWithoutAudit() {
++    api.assign(new Assign(ann, "DEV", TODAY), admin);
++    assertThatThrownBy(() -> api.assign(new Assign(ann, "DEV", TODAY), admin)).hasMessageContaining("409");
++    assertThatThrownBy(() -> api.assign(new Assign(ann, "DEV", TODAY.minusDays(1)), admin))
++        .hasMessageContaining("409").hasMessageContaining("on or after");
++    assertThatThrownBy(() -> api.assign(new Assign(bob, "NOPE", TODAY), admin)).hasMessageContaining("400")
++        .hasMessageContaining("Unknown role code");
++    assertThatThrownBy(() -> api.assign(new Assign(999_999L, "DEV", TODAY), admin)).hasMessageContaining("404");
++    db.jdbc.sql("UPDATE taxonomy_version SET status = 'RETIRED', active_slot = NULL").update();
++    assertThatThrownBy(() -> api.assign(new Assign(bob, "DEV", TODAY), admin)).hasMessageContaining("400");
++    assertThat(api.current(bob)).isEmpty();
++  }
++
++  @Test
++  void noAuditWhenRefused() {
++    assertThatThrownBy(() -> api.assign(new Assign(bob, "NOPE", TODAY), admin)).hasMessageContaining("400");
++    verifyNoInteractions(db.audit);
++  }
++}
+diff --git a/backend/smg-app/src/test/java/com/smg/intelligence/IntelligenceApiTest.java b/backend/smg-app/src/test/java/com/smg/intelligence/IntelligenceApiTest.java
+new file mode 100644
+index 0000000..9e9ca9b
+--- /dev/null
++++ b/backend/smg-app/src/test/java/com/smg/intelligence/IntelligenceApiTest.java
+@@ -0,0 +1,69 @@
++package com.smg.intelligence;
++
++import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
++import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
++import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
++import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
++import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
++
++import jakarta.servlet.http.Cookie;
++import org.junit.jupiter.api.Test;
++import org.springframework.beans.factory.annotation.Autowired;
++import org.springframework.boot.test.context.SpringBootTest;
++import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
++import org.springframework.http.MediaType;
++import org.springframework.test.context.ActiveProfiles;
++import org.springframework.test.web.servlet.MockMvc;
++import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
++
++/** HTTP boundary of the intelligence reads and developer roles: permissions, validation, unknown ids. Writes nothing. */
++@SpringBootTest(classes = com.smg.app.SmgApplication.class)
++@AutoConfigureMockMvc
++@ActiveProfiles("test")
++class IntelligenceApiTest {
++  @Autowired MockMvc mvc;
++
++  MockHttpServletRequestBuilder as(MockHttpServletRequestBuilder b, String permission) {
++    return b.with(user("t27").authorities(() -> permission)).cookie(new Cookie("XSRF-TOKEN", "t"))
++        .header("X-XSRF-TOKEN", "t").contentType(MediaType.APPLICATION_JSON);
++  }
++
++  @Test
++  void readsNeedViewAssessmentsAndRoleChangesNeedManageSources() throws Exception {
++    for (String url : new String[] {"/api/v1/teams/1/heatmap", "/api/v1/role-gaps?teamId=1",
++        "/api/v1/staffing-insights?competencyIds=1", "/api/v1/developer-roles", "/api/v1/competencies"}) {
++      mvc.perform(as(get(url), "RUN_ASSESSMENT")).andExpect(status().isForbidden());
++    }
++    mvc.perform(as(get("/api/v1/teams/1/heatmap"), "MANAGE_SOURCES")).andExpect(status().isForbidden());
++    mvc.perform(as(get("/api/v1/developer-roles"), "VIEW_ASSESSMENTS")).andExpect(status().isOk());
++    mvc.perform(as(get("/api/v1/competencies"), "VIEW_ASSESSMENTS")).andExpect(status().isOk());
++    mvc.perform(as(get("/api/v1/developer-roles"), "MANAGE_SOURCES")).andExpect(status().isOk());
++    mvc.perform(as(post("/api/v1/developer-roles").content("{\"developerId\":1,\"roleCode\":\"DEV\","
++        + "\"validFrom\":\"2026-01-01\"}"), "VIEW_ASSESSMENTS")).andExpect(status().isForbidden());
++    mvc.perform(as(get("/api/v1/staffing-insights?competencyIds=999999999"), "VIEW_ASSESSMENTS"))
++        .andExpect(status().isOk()).andExpect(jsonPath("$.candidates.total").value(0))
++        .andExpect(jsonPath("$.lowEciThreshold").value(50)); // application.yml default
++  }
++
++  @Test
++  void invalidParametersAndUnknownIdsAreRefused() throws Exception {
++    String view = "VIEW_ASSESSMENTS";
++    mvc.perform(as(get("/api/v1/teams/999999999/heatmap"), view)).andExpect(status().isNotFound());
++    mvc.perform(as(get("/api/v1/teams/1/heatmap?size=201"), view)).andExpect(status().isBadRequest());
++    mvc.perform(as(get("/api/v1/role-gaps"), view)).andExpect(status().isBadRequest());
++    mvc.perform(as(get("/api/v1/role-gaps?developerId=0"), view)).andExpect(status().isBadRequest());
++    mvc.perform(as(get("/api/v1/role-gaps?developerId=999999999"), view)).andExpect(status().isNotFound());
++    mvc.perform(as(get("/api/v1/staffing-insights"), view)).andExpect(status().isBadRequest());
++    mvc.perform(as(get("/api/v1/staffing-insights?competencyIds=0"), view)).andExpect(status().isBadRequest());
++    mvc.perform(as(get("/api/v1/staffing-insights?competencyIds=1&minLevel=11"), view))
++        .andExpect(status().isBadRequest());
++    mvc.perform(as(get("/api/v1/developer-roles?developerId=0"), view)).andExpect(status().isBadRequest());
++    String manage = "MANAGE_SOURCES";
++    mvc.perform(as(post("/api/v1/developer-roles").content("{\"developerId\":1,\"roleCode\":\" \","
++        + "\"validFrom\":\"2026-01-01\"}"), manage)).andExpect(status().isBadRequest());
++    mvc.perform(as(post("/api/v1/developer-roles").content("{\"developerId\":1,\"roleCode\":\"DEV\"}"), manage))
++        .andExpect(status().isBadRequest());
++    mvc.perform(as(post("/api/v1/developer-roles").content("{\"developerId\":999999999,\"roleCode\":\"DEV\","
++        + "\"validFrom\":\"2026-01-01\"}"), manage)).andExpect(status().isNotFound());
++  }
++}
+diff --git a/backend/smg-app/src/test/java/com/smg/intelligence/IntelligenceControllerTest.java b/backend/smg-app/src/test/java/com/smg/intelligence/IntelligenceControllerTest.java
+new file mode 100644
+index 0000000..6818664
+--- /dev/null
++++ b/backend/smg-app/src/test/java/com/smg/intelligence/IntelligenceControllerTest.java
+@@ -0,0 +1,285 @@
++package com.smg.intelligence;
++
++import static com.smg.intelligence.IntelligenceDb.AS_OF;
++import static com.smg.intelligence.IntelligenceDb.TODAY;
++import static org.assertj.core.api.Assertions.assertThat;
++import static org.assertj.core.api.Assertions.assertThatThrownBy;
++
++import com.smg.intelligence.IntelligenceController.Candidate;
++import com.smg.intelligence.IntelligenceController.Cell;
++import com.smg.intelligence.IntelligenceController.Column;
++import com.smg.intelligence.IntelligenceController.DeveloperGaps;
++import com.smg.intelligence.IntelligenceController.Gap;
++import com.smg.intelligence.IntelligenceController.Heatmap;
++import com.smg.intelligence.IntelligenceController.Page;
++import com.smg.intelligence.IntelligenceController.Priority;
++import com.smg.intelligence.IntelligenceController.RoleGaps;
++import java.math.BigDecimal;
++import java.time.LocalDate;
++import java.time.ZoneOffset;
++import java.util.List;
++import org.junit.jupiter.api.AfterEach;
++import org.junit.jupiter.api.Test;
++import org.springframework.web.server.ResponseStatusException;
++
++/** Heatmap cohorts, role gaps with unknowns, training priorities and staffing flags over a small team. */
++class IntelligenceControllerTest {
++  static final LocalDate JAN = LocalDate.of(2026, 1, 1);
++  final IntelligenceDb db = new IntelligenceDb();
++  long a;
++  long b;
++  long c;
++  long d;
++  long e;
++  long zz;
++  long plain;
++  long ann;
++  long bob;
++  long cy;
++  long eve;
++  long annA;
++
++  /**
++   * Members today: ann, bob (role DEV since today; OLD ended today), eve (joined today, role only from tomorrow). cy
++   * left today and dan joins tomorrow. Targets DEV: AA 8, AB 5, AC 4, AD 3, AE 6.
++   */
++  void team() {
++    a = db.competency(db.taxonomy, "AA");
++    b = db.competency(db.taxonomy, "AB");
++    c = db.competency(db.taxonomy, "AC");
++    d = db.competency(db.taxonomy, "AD");
++    e = db.competency(db.taxonomy, "AE");
++    long draft = db.draftTaxonomy();
++    zz = db.competency(draft, "ZZ");
++    long zy = db.competency(draft, "ZY");
++    plain = db.methodology("plain");
++    ann = db.developer("ann");
++    bob = db.developer("bob");
++    cy = db.developer("cy");
++    long dan = db.developer("dan");
++    eve = db.developer("eve");
++    db.member(ann, JAN, null);
++    db.member(bob, JAN, null);
++    db.member(cy, JAN, TODAY);
++    db.member(dan, TODAY.plusDays(1), null);
++    db.member(eve, TODAY, null);
++    db.role(ann, "DEV", JAN, null);
++    db.role(bob, "OLD", JAN, TODAY);
++    db.role(bob, "DEV", TODAY, null);
++    db.role(eve, "DEV", TODAY.plusDays(1), null);
++    for (long[] t : new long[][] {{a, 8}, {b, 5}, {c, 4}, {d, 3}, {e, 6}}) {
++      db.target("DEV", t[0], (int) t[1]);
++    }
++    db.target("OLD", a, 1);
++    annA = db.result(ann, a, "6", "80", db.pilot);
++    db.result(bob, a, "4", "50", db.pilot);
++    db.result(ann, b, null, "40", db.pilot);
++    db.result(bob, b, "7", "49.99", db.pilot);
++    db.result(ann, c, "5", "90", db.pilot);
++    db.result(bob, c, "3", "90", plain);
++    db.result(ann, d, "2", "70", db.pilot);
++    db.result(ann, e, "6", "80", db.pilot);
++    db.result(ann, zz, "1", "80", db.pilot);
++    db.result(cy, a, "9", "90", db.pilot);
++    db.result(cy, zy, "9", "90", db.pilot);
++    db.result(bob, d, "9", "90", db.pilot, "k", db.retiredConfig());
++  }
++
++  @AfterEach
++  void close() {
++    db.close();
++  }
++
++  @Test
++  void heatmapKeepsDenominatorMissingAndLowEciApartAndNeverAveragesMixedResults() {
++    team();
++    db.statements.set(0);
++    Heatmap h = db.api.heatmap(db.team, 0, 50);
++    assertThat(db.statements.get()).isEqualTo(4);
++    assertThat(h.lowEciThreshold()).isEqualByComparingTo("50");
++    assertThat(h.teamId()).isEqualTo(db.team);
++    assertThat(h.asOf()).isEqualTo(TODAY);
++    assertThat(h.competencies()).extracting(Column::code).containsExactly("AA", "AB", "AC", "AD", "AE",
++        "ANGULAR_ENGINEERING", "JAVA_SPRING_BOOT_ENGINEERING", "ORACLE_SQL_ENGINEERING", "ZZ");
++    assertThat(h.competencies().get(0)).isEqualTo(new Column(a, "AA", "AA name", 3, 2, 1, 0, false,
++        new BigDecimal("5.00")));
++    assertThat(h.competencies().get(1)).isEqualTo(new Column(b, "AB", "AB name", 3, 1, 2, 1, false,
++        new BigDecimal("7.00")));
++    assertThat(h.competencies().get(2)).isEqualTo(new Column(c, "AC", "AC name", 3, 2, 1, 0, true, null));
++    assertThat(h.competencies().get(3)).isEqualTo(new Column(d, "AD", "AD name", 3, 1, 2, 0, false,
++        new BigDecimal("2.00")));
++    Column angular = h.competencies().get(5);
++    assertThat(List.of(angular.denominator(), angular.scored(), angular.missingEvidence())).containsExactly(3, 0, 3);
++    assertThat(angular.mean()).isNull();
++    assertThat(angular.mixed()).isFalse();
++    assertThat(h.developers().total()).isEqualTo(3);
++    assertThat(h.developers().items()).extracting(IntelligenceController.Row::username)
++        .containsExactly("ann", "bob", "eve");
++    assertThat(h.developers().items()).extracting(IntelligenceController.Row::roleCode)
++        .containsExactly("DEV", "DEV", null);
++    IntelligenceController.Row first = h.developers().items().get(0);
++    assertThat(first.displayName()).isEqualTo("ANN");
++    assertThat(first.cells()).hasSize(9);
++    assertThat(first.cells().get(0)).isEqualTo(new Cell(a, annA, new BigDecimal("6"), new BigDecimal("80"),
++        "VERIFIED", false, db.pilot, "k", AS_OF.atOffset(ZoneOffset.UTC)));
++    Cell insufficient = first.cells().get(1);
++    assertThat(insufficient.evidenceState()).isEqualTo("INSUFFICIENT");
++    assertThat(insufficient.proficiency()).isNull();
++    assertThat(insufficient.lowEci()).isFalse();
++    assertThat(h.developers().items().get(1).cells().get(1).lowEci()).isTrue();
++    assertThat(h.developers().items().get(1).cells().get(0).lowEci()).isFalse();
++    assertThat(h.developers().items().get(2).cells().get(0))
++        .isEqualTo(new Cell(a, null, null, null, "MISSING", false, null, null, null));
++    Page<IntelligenceController.Row> second = db.api.heatmap(db.team, 1, 2).developers();
++    assertThat(second.items()).extracting(IntelligenceController.Row::username).containsExactly("eve");
++    assertThat(List.of(second.total(), (long) second.page(), (long) second.size())).containsExactly(3L, 1L, 2L);
++    assertThat(db.api.heatmap(db.team, 9, 2).developers().items()).isEmpty();
++  }
++
++  @Test
++  void heatmapOfAnEmptyTeamListsTheActiveCompetenciesAndAnUnknownTeamIs404() {
++    long aa = db.competency(db.taxonomy, "AA");
++    db.competency(db.draftTaxonomy(), "AB");
++    assertThat(db.api.competencies()).hasSize(4).first()
++        .isEqualTo(new IntelligenceController.Competency(aa, "AA", "AA name"));
++    Heatmap h = db.api.heatmap(db.team, 0, 50);
++    assertThat(h.developers().items()).isEmpty();
++    assertThat(h.competencies()).hasSize(4).allMatch(c -> c.denominator() == 0 && c.mean() == null);
++    assertThatThrownBy(() -> db.api.heatmap(999_999, 0, 50)).isInstanceOf(ResponseStatusException.class)
++        .hasMessageContaining("404").hasMessageContaining("Unknown team");
++  }
++
++  @Test
++  void roleGapsUseTheCurrentRoleAndTreatInsufficientEvidenceAsUnknown() {
++    team();
++    db.statements.set(0);
++    RoleGaps r = db.api.roleGaps(db.team, null, 0, 50);
++    assertThat(r.lowEciThreshold()).isEqualByComparingTo("50");
++    assertThat(db.statements.get()).isEqualTo(4);
++    assertThat(r.asOf()).isEqualTo(TODAY);
++    List<DeveloperGaps> devs = r.developers().items();
++    assertThat(devs).extracting(DeveloperGaps::username).containsExactly("ann", "bob", "eve");
++    assertThat(devs).extracting(DeveloperGaps::roleCode).containsExactly("DEV", "DEV", null);
++    assertThat(devs.get(2).gaps()).isEmpty();
++    assertThat(devs.get(0).displayName()).isEqualTo("ANN");
++    List<Gap> annGaps = devs.get(0).gaps();
++    assertThat(annGaps).extracting(Gap::competency).containsExactly("AA", "AB", "AC", "AD", "AE");
++    assertThat(annGaps).extracting(Gap::status).containsExactly("GAP", "UNKNOWN", "MET", "GAP", "MET");
++    assertThat(annGaps).extracting(Gap::target).containsExactly(8, 5, 4, 3, 6);
++    assertThat(annGaps.get(0).gap()).isEqualByComparingTo("2");
++    assertThat(annGaps.get(0).competencyId()).isEqualTo(a);
++    assertThat(annGaps.get(0).result().scoreId()).isEqualTo(annA);
++    assertThat(annGaps.get(1).gap()).isNull();
++    assertThat(annGaps.get(1).result().evidenceState()).isEqualTo("INSUFFICIENT");
++    assertThat(annGaps.get(2).gap()).isEqualByComparingTo("-1");
++    assertThat(annGaps.get(4).gap()).isEqualByComparingTo("0");
++    List<Gap> bobGaps = devs.get(1).gaps();
++    assertThat(bobGaps).extracting(Gap::status).containsExactly("GAP", "MET", "GAP", "UNKNOWN", "UNKNOWN");
++    assertThat(bobGaps.get(3).result().evidenceState()).isEqualTo("MISSING");
++
++    assertThat(r.priorities()).extracting(Priority::competency).containsExactly("AA", "AD", "AC");
++    assertThat(r.priorities().get(0)).isEqualTo(new Priority(a, "AA", 2, 2, 0, new BigDecimal("3.00"),
++        new BigDecimal("6.00"), false));
++    assertThat(r.priorities().get(1)).isEqualTo(new Priority(d, "AD", 2, 1, 1, new BigDecimal("1.00"),
++        new BigDecimal("1.00"), false));
++    assertThat(r.priorities().get(2)).isEqualTo(new Priority(c, "AC", 2, 1, 0, new BigDecimal("1.00"), null, true));
++    assertThat(r.unknowns()).extracting(Priority::competency).containsExactly("AB", "AD", "AE");
++    assertThat(r.unknowns().get(0)).isEqualTo(new Priority(b, "AB", 2, 0, 1, null, null, false));
++    assertThat(r.unknowns().get(2)).isEqualTo(new Priority(e, "AE", 2, 0, 1, null, null, false));
++
++    Page<DeveloperGaps> second = db.api.roleGaps(db.team, null, 1, 2).developers();
++    assertThat(second.items()).extracting(DeveloperGaps::username).containsExactly("eve");
++    assertThat(second.total()).isEqualTo(3);
++  }
++
++  @Test
++  void roleGapsOfOneDeveloperFollowAMergeAndNeedExactlyOneSubject() {
++    team();
++    long dup = db.developer("ann2");
++    db.jdbc.sql("UPDATE developer SET status = 'MERGED', merged_into_id = ? WHERE id = ?").params(ann, dup).update();
++    RoleGaps r = db.api.roleGaps(null, dup, 0, 50);
++    assertThat(r.developers().items()).extracting(DeveloperGaps::developerId).containsExactly(ann);
++    assertThat(r.priorities()).extracting(Priority::competency).containsExactly("AA", "AD");
++    assertThat(r.priorities()).extracting(Priority::targeted).containsExactly(1, 1);
++    assertThat(db.api.roleGaps(null, cy, 0, 50).developers().items().get(0).gaps()).isEmpty();
++    for (Long[] both : new Long[][] {{null, null}, {db.team, ann}}) {
++      assertThatThrownBy(() -> db.api.roleGaps(both[0], both[1], 0, 50)).hasMessageContaining("400")
++          .hasMessageContaining("exactly one");
++    }
++    assertThatThrownBy(() -> db.api.roleGaps(null, 999_999L, 0, 50)).hasMessageContaining("404")
++        .hasMessageContaining("Unknown developer");
++    assertThatThrownBy(() -> db.api.roleGaps(999_999L, null, 0, 50)).hasMessageContaining("Unknown team");
++  }
++
++  @Test
++  void staffingListsMatchesByNameAndFlagsLowCurrentEciWithoutExcludingIt() {
++    team();
++    long frank = db.developer("frank");
++    db.result(frank, a, "5", null, db.pilot);
++    db.result(eve, a, "9", "90", db.pilot, "k", db.retiredConfig());
++    db.statements.set(0);
++    IntelligenceController.Staffing staffing = db.api.staffing(List.of(a, a, b), 5, 0, 50);
++    assertThat(staffing.lowEciThreshold()).isEqualByComparingTo("50");
++    Page<Candidate> p = staffing.candidates();
++    assertThat(db.statements.get()).isOne();
++    assertThat(p.total()).isEqualTo(4);
++    assertThat(p.items()).extracting(Candidate::username).containsExactly("ann", "bob", "cy", "frank");
++    Candidate first = p.items().get(0);
++    assertThat(first.developerId()).isEqualTo(ann);
++    assertThat(first.displayName()).isEqualTo("ANN");
++    assertThat(first.requested()).isEqualTo(2);
++    assertThat(first.matches()).extracting(IntelligenceController.Match::competency).containsExactly("AA");
++    assertThat(first.matches().get(0).result().scoreId()).isEqualTo(annA);
++    assertThat(p.items()).extracting(x -> x.matches().get(0).result().lowEci()).containsExactly(false, true, false,
++        true);
++    assertThat(p.items().get(1).matches()).extracting(IntelligenceController.Match::competency).containsExactly("AB");
++    assertThat(db.api.staffing(List.of(a, b), 5, 1, 3).candidates().items()).extracting(Candidate::username)
++        .containsExactly("frank");
++    assertThat(db.api.staffing(List.of(a, b, c), 0, 0, 50).candidates().items().get(0).matches())
++        .extracting(IntelligenceController.Match::competency).containsExactly("AA", "AC");
++  }
++
++  /** At 80, ECI 50 and 70 join the cohort and get the flag; the threshold applied is returned. */
++  @Test
++  void aConfiguredThresholdChangesTheLowEciCohortAndFlags() {
++    team();
++    IntelligenceController strict = db.api("80");
++    Heatmap h = strict.heatmap(db.team, 0, 50);
++    assertThat(h.lowEciThreshold()).isEqualByComparingTo("80");
++    assertThat(h.competencies()).extracting(Column::lowEci).startsWith(1, 1, 0, 1, 0);
++    assertThat(db.api.heatmap(db.team, 0, 50).competencies()).extracting(Column::lowEci).startsWith(0, 1, 0, 0, 0);
++    IntelligenceController.Staffing s = strict.staffing(List.of(d), 2, 0, 50);
++    assertThat(s.lowEciThreshold()).isEqualByComparingTo("80");
++    assertThat(s.candidates().items().get(0).matches().get(0).result().lowEci()).isTrue();
++    assertThat(db.api.staffing(List.of(d), 2, 0, 50).candidates().items().get(0).matches().get(0).result().lowEci())
++        .isFalse();
++    assertThat(strict.roleGaps(db.team, null, 0, 50).lowEciThreshold()).isEqualByComparingTo("80");
++  }
++
++  /** U-02: a 50 x 20 team reads in a fixed number of statements (no N+1). */
++  @Test
++  void largeTeamReadsInAFixedNumberOfStatements() {
++    List<Long> competencies = new java.util.ArrayList<>();
++    for (int i = 0; i < 20; i++) {
++      long comp = db.competency(db.taxonomy, String.format("A%02d", i));
++      competencies.add(comp);
++      db.target("DEV", comp, 7);
++    }
++    for (int dev = 0; dev < 50; dev++) {
++      long id = db.developer(String.format("d%02d", dev));
++      db.member(id, JAN, null);
++      db.role(id, "DEV", JAN, null);
++      for (long comp : competencies) {
++        db.result(id, comp, String.valueOf(dev % 11), "60", db.pilot);
++      }
++    }
++    db.statements.set(0);
++    Heatmap h = db.api.heatmap(db.team, 0, 200);
++    assertThat(h.developers().items()).hasSize(50).allMatch(r -> r.cells().size() == 23);
++    RoleGaps r = db.api.roleGaps(db.team, null, 0, 200);
++    assertThat(r.developers().items()).hasSize(50).allMatch(x -> x.gaps().size() == 20);
++    Page<Candidate> s = db.api.staffing(competencies, 5, 0, 200).candidates();
++    assertThat(s.total()).isPositive();
++    assertThat(db.statements.get()).isEqualTo(9);
++  }
++}
+diff --git a/backend/smg-app/src/test/java/com/smg/intelligence/IntelligenceDb.java b/backend/smg-app/src/test/java/com/smg/intelligence/IntelligenceDb.java
+new file mode 100644
+index 0000000..686cc24
+--- /dev/null
++++ b/backend/smg-app/src/test/java/com/smg/intelligence/IntelligenceDb.java
+@@ -0,0 +1,158 @@
++package com.smg.intelligence;
++
++import com.zaxxer.hikari.HikariDataSource;
++import java.lang.reflect.Proxy;
++import java.math.BigDecimal;
++import java.sql.Connection;
++import java.time.Clock;
++import java.time.LocalDate;
++import java.time.LocalDateTime;
++import java.time.ZoneOffset;
++import java.util.Arrays;
++import java.util.UUID;
++import java.util.concurrent.atomic.AtomicInteger;
++import javax.sql.DataSource;
++import org.flywaydb.core.Flyway;
++import org.springframework.jdbc.core.simple.JdbcClient;
++import org.springframework.jdbc.datasource.DelegatingDataSource;
++import org.springframework.jdbc.support.GeneratedKeyHolder;
++import org.springframework.jdbc.support.KeyHolder;
++
++/**
++ * Fresh migrated H2 (MODE=Oracle) with the pilot taxonomy ACTIVE, the pilot methodology, one finalized run and a
++ * team. Today is {@link #TODAY}. {@link #statements} counts the statements the controller prepares.
++ */
++final class IntelligenceDb implements AutoCloseable {
++  static final LocalDate TODAY = LocalDate.of(2026, 6, 1);
++  static final LocalDateTime AS_OF = LocalDateTime.of(2026, 5, 30, 10, 0);
++
++  final HikariDataSource ds = new HikariDataSource();
++  final AtomicInteger statements = new AtomicInteger();
++  final JdbcClient jdbc;
++  final IntelligenceController api;
++  final long taxonomy;
++  final long technology;
++  final long pilot;
++  final long run;
++  final long team;
++  final long config;
++  private final long endpoint;
++  private int seq;
++
++  IntelligenceDb() {
++    ds.setJdbcUrl("jdbc:h2:mem:intel" + UUID.randomUUID() + ";MODE=Oracle;LOCK_TIMEOUT=10000");
++    ds.setUsername("sa");
++    Flyway.configure().dataSource(ds).load().migrate();
++    jdbc = JdbcClient.create(ds);
++    api = api("50");
++    long user = insert("INSERT INTO app_user (username, display_name, password_hash) VALUES ('u', 'U', 'x')");
++    taxonomy = jdbc.sql("SELECT id FROM taxonomy_version").query(Long.class).single();
++    jdbc.sql("UPDATE taxonomy_version SET status = 'ACTIVE', active_slot = 1, approved_by = ?, "
++        + "activated_at = CURRENT_TIMESTAMP").param(user).update();
++    technology = jdbc.sql("SELECT MIN(id) FROM technology").query(Long.class).single();
++    pilot = jdbc.sql("SELECT id FROM methodology_version").query(Long.class).single();
++    endpoint = insert("INSERT INTO source_endpoint (kind, name, base_url) VALUES ('GITLAB', 'gl', 'https://gl.x')");
++    run = insert("INSERT INTO assessment_run (scope_json, scope_key, run_type, source_cutoff, publication_state) "
++        + "VALUES ('{}', 'k', 'BASELINE', CURRENT_TIMESTAMP, 'FINALIZED')");
++    team = insert("INSERT INTO team (name) VALUES ('Core')");
++    config = jdbc.sql("SELECT id FROM canonical_profile_config WHERE status = 'ACTIVE'").query(Long.class).single();
++  }
++
++  /** A controller over this database with {@code lowEciThreshold}, counting its statements. */
++  IntelligenceController api(String lowEciThreshold) {
++    return new IntelligenceController(JdbcClient.create(counting(ds)),
++        Clock.fixed(TODAY.atTime(12, 0).toInstant(ZoneOffset.UTC), ZoneOffset.UTC),
++        new IntelligenceProperties(new BigDecimal(lowEciThreshold)));
++  }
++
++  private DataSource counting(DataSource target) {
++    return new DelegatingDataSource(target) {
++      @Override
++      public Connection getConnection() throws java.sql.SQLException {
++        Connection c = super.getConnection();
++        return (Connection) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[] {Connection.class},
++            (proxy, m, args) -> {
++              if (m.getName().startsWith("prepare") || m.getName().equals("createStatement")) {
++                statements.incrementAndGet();
++              }
++              try {
++                return m.invoke(c, args);
++              } catch (java.lang.reflect.InvocationTargetException e) {
++                throw e.getCause();
++              }
++            });
++      }
++    };
++  }
++
++  /** A competency of {@code taxonomyVersion} (code sorts before the seeded ones when it starts with A). */
++  long competency(long taxonomyVersion, String code) {
++    long tech = taxonomyVersion == taxonomy ? technology : insert("INSERT INTO technology (taxonomy_version_id, code, "
++        + "name) VALUES (?, ?, 'T')", taxonomyVersion, "T" + ++seq);
++    return insert("INSERT INTO competency (taxonomy_version_id, technology_id, code, name) VALUES (?, ?, ?, ?)",
++        taxonomyVersion, tech, code, code + " name");
++  }
++
++  long draftTaxonomy() {
++    return insert("INSERT INTO taxonomy_version (name, status) VALUES (?, 'DRAFT')", "draft" + ++seq);
++  }
++
++  long methodology(String name) {
++    return insert("INSERT INTO methodology_version (name, taxonomy_version_id, mapping_rule_version, params_json, "
++        + "status) VALUES (?, ?, 'm', '{}', 'DRAFT')", name, taxonomy);
++  }
++
++  long developer(String username) {
++    return insert("INSERT INTO developer (endpoint_id, gitlab_user_id, username, display_name) VALUES (?, ?, ?, ?)",
++        endpoint, ++seq, username, username.toUpperCase());
++  }
++
++  void member(long developer, LocalDate from, LocalDate to) {
++    jdbc.sql("INSERT INTO team_member (team_id, developer_id, valid_from, valid_to) VALUES (?, ?, ?, ?)")
++        .params(team, developer, from, to).update();
++  }
++
++  void role(long developer, String role, LocalDate from, LocalDate to) {
++    jdbc.sql("INSERT INTO developer_role (developer_id, role_code, valid_from, valid_to) VALUES (?, ?, ?, ?)")
++        .params(developer, role, from, to).update();
++  }
++
++  void target(String role, long competency, int level) {
++    jdbc.sql("INSERT INTO role_target (taxonomy_version_id, role_code, competency_id, target_level) "
++        + "VALUES (?, ?, ?, ?)").params(taxonomy, role, competency, level).update();
++  }
++
++  /** A canonical (ACTIVE config) result; a null {@code proficiency} is INSUFFICIENT. */
++  long result(long developer, long competency, String proficiency, String eci, long methodology) {
++    return result(developer, competency, proficiency, eci, methodology, "k", config);
++  }
++
++  long result(long developer, long competency, String proficiency, String eci, long methodology, String scope,
++      long config) {
++    long score = insert("INSERT INTO competency_score (developer_id, competency_id, scope_key, methodology_version_id, "
++        + "as_of, proficiency, eci, evidence_state, explanation_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, '{}')", developer,
++        competency, scope, methodology, AS_OF, proficiency == null ? null : new BigDecimal(proficiency),
++        eci == null ? null : new BigDecimal(eci), proficiency == null ? "INSUFFICIENT" : "VERIFIED");
++    jdbc.sql("INSERT INTO canonical_current_profile (config_id, developer_id, competency_id, score_id, run_id, "
++        + "coverage_json, source_watermark, analysis_watermark, published_watermark) VALUES (?, ?, ?, ?, ?, '{}', "
++        + "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)").params(config, developer, competency, score, run)
++        .update();
++    return score;
++  }
++
++  long retiredConfig() {
++    return insert("INSERT INTO canonical_profile_config (name, window_months, status) VALUES (?, 6, 'RETIRED')",
++        "old" + ++seq);
++  }
++
++  long insert(String sql, Object... params) {
++    KeyHolder key = new GeneratedKeyHolder();
++    jdbc.sql(sql).params(Arrays.asList(params)).update(key, "id");
++    return key.getKey().longValue();
++  }
++
++  @Override
++  public void close() {
++    ds.close();
++  }
++}
+diff --git a/backend/smg-app/src/test/java/com/smg/intelligence/IntelligencePropertiesTest.java b/backend/smg-app/src/test/java/com/smg/intelligence/IntelligencePropertiesTest.java
+new file mode 100644
+index 0000000..6f7761c
+--- /dev/null
++++ b/backend/smg-app/src/test/java/com/smg/intelligence/IntelligencePropertiesTest.java
+@@ -0,0 +1,39 @@
++package com.smg.intelligence;
++
++import static org.assertj.core.api.Assertions.assertThat;
++import static org.assertj.core.api.Assertions.assertThatThrownBy;
++
++import java.math.BigDecimal;
++import org.junit.jupiter.api.Test;
++import org.springframework.boot.context.properties.EnableConfigurationProperties;
++import org.springframework.boot.test.context.runner.ApplicationContextRunner;
++import org.springframework.context.annotation.Configuration;
++
++/** The low-ECI threshold is bound from configuration and checked (0-100, required) at startup. */
++class IntelligencePropertiesTest {
++  @Configuration
++  @EnableConfigurationProperties(IntelligenceProperties.class)
++  static class Config {}
++
++  final ApplicationContextRunner runner = new ApplicationContextRunner().withUserConfiguration(Config.class);
++
++  @Test
++  void boundsAreInclusiveAndAnythingElseIsRefused() {
++    assertThat(new IntelligenceProperties(BigDecimal.ZERO).lowEciThreshold()).isZero();
++    assertThat(new IntelligenceProperties(new BigDecimal("100")).lowEciThreshold()).isEqualByComparingTo("100");
++    for (String bad : new String[] {"-0.01", "100.01"}) {
++      assertThatThrownBy(() -> new IntelligenceProperties(new BigDecimal(bad)))
++          .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("between 0 and 100");
++    }
++    assertThatThrownBy(() -> new IntelligenceProperties(null)).isInstanceOf(IllegalArgumentException.class);
++  }
++
++  @Test
++  void startupBindsAValidValueAndFailsFastOnABadOrMissingOne() {
++    runner.withPropertyValues("smg.intelligence.low-eci-threshold=72.5").run(ctx -> assertThat(
++        ctx.getBean(IntelligenceProperties.class).lowEciThreshold()).isEqualByComparingTo("72.5"));
++    runner.withPropertyValues("smg.intelligence.low-eci-threshold=101").run(ctx -> assertThat(ctx).hasFailed()
++        .getFailure().hasStackTraceContaining("smg.intelligence.low-eci-threshold must be between 0 and 100"));
++    runner.run(ctx -> assertThat(ctx).hasFailed());
++  }
++}
+diff --git a/backend/smg-db/src/main/resources/db/migration/V28__developer_role.sql b/backend/smg-db/src/main/resources/db/migration/V28__developer_role.sql
+new file mode 100644
+index 0000000..cf957f1
+--- /dev/null
++++ b/backend/smg-db/src/main/resources/db/migration/V28__developer_role.sql
+@@ -0,0 +1,14 @@
++-- T27: effective-dated developer role (PR-F033). role_code matches role_target.role_code (not unique there, so no FK;
++-- the service checks it against the ACTIVE taxonomy). valid_to is exclusive, NULL = open-ended; periods never overlap
++-- (the service ends the open period under a developer row lock).
++CREATE TABLE developer_role (
++  developer_id NUMBER(19) NOT NULL,
++  role_code    VARCHAR2(64 CHAR) NOT NULL,
++  valid_from   DATE NOT NULL,
++  valid_to     DATE,
++  CONSTRAINT pk_developer_role PRIMARY KEY (developer_id, valid_from),
++  CONSTRAINT fk_developer_role_developer FOREIGN KEY (developer_id) REFERENCES developer (id),
++  CONSTRAINT ck_developer_role_period CHECK (valid_to IS NULL OR valid_to > valid_from)
++);
++
++-- Existing keys serve the reads: pk_team_member (team_id first), uq_role_target (version, role), ix_ccp_developer.
+diff --git a/backend/smg-db/src/test/resources/expected-tables.txt b/backend/smg-db/src/test/resources/expected-tables.txt
+index 9b1a420..911c6c1 100644
+--- a/backend/smg-db/src/test/resources/expected-tables.txt
++++ b/backend/smg-db/src/test/resources/expected-tables.txt
+@@ -23,6 +23,7 @@ CONTRIBUTION_LINK
+ CREDENTIAL_ALIAS
+ DEVELOPER
+ DEVELOPER_ALIAS
++DEVELOPER_ROLE
+ ECI_BREAKDOWN
+ ECI_DIMENSION
+ EVIDENCE_REFERENCE
+diff --git a/deploy/windows/smg.env.example b/deploy/windows/smg.env.example
+index 1323ec7..b66e988 100644
+--- a/deploy/windows/smg.env.example
++++ b/deploy/windows/smg.env.example
+@@ -21,6 +21,8 @@ SMG_SECRET_KEY=CHANGE_ME
+ # First start only (empty user table): creates the first administrator, then remove these two lines.
+ SMG_BOOTSTRAP_ADMIN_USERNAME=CHANGE_ME
+ SMG_BOOTSTRAP_ADMIN_PASSWORD=CHANGE_ME
++# Low-ECI cohort and staffing "verify before high-impact assignment" flag: ECI below this value (0-100, default 50).
++#SMG_LOW_ECI_THRESHOLD=50
+ 
+ # --- Primary Qwen (https by default; plaintext is refused unless smg.ai.qwen.allow-plaintext-http, risk exception D-06) ---
+ SMG_QWEN_BASE_URL=https://qwen.example.internal/v1
+diff --git a/docs/execution/reports/T27.md b/docs/execution/reports/T27.md
+new file mode 100644
+index 0000000..e1d38da
+--- /dev/null
++++ b/docs/execution/reports/T27.md
+@@ -0,0 +1,24 @@
++# T27 report (agent-a)
++
++- **Task:** T27 Team heatmaps, role gaps, staffing and training insights (UI-07, UI-08)
++- **Parent:** P7
++- **Status:** READY FOR GATE (lead runs `scripts/gate.sh T27`)
++- **Progress:** 100%
++- **Commit:** 4feadfa (code and OpenAPI); this report follows it
++- **Tests:**
++  - Backend: `mvn -q -B test -pl backend/smg-app -am` passed (1151 tests). Scoped PIT on new code: 84/84 killed, strength 100%, lines 121/121. JaCoCo on new classes: 0 missed lines or branches.
++  - Frontend `npm run -s gate`: 128 tests. Vitest 100% on all four measures. Stryker 100.00% (612 killed, 2 timeouts, 0 survived).
++- **Acceptance:** 8/8
++  - V28 `developer_role` (effective-dated). `GET/POST /developer-roles` (POST needs MANAGE_SOURCES, since no MANAGE_TEAMS exists; audited). Role is shown on UI-03, and UI-04 shows only that role's target.
++  - Heatmap, role gaps (UNKNOWN, never a gap), staffing, training priorities with unknowns listed apart. Mixed methodologies or scopes are never averaged or ranked.
++  - 50×20 test asserts 9 statements for all three reads. OpenAPI regenerated.
++- **Deviations:**
++  - Added `GET /competencies` (ACTIVE taxonomy ids), because the UI had no source of ids for `competencyIds`.
++  - Training priorities come back inside `/role-gaps` (`priorities`, `unknowns`) rather than from a new endpoint.
++  - Low-ECI threshold comes from `smg.intelligence.low-eci-threshold` (default 50 in application.yml, `SMG_LOW_ECI_THRESHOLD`); a value outside 0–100 or a missing one fails startup. Heatmap, staffing and role-gaps responses return it, and the UI shows "low ECI (< N)".
++  - UI-08 shows training priorities per team only; the API also accepts `developerId`.
++  - No endpoint ends a role without replacing it.
++- **Blockers:** none
++- **New task requests:** none
++- **Next action:** the lead runs the gate and merges.
++- **Last update:** 2026-12-02
+diff --git a/frontend/src/app/api.ts b/frontend/src/app/api.ts
+index 42c32b7..b38ba2c 100644
+--- a/frontend/src/app/api.ts
++++ b/frontend/src/app/api.ts
+@@ -98,3 +98,49 @@ export const proficiency = (r: Scored) =>
+ 
+ export const coverage = (c: RunCoverage) =>
+   `${c.succeeded} of ${c.tasks} tasks succeeded; limited sources: ${c.limitedSources.join(', ') || 'none'}`;
++
++// UI-07/UI-08: one canonical result; MISSING means no result at all.
++export interface Cell {
++  competencyId: number;
++  scoreId: number | null;
++  proficiency: number | null;
++  eci: number | null;
++  evidenceState: string;
++  lowEci: boolean;
++}
++export interface Priority {
++  competencyId: number;
++  competency: string;
++  targeted: number;
++  below: number;
++  unknown: number;
++  meanGap: number | null;
++  priority: number | null;
++  mixed: boolean;
++}
++export interface Gap {
++  competencyId: number;
++  competency: string;
++  target: number;
++  status: string;
++  gap: number | null;
++  result: Cell;
++}
++export interface RoleGaps {
++  asOf: string;
++  lowEciThreshold: number;
++  developers: Page<{
++    developerId: number;
++    displayName: string;
++    roleCode: string | null;
++    gaps: Gap[];
++  }>;
++  priorities: Priority[];
++  unknowns: Priority[];
++}
++
++// State as a symbol pattern and text, never colour alone: ■ scored, ▨ scored with low current ECI, □ no score.
++export const cellText = (c: Cell, lowEciThreshold: number) =>
++  c.proficiency === null
++    ? `□ No score (${c.evidenceState})`
++    : `${c.lowEci ? '▨' : '■'} ${c.proficiency}/10, ECI ${c.eci ?? 'n/a'}${c.lowEci ? `, low ECI (< ${lowEciThreshold})` : ''}`;
+diff --git a/frontend/src/app/app.routes.ts b/frontend/src/app/app.routes.ts
+index 0581cc1..eecedd3 100644
+--- a/frontend/src/app/app.routes.ts
++++ b/frontend/src/app/app.routes.ts
+@@ -11,6 +11,8 @@ import { PlaceholderPage } from './placeholder-page';
+ import { ProfilePage } from './profile-page';
+ import { ProgressionPage } from './progression-page';
+ import { SourcesPage } from './sources-page';
++import { StaffingPage } from './staffing-page';
++import { TeamPage } from './team-page';
+ 
+ const built: Record<string, Type<unknown>> = {
+   'UI-02': OverviewPage,
+@@ -18,10 +20,22 @@ const built: Record<string, Type<unknown>> = {
+   'UI-04': ProfilePage,
+   'UI-05': EvidencePage,
+   'UI-06': ProgressionPage,
++  'UI-07': TeamPage,
++  'UI-08': StaffingPage,
+   'UI-11': SourcesPage,
+ };
+ 
+-const page = ({ id, title, path, permission }: { id: string; title: string; path: string; permission: string[] }) => ({
++const page = ({
++  id,
++  title,
++  path,
++  permission,
++}: {
++  id: string;
++  title: string;
++  path: string;
++  permission: string[];
++}) => ({
+   path,
+   title: `${title} (${id})`,
+   component: built[id] ?? PlaceholderPage,
+@@ -31,7 +45,12 @@ const page = ({ id, title, path, permission }: { id: string; title: string; path
+ // The landing page is UI-02, served at the root as well as at its own path.
+ export const routes: Routes = [
+   { path: 'login', title: 'Sign in (UI-01)', component: LoginPage },
+-  { path: 'access-denied', title: 'Access denied', component: AccessDeniedPage, canActivate: [authGuard] },
++  {
++    path: 'access-denied',
++    title: 'Access denied',
++    component: AccessDeniedPage,
++    canActivate: [authGuard],
++  },
+   page({ ...pages[0], path: '' }),
+   ...pages.map(page),
+ ];
+diff --git a/frontend/src/app/directory-page.spec.ts b/frontend/src/app/directory-page.spec.ts
+index 59b9d01..68640a3 100644
+--- a/frontend/src/app/directory-page.spec.ts
++++ b/frontend/src/app/directory-page.spec.ts
+@@ -64,6 +64,10 @@ async function open() {
+     unattributableContributions: 7,
+     unverifiedAliases: 8,
+   });
++  await flush('/api/v1/developer-roles', [
++    { developerId: 1, roleCode: 'SENIOR' },
++    { developerId: 3, roleCode: 'LEAD' },
++  ]);
+   const names = () => [...el().querySelectorAll('tbody th')].map((c) => c.textContent!.trim());
+   const search = async (v: string) => {
+     const i = el().querySelector<HTMLInputElement>('#dir-q')!;
+@@ -99,9 +103,9 @@ it('lists developers with mapping status, coverage and profile links', async ()
+     [...r.children].map((c) => c.textContent!.trim()),
+   );
+   expect(rows).toEqual([
+-    ['Ada Lovelace', 'ada', '11', 'ACTIVE'],
+-    ['Robert', 'bobby', '12', 'MERGED: merged into #1'],
+-    ['Cy', 'cy', '13', 'ACTIVE'],
++    ['Ada Lovelace', 'ada', '11', 'SENIOR', 'ACTIVE'],
++    ['Robert', 'bobby', '12', 'No role assigned', 'MERGED: merged into #1'],
++    ['Cy', 'cy', '13', 'LEAD', 'ACTIVE'],
+   ]);
+   expect(t.el().querySelector('tbody a')!.getAttribute('href')).toBe('/ui-04?developerId=1');
+ });
+diff --git a/frontend/src/app/directory-page.ts b/frontend/src/app/directory-page.ts
+index 52f798c..344b3b3 100644
+--- a/frontend/src/app/directory-page.ts
++++ b/frontend/src/app/directory-page.ts
+@@ -15,7 +15,7 @@ interface Team {
+   name: string;
+ }
+ 
+-// UI-03: search by name, filter by team (current members), identity mapping status (PR-F046).
++// UI-03: search by name, filter by team (current members), today's role, identity mapping status (PR-F046).
+ @Component({
+   imports: [LoadState, RouterLink],
+   selector: 'app-directory-page',
+@@ -50,6 +50,7 @@ interface Team {
+           <th scope="col">Name</th>
+           <th scope="col">Username</th>
+           <th scope="col">GitLab user</th>
++          <th scope="col">Role</th>
+           <th scope="col">Identity mapping</th>
+         </tr>
+       </thead>
+@@ -61,13 +62,14 @@ interface Team {
+             </th>
+             <td>{{ d.username }}</td>
+             <td>{{ d.gitlabUserId }}</td>
++            <td>{{ roles().get(d.id) ?? 'No role assigned' }}</td>
+             <td>
+               {{ d.status }}{{ d.mergedIntoId === null ? '' : ': merged into #' + d.mergedIntoId }}
+             </td>
+           </tr>
+         } @empty {
+           <tr>
+-            <td colspan="4">No developers match.</td>
++            <td colspan="5">No developers match.</td>
+           </tr>
+         }
+       </tbody>
+@@ -80,6 +82,7 @@ export class DirectoryPage {
+   private readonly developers = signal<Developer[]>([]);
+   private readonly members = signal<Set<number> | null>(null);
+   protected readonly teams = signal<Team[]>([]);
++  protected readonly roles = signal(new Map<number, string>());
+   protected readonly summary = signal<{
+     unattributableContributions: number;
+     unverifiedAliases: number;
+@@ -96,13 +99,15 @@ export class DirectoryPage {
+ 
+   constructor() {
+     void this.ld.run(async () => {
+-      const [devs, teams, summary] = await Promise.all([
++      const [devs, teams, summary, roles] = await Promise.all([
+         this.ld.get<Developer[]>('/api/v1/identity/developers'),
+         this.ld.get<Team[]>('/api/v1/teams'),
+         this.ld.get<{ unattributableContributions: number; unverifiedAliases: number }>(
+           '/api/v1/identity/coverage',
+         ),
++        this.ld.get<{ developerId: number; roleCode: string }[]>('/api/v1/developer-roles'),
+       ]);
++      this.roles.set(new Map(roles.map((r) => [r.developerId, r.roleCode])));
+       this.developers.set(devs);
+       this.teams.set(teams);
+       this.summary.set(summary);
+diff --git a/frontend/src/app/profile-page.spec.ts b/frontend/src/app/profile-page.spec.ts
+index 77303e3..748eb97 100644
+--- a/frontend/src/app/profile-page.spec.ts
++++ b/frontend/src/app/profile-page.spec.ts
+@@ -94,6 +94,7 @@ it('shows coverage and, per competency, proficiency, ECI, recency, targets, scop
+   const t = await open();
+   await t.flush('/api/v1/identity/developers/7/coverage', COV);
+   await t.flush('/api/v1/taxonomy/active', TAX);
++  await t.flush('/api/v1/developer-roles?developerId=7', [{ developerId: 7, roleCode: 'LEAD' }]);
+   await t.flush(
+     '/api/v1/profiles/current?developerId=7&page=0&size=50',
+     PAGE([
+@@ -128,6 +129,7 @@ it('shows coverage and, per competency, proficiency, ECI, recency, targets, scop
+       (d) => `${d.textContent}=${d.nextElementSibling!.textContent!.replace(/\s+/g, ' ').trim()}`,
+     ),
+   ).toEqual([
++    'Role=LEAD',
+     'Identities=ada (ACTIVE) ada2 (MERGED)',
+     'Sources seen=GITLAB, SONARQUBE',
+     'Coverage gaps=none',
+@@ -138,7 +140,7 @@ it('shows coverage and, per competency, proficiency, ECI, recency, targets, scop
+     '7.5/10',
+     '62',
+     'Assessed 2026-03-04; source data to 2026-03-01',
+-    'SENIOR 8/10, LEAD 9/10',
++    '9/10 (LEAD)',
+     'Run #9: 2 of 2 tasks succeeded; limited sources: none',
+     'Final',
+   ]);
+@@ -147,13 +149,13 @@ it('shows coverage and, per competency, proficiency, ECI, recency, targets, scop
+     'No score (INSUFFICIENT): TOO_FEW_SOURCES',
+     'n/a',
+     'Assessed 2026-03-04; source data to unknown',
+-    'LEAD 6/10',
++    '6/10 (LEAD)',
+     'Run #9: 1 of 3 tasks succeeded; limited sources: g/a MRS PARTIAL, g/b NOTES FAILED',
+     'Provisional, Experimental',
+   ]);
+   expect(t.cells(1).join(' ')).not.toContain('0/10');
+   expect(t.cells(2)[1]).toBe('No score (UNVERIFIABLE): no reason recorded');
+-  expect(t.cells(2)[4]).toBe('none');
++  expect(t.cells(2)[4]).toBe('none for LEAD');
+   const links = [...t.el().querySelectorAll('tbody tr')[1].querySelectorAll('a')];
+   expect(links.map((a) => [a.textContent!.trim(), a.getAttribute('href')])).toEqual([
+     ['Evidence for SQL', '/ui-05?scoreId=22'],
+@@ -165,6 +167,7 @@ it('shows targets as unavailable without an active taxonomy, an empty profile an
+   const t = await open();
+   await t.flush('/api/v1/identity/developers/7/coverage', { ...COV, coverageGaps: ['g/a NOTES'] });
+   await t.flush('/api/v1/taxonomy/active', null, { status: 404, statusText: 'x' });
++  await t.flush('/api/v1/developer-roles?developerId=7', []);
+   await t.flush('/api/v1/profiles/current?developerId=7&page=0&size=50', PAGE([], 120));
+   expect(t.el().querySelector('[role=alert]')).toBeNull();
+   expect(t.el().textContent).toContain('g/a NOTES');
+@@ -177,3 +180,13 @@ it('shows targets as unavailable without an active taxonomy, an empty profile an
+   await t.flush('/api/v1/profiles/current?developerId=7&page=1&size=50', PAGE([ROW()], 120, 1));
+   expect(t.cells(0)[4]).toBe('unavailable');
+ });
++
++it('shows no role and no target when the developer has no current role', async () => {
++  const t = await open();
++  await t.flush('/api/v1/identity/developers/7/coverage', COV);
++  await t.flush('/api/v1/taxonomy/active', TAX);
++  await t.flush('/api/v1/developer-roles?developerId=7', []);
++  await t.flush('/api/v1/profiles/current?developerId=7&page=0&size=50', PAGE([ROW()]));
++  expect(t.el().querySelector('dd')!.textContent).toBe('No role assigned');
++  expect(t.cells(0)[4]).toBe('No role assigned');
++});
+diff --git a/frontend/src/app/profile-page.ts b/frontend/src/app/profile-page.ts
+index ff9bb73..974c7ed 100644
+--- a/frontend/src/app/profile-page.ts
++++ b/frontend/src/app/profile-page.ts
+@@ -44,6 +44,8 @@ interface Target {
+       @if (cov(); as c) {
+         <h2>Identity and source coverage</h2>
+         <dl>
++          <dt>Role</dt>
++          <dd>{{ role ?? 'No role assigned' }}</dd>
+           <dt>Identities</dt>
+           <dd>
+             @for (i of c.identities; track i.username) {
+@@ -72,7 +74,7 @@ interface Target {
+               <th scope="col">Proficiency</th>
+               <th scope="col">ECI</th>
+               <th scope="col">Recency</th>
+-              <th scope="col">Role targets</th>
++              <th scope="col">Role target</th>
+               <th scope="col">Scope and coverage</th>
+               <th scope="col">Labels</th>
+               <th scope="col">Details</th>
+@@ -127,31 +129,35 @@ export class ProfilePage {
+   protected readonly page = signal<Page<Current> | null>(null);
+   protected readonly cov = signal<Coverage | null>(null);
+   private roleTargets: Target[] | undefined;
++  protected role: string | undefined;
+ 
+   constructor() {
+     if (this.developerId)
+       void this.ld.run(async () => {
+-        const [cov, targets] = await Promise.all([
++        const [cov, targets, roles] = await Promise.all([
+           this.ld.get<Coverage>(`/api/v1/identity/developers/${this.developerId}/coverage`),
+           // No ACTIVE taxonomy is a valid state: targets are then shown as unavailable.
+           this.ld.get<{ model: { roleTargets: Target[] } }>('/api/v1/taxonomy/active').then(
+             (t) => t.model.roleTargets,
+             () => undefined,
+           ),
++          this.ld.get<{ roleCode: string }[]>('/api/v1/developer-roles', {
++            developerId: this.developerId!,
++          }),
+         ]);
++        this.role = roles[0]?.roleCode;
+         this.cov.set(cov);
+         this.roleTargets = targets;
+         await this.fetch(0);
+       });
+   }
+ 
++  // Only the developer's current role's target applies (PR-F033).
+   protected targets(code: string) {
+-    return this.roleTargets === undefined
+-      ? 'unavailable'
+-      : this.roleTargets
+-          .filter((t) => t.competencyCode === code)
+-          .map((t) => `${t.roleCode} ${t.targetLevel}/10`)
+-          .join(', ') || 'none';
++    if (this.roleTargets === undefined) return 'unavailable';
++    if (this.role === undefined) return 'No role assigned';
++    const t = this.roleTargets.find((t) => t.roleCode === this.role && t.competencyCode === code);
++    return t ? `${t.targetLevel}/10 (${t.roleCode})` : `none for ${this.role}`;
+   }
+ 
+   protected load(page: number) {
+diff --git a/frontend/src/app/staffing-page.spec.ts b/frontend/src/app/staffing-page.spec.ts
+new file mode 100644
+index 0000000..e6501f9
+--- /dev/null
++++ b/frontend/src/app/staffing-page.spec.ts
+@@ -0,0 +1,230 @@
++import { provideHttpClient } from '@angular/common/http';
++import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
++import { TestBed } from '@angular/core/testing';
++import { provideRouter } from '@angular/router';
++import { RouterTestingHarness } from '@angular/router/testing';
++import { routes } from './app.routes';
++import { SessionService } from './session';
++
++const CELL = (o: Record<string, unknown> = {}) => ({
++  competencyId: 1,
++  scoreId: 9,
++  proficiency: 8,
++  eci: 80,
++  evidenceState: 'VERIFIED',
++  lowEci: false,
++  ...o,
++});
++const PAGE = (items: unknown[], total = items.length, page = 0) => ({
++  items,
++  total,
++  page,
++  size: 50,
++});
++const STAFF = (candidates: object) => ({ lowEciThreshold: 55, candidates });
++const PRIORITY = (o: Record<string, unknown>) => ({
++  competencyId: 1,
++  competency: 'JAVA',
++  targeted: 4,
++  below: 2,
++  unknown: 0,
++  meanGap: 1.5,
++  priority: 3,
++  mixed: false,
++  ...o,
++});
++
++async function open() {
++  TestBed.configureTestingModule({
++    providers: [provideRouter(routes), provideHttpClient(), provideHttpClientTesting()],
++  });
++  const ctl = TestBed.inject(HttpTestingController);
++  const me = TestBed.inject(SessionService).load();
++  ctl
++    .expectOne('/api/v1/auth/me')
++    .flush({ username: 'u', displayName: 'U', permissions: ['VIEW_ASSESSMENTS'] });
++  await me;
++  const h = await RouterTestingHarness.create('/ui-08');
++  const el = () => h.routeNativeElement!;
++  const settle = async () => {
++    await h.fixture.whenStable();
++    h.detectChanges();
++  };
++  const flush = async (u: string, body: object | null) => {
++    await vi.waitFor(() => ctl.expectOne((r) => r.urlWithParams === u).flush(body));
++    await settle();
++  };
++  const check = async (n: number) => {
++    el().querySelectorAll<HTMLInputElement>('input[type=checkbox]')[n].click();
++    await settle();
++  };
++  const find = async (min?: string) => {
++    if (min !== undefined) el().querySelector<HTMLInputElement>('#st-min')!.value = min;
++    el().querySelector<HTMLButtonElement>('button[type=submit]')!.click();
++    await settle();
++  };
++  const team = async (v: string) => {
++    const s = el().querySelector<HTMLSelectElement>('#st-team')!;
++    s.value = v;
++    s.dispatchEvent(new Event('change'));
++    await settle();
++  };
++  const rows = (table: number) =>
++    [...el().querySelectorAll('table')[table].querySelectorAll('tbody tr')].map((r) =>
++      [...r.children].map((c) => c.textContent!.replace(/\s+/g, ' ').trim()),
++    );
++  expect(el().querySelectorAll('fieldset label, #st-team option')).toHaveLength(1);
++  expect(el().querySelector('[role=alert]')).toBeNull();
++  await flush('/api/v1/competencies', [
++    { id: 1, code: 'JAVA' },
++    { id: 2, code: 'SQL' },
++    { id: 3, code: 'GO' },
++  ]);
++  await flush('/api/v1/teams', [{ id: 4, name: 'Core' }]);
++  return { ctl, el, flush, check, find, team, rows };
++}
++
++it('states that decisions stay human and offers competencies, level and teams', async () => {
++  const t = await open();
++  t.ctl.verify();
++  expect(t.el().querySelector('h1')!.textContent).toBe('Staffing/training insights');
++  expect(t.el().textContent).toContain(
++    'Assignments remain a human decision and no one is excluded automatically.',
++  );
++  expect(t.el().querySelector('legend')!.textContent).toBe('Competencies');
++  expect([...t.el().querySelectorAll('fieldset label')].map((l) => l.textContent!.trim())).toEqual([
++    'JAVA',
++    'SQL',
++    'GO',
++  ]);
++  expect(t.el().querySelector('label[for=st-min]')!.textContent).toBe('Minimum level (0 to 10)');
++  expect(t.el().querySelector<HTMLInputElement>('#st-min')!.value).toBe('5');
++  expect([...t.el().querySelectorAll('#st-team option')].map((o) => o.textContent)).toEqual([
++    'Choose a team',
++    'Core',
++  ]);
++  expect(t.el().querySelector('table')).toBeNull();
++});
++
++it('needs a competency, then lists explainable matches with the verify flag and evidence links', async () => {
++  const t = await open();
++  await t.find();
++  t.ctl.verify();
++  expect(t.el().querySelector('[role=alert]')!.textContent).toBe('Choose at least one competency.');
++  await t.check(0);
++  await t.check(2);
++  await t.check(1);
++  await t.check(1);
++  await t.find('6');
++  expect(t.el().querySelector('[role=alert]')).toBeNull();
++  await t.flush(
++    '/api/v1/staffing-insights?competencyIds=1,3&minLevel=6&page=0&size=50',
++    STAFF(
++      PAGE([
++        {
++          developerId: 1,
++          displayName: 'Ada',
++          requested: 2,
++          matches: [
++            { competency: 'JAVA', result: CELL() },
++            { competency: 'GO', result: CELL({ scoreId: 10, eci: 30, lowEci: true }) },
++          ],
++        },
++      ]),
++    ),
++  );
++  t.ctl.verify();
++  expect(t.el().querySelector('caption')!.textContent!.trim()).toBe(
++    'Candidates, listed by name (not ranked)',
++  );
++  expect(t.rows(0)).toEqual([
++    [
++      'Ada',
++      '2 of 2 competencies',
++      'JAVA: ■ 8/10, ECI 80 Evidence for JAVA GO: ▨ 8/10, ECI 30, low ECI (< 55). Verify before a high-impact assignment. Evidence for GO',
++    ],
++  ]);
++  expect([...t.el().querySelectorAll('li a')].map((a) => a.getAttribute('href'))).toEqual([
++    '/ui-05?scoreId=9',
++    '/ui-05?scoreId=10',
++  ]);
++  await t.check(0);
++  await t.check(2);
++  await t.find();
++  t.ctl.verify();
++  expect(t.el().querySelector('[role=alert]')).not.toBeNull();
++});
++
++it('shows no candidates and pages with the same query', async () => {
++  const t = await open();
++  await t.check(1);
++  await t.find();
++  await t.flush(
++    '/api/v1/staffing-insights?competencyIds=2&minLevel=5&page=0&size=50',
++    STAFF(PAGE([], 120)),
++  );
++  expect(t.rows(0)).toEqual([['No developer reaches this level.']]);
++  t.el().querySelector('nav[aria-label="Candidate pages"]')!.querySelectorAll('button')[1].click();
++  await t.flush(
++    '/api/v1/staffing-insights?competencyIds=2&minLevel=5&page=1&size=50',
++    STAFF(PAGE([], 120, 1)),
++  );
++  t.ctl.verify();
++});
++
++it('ranks evidence-backed training gaps with a grounded reason and lists unknowns apart', async () => {
++  const t = await open();
++  await t.team('4');
++  await t.flush('/api/v1/role-gaps?teamId=4&page=0&size=1', {
++    asOf: '2026-06-01',
++    developers: PAGE([]),
++    priorities: [
++      PRIORITY({}),
++      PRIORITY({
++        competencyId: 2,
++        competency: 'GO',
++        below: 1,
++        meanGap: 1,
++        priority: null,
++        mixed: true,
++      }),
++    ],
++    unknowns: [
++      PRIORITY({ competencyId: 3, competency: 'SQL', below: 0, unknown: 3, meanGap: null }),
++    ],
++  });
++  t.ctl.verify();
++  expect([...t.el().querySelectorAll('caption')].map((c) => c.textContent!.trim())).toEqual([
++    'Evidence-backed gaps, ranked by mean gap times members below target',
++    'Unknown: not enough evidence, not counted as gaps',
++  ]);
++  expect(t.rows(0)).toEqual([
++    [
++      'JAVA',
++      '2 of 4',
++      '1.5',
++      '3',
++      '2 of 4 members whose role targets JAVA are below it by 1.5 on average, from published evidence.',
++    ],
++    [
++      'GO',
++      '1 of 4',
++      '1',
++      'Not ranked: mixed methodologies or scopes',
++      '1 of 4 members whose role targets GO are below it by 1 on average, from published evidence.',
++    ],
++  ]);
++  expect(t.rows(1)).toEqual([['SQL', '3 of 4']]);
++  await t.team('');
++  t.ctl.verify();
++  expect(t.el().querySelector('table')).toBeNull();
++  await t.team('4');
++  await t.flush('/api/v1/role-gaps?teamId=4&page=0&size=1', {
++    asOf: '2026-06-01',
++    developers: PAGE([]),
++    priorities: [],
++    unknowns: [],
++  });
++  expect(t.rows(0)).toEqual([['No evidence-backed gaps.']]);
++  expect(t.rows(1)).toEqual([['None.']]);
++});
+diff --git a/frontend/src/app/staffing-page.ts b/frontend/src/app/staffing-page.ts
+new file mode 100644
+index 0000000..b40cae8
+--- /dev/null
++++ b/frontend/src/app/staffing-page.ts
+@@ -0,0 +1,209 @@
++import { Component, signal } from '@angular/core';
++import { RouterLink } from '@angular/router';
++import { Cell, cellText, Loader, LoadState, Page, Pager, Priority, RoleGaps } from './api';
++
++interface Candidate {
++  developerId: number;
++  displayName: string;
++  requested: number;
++  matches: { competency: string; result: Cell }[];
++}
++interface Staffing {
++  lowEciThreshold: number;
++  candidates: Page<Candidate>;
++}
++
++// UI-08 (PR-F034, PR-F035, DRD §9.2): explainable matches, listed by name and never ranked across methodologies; a
++// low current ECI is a "verify first" flag, not an exclusion. Training priorities with unknowns kept apart.
++@Component({
++  imports: [LoadState, Pager, RouterLink],
++  selector: 'app-staffing-page',
++  template: `
++    <h1>Staffing/training insights</h1>
++    <app-load-state [loader]="ld" />
++    <p>
++      These insights support managers; they decide nothing. Assignments remain a human decision and
++      no one is excluded automatically.
++    </p>
++    <h2>Staffing matches</h2>
++    <form (submit)="$event.preventDefault(); find(min.value)">
++      <fieldset>
++        <legend>Competencies</legend>
++        @for (c of competencies(); track c.id) {
++          <label
++            ><input type="checkbox" [value]="c.id" (change)="toggle(c.id)" /> {{ c.code }}</label
++          >
++        }
++      </fieldset>
++      <label for="st-min">Minimum level (0 to 10)</label>
++      <input #min id="st-min" type="number" min="0" max="10" value="5" />
++      <button type="submit">Find candidates</button>
++    </form>
++    @if (hint()) {
++      <p role="alert">Choose at least one competency.</p>
++    }
++    @if (matches(); as m) {
++      <table>
++        <caption>
++          Candidates, listed by name (not ranked)
++        </caption>
++        <thead>
++          <tr>
++            <th scope="col">Developer</th>
++            <th scope="col">Coverage</th>
++            <th scope="col">Evidence and qualifiers</th>
++          </tr>
++        </thead>
++        <tbody>
++          @for (c of m.candidates.items; track c.developerId) {
++            <tr>
++              <th scope="row">{{ c.displayName }}</th>
++              <td>{{ c.matches.length }} of {{ c.requested }} competencies</td>
++              <td>
++                <ul>
++                  @for (x of c.matches; track x.competency) {
++                    <li>
++                      {{ x.competency }}: {{ cell(x.result, m.lowEciThreshold)
++                      }}{{ x.result.lowEci ? '. Verify before a high-impact assignment.' : '' }}
++                      <a routerLink="/ui-05" [queryParams]="{ scoreId: x.result.scoreId }"
++                        >Evidence for {{ x.competency }}</a
++                      >
++                    </li>
++                  }
++                </ul>
++              </td>
++            </tr>
++          } @empty {
++            <tr>
++              <td colspan="3">No developer reaches this level.</td>
++            </tr>
++          }
++        </tbody>
++      </table>
++      <app-pager [page]="m.candidates" label="Candidate pages" (go)="matchPage($event)" />
++    }
++    <h2>Training priorities</h2>
++    <p>
++      <label for="st-team">Team</label>
++      <select id="st-team" (change)="team($any($event.target).value)">
++        <option value="">Choose a team</option>
++        @for (t of teams(); track t.id) {
++          <option [value]="t.id">{{ t.name }}</option>
++        }
++      </select>
++    </p>
++    @if (training(); as t) {
++      <table>
++        <caption>
++          Evidence-backed gaps, ranked by mean gap times members below target
++        </caption>
++        <thead>
++          <tr>
++            <th scope="col">Competency</th>
++            <th scope="col">Members below target</th>
++            <th scope="col">Mean gap</th>
++            <th scope="col">Priority</th>
++            <th scope="col">Why</th>
++          </tr>
++        </thead>
++        <tbody>
++          @for (p of t.priorities; track p.competencyId) {
++            <tr>
++              <th scope="row">{{ p.competency }}</th>
++              <td>{{ p.below }} of {{ p.targeted }}</td>
++              <td>{{ p.meanGap }}</td>
++              <td>{{ p.priority ?? 'Not ranked: mixed methodologies or scopes' }}</td>
++              <td>{{ why(p) }}</td>
++            </tr>
++          } @empty {
++            <tr>
++              <td colspan="5">No evidence-backed gaps.</td>
++            </tr>
++          }
++        </tbody>
++      </table>
++      <table>
++        <caption>
++          Unknown: not enough evidence, not counted as gaps
++        </caption>
++        <thead>
++          <tr>
++            <th scope="col">Competency</th>
++            <th scope="col">Members unknown</th>
++          </tr>
++        </thead>
++        <tbody>
++          @for (p of t.unknowns; track p.competencyId) {
++            <tr>
++              <th scope="row">{{ p.competency }}</th>
++              <td>{{ p.unknown }} of {{ p.targeted }}</td>
++            </tr>
++          } @empty {
++            <tr>
++              <td colspan="2">None.</td>
++            </tr>
++          }
++        </tbody>
++      </table>
++    }
++  `,
++})
++export class StaffingPage {
++  protected readonly ld = new Loader();
++  protected readonly cell = cellText;
++  protected readonly competencies = signal<{ id: number; code: string }[]>([]);
++  protected readonly teams = signal<{ id: number; name: string }[]>([]);
++  protected readonly matches = signal<Staffing | null>(null);
++  protected readonly training = signal<RoleGaps | null>(null);
++  protected readonly hint = signal(false);
++  private readonly chosen = new Set<number>();
++  private query!: { competencyIds: string; minLevel: string };
++
++  constructor() {
++    void this.ld.run(async () => {
++      const [competencies, teams] = await Promise.all([
++        this.ld.get<{ id: number; code: string }[]>('/api/v1/competencies'),
++        this.ld.get<{ id: number; name: string }[]>('/api/v1/teams'),
++      ]);
++      this.competencies.set(competencies);
++      this.teams.set(teams);
++    });
++  }
++
++  protected toggle(id: number) {
++    if (!this.chosen.delete(id)) this.chosen.add(id);
++  }
++
++  protected why(p: Priority) {
++    return `${p.below} of ${p.targeted} members whose role targets ${p.competency} are below it by ${p.meanGap} on average, from published evidence.`;
++  }
++
++  protected find(minLevel: string) {
++    this.hint.set(this.chosen.size === 0);
++    this.query = { competencyIds: [...this.chosen].join(','), minLevel };
++    if (this.chosen.size) this.matchPage(0);
++  }
++
++  protected matchPage(page: number) {
++    void this.ld.run(async () =>
++      this.matches.set(
++        await this.ld.get<Staffing>('/api/v1/staffing-insights', {
++          ...this.query,
++          page,
++          size: 50,
++        }),
++      ),
++    );
++  }
++
++  protected team(id: string) {
++    this.training.set(null);
++    // Priorities cover the whole team; one developer row is enough.
++    if (id)
++      void this.ld.run(async () =>
++        this.training.set(
++          await this.ld.get<RoleGaps>('/api/v1/role-gaps', { teamId: id, page: 0, size: 1 }),
++        ),
++      );
++  }
++}
+diff --git a/frontend/src/app/team-page.spec.ts b/frontend/src/app/team-page.spec.ts
+new file mode 100644
+index 0000000..138d6d6
+--- /dev/null
++++ b/frontend/src/app/team-page.spec.ts
+@@ -0,0 +1,239 @@
++import { provideHttpClient } from '@angular/common/http';
++import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
++import { TestBed } from '@angular/core/testing';
++import { provideRouter } from '@angular/router';
++import { RouterTestingHarness } from '@angular/router/testing';
++import { routes } from './app.routes';
++import { SessionService } from './session';
++
++const CELL = (o: Record<string, unknown> = {}) => ({
++  competencyId: 1,
++  scoreId: 9,
++  proficiency: 6,
++  eci: 80,
++  evidenceState: 'VERIFIED',
++  lowEci: false,
++  ...o,
++});
++const COL = (o: Record<string, unknown> = {}) => ({
++  competencyId: 1,
++  code: 'JAVA',
++  denominator: 3,
++  scored: 2,
++  missingEvidence: 1,
++  lowEci: 0,
++  mixed: false,
++  mean: 5,
++  ...o,
++});
++const PAGE = (items: unknown[], total = items.length, page = 0) => ({
++  items,
++  total,
++  page,
++  size: 50,
++});
++const HEAT = (rows: unknown[], total = rows.length, page = 0) => ({
++  asOf: '2026-06-01',
++  lowEciThreshold: 60,
++  competencies: [
++    COL(),
++    COL({ competencyId: 2, code: 'SQL', scored: 1, missingEvidence: 2, lowEci: 1, mean: 7 }),
++    COL({ competencyId: 3, code: 'GO', mixed: true, mean: null }),
++    COL({ competencyId: 4, code: 'KAFKA', scored: 0, missingEvidence: 3, mean: null }),
++  ],
++  developers: PAGE(rows, total, page),
++});
++const GAPS = (developers: unknown[], total = developers.length, page = 0) => ({
++  asOf: '2026-06-01',
++  lowEciThreshold: 70,
++  developers: PAGE(developers, total, page),
++  priorities: [],
++  unknowns: [],
++});
++
++async function open() {
++  TestBed.configureTestingModule({
++    providers: [provideRouter(routes), provideHttpClient(), provideHttpClientTesting()],
++  });
++  const ctl = TestBed.inject(HttpTestingController);
++  const me = TestBed.inject(SessionService).load();
++  ctl
++    .expectOne('/api/v1/auth/me')
++    .flush({ username: 'u', displayName: 'U', permissions: ['VIEW_ASSESSMENTS'] });
++  await me;
++  const h = await RouterTestingHarness.create('/ui-07');
++  const el = () => h.routeNativeElement!;
++  const flush = async (
++    u: string,
++    body: object | null,
++    opts?: { status: number; statusText: string },
++  ) => {
++    await vi.waitFor(() => ctl.expectOne((r) => r.urlWithParams === u).flush(body, opts));
++    await h.fixture.whenStable();
++    h.detectChanges();
++  };
++  const choose = async (v: string) => {
++    const s = el().querySelector<HTMLSelectElement>('#ti-team')!;
++    s.value = v;
++    s.dispatchEvent(new Event('change'));
++    await h.fixture.whenStable();
++    h.detectChanges();
++  };
++  const rows = (table: number, part = 'tbody') =>
++    [...el().querySelectorAll('table')[table].querySelectorAll(`${part} tr`)].map((r) =>
++      [...r.children].map((c) => c.textContent!.replace(/\s+/g, ' ').trim()),
++    );
++  expect(el().querySelectorAll('option')).toHaveLength(1);
++  await flush('/api/v1/teams', [
++    { id: 4, name: 'Core' },
++    { id: 5, name: 'Edge' },
++  ]);
++  return { h, ctl, el, flush, choose, rows };
++}
++
++it('asks for a team and loads nothing else until one is chosen', async () => {
++  const t = await open();
++  t.ctl.verify();
++  expect(t.el().querySelector('h1')!.textContent).toBe('Team & project intelligence');
++  expect(t.el().querySelector('label[for=ti-team]')!.textContent).toBe('Team');
++  expect([...t.el().querySelectorAll('option')].map((o) => [o.value, o.textContent])).toEqual([
++    ['', 'Choose a team'],
++    ['4', 'Core'],
++    ['5', 'Edge'],
++  ]);
++  expect(t.el().querySelector('table')).toBeNull();
++});
++
++it('shows the heatmap with text-and-pattern cells and separate cohorts, and role gaps', async () => {
++  const t = await open();
++  await t.choose('4');
++  await t.flush(
++    '/api/v1/teams/4/heatmap?page=0&size=50',
++    HEAT([
++      {
++        developerId: 1,
++        displayName: 'Ada',
++        roleCode: 'SENIOR',
++        cells: [
++          CELL(),
++          CELL({ competencyId: 2, proficiency: 7, eci: 40, lowEci: true }),
++          CELL({ competencyId: 3, proficiency: null, evidenceState: 'INSUFFICIENT' }),
++          CELL({ competencyId: 4, proficiency: 3, eci: null, lowEci: true }),
++        ],
++      },
++      {
++        developerId: 2,
++        displayName: 'Bob',
++        roleCode: null,
++        cells: [CELL({ proficiency: null, scoreId: null, eci: null, evidenceState: 'MISSING' })],
++      },
++    ]),
++  );
++  await t.flush(
++    '/api/v1/role-gaps?teamId=4&page=0&size=50',
++    GAPS([
++      {
++        developerId: 1,
++        displayName: 'Ada',
++        roleCode: 'SENIOR',
++        gaps: [
++          { competencyId: 1, competency: 'JAVA', target: 8, status: 'GAP', gap: 2, result: CELL() },
++          {
++            competencyId: 3,
++            competency: 'GO',
++            target: 5,
++            status: 'UNKNOWN',
++            gap: null,
++            result: CELL({ proficiency: null, evidenceState: 'INSUFFICIENT' }),
++          },
++          {
++            competencyId: 2,
++            competency: 'SQL',
++            target: 4,
++            status: 'MET',
++            gap: -3,
++            result: CELL({ eci: 30, lowEci: true }),
++          },
++        ],
++      },
++      { developerId: 2, displayName: 'Bob', roleCode: null, gaps: [] },
++      { developerId: 3, displayName: 'Cy', roleCode: 'LEAD', gaps: [] },
++    ]),
++  );
++  t.ctl.verify();
++  expect(t.el().textContent!.replace(/\s+/g, ' ')).toContain(
++    'Current members on 2026-06-01. ■ scored, ▨ scored with low current ECI (below 60; verify)',
++  );
++  expect(t.el().querySelector('caption')!.textContent!.trim()).toBe(
++    'Heatmap: developers by competency',
++  );
++  expect(t.rows(0, 'thead')).toEqual([['Developer', 'JAVA', 'SQL', 'GO', 'KAFKA']]);
++  expect(
++    [...t.el().querySelectorAll('table')[0].querySelectorAll('th')].map((x) =>
++      x.getAttribute('scope'),
++    ),
++  ).toEqual(['col', 'col', 'col', 'col', 'col', 'row', 'row', 'row', 'row', 'row', 'row']);
++  expect(t.rows(0)).toEqual([
++    [
++      'Ada (SENIOR)',
++      '■ 6/10, ECI 80',
++      '▨ 7/10, ECI 40, low ECI (< 60)',
++      '□ No score (INSUFFICIENT)',
++      '▨ 3/10, ECI n/a, low ECI (< 60)',
++    ],
++    ['Bob (no role)', '□ No score (MISSING)'],
++  ]);
++  expect(t.rows(0, 'tfoot')).toEqual([
++    ['Scored of members', '2 of 3', '1 of 3', '2 of 3', '0 of 3'],
++    ['No score or missing evidence', '1', '2', '1', '3'],
++    ['Low-ECI cohort (ECI < 60)', '0', '1', '0', '0'],
++    ['Mean of scored', '5/10', '7/10', 'Not averaged: mixed methodologies or scopes', 'n/a'],
++  ]);
++  expect(t.rows(1)).toEqual([
++    ['Ada', 'SENIOR', 'JAVA', '8/10', '■ 6/10, ECI 80', '2 below target'],
++    [
++      'Ada',
++      'SENIOR',
++      'GO',
++      '5/10',
++      '□ No score (INSUFFICIENT)',
++      'Unknown: not enough evidence (not a gap)',
++    ],
++    ['Ada', 'SENIOR', 'SQL', '4/10', '▨ 6/10, ECI 30, low ECI (< 70)', 'Target met'],
++    ['Bob', 'No role assigned: no targets'],
++    ['Cy', 'No targets for LEAD'],
++  ]);
++  expect(t.el().querySelector('nav')).toBeNull();
++});
++
++it('shows empty states, pages both tables independently and clears on "Choose a team"', async () => {
++  const t = await open();
++  await t.choose('5');
++  await t.flush('/api/v1/teams/5/heatmap?page=0&size=50', HEAT([], 120));
++  await t.flush('/api/v1/role-gaps?teamId=5&page=0&size=50', GAPS([], 60));
++  expect(t.rows(0)).toEqual([['No current members.']]);
++  expect(t.el().querySelector('tbody td')!.getAttribute('colspan')).toBe('5');
++  expect(t.rows(1)).toEqual([['No current members.']]);
++  const heatNav = t.el().querySelector('nav[aria-label="Heatmap pages"]')!;
++  expect(heatNav.textContent).toContain('Page 1 of 3');
++  heatNav.querySelectorAll('button')[1].click();
++  await t.flush('/api/v1/teams/5/heatmap?page=1&size=50', HEAT([], 120, 1));
++  const gapNav = t.el().querySelector('nav[aria-label="Role gap pages"]')!;
++  gapNav.querySelectorAll('button')[1].click();
++  await t.flush('/api/v1/role-gaps?teamId=5&page=1&size=50', GAPS([], 60, 1));
++  t.ctl.verify();
++  expect(t.el().querySelector('nav[aria-label="Heatmap pages"]')!.textContent).toContain(
++    'Page 2 of 3',
++  );
++  await t.choose('');
++  t.ctl.verify();
++  expect(t.el().querySelector('table')).toBeNull();
++});
++
++it('reports a failed load', async () => {
++  const t = await open();
++  await t.choose('4');
++  await t.flush('/api/v1/teams/4/heatmap?page=0&size=50', null, { status: 500, statusText: 'x' });
++  await t.flush('/api/v1/role-gaps?teamId=4&page=0&size=50', GAPS([]));
++  expect(t.el().querySelector('[role=alert]')!.textContent).toContain('Could not load the data');
++});
+diff --git a/frontend/src/app/team-page.ts b/frontend/src/app/team-page.ts
+new file mode 100644
+index 0000000..9387bb2
+--- /dev/null
++++ b/frontend/src/app/team-page.ts
+@@ -0,0 +1,214 @@
++import { Component, signal } from '@angular/core';
++import { Cell, cellText, Gap, Loader, LoadState, Page, Pager, RoleGaps } from './api';
++
++interface Column {
++  competencyId: number;
++  code: string;
++  denominator: number;
++  scored: number;
++  missingEvidence: number;
++  lowEci: number;
++  mixed: boolean;
++  mean: number | null;
++}
++interface Heatmap {
++  asOf: string;
++  lowEciThreshold: number;
++  competencies: Column[];
++  developers: Page<{
++    developerId: number;
++    displayName: string;
++    roleCode: string | null;
++    cells: Cell[];
++  }>;
++}
++
++// UI-07 (PR-F033, PR-F034, DRD §9.3): heatmap with denominator, missing-evidence and low-ECI cohorts kept apart, and
++// role gaps where insufficient evidence is unknown, never a gap.
++@Component({
++  imports: [LoadState, Pager],
++  selector: 'app-team-page',
++  template: `
++    <h1>Team &amp; project intelligence</h1>
++    <app-load-state [loader]="ld" />
++    <p>
++      <label for="ti-team">Team</label>
++      <select id="ti-team" (change)="choose($any($event.target).value)">
++        <option value="">Choose a team</option>
++        @for (t of teams(); track t.id) {
++          <option [value]="t.id">{{ t.name }}</option>
++        }
++      </select>
++    </p>
++    @if (heat(); as h) {
++      <h2>Competency heatmap</h2>
++      <p>
++        Current members on {{ h.asOf }}. ■ scored, ▨ scored with low current ECI (below
++        {{ h.lowEciThreshold }}; verify), □ no score (insufficient or missing evidence). Means only
++        cover results of one methodology and scope.
++      </p>
++      <table>
++        <caption>
++          Heatmap: developers by competency
++        </caption>
++        <thead>
++          <tr>
++            <th scope="col">Developer</th>
++            @for (c of h.competencies; track c.competencyId) {
++              <th scope="col">{{ c.code }}</th>
++            }
++          </tr>
++        </thead>
++        <tbody>
++          @for (r of h.developers.items; track r.developerId) {
++            <tr>
++              <th scope="row">{{ r.displayName }} ({{ r.roleCode ?? 'no role' }})</th>
++              @for (x of r.cells; track x.competencyId) {
++                <td>{{ cell(x, h.lowEciThreshold) }}</td>
++              }
++            </tr>
++          } @empty {
++            <tr>
++              <td [attr.colspan]="h.competencies.length + 1">No current members.</td>
++            </tr>
++          }
++        </tbody>
++        <tfoot>
++          <tr>
++            <th scope="row">Scored of members</th>
++            @for (c of h.competencies; track c.competencyId) {
++              <td>{{ c.scored }} of {{ c.denominator }}</td>
++            }
++          </tr>
++          <tr>
++            <th scope="row">No score or missing evidence</th>
++            @for (c of h.competencies; track c.competencyId) {
++              <td>{{ c.missingEvidence }}</td>
++            }
++          </tr>
++          <tr>
++            <th scope="row">Low-ECI cohort (ECI &lt; {{ h.lowEciThreshold }})</th>
++            @for (c of h.competencies; track c.competencyId) {
++              <td>{{ c.lowEci }}</td>
++            }
++          </tr>
++          <tr>
++            <th scope="row">Mean of scored</th>
++            @for (c of h.competencies; track c.competencyId) {
++              <td>{{ mean(c) }}</td>
++            }
++          </tr>
++        </tfoot>
++      </table>
++      <app-pager [page]="h.developers" label="Heatmap pages" (go)="heatPage($event)" />
++    }
++    @if (gaps(); as g) {
++      <h2>Role gaps</h2>
++      <p>
++        Target minus demonstrated score for each developer's current role. Without sufficient
++        evidence the gap is unknown: missing commits do not prove a missing skill.
++      </p>
++      <table>
++        <caption>
++          Role gaps
++        </caption>
++        <thead>
++          <tr>
++            <th scope="col">Developer</th>
++            <th scope="col">Role</th>
++            <th scope="col">Competency</th>
++            <th scope="col">Target</th>
++            <th scope="col">Demonstrated</th>
++            <th scope="col">Gap</th>
++          </tr>
++        </thead>
++        <tbody>
++          @for (d of g.developers.items; track d.developerId) {
++            @for (x of d.gaps; track x.competencyId) {
++              <tr>
++                <th scope="row">{{ d.displayName }}</th>
++                <td>{{ d.roleCode }}</td>
++                <td>{{ x.competency }}</td>
++                <td>{{ x.target }}/10</td>
++                <td>{{ cell(x.result, g.lowEciThreshold) }}</td>
++                <td>{{ gap(x) }}</td>
++              </tr>
++            } @empty {
++              <tr>
++                <th scope="row">{{ d.displayName }}</th>
++                <td colspan="5">
++                  {{ d.roleCode ? 'No targets for ' + d.roleCode : 'No role assigned: no targets' }}
++                </td>
++              </tr>
++            }
++          } @empty {
++            <tr>
++              <td colspan="6">No current members.</td>
++            </tr>
++          }
++        </tbody>
++      </table>
++      <app-pager [page]="g.developers" label="Role gap pages" (go)="gapPage($event)" />
++    }
++  `,
++})
++export class TeamPage {
++  protected readonly ld = new Loader();
++  protected readonly cell = cellText;
++  protected readonly teams = signal<{ id: number; name: string }[]>([]);
++  protected readonly heat = signal<Heatmap | null>(null);
++  protected readonly gaps = signal<RoleGaps | null>(null);
++  private team!: string;
++
++  constructor() {
++    void this.ld.run(async () =>
++      this.teams.set(await this.ld.get<{ id: number; name: string }[]>('/api/v1/teams')),
++    );
++  }
++
++  protected mean(c: Column) {
++    return c.mixed
++      ? 'Not averaged: mixed methodologies or scopes'
++      : c.mean === null
++        ? 'n/a'
++        : `${c.mean}/10`;
++  }
++
++  protected gap(x: Gap) {
++    return x.status === 'UNKNOWN'
++      ? 'Unknown: not enough evidence (not a gap)'
++      : x.status === 'GAP'
++        ? `${x.gap} below target`
++        : 'Target met';
++  }
++
++  protected choose(id: string) {
++    this.team = id;
++    this.heat.set(null);
++    this.gaps.set(null);
++    if (id)
++      void this.ld.run(async () => {
++        await Promise.all([this.fetchHeat(0), this.fetchGaps(0)]);
++      });
++  }
++
++  protected heatPage(page: number) {
++    void this.ld.run(() => this.fetchHeat(page));
++  }
++
++  protected gapPage(page: number) {
++    void this.ld.run(() => this.fetchGaps(page));
++  }
++
++  private async fetchHeat(page: number) {
++    this.heat.set(
++      await this.ld.get<Heatmap>(`/api/v1/teams/${this.team}/heatmap`, { page, size: 50 }),
++    );
++  }
++
++  private async fetchGaps(page: number) {
++    this.gaps.set(
++      await this.ld.get<RoleGaps>('/api/v1/role-gaps', { teamId: this.team, page, size: 50 }),
++    );
++  }
++}
