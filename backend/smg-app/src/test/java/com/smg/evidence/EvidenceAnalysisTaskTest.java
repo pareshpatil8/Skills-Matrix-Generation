@@ -56,6 +56,7 @@ class EvidenceAnalysisTaskTest {
     when(primary.modelConfigId("evidence-1", "finding-1")).thenReturn(db.config);
     when(primary.modelConfigId("triage-1", "verdict-1")).thenReturn(55L);
     when(fallback.modelConfigId("triage-1", "verdict-1")).thenReturn(88L);
+    when(primary.deferFor(any(), org.mockito.ArgumentMatchers.anyInt())).thenAnswer(i -> i.getArgument(0));
   }
 
   void triage(Lease lease, TriageVerdict verdict, TriageResult.Source source) {
@@ -170,6 +171,7 @@ class EvidenceAnalysisTaskTest {
     String budget = "SELECT max_attempts - attempt_count FROM analysis_task WHERE id = ?";
     long before = db.jdbc.sql(budget).param(lease.taskId()).query(Long.class).single();
     task.run(lease);
+    verify(primary).deferFor(EvidenceAnalysisTask.DEFER_FOR, lease.attempt()); // backoff grows per deferral
     assertThat(db.jdbc.sql(budget).param(lease.taskId()).query(Long.class).single()).as("budget kept")
         .isEqualTo(before + 1);
     assertThat(db.count("technical_observation") + db.count("quarantined_finding")).isZero();

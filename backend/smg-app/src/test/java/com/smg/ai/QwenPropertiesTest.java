@@ -39,6 +39,10 @@ class QwenPropertiesTest {
     assertThat(p.slotLease()).isEqualTo(Duration.ofMinutes(1));
     assertThat(p.truststore()).isNull();
     assertThat(p.keystore()).isNull();
+    assertThat(p.maxConnections()).isEqualTo(2);
+    assertThat(p.transportCooldown()).isEqualTo(p.requestTimeout()).isEqualTo(Duration.ofMinutes(2));
+    assertThat(p.deferBackoffMax()).isEqualTo(Duration.ofMinutes(10));
+    assertThat(bind("slot-cooldown-after-transport-error=5s").transportCooldown()).isEqualTo(Duration.ofSeconds(5));
   }
 
   @Test
@@ -51,15 +55,18 @@ class QwenPropertiesTest {
   @Test
   void smallestValidValuesAreAccepted() {
     QwenProperties p = bind("max-output-tokens=1", "retry-max-attempts=1", "breaker-failure-threshold=1",
-        "retry-backoff-initial=1s", "retry-backoff-max=1s", "slot-lease=1s", "slot-wait=0s");
+        "retry-backoff-initial=1s", "retry-backoff-max=1s", "slot-lease=1s", "slot-wait=0s", "max-connections=1",
+        "slot-cooldown-after-transport-error=0s", "defer-backoff-max=1ms");
     assertThat(p.slotWait()).isZero();
+    assertThat(p.transportCooldown()).isZero();
   }
 
   @ParameterizedTest
   @ValueSource(strings = {"base-url=ftp://qwen.example", "base-url=https:///v1", "base-url=qwen.example",
       "base-url=https://user:pw@qwen.example", "model=NULL", "model= ", "max-output-tokens=0", "retry-max-attempts=0",
       "breaker-failure-threshold=0", "connect-timeout=0s", "request-timeout=0s", "retry-backoff-initial=0s",
-      "retry-backoff-max=999ms", "breaker-open-duration=0s", "slot-lease=999ms", "slot-wait=-1s"})
+      "retry-backoff-max=999ms", "breaker-open-duration=0s", "slot-lease=999ms", "slot-wait=-1s",
+      "max-connections=0", "slot-cooldown-after-transport-error=-1s", "defer-backoff-max=0s"})
   void invalidSettingsFailStartup(String override) {
     assertThatThrownBy(() -> bind(override)).rootCause().isInstanceOf(IllegalArgumentException.class)
         .hasMessageStartingWith("smg.ai.qwen");

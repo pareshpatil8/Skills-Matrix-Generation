@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.Semaphore;
 import java.util.function.DoubleSupplier;
+import java.util.function.Supplier;
 import javax.sql.DataSource;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -27,7 +28,19 @@ public class QwenService {
   private record Engine(AiConfigResolver.Snapshot snap, QwenClient client, CircuitBreaker breaker,
       Semaphore permits) {}
 
-  private record Lease(SlotLeases.Slot slot, Semaphore permits) implements AutoCloseable {
+  private record Lease(SlotLeases.Slot slot, Semaphore permits, Duration coolDown) implements AutoCloseable {
+    /** A timeout or I/O error leaves the slot taken for the cool-down when it is closed. */
+    <T> T run(Supplier<T> call) {
+      try {
+        return call.get();
+      } catch (QwenException ex) {
+        if (ex.kind() == QwenException.Kind.TIMEOUT || ex.kind() == QwenException.Kind.IO_ERROR) {
+          slot.coolDown(coolDown);
+        }
+        throw ex;
+      }
+    }
+
     @Override
     public void close() {
       slot.close();
@@ -53,11 +66,12 @@ public class QwenService {
     this(props, AiConfigResolver.fixed(props, apiKey, null), ds, txManager, clock, sleeper, jitter);
   }
 
-  /** {@code props} fixes what no saved version changes: slot lease and wait. */
+  /** {@code props} fixes what no saved version changes: slot lease, wait and max-connections. */
   QwenService(QwenProperties props, AiConfigResolver config, DataSource ds, PlatformTransactionManager txManager,
       Clock clock, Sleeper sleeper, DoubleSupplier jitter) {
     this.config = config;
-    this.slots = new SlotLeases(ds, txManager, clock, props.slotLease(), props.slotWait(), sleeper);
+    this.slots = new SlotLeases(ds, txManager, clock, props.slotLease(), props.slotWait(), sleeper,
+        props.maxConnections());
     this.log = new AttemptLog(JdbcClient.create(ds), clock);
     this.clock = clock;
     this.sleeper = sleeper;
@@ -74,7 +88,7 @@ public class QwenService {
       Lease lease = acquire(e);
       Instant start = clock.instant();
       try (lease) {
-        ChatResult r = e.client().chat(messages, requestId);
+        ChatResult r = lease.run(() -> e.client().chat(messages, requestId));
         e.breaker().success();
         record(taskId, modelConfigId, "SUCCEEDED", r.promptTokens(), r.completionTokens(), start, null, requestId);
         return r;
@@ -97,7 +111,7 @@ public class QwenService {
     e.breaker().check();
     Lease lease = acquire(e);
     try (lease) {
-      List<String> ids = e.client().models(AttemptLog.requestId());
+      List<String> ids = lease.run(() -> e.client().models(AttemptLog.requestId()));
       e.breaker().success();
       return ids;
     } catch (QwenException ex) {
@@ -131,11 +145,11 @@ public class QwenService {
     return engine;
   }
 
-  /** The version's own concurrency first, then the global slot (never more than the 2 api_slot_lease rows). */
+  /** The version's own concurrency first, then the global slot (never more than max-connections). */
   private Lease acquire(Engine e) {
     Permits.acquire(e.permits(), e.snap().primary().slotWait());
     try {
-      return new Lease(slots.acquire(), e.permits());
+      return new Lease(slots.acquire(), e.permits(), e.snap().primary().transportCooldown());
     } catch (RuntimeException ex) {
       e.permits().release();
       throw ex;
@@ -146,6 +160,14 @@ public class QwenService {
   static Duration backoff(Duration initial, Duration max, int attempt, double random) {
     long base = Math.min(max.toMillis(), initial.toMillis() << Math.min(attempt - 1, 20));
     return Duration.ofMillis((long) (base * (0.5 + random / 2)));
+  }
+
+  /**
+   * How long a task waits after its n-th consecutive deferral (1-based attempt): {@code first} doubled per attempt,
+   * capped at defer-backoff-max. A retryable outage defers again and again; it never fails the task.
+   */
+  public Duration deferFor(Duration first, int attempt) {
+    return backoff(first, engine().snap().primary().deferBackoffMax(), attempt, 1);
   }
 
   private void record(long taskId, long modelConfigId, String status, Integer promptTokens, Integer completionTokens,

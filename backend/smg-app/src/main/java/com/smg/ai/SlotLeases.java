@@ -20,16 +20,17 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Global Qwen concurrency (PR-F018, DRD §27.2): the two api_slot_lease rows are the only permits, so the limit holds
- * across JVMs. A held slot is renewed by a heartbeat every lease/3; a crashed holder's slot is free once lease_until
- * passes. A lease protects dispatch only: a request the server keeps running after transport loss is not counted.
+ * Global Qwen concurrency (PR-F018, DRD §27.2): api_slot_lease rows 1..max-connections are the only permits, so the
+ * limit holds across JVMs. A held slot is renewed by a heartbeat every lease/3; a crashed holder's slot is free once
+ * lease_until passes. After transport loss the server may still count the connection, so the slot stays taken for a
+ * cool-down instead of being freed (T51).
  */
 final class SlotLeases {
   static final Duration POLL = Duration.ofMillis(50);
   private static final Logger log = LoggerFactory.getLogger(SlotLeases.class);
   // No FETCH FIRST with SKIP LOCKED (ORA-02014): the cursor is capped at one row instead; Oracle locks as it fetches.
-  private static final String CLAIM_SQL = "SELECT slot_no FROM api_slot_lease WHERE holder IS NULL OR lease_until < ? "
-      + "ORDER BY slot_no FOR UPDATE SKIP LOCKED";
+  private static final String CLAIM_SQL = "SELECT slot_no FROM api_slot_lease WHERE (holder IS NULL OR lease_until < ?) "
+      + "AND slot_no <= ? ORDER BY slot_no FOR UPDATE SKIP LOCKED";
   private static final ScheduledExecutorService HEARTBEATS =
       Executors.newSingleThreadScheduledExecutor(Thread.ofVirtual().name("qwen-slot-heartbeat").factory());
 
@@ -38,6 +39,7 @@ final class SlotLeases {
     final int number;
     private final String holder;
     private final ScheduledFuture<?> heartbeat;
+    private Duration coolDown;
 
     private Slot(int number, String holder, ScheduledFuture<?> heartbeat) {
       this.number = number;
@@ -45,11 +47,21 @@ final class SlotLeases {
       this.heartbeat = heartbeat;
     }
 
+    /** {@link #close} then keeps the row taken for {@code d} under a holder no heartbeat renews. */
+    void coolDown(Duration d) {
+      coolDown = d;
+    }
+
     @Override
     public void close() {
       heartbeat.cancel(false);
-      jdbc.sql("UPDATE api_slot_lease SET holder = NULL, lease_until = NULL WHERE slot_no = ? AND holder = ?")
-          .params(number, holder).update();
+      if (coolDown == null) {
+        jdbc.sql("UPDATE api_slot_lease SET holder = NULL, lease_until = NULL WHERE slot_no = ? AND holder = ?")
+            .params(number, holder).update();
+      } else {
+        jdbc.sql("UPDATE api_slot_lease SET holder = 'transport-cooldown', lease_until = ? WHERE slot_no = ? "
+            + "AND holder = ?").params(now().plus(coolDown), number, holder).update();
+      }
     }
   }
 
@@ -60,9 +72,11 @@ final class SlotLeases {
   private final Duration lease;
   private final Duration wait;
   private final Sleeper sleeper;
+  private final int max;
 
+  /** Fails when fewer than {@code max} slot rows exist: the table must match smg.ai.qwen.max-connections. */
   SlotLeases(DataSource ds, PlatformTransactionManager txManager, Clock clock, Duration lease, Duration wait,
-      Sleeper sleeper) {
+      Sleeper sleeper, int max) {
     this.jdbc = JdbcClient.create(ds);
     this.claimQuery = new JdbcTemplate(ds);
     this.claimQuery.setMaxRows(1);
@@ -71,6 +85,13 @@ final class SlotLeases {
     this.lease = lease;
     this.wait = wait;
     this.sleeper = sleeper;
+    this.max = max;
+    int rows = jdbc.sql("SELECT COUNT(*) FROM api_slot_lease WHERE slot_no <= ?").param(max).query(Integer.class)
+        .single();
+    if (rows != max) {
+      throw new IllegalStateException("smg.ai.qwen.max-connections=" + max + " but api_slot_lease has " + rows
+          + " slot rows up to " + max);
+    }
   }
 
   /** Waits up to slot-wait for a free (or expired) slot, polling; then fails with retryable NO_SLOT. */
@@ -98,7 +119,7 @@ final class SlotLeases {
 
   private Integer claim(String holder) {
     OffsetDateTime now = now();
-    Integer slot = DataAccessUtils.singleResult(claimQuery.queryForList(CLAIM_SQL, Integer.class, now));
+    Integer slot = DataAccessUtils.singleResult(claimQuery.queryForList(CLAIM_SQL, Integer.class, now, max));
     if (slot != null) {
       jdbc.sql("UPDATE api_slot_lease SET holder = ?, lease_until = ? WHERE slot_no = ?")
           .params(holder, now.plus(lease), slot).update();

@@ -169,7 +169,8 @@ final class AiConfigResolver {
     QwenProperties p = new QwenProperties(r.primaryBaseUrl(), r.primaryModel(), b.allowPlaintextHttp(),
         Duration.ofSeconds(r.primaryConnectS()), Duration.ofSeconds(r.primaryRequestS()), r.primaryMaxOutput(),
         b.retryMaxAttempts(), b.retryBackoffInitial(), b.retryBackoffMax(), b.breakerFailureThreshold(),
-        b.breakerOpenDuration(), b.slotLease(), b.slotWait(), b.truststore(), b.keystore());
+        b.breakerOpenDuration(), b.slotLease(), b.slotWait(), b.maxConnections(), b.slotCooldownAfterTransportError(),
+        b.deferBackoffMax(), b.truststore(), b.keystore());
     if (r.credentialAliasId() == null && otherHost(b.baseUrl(), r.primaryBaseUrl())) {
       throw new IllegalArgumentException("a base URL on another host needs a credential alias");
     }

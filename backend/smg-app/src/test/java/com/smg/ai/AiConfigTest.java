@@ -8,6 +8,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import com.smg.audit.AuditService;
 import com.smg.source.CredentialService;
 import javax.sql.DataSource;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -15,7 +16,8 @@ import org.springframework.transaction.PlatformTransactionManager;
 /** D-06 startup rules: missing flag fails startup; plaintext HTTP warns and audits; nothing configured = no adapter. */
 class AiConfigTest {
   final AuditService audit = mock(AuditService.class);
-  final DataSource ds = mock(DataSource.class);
+  final AiDb db = new AiDb(); // QwenService checks the slot rows at startup
+  final DataSource ds = db.ds;
   final PlatformTransactionManager tx = mock(PlatformTransactionManager.class);
 
   ApplicationContextRunner runner() {
@@ -23,6 +25,11 @@ class AiConfigTest {
         .withBean(AuditService.class, () -> audit).withBean(DataSource.class, () -> ds)
         .withBean(PlatformTransactionManager.class, () -> tx)
         .withBean(CredentialService.class, () -> mock(CredentialService.class));
+  }
+
+  @AfterEach
+  void close() {
+    db.close();
   }
 
   @Test

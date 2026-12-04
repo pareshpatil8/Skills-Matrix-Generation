@@ -27,7 +27,7 @@ class SlotLeasesTest {
   }
 
   SlotLeases slots(Duration lease, Duration wait) {
-    return new SlotLeases(db.ds, db.tx, Clock.systemUTC(), lease, wait, countingSleeper);
+    return new SlotLeases(db.ds, db.tx, Clock.systemUTC(), lease, wait, countingSleeper, 2);
   }
 
   String holder(int slot) {
@@ -121,5 +121,41 @@ class SlotLeasesTest {
       assertThat(logs.text()).contains("WARN Qwen slot " + s.number + " heartbeat failed: ");
     }
     assertThatThrownBy(s::close).isInstanceOf(DataAccessException.class);
+  }
+
+  @Test
+  void maxConnectionsOneHandsOutOnlySlotOne() {
+    SlotLeases slots = new SlotLeases(db.ds, db.tx, Clock.systemUTC(), Duration.ofMinutes(1), Duration.ZERO,
+        countingSleeper, 1);
+    try (SlotLeases.Slot s = slots.acquire()) {
+      assertThat(s.number).isEqualTo(1);
+      assertThatThrownBy(slots::acquire).isInstanceOf(QwenException.class);
+    }
+  }
+
+  @Test
+  void startupFailsWhenTheSlotRowsDoNotMatchMaxConnections() {
+    assertThatThrownBy(() -> new SlotLeases(db.ds, db.tx, Clock.systemUTC(), Duration.ofMinutes(1), Duration.ZERO,
+        countingSleeper, 3)).isInstanceOf(IllegalStateException.class)
+        .hasMessage("smg.ai.qwen.max-connections=3 but api_slot_lease has 2 slot rows up to 3");
+  }
+
+  @Test
+  void aCooledDownSlotStaysTakenUntilTheCoolDownEnds() {
+    TestClock clock = new TestClock();
+    SlotLeases slots = new SlotLeases(db.ds, db.tx, clock, Duration.ofMinutes(1), Duration.ZERO, countingSleeper, 1);
+    SlotLeases.Slot s = slots.acquire();
+    s.coolDown(Duration.ofMinutes(5));
+    s.close();
+    assertThat(holder(1)).isEqualTo("transport-cooldown");
+    assertThat(leaseUntil(1).toInstant()).isEqualTo(clock.now.plus(Duration.ofMinutes(5)));
+    clock.advance(Duration.ofMinutes(5));
+    assertThat(slots.inUse()).isEqualTo(1);
+    assertThatThrownBy(slots::acquire).isInstanceOf(QwenException.class);
+    clock.advance(Duration.ofMillis(1));
+    try (SlotLeases.Slot again = slots.acquire()) {
+      assertThat(again.number).isEqualTo(1);
+    }
+    assertThat(holder(1)).isNull();
   }
 }

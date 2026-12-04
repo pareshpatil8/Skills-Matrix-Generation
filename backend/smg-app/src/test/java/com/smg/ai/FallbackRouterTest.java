@@ -181,6 +181,7 @@ class FallbackRouterTest {
     QwenService busy = org.mockito.Mockito.mock(QwenService.class);
     org.mockito.Mockito.when(busy.chat(org.mockito.ArgumentMatchers.anyLong(), org.mockito.ArgumentMatchers.anyLong(),
         org.mockito.ArgumentMatchers.anyList())).thenThrow(new QwenException(Kind.NO_SLOT, 0));
+    org.mockito.Mockito.when(busy.deferFor(Duration.ofMinutes(1), 1)).thenReturn(Duration.ofMinutes(1));
     return new FallbackRouter(busy, fallback, engine, new FallbackRecheck(jdbc), props(fallbackStub.url(),
         "authority=SEMANTIC_QUALIFIED"), Clock.systemUTC());
   }

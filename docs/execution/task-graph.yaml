@@ -819,13 +819,13 @@ tasks:
     title: Qwen 2-connection limit hardening and endless recovery from network errors
     depends_on: [T47]
     effort: 2
-    status: RUNNING
+    status: TESTING
     external: false
     owner: agent
     branch: null
     base_commit: 5fef949670bba335e52633a51f4e4bdfe8bc897a
     head_commit: null
-    lease_expires_at: '2026-12-04T02:40:18Z'
+    lease_expires_at: '2026-12-04T03:17:26Z'
     retry_count: 0
   - id: T52
     parent: P8

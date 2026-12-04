@@ -25,7 +25,9 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * OpenAI-compatible Qwen calls (contracts/qwen, ASSUMED until T02b). Redirects are never followed (threat row 24), so
- * a 3xx is an error; JDK hostname verification stays on. Bodies are never put in exceptions or logs.
+ * a 3xx is an error; JDK hostname verification stays on. Bodies are never put in exceptions or logs. Every call
+ * opens its own HTTP/1.1 connection and closes it before returning (T51): the server allows only 2 connections, so an
+ * idle pooled connection must never outlive the slot that allowed it.
  */
 final class QwenClient {
   private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -33,13 +35,12 @@ final class QwenClient {
 
   private final QwenProperties props;
   private final String apiKey;
-  private final HttpClient http;
+  private final SSLContext ssl;
 
   QwenClient(QwenProperties props, String apiKey) {
     this.props = props;
     this.apiKey = apiKey;
-    this.http = HttpClient.newBuilder().connectTimeout(props.connectTimeout())
-        .followRedirects(HttpClient.Redirect.NEVER).sslContext(sslContext(props)).build();
+    this.ssl = sslContext(props);
   }
 
   /** Truststore (internal CA) or JDK default trust; keystore = optional mTLS client certificate. */
@@ -99,15 +100,17 @@ final class QwenClient {
     return b;
   }
 
-  /** 3xx → REDIRECT; 429/5xx/timeout/I/O → retryable; other non-200 (400, 401, ...) and TLS failures → not. */
+  /** 3xx → REDIRECT; 408/429/5xx/timeout/I/O → retryable; other non-200 (400, 401, ...) and TLS failures → not. */
   private JsonNode send(HttpRequest request) {
-    try {
+    // close() waits for the exchange and closes the connection; HTTP/1.1 so HTTP/2 never multiplexes or adds streams
+    try (HttpClient http = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1)
+        .connectTimeout(props.connectTimeout()).followRedirects(HttpClient.Redirect.NEVER).sslContext(ssl).build()) {
       HttpResponse<InputStream> res = http.send(request, HttpResponse.BodyHandlers.ofInputStream());
       try (InputStream body = res.body()) {
         int s = res.statusCode();
         if (s != 200) {
-          throw new QwenException(s / 100 == 3 ? Kind.REDIRECT : s == 429 || s >= 500 ? Kind.HTTP_RETRYABLE
-              : Kind.REJECTED, s);
+          throw new QwenException(s / 100 == 3 ? Kind.REDIRECT
+              : s == 408 || s == 429 || s >= 500 ? Kind.HTTP_RETRYABLE : Kind.REJECTED, s);
         }
         return JSON.readTree(body.readNBytes(MAX_BODY_BYTES));
       }

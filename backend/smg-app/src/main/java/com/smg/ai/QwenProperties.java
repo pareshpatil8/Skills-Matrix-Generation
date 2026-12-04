@@ -30,6 +30,9 @@ public record QwenProperties(
     @DefaultValue("PT30S") Duration breakerOpenDuration,
     @DefaultValue("PT1M") Duration slotLease,
     @DefaultValue("PT2M") Duration slotWait,
+    @DefaultValue("2") int maxConnections,
+    Duration slotCooldownAfterTransportError,
+    @DefaultValue("PT10M") Duration deferBackoffMax,
     Store truststore,
     Store keystore) {
 
@@ -48,12 +51,20 @@ public record QwenProperties(
     if (model == null || model.isBlank() || maxOutputTokens < 1 || retryMaxAttempts < 1 || breakerFailureThreshold < 1
         || !connectTimeout.isPositive() || !requestTimeout.isPositive() || !retryBackoffInitial.isPositive()
         || retryBackoffMax.compareTo(retryBackoffInitial) < 0 || !breakerOpenDuration.isPositive()
-        || slotLease.compareTo(Duration.ofSeconds(1)) < 0 || slotWait.isNegative()) {
+        || slotLease.compareTo(Duration.ofSeconds(1)) < 0 || slotWait.isNegative() || maxConnections < 1
+        || slotCooldownAfterTransportError != null && slotCooldownAfterTransportError.isNegative()
+        || !deferBackoffMax.isPositive()) {
       throw new IllegalArgumentException("smg.ai.qwen: need model, max-output-tokens/retry-max-attempts/"
           + "breaker-failure-threshold >= 1, positive timeouts and backoff-initial <= backoff-max, "
-          + "breaker-open-duration > 0, slot-lease >= 1s, slot-wait >= 0");
+          + "breaker-open-duration > 0, slot-lease >= 1s, slot-wait >= 0, max-connections >= 1, "
+          + "slot-cooldown-after-transport-error >= 0, defer-backoff-max > 0");
     }
     baseUrl = baseUrl.replaceAll("/+$", "");
+  }
+
+  /** How long a slot stays taken after a timeout or I/O error: the server may still count that connection. */
+  Duration transportCooldown() {
+    return slotCooldownAfterTransportError == null ? requestTimeout : slotCooldownAfterTransportError;
   }
 
   boolean plaintext() {

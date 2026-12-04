@@ -7,6 +7,7 @@ import com.smg.ai.TriageResult.Source;
 import com.smg.orchestration.Lease;
 import com.smg.orchestration.TaskEngine;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -48,13 +49,13 @@ public class FallbackRouter {
     } catch (PrimaryUnavailable | QwenException e) {
       String down = waitReason(e);
       if (busy(e)) { // contention is not an outage: wait for a slot, never ask the fallback
-        engine.defer(lease, down, props.deferFor());
+        engine.defer(lease, down, backoff(lease));
         return Optional.empty();
       }
       try {
         return Optional.of(fallback.triage(lease.taskId(), fallbackConfigId, item));
       } catch (QwenException f) {
-        engine.defer(lease, down + "; fallback failed: " + f.kind(), props.deferFor());
+        engine.defer(lease, down + "; fallback failed: " + f.kind(), backoff(lease));
         return Optional.empty();
       }
     }
@@ -71,7 +72,7 @@ public class FallbackRouter {
       rechecks.recordOutcome(flaggedTaskId, verdict, OffsetDateTime.now(clock));
       return Optional.of(verdict);
     } catch (PrimaryUnavailable | QwenException e) {
-      engine.defer(lease, waitReason(e), props.deferFor());
+      engine.defer(lease, waitReason(e), backoff(lease));
       return Optional.empty();
     }
   }
@@ -124,9 +125,14 @@ public class FallbackRouter {
     return pending.size();
   }
 
+  /** defer-for doubled per consecutive deferral of this task, capped (an outage never fails the task). */
+  private Duration backoff(Lease lease) {
+    return primary.deferFor(props.deferFor(), lease.attempt());
+  }
+
   private void wait(Lease lease, String checkpointJson, String reason) {
     engine.checkpoint(lease, checkpointJson);
-    engine.defer(lease, reason, props.deferFor());
+    engine.defer(lease, reason, backoff(lease));
   }
 
   /**

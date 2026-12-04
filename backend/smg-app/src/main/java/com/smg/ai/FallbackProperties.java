@@ -75,6 +75,6 @@ public record FallbackProperties(
   QwenProperties transport() {
     return new QwenProperties(baseUrl, model, plaintext(), connectTimeout, requestTimeout, maxOutputTokens, 1,
         Duration.ofSeconds(1), Duration.ofSeconds(1), 1, Duration.ofSeconds(1), Duration.ofSeconds(1), Duration.ZERO,
-        null, null);
+        1, null, Duration.ofSeconds(1), null, null);
   }
 }

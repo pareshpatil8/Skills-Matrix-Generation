@@ -182,7 +182,7 @@ public class EvidenceAnalysisTask implements TaskHandler {
       return Optional.of(primary.chat(lease.taskId(), config, prompt));
     } catch (PrimaryUnavailable | QwenException e) {
       engine.checkpoint(lease, checkpoint(resultId));
-      engine.defer(lease, FallbackRouter.waitReason(e), DEFER_FOR);
+      engine.defer(lease, FallbackRouter.waitReason(e), primary.deferFor(DEFER_FOR, lease.attempt()));
       return Optional.empty();
     }
   }

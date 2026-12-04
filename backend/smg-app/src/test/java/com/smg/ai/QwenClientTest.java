@@ -90,7 +90,8 @@ class QwenClientTest {
   }
 
   @ParameterizedTest
-  @CsvSource({"499, REJECTED", "404, REJECTED", "201, REJECTED", "502, HTTP_RETRYABLE", "302, REDIRECT"})
+  @CsvSource({"499, REJECTED", "404, REJECTED", "201, REJECTED", "502, HTTP_RETRYABLE", "302, REDIRECT",
+      "408, HTTP_RETRYABLE", "407, REJECTED", "409, REJECTED"})
   void otherStatusesMapToKinds(int status, Kind expected) throws Exception {
     stub = QwenStub.http(body(status, "{}"));
     assertThat(kindOf(() -> plain(stub, KEY).chat(PROMPT, "r"))).isEqualTo(expected);
