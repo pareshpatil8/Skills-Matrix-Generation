@@ -1,0 +1,37 @@
+# Release sign-off (T30)
+
+Binding criteria: `docs/execution/AGENT_LEAD_EXECUTION_PLAN.md` §9, PRD §13. Status: **Met** (cited evidence) · **Open-user** (owned by the user after install) · **Open** (work outstanding).
+
+## Release criteria
+
+| # | Criterion | Status | Evidence / what remains |
+|---|---|---|---|
+| 1 | Every PR-F and AT-01–22 maps to an automated test | Open | `traceability.md`: 86 full, 9 partial, 6 gaps (PR-F043/AT-21, PR-F051, PR-F057, PR-F058, PR-F059); NTR-1…6 in `reports/T30.md` |
+| 2 | Functional acceptance of core capabilities (automated) | Open | 45/50 PR-F and 19/22 AT fully covered and green in R2 gate d3ef095; PR-F050 filters and UI-02/09/16 partials need NTR-2, 7–9 |
+| 3 | Quality gate 100% (JaCoCo, PIT, Vitest, Stryker) | Met | `evidence.md` §2, `reports/R2-gate.txt` GATE PASS d3ef095 |
+| 4 | No open Sev-1/2 defect | Met | `evidence.md` §6: every Sev-1/2 from R0–R7 and the R2 re-review closed by a gated fix |
+| 5 | No unresolved critical/high security finding | Open | Static reviews closed (`evidence.md` §6); no ZAP, SBOM/CVE or secret scan run yet |
+| 6 | Representative pilot on 2–3 technologies (D-03: Java/Spring Boot, Angular, Oracle SQL) | Open-user | Pilot workspace UI-17 tested (`scoring/PilotControllerTest`, `pilot-page.spec.ts`); pilot not run |
+| 7 | Sampled review of scores, explanations, attribution (AT-20, PR-F040, PR-F058) | Open-user | Tooling as row 6; calibration report missing (NTR-5) |
+| 8 | Deployment smoke on each target (PR-F045) | Open-user | `scripts/smoke/smoke.sh`, `smoke.ps1`; runbooks `docs/runbooks/windows.md`, `openshift.md` |
+| 9 | Oracle compatibility | Met (23ai) / Open-user (19c) | `reports/oracle-it-evidence.txt`; 19c run is optional T02b |
+| 10 | Accuracy/performance numbers reported against targets (binding only per D-04) | Open | Not measured: needs real Qwen/GitLab data (PR-F051 tool, NTR-3) |
+
+## Post-install items the user owns
+
+1. Pilot on D-03 technologies with sampled SME review (AT-20, PR-F040, PR-F058); log issues and actions before production.
+2. Optional real-environment checks: T02b (Oracle 19c, Qwen, GitLab, Sonar reachability via `scripts/env-check/`) and T09-ENV.
+3. GitLab tokens: Reporter role, scopes `read_api` and `read_repository`, with an expiry (`docs/runbooks/gitlab.md`).
+4. Run `scripts/smoke/` on each deployed target and keep the output as PR-F045 evidence.
+5. Delete `SMG_BOOTSTRAP_ADMIN_*` after first login (`docs/runbooks/windows.md`).
+
+## Approvals
+
+| Role | Name | Decision (approve / reject) | Date | Signature |
+|---|---|---|---|---|
+| Product Owner | | | | |
+| Technical Lead | | | | |
+| QA | | | | |
+| Security | | | | |
+| DBA/Platform | | | | |
+| Assessment SME | | | | |
