@@ -2,7 +2,7 @@
 
 Run 2026-12-04 in the build container on code at base `bab3d0a` (486 commits). Scripts: `scripts/security/` (`secrets.sh`, `sbom.sh`, `cve.sh`, `zap.sh`; shared `common.sh`, `gitleaks.toml`). Output goes to `target/security/` (git-ignored). Docker is required for gitleaks, Trivy and ZAP. No script takes or prints a secret.
 
-**Result: 0 Critical, 0 High, 0 unresolved findings of any severity above Medium/Low.** One Medium (missing CSP) is raised as NEW_TASK_REQUEST; the rest are justified below.
+**Result: 0 Critical, 0 High, 0 unresolved findings of any severity above Medium/Low.** The one Medium (missing CSP, ZAP 10038) was fixed in T63; the rest are justified below.
 
 ## 1. Tools and what ran
 
@@ -47,7 +47,7 @@ Target: `http://localhost:18080` (packaged jar, `dev` profile, throwaway H2). Sp
 
 | Alert | Risk | Disposition |
 |---|---|---|
-| CSP header not set | Medium | NEW_TASK_REQUEST: add a Content-Security-Policy in `SecurityConfig` with a test; needs a browser check that the Angular bundle runs under the policy. XSS surface is otherwise limited (Angular escaping, `X-Content-Type-Options`, `X-Frame-Options: DENY` present) |
+| CSP header not set (10038) | Medium | **Fixed (T63).** `SecurityConfig.CSP` sends `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'` on every response. `'unsafe-inline'` is for styles only: with `style-src 'self'` Chromium blocked 3 inline styles (Angular injects component styles as `<style>` elements at runtime); scripts stay strict. Verified: `SecurityTest.strictContentSecurityPolicyOnApiAndSpaResponses` (API, health, SPA routes and index); Playwright Chromium against the built SPA (`npm run build`) served by the dev-profile app: login page and the UI-16 page after login as the bootstrap admin, 0 CSP console violations, 0 page errors, 0 failed requests. Only those two pages were loaded; other pages and a real GitLab/Sonar-fed session were not. ZAP was not re-run after the fix |
 | Cookie No HttpOnly (`XSRF-TOKEN`) | Low | By design: the SPA must read it (`CookieCsrfTokenRepository.withHttpOnlyFalse`, `SecurityConfig:73`); the session cookie is HttpOnly, Secure, SameSite=Strict. The XSRF cookie is Secure and SameSite=Strict |
 | Modern Web Application, Session Management Response Identified | Info | None needed |
 

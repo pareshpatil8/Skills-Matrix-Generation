@@ -148,6 +148,15 @@ class SecurityTest {
   // ---- authentication and sessions ---------------------------------------------------------------------------
 
   @Test
+  void strictContentSecurityPolicyOnApiAndSpaResponses() throws Exception {
+    String csp = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; "
+        + "font-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'";
+    for (String path : new String[] {"/api/v1/users", "/actuator/health", "/", "/login", "/index.html"}) {
+      mvc.perform(get(path)).andExpect(header().string("Content-Security-Policy", csp));
+    }
+  }
+
+  @Test
   void unauthenticatedIs401ProblemAndCreatesNoSession() throws Exception {
     for (String path : List.of("/api/v1/auth/me", "/api/v1/users", "/api/v1/audit", "/api/v1/system/info", "/v3/api-docs")) {
       MvcResult r = mvc.perform(get(path))

@@ -52,6 +52,11 @@ class SecurityConfig {
   /** Authenticated by the per-endpoint webhook secret (T09), not by session or CSRF token. */
   static final String WEBHOOK = "/api/v1/webhooks/gitlab/*";
 
+  /** Strict CSP for the API and the SPA (ZAP 10038): no inline script, eval or other origin; inline styles only because Angular injects component styles as style elements. */
+  static final String CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+      + "connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; "
+      + "form-action 'self'";
+
   /** Forces the deferred CSRF token so the SPA receives the XSRF-TOKEN cookie on its first request. */
   private static final Filter LOAD_CSRF_TOKEN = (req, res, chain) -> {
     ((CsrfToken) req.getAttribute(CsrfToken.class.getName())).getToken();
@@ -115,6 +120,7 @@ class SecurityConfig {
             .requestMatchers(HttpMethod.GET, SpaController.ROUTES).permitAll() // SPA shell and routes
             .requestMatchers(HttpMethod.GET, "/*.*", "/media/**").permitAll() // hashed SPA assets
             .anyRequest().authenticated())
+        .headers(h -> h.contentSecurityPolicy(c -> c.policyDirectives(CSP)))
         .csrf(c -> c.spa().csrfTokenRepository(csrf).ignoringRequestMatchers(WEBHOOK))
         .addFilterAfter(LOAD_CSRF_TOKEN, CsrfFilter.class)
         .securityContext(s -> s.securityContextRepository(context))
