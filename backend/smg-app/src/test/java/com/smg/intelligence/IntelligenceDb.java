@@ -140,6 +140,19 @@ final class IntelligenceDb implements AutoCloseable {
     return score;
   }
 
+  /** A finalized snapshot of its own run holding {@code scores}; canonical or not. */
+  long snapshot(java.time.OffsetDateTime finalizedAt, boolean canonical, long methodology, long... scores) {
+    long own = insert("INSERT INTO assessment_run (scope_json, scope_key, run_type, source_cutoff, publication_state) "
+        + "VALUES ('{}', ?, 'BASELINE', CURRENT_TIMESTAMP, 'FINALIZED')", "s" + ++seq);
+    long snapshot = insert("INSERT INTO assessment_snapshot (run_id, methodology_version_id, scope_fingerprint, "
+        + "source_cutoff, coverage_json, finalized_at, canonical) VALUES (?, ?, 'f', CURRENT_TIMESTAMP, '{}', ?, ?)",
+        own, methodology, finalizedAt, canonical ? 1 : 0);
+    for (long score : scores) {
+      jdbc.sql("INSERT INTO snapshot_result (snapshot_id, score_id) VALUES (?, ?)").params(snapshot, score).update();
+    }
+    return snapshot;
+  }
+
   long retiredConfig() {
     return insert("INSERT INTO canonical_profile_config (name, window_months, status) VALUES (?, 6, 'RETIRED')",
         "old" + ++seq);

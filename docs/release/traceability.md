@@ -65,21 +65,21 @@ Pri: PRD priority (M mandatory, G = PRD "G" class, not gap). Cov: **F** full · 
 | ID | Cov | Automated tests | Pass condition |
 |---|---|---|---|
 | UI-01 | F | login-page.spec.ts::"signs in and goes to the requested page"; login-page.spec.ts::"shows one generic error for a rejected login and re-enables the button"; auth.interceptor.spec.ts::"on 401 clears the session, goes to login with the return URL and rethrows"; security/SecurityTest::logoutEndsSessionAndAudits | Login/logout, denied and expired feedback |
-| UI-02 | P | overview-page.spec.ts::"shows scope, coverage, a complete latest run and snapshots" | Scope, status, coverage shown; gaps, confidence, trends absent (NTR-7) |
+| UI-02 | F | overview-page.spec.ts::"shows scope, coverage, a complete latest run and snapshots"; IntelligenceControllerTest::insightsCountGapsConfidenceAndTheLastTenCanonicalSnapshots | Scope, status, coverage, role-target gaps, confidence (scored, low ECI, unscored) and the canonical-snapshot trend shown; counts only, no new scoring (NTR-7 closed) |
 | UI-03 | F | directory-page.spec.ts::"lists developers with mapping status, coverage and profile links"; directory-page.spec.ts::"searches display names and usernames, case-insensitive and trimmed" | Search/filter, team, role, mapping status |
 | UI-04 | F | profile-page.spec.ts::"shows coverage and, per competency, proficiency, ECI, recency, targets, scope and labels" | All profile fields shown |
 | UI-05 | F | evidence-page.spec.ts::"shows the explanation, observations with provenance and the human ratings"; scoring/EvidenceTest::listsOnlyTheObservationsThatFedTheScoreWithTheirProvenance | Provenance, attribution, validation |
 | UI-06 | F | progression-page.spec.ts::"compares before and after with change reasons and methodology boundaries" | Before/after, boundaries, reasons |
 | UI-07 | F | team-page.spec.ts::"shows the heatmap with text-and-pattern cells and separate cohorts, and role gaps" | Heatmap, role gaps, coverage |
 | UI-08 | F | staffing-page.spec.ts::"needs a competency, then lists explainable matches with the verify flag and evidence links"; staffing-page.spec.ts::"ranks evidence-backed training gaps with a grounded reason and lists unknowns apart" | Matches with qualifiers; training priorities |
-| UI-09 | P | assessment-launch-page.spec.ts::"creates a profile, then saves a new version of it"; assessment-launch-page.spec.ts::"launches an ad hoc baseline run and shows its status with a link to the results"; assessment-launch-page.spec.ts::"sends a custom range with and without an end date" | Profiles, selectors, range; "expected work" estimate absent (NTR-8) |
+| UI-09 | F | assessment-launch-page.spec.ts::"creates a profile, then saves a new version of it"; assessment-launch-page.spec.ts::"launches an ad hoc baseline run and shows its status with a link to the results"; assessment-launch-page.spec.ts::"sends a custom range with and without an end date"; assessment-launch-page.spec.ts::"estimates the expected work of the scope before launch and drops it when the scope changes"; RunEstimateTest::countsCollectedVersionsAiPartsAndWhatEarlierAnalysisCovers; AssessmentApiTest::theEstimateIsPermissionedValidatedAndReadOnly | Profiles, selectors, range and a read-only expected-work estimate (parts to analyse, reuse) before launch (NTR-8 closed) |
 | UI-10 | F | jobs-page.spec.ts::"opens a run: status snapshot, task counts and a live stream"; jobs-page.spec.ts::"applies pause, resume and retry and reports the task count"; jobs-page.spec.ts::"asks before cancelling"; jobs-page.spec.ts::"sets the priority" | Queue, SSE, controls |
 | UI-11 | F | sources-page.spec.ts::"tests a connection and shows success or error category"; sources-page.spec.ts::"saves a normalised scope and reloads" | Endpoints, checks, inclusions/exclusions |
 | UI-12 | F | taxonomy-page.spec.ts::"imports a workbook as a draft"; taxonomy-page.spec.ts::"approves a candidate into a chosen draft and rejects another"; taxonomy-page.spec.ts::"adds a row and reloads the version" | Taxonomy, import, candidates, targets |
 | UI-13 | F | methodology-page.spec.ts::"opens a DRAFT for editing, saves parameters and reports server validation"; methodology-page.spec.ts::"lets an approver approve on a sample reference or reject with a rationale" | Parameters, versions, approval |
 | UI-14 | F | ai-admin-page.spec.ts::"shows the effective adapters, health, resource settings and saved versions"; ai-admin-page.spec.ts::"saves a fallback with its authority and alias, and shows the server reason on refusal" | Primary/fallback, health, concurrency |
 | UI-15 | F | reports-page.spec.ts::"sends the chosen fields in display order, format, scope and masking"; reports-page.spec.ts::"downloads a ready file once, then reloads; a failed download says why" | Fields, masking, methodology metadata |
-| UI-16 | P | admin-page.spec.ts::"grants, revokes, enables, disables and unlocks with a confirmation"; admin-page.spec.ts::"filters, pages and shows an empty audit result" | Users, roles, audit (incl. EXPORT category); active sessions not shown (NTR-9) |
+| UI-16 | F | admin-page.spec.ts::"grants, revokes, enables, disables and unlocks with a confirmation"; admin-page.spec.ts::"filters, pages and shows an empty audit result"; admin-page.spec.ts::"ends a session, shows it ended and reloads the list; a refusal is shown inline"; SessionAdminTest::listsLiveSessionsWithoutTheSessionIdAndRevokesOneWithAnAuditRow | Users, roles, audit (incl. EXPORT category); active sessions listed and revocable (audited SESSION_REVOKED) (NTR-9 closed) |
 | UI-17 | F | pilot-page.spec.ts::"shows distributions by cohort, no-score counts and the sampled results with reviews"; pilot-page.spec.ts::"records a review: a disagreement needs a note, the outcome resets, results reload" | Samples, outcomes, corrections |
 
 ## Acceptance tests AT-01–22 (PRD §13)
@@ -131,7 +131,7 @@ Pri: PRD priority (M mandatory, G = PRD "G" class, not gap). Cov: **F** full · 
 | Set | Rows | F | P | G |
 |---|---|---|---|---|
 | PR-F001–050 | 50 | 47 | 3 | 0 |
-| UI-01–17 | 17 | 14 | 3 | 0 |
+| UI-01–17 | 17 | 17 | 0 | 0 |
 | AT-01–22 | 22 | 20 | 2 | 0 |
 | PR-F051–062 | 12 | 8 | 2 | 2 |
-| **All** | **101** | **89** | **10** | **2** |
+| **All** | **101** | **92** | **7** | **2** |

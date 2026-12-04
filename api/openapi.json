@@ -2268,6 +2268,34 @@
         }
       }
     },
+    "/api/v1/assessment-runs/estimate" : {
+      "post" : {
+        "tags" : [ "assessment-controller" ],
+        "operationId" : "estimate",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/EstimateRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Estimate"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/assessment-profiles" : {
       "post" : {
         "tags" : [ "assessment-controller" ],
@@ -2357,6 +2385,27 @@
                   "additionalProperties" : {
                     "type" : "integer",
                     "format" : "int64"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/users/sessions" : {
+      "get" : {
+        "tags" : [ "user-admin-controller" ],
+        "operationId" : "sessions",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/SessionView"
                   }
                 }
               }
@@ -3196,6 +3245,24 @@
         }
       }
     },
+    "/api/v1/overview/insights" : {
+      "get" : {
+        "tags" : [ "intelligence-controller" ],
+        "operationId" : "insights",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Insights"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/ops/orchestration" : {
       "get" : {
         "tags" : [ "ops-controller" ],
@@ -3757,6 +3824,27 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/v1/users/sessions/{id}" : {
+      "delete" : {
+        "tags" : [ "user-admin-controller" ],
+        "operationId" : "revokeSession",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "maxLength" : 36,
+            "minLength" : 0
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK"
           }
         }
       }
@@ -4717,6 +4805,48 @@
           }
         }
       },
+      "EstimateRequest" : {
+        "type" : "object",
+        "properties" : {
+          "profileId" : {
+            "type" : "integer",
+            "format" : "int64",
+            "exclusiveMinimum" : 0
+          },
+          "selectors" : {
+            "$ref" : "#/components/schemas/Selectors"
+          }
+        }
+      },
+      "Estimate" : {
+        "type" : "object",
+        "properties" : {
+          "projects" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "developers" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "sourceVersions" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "aiParts" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "reused" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "toAnalyse" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
       "NewProfile" : {
         "type" : "object",
         "properties" : {
@@ -4822,6 +4952,29 @@
             "items" : {
               "type" : "string"
             }
+          }
+        }
+      },
+      "SessionView" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "username" : {
+            "type" : "string"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "lastAccessAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "expiresAt" : {
+            "type" : "string",
+            "format" : "date-time"
           }
         }
       },
@@ -5545,6 +5698,89 @@
               "type" : "integer",
               "format" : "int64"
             }
+          }
+        }
+      },
+      "Confidence" : {
+        "type" : "object",
+        "properties" : {
+          "scored" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "lowEci" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "unscored" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "GapCounts" : {
+        "type" : "object",
+        "properties" : {
+          "met" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "gap" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "unknown" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "Insights" : {
+        "type" : "object",
+        "properties" : {
+          "lowEciThreshold" : {
+            "type" : "number"
+          },
+          "gaps" : {
+            "$ref" : "#/components/schemas/GapCounts"
+          },
+          "confidence" : {
+            "$ref" : "#/components/schemas/Confidence"
+          },
+          "trend" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/TrendPoint"
+            }
+          }
+        }
+      },
+      "TrendPoint" : {
+        "type" : "object",
+        "properties" : {
+          "snapshotId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "finalizedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "methodologyId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "scored" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "unscored" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "lowEci" : {
+            "type" : "integer",
+            "format" : "int32"
           }
         }
       },

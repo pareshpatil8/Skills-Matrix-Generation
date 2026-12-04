@@ -74,8 +74,20 @@ const selectors = (v: Value) => ({
   ...span(v),
 });
 
-// UI-09 (PR-F003, PR-F007..F009, AT-02). No resolve endpoint exists, so the preview is the selector summary;
-// the run freezes the resolved members on the server.
+const scope = (v: Value) =>
+  v.profileId ? { profileId: Number(v.profileId) } : { selectors: selectors(v) };
+
+interface Estimate {
+  projects: number;
+  developers: number | null;
+  sourceVersions: number;
+  aiParts: number;
+  reused: number;
+  toAnalyse: number;
+}
+
+// UI-09 (PR-F003, PR-F007..F009, AT-02). The selector summary is typed text; the expected-work estimate is the
+// server's read-only count for the scope, and the run freezes the resolved members on the server.
 @Component({
   imports: [ReactiveFormsModule, LoadState, RouterLink],
   selector: 'app-assessment-launch-page',
@@ -220,8 +232,29 @@ const selectors = (v: Value) => ({
         With a profile id the saved profile is run; without one the scope above is used for an ad
         hoc run.
       </p>
+      <button type="button" [disabled]="ld.loading()" (click)="estimate()">Estimate work</button>
       <button type="button" [disabled]="ld.loading()" (click)="launch()">Launch run</button>
     </form>
+
+    @if (expected(); as e) {
+      <h2>Expected work</h2>
+      <ul>
+        <li>Projects in scope: {{ e.projects }}</li>
+        <li>
+          Developers:
+          {{ e.developers ?? 'every contributor in scope (fixed after attribution)' }}
+        </li>
+        <li>Source versions already collected in the window: {{ e.sourceVersions }}</li>
+        <li>
+          Parts for AI analysis: {{ e.aiParts }}; covered by earlier analysis: {{ e.reused }}; still
+          to analyse: {{ e.toAnalyse }}
+        </li>
+      </ul>
+      <p>
+        Counts only what is already collected. The launch first collects anything newer, so the work
+        can be larger.
+      </p>
+    }
 
     @if (run(); as r) {
       <h2>Created run</h2>
@@ -243,6 +276,7 @@ export class AssessmentLaunchPage {
   protected readonly focus = focusField;
   protected readonly message = signal('');
   protected readonly run = signal<RunDetail | null>(null);
+  protected readonly expected = signal<Estimate | null>(null);
   private readonly fb = inject(FormBuilder).nonNullable;
   protected readonly form = this.fb.group({
     name: this.fb.control(''),
@@ -274,6 +308,11 @@ export class AssessmentLaunchPage {
       ['Scheduled', v.scheduled ? 'yes, repeats on every scheduler tick' : 'no'],
     ];
   });
+
+  constructor() {
+    // An estimate belongs to the scope it was asked for.
+    this.form.valueChanges.subscribe(() => this.expected.set(null));
+  }
 
   protected bad(name: string) {
     const c = this.form.controls[name as keyof typeof this.form.controls];
@@ -325,15 +364,21 @@ export class AssessmentLaunchPage {
     });
   }
 
+  protected estimate() {
+    return this.act([], async (v) => {
+      this.expected.set(
+        (await this.ld.write('POST', '/api/v1/assessment-runs/estimate', scope(v))) as Estimate,
+      );
+      return '';
+    });
+  }
+
   // DRD §11.1: kept across failed or unanswered attempts, so a retry returns the run already started.
   private launchKey = crypto.randomUUID();
 
   protected launch() {
     return this.act([], async (v) => {
-      const body = {
-        runType: v.runType,
-        ...(v.profileId ? { profileId: Number(v.profileId) } : { selectors: selectors(v) }),
-      };
+      const body = { runType: v.runType, ...scope(v) };
       const { runId } = (await this.ld.write('POST', '/api/v1/assessment-runs', body, {
         'Idempotency-Key': this.launchKey,
       })) as { runId: number };

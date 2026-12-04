@@ -39,6 +39,9 @@ class AssessmentController {
   record NewRun(@NotNull RunService.RunType runType, @Positive Long profileId, @Valid Selectors selectors) {
   }
 
+  record EstimateRequest(@Positive Long profileId, @Valid Selectors selectors) {
+  }
+
   record RunId(long runId) {
   }
 
@@ -60,11 +63,13 @@ class AssessmentController {
   private final JdbcClient jdbc;
   private final ProfileService profiles;
   private final RunService runs;
+  private final RunEstimate estimates;
 
-  AssessmentController(JdbcClient jdbc, ProfileService profiles, RunService runs) {
+  AssessmentController(JdbcClient jdbc, ProfileService profiles, RunService runs, RunEstimate estimates) {
     this.jdbc = jdbc;
     this.profiles = profiles;
     this.runs = runs;
+    this.estimates = estimates;
   }
 
   @PostMapping("/assessment-profiles")
@@ -104,6 +109,13 @@ class AssessmentController {
     jdbc.sql("UPDATE run_launch SET run_id = ? WHERE requester = ? AND idempotency_key = ?").params(run, user, key)
         .update();
     return new RunId(run);
+  }
+
+  /** Expected work of a launch (UI-09): read-only, so a POST only to carry the selectors; nothing is written. */
+  @PostMapping("/assessment-runs/estimate")
+  @PreAuthorize("hasAuthority('RUN_ASSESSMENT')")
+  RunEstimate.Estimate estimate(@Valid @RequestBody EstimateRequest body) {
+    return estimates.of(body.profileId(), body.selectors());
   }
 
   /** Runs, newest first, with the execution state as last derived (GET /assessment-runs/{id} re-derives it). */

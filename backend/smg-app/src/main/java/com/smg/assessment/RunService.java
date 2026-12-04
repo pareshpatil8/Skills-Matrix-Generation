@@ -154,34 +154,58 @@ public class RunService {
     return UUID.nameUUIDFromBytes(canonical.getBytes(StandardCharsets.UTF_8)).toString(); // a key, not a secret
   }
 
-  private Opened open(RunType type, Long profileId, Selectors adHoc) {
+  /** A scope read from a profile's current version or ad hoc selectors (exactly one). */
+  record Scope(Long versionId, Selectors selectors) {
+  }
+
+  static Scope scope(JdbcClient jdbc, Long profileId, Selectors adHoc) {
     if ((profileId == null) == (adHoc == null)) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Give either a profile or selectors");
     }
-    Long versionId = null;
-    Selectors sel = adHoc;
-    if (profileId != null) {
-      versionId = jdbc.sql("SELECT current_version_id FROM assessment_profile WHERE id = ?").param(profileId)
-          .query(Long.class).optional()
-          .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown profile"));
-      sel = read(jdbc.sql("SELECT selectors_json FROM profile_version WHERE id = ?").param(versionId)
-          .query(String.class).single());
+    if (profileId == null) {
+      return new Scope(null, adHoc);
     }
-    OffsetDateTime now = now();
-    // Runs of the same minute share collection tasks (the cutoff is part of their fingerprint).
+    Long versionId = jdbc.sql("SELECT current_version_id FROM assessment_profile WHERE id = ?").param(profileId)
+        .query(Long.class).optional()
+        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown profile"));
+    return new Scope(versionId, read(jdbc.sql("SELECT selectors_json FROM profile_version WHERE id = ?")
+        .param(versionId).query(String.class).single()));
+  }
+
+  /** The window end: the custom end, else {@code now} to the minute (runs of one minute share collection tasks). */
+  static OffsetDateTime cutoff(Selectors sel, OffsetDateTime now) {
     OffsetDateTime cutoff = sel.to() != null ? sel.to() : now.truncatedTo(ChronoUnit.MINUTES);
     if (cutoff.isAfter(now)) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The window cannot end in the future");
     }
+    return cutoff;
+  }
+
+  /** The ACTIVE projects the selectors resolve to, with the reason each is included; none is a 400. */
+  static Map<Long, String> projects(JdbcClient jdbc, Selectors sel) {
     Map<Long, String> projects = resolve(jdbc.sql("SELECT id, path_with_namespace AS path FROM gitlab_project "
         + "WHERE status = 'ACTIVE'").query(Member.class).list(), sel.projects(), sel.groups(), sel.excludeProjects());
     if (projects.isEmpty()) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The scope has no ACTIVE project");
     }
-    // Named developers are final now; a dynamic scope freezes its contributors after attribution (ScopeFreezer).
-    Map<Long, String> developers = sel.developers().isEmpty() ? Map.of() : resolve(jdbc.sql("SELECT id, username "
+    return projects;
+  }
+
+  /** Named developers are final at launch; a dynamic scope (none named) is empty here and freezes after attribution. */
+  static Map<Long, String> developers(JdbcClient jdbc, Selectors sel) {
+    return sel.developers().isEmpty() ? Map.of() : resolve(jdbc.sql("SELECT id, username "
         + "AS path FROM developer WHERE status = 'ACTIVE'").query(Member.class).list(), sel.developers(), Set.of(),
         sel.excludeDevelopers());
+  }
+
+  private Opened open(RunType type, Long profileId, Selectors adHoc) {
+    Scope scope = scope(jdbc, profileId, adHoc);
+    Long versionId = scope.versionId();
+    Selectors sel = scope.selectors();
+    OffsetDateTime now = now();
+    OffsetDateTime cutoff = cutoff(sel, now);
+    Map<Long, String> projects = projects(jdbc, sel);
+    Map<Long, String> developers = developers(jdbc, sel);
     Long methodology = jdbc.sql("SELECT id FROM methodology_version WHERE status = 'ACTIVE'").query(Long.class)
         .optional().orElse(null);
     OffsetDateTime from = sel.windowFrom(cutoff);

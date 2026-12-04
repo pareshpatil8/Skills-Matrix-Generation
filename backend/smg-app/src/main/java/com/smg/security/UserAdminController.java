@@ -46,6 +46,17 @@ class UserAdminController {
     return users.list();
   }
 
+  @GetMapping("/sessions")
+  List<UserService.SessionView> sessions() {
+    return users.activeSessions();
+  }
+
+  @DeleteMapping("/sessions/{id}")
+  ResponseEntity<Void> revokeSession(@PathVariable("id") @Size(max = 36) String id, Authentication auth) {
+    users.revokeSession(id, auth.getName());
+    return ResponseEntity.noContent().build();
+  }
+
   @GetMapping("/roles")
   List<String> roles() {
     return users.roles();

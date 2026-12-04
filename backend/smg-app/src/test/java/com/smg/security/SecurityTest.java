@@ -348,6 +348,8 @@ class SecurityTest {
     List<Endpoint> endpoints = List.of(
         new Endpoint(() -> get("/api/v1/users"), "MANAGE_USERS"),
         new Endpoint(() -> get("/api/v1/users/roles"), "MANAGE_USERS"),
+        new Endpoint(() -> get("/api/v1/users/sessions"), "MANAGE_USERS"),
+        new Endpoint(() -> delete("/api/v1/users/sessions/none"), "MANAGE_USERS"),
         new Endpoint(() -> post("/api/v1/users").contentType(MediaType.APPLICATION_JSON).content(create.formatted(System.nanoTime())),
             "MANAGE_USERS"),
         new Endpoint(() -> put("/api/v1/users/0/status").contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"ACTIVE\"}"),

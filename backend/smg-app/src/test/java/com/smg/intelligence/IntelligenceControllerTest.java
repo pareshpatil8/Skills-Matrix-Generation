@@ -192,6 +192,40 @@ class IntelligenceControllerTest {
     assertThat(second.total()).isEqualTo(3);
   }
 
+  /** UI-02: org-wide gap, confidence and trend counts over the same canonical results as the team views. */
+  @Test
+  void insightsCountGapsConfidenceAndTheLastTenCanonicalSnapshots() {
+    team();
+    db.statements.set(0);
+    IntelligenceController.Insights empty = db.api.insights();
+    assertThat(empty.trend()).isEmpty();
+    assertThat(db.statements.get()).isEqualTo(4);
+    assertThat(empty.lowEciThreshold()).isEqualByComparingTo("50");
+    assertThat(empty.gaps()).isEqualTo(new IntelligenceController.GapCounts(3, 4, 3));
+    assertThat(empty.confidence()).isEqualTo(new IntelligenceController.Confidence(10, 1, 1));
+
+    java.time.OffsetDateTime t0 = AS_OF.atOffset(ZoneOffset.UTC);
+    long low = db.result(db.developer("low"), a, "5", "10", db.pilot);
+    long none = db.result(db.developer("none"), a, null, "10", db.pilot);
+    long fine = db.result(db.developer("fine"), a, "5", "90", db.pilot);
+    long noEci = db.result(db.developer("noeci"), a, "5", null, db.pilot);
+    db.snapshot(t0.minusDays(1), false, db.pilot, fine); // not canonical
+    db.snapshot(t0.minusDays(99), true, db.pilot, fine); // the eleventh newest canonical one: dropped
+    for (int i = 1; i <= 9; i++) {
+      db.snapshot(t0.plusDays(i), true, db.pilot, fine);
+    }
+    long newest = db.snapshot(t0.plusDays(10), true, plain, low, none, fine, noEci);
+    long emptySnapshot = db.snapshot(t0.plusDays(9).plusHours(1), true, plain);
+    var trend = db.api.insights().trend();
+    assertThat(trend).hasSize(10);
+    assertThat(trend.get(9)).isEqualTo(new IntelligenceController.TrendPoint(newest, t0.plusDays(10), plain, 3, 1, 2));
+    assertThat(trend.get(8)).isEqualTo(new IntelligenceController.TrendPoint(emptySnapshot, t0.plusDays(9).plusHours(1),
+        plain, 0, 0, 0));
+    assertThat(trend.get(0).finalizedAt()).isEqualTo(t0.plusDays(2));
+    assertThat(trend.get(1)).extracting(IntelligenceController.TrendPoint::scored,
+        IntelligenceController.TrendPoint::unscored, IntelligenceController.TrendPoint::lowEci).containsExactly(1, 0, 0);
+  }
+
   /** PR-F059: a contributor with no observable evidence has incomplete coverage, never a low (or zero) score. */
   @Test
   void anUnobservableContributorHasIncompleteCoverageNotALowScore() {

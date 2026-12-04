@@ -12,6 +12,13 @@ interface User {
   status: string;
   roles: string[];
 }
+interface ActiveSession {
+  id: string;
+  username: string;
+  createdAt: string;
+  lastAccessAt: string;
+  expiresAt: string;
+}
 interface AuditEvent {
   id: number;
   occurredAt: string;
@@ -25,6 +32,7 @@ interface AuditEvent {
 }
 
 const USERS = '/api/v1/users';
+const SESSIONS = `${USERS}/sessions`;
 export const CATEGORIES = [
   ['SECURITY', 'Security and sensitive actions'],
   ['CONFIG', 'Configuration and approvals'],
@@ -33,7 +41,7 @@ export const CATEGORIES = [
 ];
 
 // UI-16 (PR-F037, PR-F038): user and role administration (MANAGE_USERS) and the append-only audit log (VIEW_AUDIT).
-// Each part loads only for its permission; the server enforces both. There is no active-session endpoint to show.
+// Each part loads only for its permission; the server enforces both. Active sessions (MANAGE_USERS) can be ended.
 @Component({
   imports: [LoadState, Pager, DatePipe, ReactiveFormsModule],
   selector: 'app-admin-page',
@@ -193,6 +201,49 @@ export const CATEGORIES = [
         <app-pager [page]="p" label="Audit pages" (go)="search($event)" />
       }
     }
+    @if (manage) {
+      <h2>Active sessions</h2>
+      <p>
+        <button type="button" (click)="loadSessions()">Refresh sessions</button>
+      </p>
+      <table>
+        <caption>
+          Signed-in sessions (latest activity first)
+        </caption>
+        <thead>
+          <tr>
+            <th scope="col">User</th>
+            <th scope="col">Signed in (UTC)</th>
+            <th scope="col">Last activity (UTC)</th>
+            <th scope="col">Expires (UTC)</th>
+            <th scope="col">Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (s of sessions(); track s.id) {
+            <tr>
+              <th scope="row">{{ s.username }}</th>
+              <td>{{ s.createdAt | date: 'yyyy-MM-dd HH:mm:ss' : 'UTC' }}</td>
+              <td>{{ s.lastAccessAt | date: 'yyyy-MM-dd HH:mm:ss' : 'UTC' }}</td>
+              <td>{{ s.expiresAt | date: 'yyyy-MM-dd HH:mm:ss' : 'UTC' }}</td>
+              <td>
+                <button
+                  type="button"
+                  (click)="endSession(s)"
+                  [attr.aria-label]="'End session of ' + s.username + ' signed in ' + s.createdAt"
+                >
+                  End session
+                </button>
+              </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="5">No active sessions.</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    }
   `,
 })
 export class AdminPage {
@@ -204,6 +255,7 @@ export class AdminPage {
   protected readonly categories = CATEGORIES;
   protected readonly toggle = toggle;
   protected readonly users = signal<User[]>([]);
+  protected readonly sessions = signal<ActiveSession[]>([]);
   protected readonly roles = signal<string[]>([]);
   protected readonly newRoles = signal<string[]>([]);
   protected readonly events = signal<Page<AuditEvent> | null>(null);
@@ -220,8 +272,27 @@ export class AdminPage {
       void this.ld.run(async () => {
         this.roles.set(await this.ld.get(`${USERS}/roles`));
         this.users.set(await this.ld.get(USERS));
+        this.sessions.set(await this.ld.get(SESSIONS));
       });
     if (this.audit) void this.search(0);
+  }
+
+  protected loadSessions() {
+    return this.ld.run(async () => this.sessions.set(await this.ld.get(SESSIONS)));
+  }
+
+  // The server audits the revoke; the user can sign in again.
+  protected endSession(s: ActiveSession) {
+    this.message.set('');
+    return this.ld.run(
+      async () => {
+        await this.ld.write('DELETE', `${SESSIONS}/${s.id}`);
+        this.message.set(`Session of ${s.username} ended.`);
+        this.sessions.set(await this.ld.get(SESSIONS));
+      },
+      'The change failed. Try again.',
+      true,
+    );
   }
 
   protected search(page: number) {

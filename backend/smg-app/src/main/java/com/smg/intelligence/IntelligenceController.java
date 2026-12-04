@@ -100,6 +100,18 @@ class IntelligenceController {
 
   record Competency(long id, String code, String name) {}
 
+  /** Developer x role-target pairs by status as of today's roles: a count of pairs, not of developers. */
+  record GapCounts(int met, int gap, int unknown) {}
+
+  /** Canonical results of ACTIVE developers: scored, of which low ECI (verify, never exclude), and without a score. */
+  record Confidence(int scored, int lowEci, int unscored) {}
+
+  /** One canonical snapshot; counts are never compared across {@code methodologyId}s. */
+  record TrendPoint(long snapshotId, OffsetDateTime finalizedAt, long methodologyId, int scored, int unscored,
+      int lowEci) {}
+
+  record Insights(BigDecimal lowEciThreshold, GapCounts gaps, Confidence confidence, List<TrendPoint> trend) {}
+
   private record Person(long id, String username, String displayName, String roleCode) {}
 
   private record Target(String roleCode, long competencyId, String code, int targetLevel) {}
@@ -152,9 +164,7 @@ class IntelligenceController {
     Map<String, Object> p = params(teamId == null ? developer(developerId) : team(teamId));
     List<Person> people = people(who, p);
     Map<Long, Map<Long, Cell>> cells = cells(who, p);
-    List<Target> targets = jdbc.sql("SELECT r.role_code, r.competency_id, c.code, r.target_level FROM role_target r "
-        + "JOIN taxonomy_version v ON v.id = r.taxonomy_version_id JOIN competency c ON c.id = r.competency_id "
-        + "WHERE v.status = 'ACTIVE' ORDER BY c.code").query(Target.class).list();
+    List<Target> targets = targets();
     List<DeveloperGaps> all = people.stream().map(m -> new DeveloperGaps(m.id(), m.username(), m.displayName(),
         m.roleCode(), targets.stream().filter(t -> t.roleCode().equals(m.roleCode()))
             .map(t -> gap(t, cell(cells, m.id(), t.competencyId()))).toList())).toList();
@@ -189,6 +199,46 @@ class IntelligenceController {
         + "AND NOT EXISTS (" + SCORED + "AND s.proficiency >= :min) AND (" + SCORED.replace("SELECT 1", "SELECT COUNT(*)")
         + ") < :n").param("ids", ids).param("min", minLevel).param("n", ids.size()).query(Long.class).single();
     return new Staffing(lowEci, page(List.copyOf(candidates.values()), page, size), unknown);
+  }
+
+  /**
+   * Organisation-wide gaps, confidence and trend for the management overview (UI-02), from the same canonical results
+   * and role targets as the team views; nothing is scored or averaged here. The trend is the last ten canonical
+   * snapshots' result counts, oldest first.
+   */
+  @GetMapping("/overview/insights")
+  Insights insights() {
+    String everyone = "d.status = 'ACTIVE'";
+    Map<String, Object> p = Map.of("d", today());
+    List<Person> people = people(everyone, p);
+    Map<Long, Map<Long, Cell>> cells = cells(everyone, p);
+    List<Target> targets = targets();
+    List<Gap> gaps = people.stream().flatMap(m -> targets.stream().filter(t -> t.roleCode().equals(m.roleCode()))
+        .map(t -> gap(t, cell(cells, m.id(), t.competencyId())))).toList();
+    List<Cell> results = cells.values().stream().flatMap(c -> c.values().stream()).toList();
+    int scored = (int) results.stream().filter(c -> c.proficiency() != null).count();
+    List<TrendPoint> trend = jdbc.sql("SELECT n.id, n.finalized_at, n.methodology_version_id, "
+        + "COUNT(CASE WHEN s.proficiency IS NOT NULL THEN 1 END), COUNT(CASE WHEN s.id IS NOT NULL AND s.proficiency IS NULL THEN 1 END), "
+        + "COUNT(CASE WHEN s.proficiency IS NOT NULL AND (s.eci IS NULL OR s.eci < :low) THEN 1 END) "
+        + "FROM (SELECT id, finalized_at, methodology_version_id FROM assessment_snapshot WHERE canonical = 1 "
+        + "ORDER BY finalized_at DESC, id DESC FETCH FIRST 10 ROWS ONLY) n "
+        + "LEFT JOIN snapshot_result x ON x.snapshot_id = n.id LEFT JOIN competency_score s ON s.id = x.score_id "
+        + "GROUP BY n.id, n.finalized_at, n.methodology_version_id ORDER BY n.finalized_at, n.id")
+        .param("low", lowEci).query((rs, n) -> new TrendPoint(rs.getLong(1), rs.getObject(2, OffsetDateTime.class),
+            rs.getLong(3), rs.getInt(4), rs.getInt(5), rs.getInt(6))).list();
+    return new Insights(lowEci,
+        new GapCounts(count(gaps, "MET"), count(gaps, "GAP"), count(gaps, "UNKNOWN")),
+        new Confidence(scored, (int) results.stream().filter(Cell::lowEci).count(), results.size() - scored), trend);
+  }
+
+  private static int count(List<Gap> gaps, String status) {
+    return (int) gaps.stream().filter(g -> g.status().equals(status)).count();
+  }
+
+  private List<Target> targets() {
+    return jdbc.sql("SELECT r.role_code, r.competency_id, c.code, r.target_level FROM role_target r "
+        + "JOIN taxonomy_version v ON v.id = r.taxonomy_version_id JOIN competency c ON c.id = r.competency_id "
+        + "WHERE v.status = 'ACTIVE' ORDER BY c.code").query(Target.class).list();
   }
 
   /** The ACTIVE taxonomy's competencies (ids for the staffing query). */

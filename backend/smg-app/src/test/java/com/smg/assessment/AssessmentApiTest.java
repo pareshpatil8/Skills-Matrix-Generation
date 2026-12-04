@@ -184,6 +184,22 @@ class AssessmentApiTest {
     assertThat(audits("PAUSE", "SUCCESS", String.valueOf(run))).isOne();
   }
 
+  /** UI-09: the estimate is permissioned, validated and writes nothing. */
+  @Test
+  void theEstimateIsPermissionedValidatedAndReadOnly() throws Exception {
+    String body = "{\"selectors\":" + selectors(String.valueOf(p1)) + "}";
+    long before = jdbc.sql("SELECT COUNT(*) FROM assessment_run").query(Long.class).single();
+    post("/api/v1/assessment-runs/estimate", body, "VIEW_ASSESSMENTS").andExpect(status().isForbidden());
+    post("/api/v1/assessment-runs/estimate", body, "RUN_ASSESSMENT").andExpect(status().isOk())
+        .andExpect(jsonPath("$.projects").value(1)).andExpect(jsonPath("$.developers").value(1))
+        .andExpect(jsonPath("$.sourceVersions").value(0)).andExpect(jsonPath("$.aiParts").value(0))
+        .andExpect(jsonPath("$.reused").value(0)).andExpect(jsonPath("$.toAnalyse").value(0));
+    post("/api/v1/assessment-runs/estimate", "{\"profileId\":0}", "RUN_ASSESSMENT")
+        .andExpect(status().isBadRequest());
+    post("/api/v1/assessment-runs/estimate", "{}", "RUN_ASSESSMENT").andExpect(status().isBadRequest());
+    assertThat(jdbc.sql("SELECT COUNT(*) FROM assessment_run").query(Long.class).single()).isEqualTo(before);
+  }
+
   /** Run list: newest first, paginated, permissioned. */
   @Test
   void listsRunsNewestFirst() throws Exception {

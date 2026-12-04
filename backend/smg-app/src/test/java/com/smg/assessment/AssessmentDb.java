@@ -88,12 +88,12 @@ final class AssessmentDb implements AutoCloseable {
   }
 
   long count(String sql, Object... params) {
-    return jdbc.sql(sql).params(List.of(params)).query(Long.class).single();
+    return jdbc.sql(sql).params(java.util.Arrays.asList(params)).query(Long.class).single();
   }
 
   long insert(String sql, Object... params) {
     KeyHolder key = new GeneratedKeyHolder();
-    jdbc.sql(sql).params(List.of(params)).update(key, "id");
+    jdbc.sql(sql).params(java.util.Arrays.asList(params)).update(key, "id");
     return key.getKey().longValue();
   }
 

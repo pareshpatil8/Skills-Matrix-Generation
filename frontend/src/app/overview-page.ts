@@ -21,7 +21,21 @@ interface Status {
   paused: boolean;
   tasks: Record<string, number>;
 }
+interface Insights {
+  lowEciThreshold: number;
+  gaps: { met: number; gap: number; unknown: number };
+  confidence: { scored: number; lowEci: number; unscored: number };
+  trend: {
+    snapshotId: number;
+    finalizedAt: string;
+    methodologyId: number;
+    scored: number;
+    unscored: number;
+    lowEci: number;
+  }[];
+}
 interface Overview {
+  insights: Insights;
   developers: number;
   teams: number;
   unattributable: number;
@@ -48,6 +62,54 @@ interface Overview {
         <dt>Identity aliases awaiting verification</dt>
         <dd>{{ d.unverified }}</dd>
       </dl>
+      <h2>Gaps and confidence</h2>
+      <ul>
+        <li>
+          Role targets met: {{ d.insights.gaps.met }}; below target: {{ d.insights.gaps.gap }}; no
+          evidence yet: {{ d.insights.gaps.unknown }} (developer and target pairs)
+        </li>
+        <li>
+          Results with a score: {{ d.insights.confidence.scored }}, of which low ECI (below
+          {{ d.insights.lowEciThreshold }}): {{ d.insights.confidence.lowEci }}; without a score:
+          {{ d.insights.confidence.unscored }}
+        </li>
+      </ul>
+      <p>
+        A missing score is incomplete evidence, not low proficiency. Low ECI means verify before
+        high-impact assignment.
+      </p>
+      <table>
+        <caption>
+          Trend: latest canonical snapshots, oldest first (counts are not compared across
+          methodologies)
+        </caption>
+        <thead>
+          <tr>
+            <th scope="col">Snapshot</th>
+            <th scope="col">Finalized (UTC)</th>
+            <th scope="col">Methodology</th>
+            <th scope="col">Scored</th>
+            <th scope="col">Low ECI</th>
+            <th scope="col">Without a score</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (n of d.insights.trend; track n.snapshotId) {
+            <tr>
+              <th scope="row">#{{ n.snapshotId }}</th>
+              <td>{{ n.finalizedAt | date: 'yyyy-MM-dd HH:mm' : 'UTC' }}</td>
+              <td>#{{ n.methodologyId }}</td>
+              <td>{{ n.scored }}</td>
+              <td>{{ n.lowEci }}</td>
+              <td>{{ n.unscored }}</td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="6">No canonical snapshots yet.</td>
+            </tr>
+          }
+        </tbody>
+      </table>
       <h2>Latest run</h2>
       @if (d.latest; as l) {
         @let r = l[0];
@@ -114,17 +176,19 @@ export class OverviewPage {
 
   constructor() {
     void this.ld.run(async () => {
-      const [devs, teams, cov, runs] = await Promise.all([
+      const [devs, teams, cov, runs, insights] = await Promise.all([
         this.ld.get<unknown[]>('/api/v1/identity/developers'),
         this.ld.get<unknown[]>('/api/v1/teams'),
         this.ld.get<{ unattributableContributions: number; unverifiedAliases: number }>(
           '/api/v1/identity/coverage',
         ),
         this.ld.get<Page<Run>>('/api/v1/assessment-runs', { size: 1 }),
+        this.ld.get<Insights>('/api/v1/overview/insights'),
       ]);
       const latest = runs.items[0];
       // The detail read re-derives the execution state; the list holds the last derived one.
       this.data.set({
+        insights,
         developers: devs.length,
         teams: teams.length,
         unattributable: cov.unattributableContributions,

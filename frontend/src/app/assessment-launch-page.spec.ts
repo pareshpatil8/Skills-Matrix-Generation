@@ -74,7 +74,9 @@ it('starts with the default summary, no messages and no run', async () => {
     false,
     false,
     false,
+    false,
   ]);
+  expect(t.el.textContent).not.toContain('Expected work');
 });
 
 it('summarizes the selectors as they are typed', async () => {
@@ -339,14 +341,83 @@ it('keeps the idempotency key across a failed launch and takes a new one after a
 it('disables the actions while a request is running', async () => {
   const t = await setup();
   await t.click('Launch run');
-  expect([...t.el.querySelectorAll('button')].map((b) => b.disabled)).toEqual([true, true, true]);
+  expect([...t.el.querySelectorAll('button')].map((b) => b.disabled)).toEqual([
+    true,
+    true,
+    true,
+    true,
+  ]);
   expect(t.q('[role=status]').textContent).toBe('Loading…');
   await t.reply('POST', '/api/v1/assessment-runs', null, 500);
   expect([...t.el.querySelectorAll('button')].map((b) => b.disabled)).toEqual([
     false,
     false,
     false,
+    false,
   ]);
+});
+
+const EST = {
+  projects: 3,
+  developers: null,
+  sourceVersions: 40,
+  aiParts: 12,
+  reused: 5,
+  toAnalyse: 7,
+};
+const lines = (t: T) =>
+  [...t.el.querySelectorAll('h2')[4].nextElementSibling!.querySelectorAll('li')].map((l) =>
+    l.textContent!.replace(/\s+/g, ' ').trim(),
+  );
+
+it('estimates the expected work of the scope before launch and drops it when the scope changes', async () => {
+  const t = await setup();
+  t.set('al-projects', '2');
+  await t.click('Estimate work');
+  const body = await t.reply('POST', '/api/v1/assessment-runs/estimate', EST);
+  expect(body).toEqual({
+    selectors: {
+      groups: [],
+      projects: [2],
+      developers: [],
+      excludeProjects: [],
+      excludeDevelopers: [],
+      scheduled: false,
+    },
+  });
+  expect(t.el.querySelectorAll('h2')[4].textContent).toBe('Expected work');
+  expect(lines(t)).toEqual([
+    'Projects in scope: 3',
+    'Developers: every contributor in scope (fixed after attribution)',
+    'Source versions already collected in the window: 40',
+    'Parts for AI analysis: 12; covered by earlier analysis: 5; still to analyse: 7',
+  ]);
+  expect(t.el.textContent).toContain('so the work can be larger');
+  expect(t.alert()).toBeNull();
+  expect(t.el.querySelector('[role=status]')).toBeNull();
+  t.set('al-projects', '3');
+  await t.settle();
+  expect(t.el.textContent).not.toContain('Expected work');
+});
+
+it('estimates a saved profile with its named developers, and reports a refusal', async () => {
+  const t = await setup();
+  t.set('al-profileId', '57');
+  await t.click('Estimate work');
+  expect(
+    await t.reply('POST', '/api/v1/assessment-runs/estimate', { ...EST, developers: 4 }),
+  ).toEqual({
+    profileId: 57,
+  });
+  expect(lines(t)[1]).toBe('Developers: 4');
+  await t.click('Estimate work');
+  await t.reply(
+    'POST',
+    '/api/v1/assessment-runs/estimate',
+    { detail: 'The scope has no ACTIVE project' },
+    400,
+  );
+  expect(t.alert()!.textContent).toBe('The scope has no ACTIVE project');
 });
 
 it('is routed at UI-09 for RUN_ASSESSMENT only', async () => {

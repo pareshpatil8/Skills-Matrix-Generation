@@ -8,6 +8,7 @@ import com.smg.audit.AuditService;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -34,6 +35,10 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 class UserService implements UserDetailsService {
   record UserView(long id, String username, String displayName, String status, List<String> roles) {}
+
+  /** {@code id} is the table's internal key, never the session id that the cookie carries. */
+  record SessionView(String id, String username, OffsetDateTime createdAt, OffsetDateTime lastAccessAt,
+      OffsetDateTime expiresAt) {}
 
   private record Account(long id, String username, String displayName, String status) {}
 
@@ -144,6 +149,30 @@ class UserService implements UserDetailsService {
         .list().stream()
         .map(a -> new UserView(a.id(), a.username(), a.displayName(), a.status(), roles.getOrDefault(a.id(), List.of())))
         .toList();
+  }
+
+  /** Live sessions of signed-in users, latest first. shortcut: capped at 500 rows, no paging; add it beyond that. */
+  List<SessionView> activeSessions() {
+    return jdbc.sql("SELECT PRIMARY_ID, PRINCIPAL_NAME, CREATION_TIME, LAST_ACCESS_TIME, EXPIRY_TIME FROM SPRING_SESSION "
+            + "WHERE EXPIRY_TIME > ? AND PRINCIPAL_NAME IS NOT NULL ORDER BY LAST_ACCESS_TIME DESC, PRIMARY_ID "
+            + "FETCH FIRST 500 ROWS ONLY").param(clock.millis())
+        .query((rs, n) -> new SessionView(rs.getString(1), rs.getString(2), millis(rs.getLong(3)),
+            millis(rs.getLong(4)), millis(rs.getLong(5)))).list();
+  }
+
+  private static OffsetDateTime millis(long epochMillis) {
+    return OffsetDateTime.ofInstant(Instant.ofEpochMilli(epochMillis), ZoneOffset.UTC);
+  }
+
+  /** Ends one session (by {@link SessionView#id}); the user can sign in again. Audited. */
+  @Transactional
+  void revokeSession(String id, String actor) {
+    record Row(String sessionId, String username) {}
+    Row row = jdbc.sql("SELECT SESSION_ID, PRINCIPAL_NAME AS username FROM SPRING_SESSION WHERE PRIMARY_ID = ? "
+            + "AND PRINCIPAL_NAME IS NOT NULL").param(id).query(Row.class).optional()
+        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown session"));
+    sessions.deleteById(row.sessionId());
+    audit.record(SECURITY, "SESSION_REVOKED", SUCCESS, actor, "USER", row.username(), "session ended by an administrator");
   }
 
   /** Role codes a user can be granted. */

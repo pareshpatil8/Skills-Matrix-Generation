@@ -32,9 +32,22 @@ const EVENT = (o = {}) => ({
   reason: 'current profile',
   ...o,
 });
+const SESSIONS = `${USERS}/sessions`;
+const SESSION = (o = {}) => ({
+  id: 'p-1',
+  username: 'ann',
+  createdAt: '2026-06-01T09:00:00Z',
+  lastAccessAt: '2026-06-01T10:30:15Z',
+  expiresAt: '2026-06-01T10:45:15Z',
+  ...o,
+});
 const AUDIT = (q = '') => `/api/v1/audit?${q}page=0&size=50`;
 
-async function open(permissions: string[], users: object[] = [USER()]) {
+async function open(
+  permissions: string[],
+  users: object[] = [USER()],
+  sessions: object[] = [SESSION()],
+) {
   TestBed.configureTestingModule({
     providers: [provideRouter(routes), provideHttpClient(), provideHttpClientTesting()],
   });
@@ -48,6 +61,7 @@ async function open(permissions: string[], users: object[] = [USER()]) {
   const before = {
     rows: el().querySelectorAll('tbody tr').length,
     checkboxes: el().querySelectorAll('fieldset input').length,
+    last: [...el().querySelectorAll('tbody')].at(-1)?.textContent?.trim(),
   };
   const settle = async () => {
     await new Promise((r) => setTimeout(r));
@@ -83,6 +97,7 @@ async function open(permissions: string[], users: object[] = [USER()]) {
   if (permissions.includes('MANAGE_USERS')) {
     (await req(`${USERS}/roles`)).flush(ROLES);
     (await req(USERS)).flush(users);
+    (await req(SESSIONS)).flush(sessions);
   }
   if (permissions.includes('VIEW_AUDIT'))
     (await req(AUDIT())).flush({ items: [EVENT()], total: 1, page: 0, size: 50 });
@@ -153,7 +168,7 @@ it('shows only user administration with MANAGE_USERS', async () => {
     ['MANAGE_USERS'],
     [USER(), USER({ id: 3, username: 'bob', displayName: 'Bob', status: 'LOCKED', roles: [] })],
   );
-  expect(t.texts('h2')).toEqual(['New user']);
+  expect(t.texts('h2')).toEqual(['New user', 'Active sessions']);
   expect(t.rows()).toEqual([
     [
       'ann',
@@ -171,7 +186,7 @@ it('shows only user administration with MANAGE_USERS', async () => {
     ],
   ]);
   expect(t.button('Revoke REPORT_EXPORTER from ann')).toBeDefined();
-  expect(t.before).toEqual({ rows: 0, checkboxes: 0 });
+  expect(t.before).toEqual({ rows: 1, checkboxes: 0, last: 'No active sessions.' });
   expect(t.el().querySelector('[role=status]')).toBeNull();
 });
 
@@ -299,5 +314,58 @@ it('creates a user with roles, then clears the form; a refusal keeps it', async 
 
 it('shows both parts with both permissions', async () => {
   const t = await open(['MANAGE_USERS', 'VIEW_AUDIT']);
-  expect(t.texts('h2')).toEqual(['New user', 'Audit log']);
+  expect(t.texts('h2')).toEqual(['New user', 'Audit log', 'Active sessions']);
+});
+
+it('lists active sessions for MANAGE_USERS and refreshes them', async () => {
+  const t = await open(['MANAGE_USERS']);
+  expect(t.texts('h2')).toContain('Active sessions');
+  expect(t.rows(1)).toEqual([
+    ['ann', '2026-06-01 09:00:00', '2026-06-01 10:30:15', '2026-06-01 10:45:15', 'End session'],
+  ]);
+  await t.press('Refresh sessions');
+  (await t.req(SESSIONS)).flush([]);
+  await t.settle();
+  expect(t.rows(1)).toEqual([['No active sessions.']]);
+});
+
+it('ends a session, shows it ended and reloads the list; a refusal is shown inline', async () => {
+  const t = await open(['MANAGE_USERS']);
+  await t.press('End session of ann signed in 2026-06-01T09:00:00Z');
+  const r = await t.req(`${SESSIONS}/p-1`);
+  expect(r.request.method).toBe('DELETE');
+  r.flush(null, { status: 204, statusText: 'No Content' });
+  (await t.req(SESSIONS)).flush([]);
+  await t.settle();
+  expect(t.q('[role=status]').textContent).toBe('Session of ann ended.');
+  expect(t.rows(1)).toEqual([['No active sessions.']]);
+});
+
+it('shows the server reason when ending a session fails', async () => {
+  const t = await open(['MANAGE_USERS']);
+  await t.press('End session of ann signed in 2026-06-01T09:00:00Z');
+  (await t.req(`${SESSIONS}/p-1`)).flush(
+    { detail: 'Unknown session' },
+    { status: 404, statusText: 'x' },
+  );
+  await t.settle();
+  expect(t.q('[role=alert]').textContent).toBe('The change failed. Try again.');
+  expect(t.el().querySelector('[role=status]')).toBeNull();
+});
+
+it('does not list sessions with VIEW_AUDIT alone', async () => {
+  const t = await open(['VIEW_AUDIT']);
+  expect(t.texts('h2')).not.toContain('Active sessions');
+});
+
+it('shows the reason of a refused session end inline, including a 403', async () => {
+  const t = await open(['MANAGE_USERS']);
+  await t.press('End session of ann signed in 2026-06-01T09:00:00Z');
+  (await t.req(`${SESSIONS}/p-1`)).flush(
+    { detail: 'Not allowed' },
+    { status: 403, statusText: 'x' },
+  );
+  await t.settle();
+  expect(t.texts('[role=alert]')).toEqual(['Not allowed']);
+  expect(TestBed.inject(Router).url).toBe('/ui-16');
 });
