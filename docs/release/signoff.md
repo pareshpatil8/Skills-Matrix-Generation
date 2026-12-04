@@ -10,7 +10,7 @@ Binding criteria: `docs/execution/AGENT_LEAD_EXECUTION_PLAN.md` §9, PRD §13. S
 | 2 | Functional acceptance of core capabilities (automated) | Open | 45/50 PR-F and 19/22 AT fully covered and green in R2 gate d3ef095; PR-F050 filters and UI-02/09/16 partials need NTR-2, 7–9 |
 | 3 | Quality gate 100% (JaCoCo, PIT, Vitest, Stryker) | Met | `evidence.md` §2, `reports/R2-gate.txt` GATE PASS d3ef095 |
 | 4 | No open Sev-1/2 defect | Met | `evidence.md` §6: every Sev-1/2 from R0–R7 and the R2 re-review closed by a gated fix |
-| 5 | No unresolved critical/high security finding | Open | Static reviews closed (`evidence.md` §6); no ZAP, SBOM/CVE or secret scan run yet |
+| 5 | No unresolved critical/high security finding | Met (limited scope) | `security.md` (T57): gitleaks full history 0 real, Maven 0 CVE, npm 0 High/Critical (5 Moderate dev-only, justified), ZAP baseline 0 High; Medium CSP gap tracked as NTR-T57-1. Authenticated/active ZAP and a 19c/TLS-terminator run remain post-install. Limits: CVE data from the Trivy DB only (NVD/OSV/OSS Index blocked here); ZAP passive, unauthenticated, dev profile; TLS/HSTS not reviewed. Re-run `scripts/security/*.sh` on the target host to widen |
 | 6 | Representative pilot on 2–3 technologies (D-03: Java/Spring Boot, Angular, Oracle SQL) | Open-user | Pilot workspace UI-17 tested (`scoring/PilotControllerTest`, `pilot-page.spec.ts`); pilot not run |
 | 7 | Sampled review of scores, explanations, attribution (AT-20, PR-F040, PR-F058) | Open-user | Tooling as row 6; calibration report missing (NTR-5) |
 | 8 | Deployment smoke on each target (PR-F045) | Open-user | `scripts/smoke/smoke.sh`, `smoke.ps1`; runbooks `docs/runbooks/windows.md`, `openshift.md` |

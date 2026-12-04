@@ -1,0 +1,11 @@
+# Extends the default ruleset. Only synthetic material is allowlisted (see docs/release/security.md section 2).
+[extend]
+useDefault = true
+
+[allowlist]
+description = "doc-example contract fixtures, test constants, and patches of those"
+paths = [
+  '''^contracts/''',
+  '''^backend/[^/]+/src/test/''',
+  '''^docs/execution/wip/''',
+]
