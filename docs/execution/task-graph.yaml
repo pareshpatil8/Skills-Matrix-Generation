@@ -916,7 +916,7 @@ tasks:
     branch: null
     base_commit: 210e0a7d5f9edcc6a3c4c383c7d30f20416bf684
     head_commit: null
-    lease_expires_at: '2026-12-04T16:57:47Z'
+    lease_expires_at: '2026-12-04T18:57:38Z'
     retry_count: 0
   - id: T59
     parent: P8
@@ -981,5 +981,5 @@ tasks:
     branch: null
     base_commit: e78d0d22928d560c456a7b34307946c4cc5beac3
     head_commit: null
-    lease_expires_at: '2026-12-04T17:52:03Z'
+    lease_expires_at: '2026-12-04T18:57:38Z'
     retry_count: 0
