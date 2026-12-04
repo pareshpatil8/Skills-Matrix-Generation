@@ -58,7 +58,7 @@ Pri: PRD priority (M mandatory, G = PRD "G" class, not gap). Cov: **F** full · 
 | PR-F047 | G | F | publication/PublicationTest::aNarrowerScopeNeverTouchesTheCanonicalProfile; scoring/ScoringTaskTest::differentScopesGiveSeparateScores | Scoped ≠ org-wide |
 | PR-F048 | G | F | taxonomy/TaxonomyApiTest::permissionsSeparateReadingEditingAndApproving; taxonomy/TaxonomyApiTest::theCreatorCannotActivateTheirOwnDraft; intelligence/IntelligenceApiTest::readsNeedViewAssessmentsAndRoleChangesNeedManageSources; ai/AiAdminApiTest::onlyAiAdminsReadAndWrite | Changes restricted by role, audited |
 | PR-F049 | M | F | publication/PublicationControllerTest::currentProfileShowsLabelsWatermarksAndNoNumberForInsufficient; publication/RatingControllerTest::aRejectionIsRecordedAndOnlyPendingOfficialRatingsCanBeDecided; evidence-page.spec.ts::"shows the explanation, observations with provenance and the human ratings" | Validity, publication, official states separate |
-| PR-F050 | M | P | publication/PublicationControllerTest::currentProfileFiltersAndPages; directory-page.spec.ts::"filters by team members and back to all teams"; report/ExportApiTest::currentProfileByTeamMaskedAsPdf | Developer, competency, team filters only; technology/project/period/ECI filters missing (NTR-2) |
+| PR-F050 | M | F | publication/PublicationControllerTest::currentProfileFiltersAndPages; publication/PublicationControllerTest::currentProfileFiltersByTechnologyProjectTeamPeriodAndEci; publication/PublicationControllerTest::reversedRangesAreRefused; publication/PublicationApiTest::invalidParametersAndUnknownIdsAreRefused; profile-page.spec.ts::"filters by the management filters, keeps them in the URL and shows a refusal inline"; directory-page.spec.ts::"filters by team members and back to all teams"; report/ExportApiTest::currentProfileByTeamMaskedAsPdf | Developer, competency, technology, project (GitLab contributions), team (current members), as-of period and ECI band filters (T55); project filter does not yet cover Sonar-only evidence |
 
 ## UI screens UI-01–17 (PRD §6, mandatory actions)
 
@@ -130,8 +130,8 @@ Pri: PRD priority (M mandatory, G = PRD "G" class, not gap). Cov: **F** full · 
 
 | Set | Rows | F | P | G |
 |---|---|---|---|---|
-| PR-F001–050 | 50 | 46 | 4 | 0 |
+| PR-F001–050 | 50 | 47 | 3 | 0 |
 | UI-01–17 | 17 | 14 | 3 | 0 |
 | AT-01–22 | 22 | 20 | 2 | 0 |
 | PR-F051–062 | 12 | 8 | 2 | 2 |
-| **All** | **101** | **88** | **11** | **2** |
+| **All** | **101** | **89** | **10** | **2** |

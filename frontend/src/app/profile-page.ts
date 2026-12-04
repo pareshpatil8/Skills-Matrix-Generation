@@ -1,6 +1,6 @@
 import { DatePipe } from '@angular/common';
 import { Component, inject, signal } from '@angular/core';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Advisory, coverage, Loader, LoadState, Page, Pager, proficiency, RunCoverage } from './api';
 
 interface Current {
@@ -33,6 +33,18 @@ interface Target {
   targetLevel: number;
 }
 
+// PR-F050: management filters, kept in the URL so a filtered view can be shared and reloaded.
+const FILTERS = [
+  { key: 'technologyId', label: 'Technology ID', type: 'number' },
+  { key: 'competencyId', label: 'Competency ID', type: 'number' },
+  { key: 'projectId', label: 'Project ID', type: 'number' },
+  { key: 'teamId', label: 'Team ID', type: 'number' },
+  { key: 'asOfFrom', label: 'Assessed from', type: 'date' },
+  { key: 'asOfTo', label: 'Assessed to', type: 'date' },
+  { key: 'eciMin', label: 'ECI at least', type: 'number' },
+  { key: 'eciMax', label: 'ECI at most', type: 'number' },
+];
+
 // UI-04 (AT-09, AT-11, DRD 491): proficiency and ECI/recency are separate columns; no score is never 0/10.
 @Component({
   imports: [Advisory, LoadState, Pager, RouterLink, DatePipe],
@@ -64,6 +76,19 @@ interface Target {
           </dd>
         </dl>
       }
+      <form (submit)="apply($event)" aria-label="Profile filters">
+        @for (f of filters; track f.key) {
+          <label [for]="'pf-' + f.key">{{ f.label }}</label>
+          <input
+            [id]="'pf-' + f.key"
+            [name]="f.key"
+            [type]="f.type"
+            min="0"
+            [value]="params[f.key] ?? ''"
+          />
+        }
+        <button type="submit">Apply filters</button>
+      </form>
       @if (page(); as p) {
         <table>
           <caption>
@@ -124,7 +149,16 @@ interface Target {
 })
 export class ProfilePage {
   protected readonly ld = new Loader();
-  protected readonly developerId = inject(ActivatedRoute).snapshot.queryParamMap.get('developerId');
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  protected readonly developerId = this.route.snapshot.queryParamMap.get('developerId');
+  protected readonly filters = FILTERS;
+  protected params: Record<string, string> = Object.fromEntries(
+    FILTERS.flatMap((f) => {
+      const v = this.route.snapshot.queryParamMap.get(f.key);
+      return v ? [[f.key, v]] : [];
+    }),
+  );
   protected readonly score = proficiency;
   protected readonly covText = coverage;
   protected readonly page = signal<Page<Current> | null>(null);
@@ -161,6 +195,21 @@ export class ProfilePage {
     return t ? `${t.targetLevel}/10 (${t.roleCode})` : `none for ${this.role}`;
   }
 
+  protected apply(e: Event) {
+    e.preventDefault();
+    const data = new FormData(e.target as HTMLFormElement);
+    this.params = Object.fromEntries(
+      FILTERS.flatMap((f) => {
+        const v = data.get(f.key) as string;
+        return v ? [[f.key, v]] : [];
+      }),
+    );
+    void this.router.navigate([], {
+      queryParams: { developerId: this.developerId, ...this.params },
+    });
+    this.load(0);
+  }
+
   protected load(page: number) {
     void this.ld.run(() => this.fetch(page));
   }
@@ -169,6 +218,7 @@ export class ProfilePage {
     this.page.set(
       await this.ld.get<Page<Current>>('/api/v1/profiles/current', {
         developerId: this.developerId!,
+        ...this.params,
         page,
         size: 50,
       }),

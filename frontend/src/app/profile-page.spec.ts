@@ -1,7 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { routes } from './app.routes';
 import { SessionService } from './session';
@@ -190,4 +190,50 @@ it('shows no role and no target when the developer has no current role', async (
   await t.flush('/api/v1/profiles/current?developerId=7&page=0&size=50', PAGE([ROW()]));
   expect(t.el().querySelector('dd')!.textContent).toBe('No role assigned');
   expect(t.cells(0)[4]).toBe('No role assigned');
+});
+
+it('filters by the management filters, keeps them in the URL and shows a refusal inline', async () => {
+  const t = await open('/ui-04?developerId=7&technologyId=3&eciMin=10');
+  await t.flush('/api/v1/identity/developers/7/coverage', COV);
+  await t.flush('/api/v1/taxonomy/active', TAX);
+  await t.flush('/api/v1/developer-roles?developerId=7', []);
+  await t.flush(
+    '/api/v1/profiles/current?developerId=7&technologyId=3&eciMin=10&page=0&size=50',
+    PAGE([ROW()]),
+  );
+  const input = (k: string) => t.el().querySelector<HTMLInputElement>(`#pf-${k}`)!;
+  expect(input('technologyId').value).toBe('3');
+  expect(input('eciMin').value).toBe('10');
+  expect(input('teamId').value).toBe('');
+  expect([...t.el().querySelectorAll('form label')].map((l) => l.textContent)).toEqual([
+    'Technology ID',
+    'Competency ID',
+    'Project ID',
+    'Team ID',
+    'Assessed from',
+    'Assessed to',
+    'ECI at least',
+    'ECI at most',
+  ]);
+  expect(
+    [...t.el().querySelectorAll('form input')].map((i) => (i as HTMLInputElement).type),
+  ).toEqual(['number', 'number', 'number', 'number', 'date', 'date', 'number', 'number']);
+  input('technologyId').value = '';
+  input('competencyId').value = '4';
+  input('projectId').value = '5';
+  input('asOfFrom').value = '2026-03-01';
+  input('asOfTo').value = '2026-04-01';
+  input('eciMax').value = '90';
+  const submit = new Event('submit', { bubbles: true, cancelable: true });
+  t.el().querySelector('form')!.dispatchEvent(submit);
+  expect(submit.defaultPrevented).toBe(true);
+  await t.flush(
+    '/api/v1/profiles/current?developerId=7&competencyId=4&projectId=5&asOfFrom=2026-03-01&asOfTo=2026-04-01&eciMin=10&eciMax=90&page=0&size=50',
+    { type: 'x', detail: 'Range start is after its end' },
+    { status: 400, statusText: 'Bad Request' },
+  );
+  expect(TestBed.inject(Router).url).toBe(
+    '/ui-04?developerId=7&competencyId=4&projectId=5&asOfFrom=2026-03-01&asOfTo=2026-04-01&eciMin=10&eciMax=90',
+  );
+  expect(t.el().querySelector('[role=alert]')!.textContent).toContain('Range start is after');
 });

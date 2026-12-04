@@ -3023,6 +3023,67 @@
             "exclusiveMinimum" : 0
           }
         }, {
+          "name" : "technologyId",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64",
+            "exclusiveMinimum" : 0
+          }
+        }, {
+          "name" : "projectId",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64",
+            "exclusiveMinimum" : 0
+          }
+        }, {
+          "name" : "teamId",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64",
+            "exclusiveMinimum" : 0
+          }
+        }, {
+          "name" : "asOfFrom",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "date"
+          }
+        }, {
+          "name" : "asOfTo",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "date"
+          }
+        }, {
+          "name" : "eciMin",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "number",
+            "maximum" : 100.0,
+            "minimum" : 0.0
+          }
+        }, {
+          "name" : "eciMax",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "number",
+            "maximum" : 100.0,
+            "minimum" : 0.0
+          }
+        }, {
           "name" : "page",
           "in" : "query",
           "required" : false,

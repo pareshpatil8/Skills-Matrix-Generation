@@ -45,6 +45,12 @@ class PublicationApiTest {
     mvc.perform(as(get("/api/v1/profiles/current?page=-1"), "VIEW_ASSESSMENTS")).andExpect(status().isBadRequest());
     mvc.perform(as(get("/api/v1/profiles/current?developerId=0"), "VIEW_ASSESSMENTS"))
         .andExpect(status().isBadRequest());
+    for (String bad : new String[] {"technologyId=0", "projectId=-1", "teamId=0", "eciMin=-1", "eciMax=101",
+        "eciMin=x", "asOfFrom=2026-13-01", "asOfFrom=2026-06-02&asOfTo=2026-06-01", "eciMin=50&eciMax=10"}) {
+      mvc.perform(as(get("/api/v1/profiles/current?" + bad), "VIEW_ASSESSMENTS")).andExpect(status().isBadRequest());
+    }
+    mvc.perform(as(get("/api/v1/profiles/current?technologyId=1&projectId=1&teamId=1&asOfFrom=2026-06-01"
+        + "&asOfTo=2026-06-02&eciMin=0&eciMax=100"), "VIEW_ASSESSMENTS")).andExpect(status().isOk());
     mvc.perform(as(get("/api/v1/runs/999999999/results"), "VIEW_ASSESSMENTS")).andExpect(status().isNotFound());
     mvc.perform(as(get("/api/v1/snapshots/999999999/results"), "VIEW_ASSESSMENTS")).andExpect(status().isNotFound());
   }

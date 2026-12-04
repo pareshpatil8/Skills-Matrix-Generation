@@ -11,6 +11,7 @@ import com.smg.publication.PublicationController.Result;
 import com.smg.publication.PublicationController.RunResults;
 import com.smg.publication.PublicationController.Snapshot;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import org.junit.jupiter.api.AfterEach;
@@ -47,7 +48,7 @@ class PublicationControllerTest {
   @Test
   void currentProfileShowsLabelsWatermarksAndNoNumberForInsufficient() {
     publishOrgWide();
-    Page<Current> all = api.current(null, null, 0, 50);
+    Page<Current> all = cur(null, null, 0, 50);
     assertThat(all.total()).isEqualTo(3);
     assertThat(all.items()).extracting(c -> c.result().scoreId()).containsExactly(annA, annB, bobA);
     Current a = all.items().get(0);
@@ -71,20 +72,90 @@ class PublicationControllerTest {
   @Test
   void currentProfileFiltersAndPages() {
     publishOrgWide();
-    assertThat(api.current(db.ann, null, 0, 50).items()).extracting(c -> c.result().scoreId())
+    assertThat(cur(db.ann, null, 0, 50).items()).extracting(c -> c.result().scoreId())
         .containsExactly(annA, annB);
-    assertThat(api.current(null, db.competencyA, 0, 50).items()).extracting(c -> c.result().scoreId())
+    assertThat(cur(null, db.competencyA, 0, 50).items()).extracting(c -> c.result().scoreId())
         .containsExactly(annA, bobA);
-    Page<Current> both = api.current(db.ann, db.competencyB, 0, 50);
+    Page<Current> both = cur(db.ann, db.competencyB, 0, 50);
     assertThat(both.items()).extracting(c -> c.result().scoreId()).containsExactly(annB);
     assertThat(both.total()).isOne();
-    Page<Current> second = api.current(null, null, 1, 2);
+    Page<Current> second = cur(null, null, 1, 2);
     assertThat(second.items()).extracting(c -> c.result().scoreId()).containsExactly(bobA);
     assertThat(second.total()).isEqualTo(3);
     assertThat(second.page()).isOne();
     assertThat(second.size()).isEqualTo(2);
     db.jdbc.sql("UPDATE canonical_profile_config SET status = 'RETIRED', active_slot = NULL").update();
-    assertThat(api.current(null, null, 0, 50).items()).isEmpty();
+    assertThat(cur(null, null, 0, 50).items()).isEmpty();
+  }
+
+  Page<Current> cur(Long developer, Long competency, int page, int size) {
+    return api.current(developer, competency, null, null, null, null, null, null, null, page, size);
+  }
+
+  Page<Current> filtered(Long technology, Long project, Long team, LocalDate from, LocalDate to, BigDecimal eciMin,
+      BigDecimal eciMax) {
+    return api.current(null, null, technology, project, team, from, to, eciMin, eciMax, 0, 50);
+  }
+
+  @Test
+  void currentProfileFiltersByTechnologyProjectTeamPeriodAndEci() {
+    publishOrgWide();
+    long tech = db.count("SELECT technology_id FROM competency WHERE id = ?", db.competencyA);
+    long other = db.jdbc.sql("SELECT MAX(id) FROM technology").query(Long.class).single() + 1;
+    db.jdbc.sql("UPDATE competency SET technology_id = ? WHERE id = ?").params(tech, db.competencyB).update();
+    assertThat(filtered(tech, null, null, null, null, null, null).total()).isEqualTo(3);
+    assertThat(filtered(other, null, null, null, null, null, null).items()).isEmpty();
+    long otherTech = db.jdbc.sql("SELECT MIN(id) FROM technology WHERE id <> ?").param(tech).query(Long.class).single();
+    db.jdbc.sql("UPDATE competency SET technology_id = ? WHERE id = ?").params(otherTech, db.competencyB).update();
+    assertThat(filtered(tech, null, null, null, null, null, null).items()).extracting(c -> c.result().scoreId())
+        .containsExactly(annA, bobA);
+
+    // Project: only developers with a contribution on it (ann)
+    long other2 = db.insert("INSERT INTO gitlab_project (endpoint_id, gitlab_project_id, path_with_namespace, status) "
+        + "SELECT endpoint_id, 2, 'g/b', 'ACTIVE' FROM gitlab_project WHERE id = ?", db.project);
+    db.observation(T1, null);
+    long version = db.count("SELECT MAX(id) FROM source_object_version");
+    db.jdbc.sql("INSERT INTO contribution_link (object_version_id, developer_id, actor_key, role, provenance, "
+        + "confidence) VALUES (?, ?, ?, 'AUTHOR', 'GITLAB_USER', 1)").params(version, db.ann, "DEV:" + db.ann)
+        .update();
+    assertThat(filtered(null, db.project, null, null, null, null, null).items())
+        .extracting(c -> c.result().scoreId()).containsExactly(annA, annB);
+    assertThat(filtered(null, other2, null, null, null, null, null).items()).isEmpty();
+
+    // Team: current members only (bob's membership ended)
+    long team = db.insert("INSERT INTO team (name) VALUES ('Core')");
+    db.jdbc.sql("INSERT INTO team_member (team_id, developer_id, valid_from, valid_to) VALUES (?, ?, DATE '2020-01-01', "
+        + "NULL)").params(team, db.ann).update();
+    db.jdbc.sql("INSERT INTO team_member (team_id, developer_id, valid_from, valid_to) VALUES (?, ?, DATE '2020-01-01', "
+        + "DATE '2021-01-01')").params(team, db.bob).update();
+    assertThat(filtered(null, null, team, null, null, null, null).items()).extracting(c -> c.result().developerId())
+        .containsOnly(db.ann);
+
+    // Period: as-of dates are inclusive on both ends (scores are at 2026-06-01 10:00)
+    LocalDate day = LocalDate.of(2026, 6, 1);
+    assertThat(filtered(null, null, null, day, day, null, null).total()).isEqualTo(3);
+    assertThat(filtered(null, null, null, day.plusDays(1), null, null, null).items()).isEmpty();
+    assertThat(filtered(null, null, null, null, day.minusDays(1), null, null).items()).isEmpty();
+
+    // ECI band: inclusive; a result without ECI never matches a band
+    db.jdbc.sql("UPDATE competency_score SET eci = 10 WHERE id = ?").param(annA).update();
+    db.jdbc.sql("UPDATE competency_score SET eci = NULL WHERE id = ?").param(bobA).update();
+    assertThat(filtered(null, null, null, null, null, new BigDecimal("40"), null).items())
+        .extracting(c -> c.result().scoreId()).containsExactly(annB);
+    assertThat(filtered(null, null, null, null, null, null, new BigDecimal("10")).items())
+        .extracting(c -> c.result().scoreId()).containsExactly(annA);
+    assertThat(filtered(null, null, null, null, null, new BigDecimal("10"), new BigDecimal("40")).total())
+        .isEqualTo(2);
+  }
+
+  @Test
+  void reversedRangesAreRefused() {
+    LocalDate day = LocalDate.of(2026, 6, 1);
+    assertThatThrownBy(() -> filtered(null, null, null, day.plusDays(1), day, null, null))
+        .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
+    assertThatThrownBy(() -> filtered(null, null, null, null, null, BigDecimal.TEN, BigDecimal.ONE))
+        .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
+    assertThat(filtered(null, null, null, day, day, BigDecimal.ONE, BigDecimal.ONE).items()).isEmpty();
   }
 
   @Test
@@ -106,7 +177,7 @@ class PublicationControllerTest {
     db.jdbc.sql("INSERT INTO canonical_current_profile (config_id, developer_id, competency_id, score_id, run_id, "
         + "coverage_json, source_watermark, analysis_watermark, published_watermark) SELECT id, ?, ?, ?, ?, '{}', ?, ?, ? "
         + "FROM canonical_profile_config").params(db.ann, db.competencyA, s, partial, T1, T1, T1).update();
-    assertThat(api.current(null, null, 0, 50).items().get(0).provisional()).isTrue();
+    assertThat(cur(null, null, 0, 50).items().get(0).provisional()).isTrue();
   }
 
   @Test
@@ -143,6 +214,6 @@ class PublicationControllerTest {
     long empty = db.run("{}", "BASELINE", "e", "SUCCEEDED");
     db.publish(empty, db.pilot, T1);
     assertThat(api.runResults(empty, 0, 50).results().items()).isEmpty();
-    assertThat(api.current(null, null, 0, 50).total()).isZero();
+    assertThat(cur(null, null, 0, 50).total()).isZero();
   }
 }

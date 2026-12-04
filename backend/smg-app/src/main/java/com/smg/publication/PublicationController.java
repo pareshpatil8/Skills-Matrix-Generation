@@ -1,12 +1,15 @@
 package com.smg.publication;
 
 import com.smg.assessment.RunStates;
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Positive;
 import java.math.BigDecimal;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -14,6 +17,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -70,30 +74,54 @@ class PublicationController {
     this.jdbc = jdbc;
   }
 
-  /** Default management view: the ACTIVE canonical config's latest successfully published profile. */
+  /**
+   * Default management view: the ACTIVE canonical config's latest successfully published profile (PR-F050).
+   * Every filter is a single bound value (no IN lists). {@code teamId}: current members today; {@code projectId}:
+   * developers with a credited contribution on that GitLab project; {@code asOfFrom}/{@code asOfTo}: inclusive
+   * dates of the score's as-of; {@code eciMin}/{@code eciMax}: inclusive ECI band (results without ECI drop out).
+   */
   @GetMapping("/profiles/current")
   Page<Current> current(@RequestParam(name = "developerId", required = false) @Positive Long developerId,
       @RequestParam(name = "competencyId", required = false) @Positive Long competencyId,
+      @RequestParam(name = "technologyId", required = false) @Positive Long technologyId,
+      @RequestParam(name = "projectId", required = false) @Positive Long projectId,
+      @RequestParam(name = "teamId", required = false) @Positive Long teamId,
+      @RequestParam(name = "asOfFrom", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate asOfFrom,
+      @RequestParam(name = "asOfTo", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate asOfTo,
+      @RequestParam(name = "eciMin", required = false) @DecimalMin("0") @DecimalMax("100") BigDecimal eciMin,
+      @RequestParam(name = "eciMax", required = false) @DecimalMin("0") @DecimalMax("100") BigDecimal eciMax,
       @RequestParam(name = "page", defaultValue = "0") @Min(0) @Max(1_000_000) int page,
       @RequestParam(name = "size", defaultValue = "50") @Min(1) @Max(200) int size) {
+    if (asOfFrom != null && asOfTo != null && asOfFrom.isAfter(asOfTo)
+        || eciMin != null && eciMax != null && eciMin.compareTo(eciMax) > 0) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Range start is after its end");
+    }
     StringBuilder where = new StringBuilder(" WHERE g.status = 'ACTIVE'");
     List<Object> params = new ArrayList<>();
-    if (developerId != null) {
-      where.append(" AND x.developer_id = ?");
-      params.add(developerId);
+    filter(where, params, developerId, " AND x.developer_id = ?");
+    filter(where, params, competencyId, " AND x.competency_id = ?");
+    filter(where, params, technologyId, " AND c.technology_id = ?");
+    filter(where, params, projectId, " AND EXISTS (SELECT 1 FROM contribution_link l JOIN source_object_version v "
+        + "ON v.id = l.object_version_id JOIN source_object o ON o.id = v.source_object_id "
+        + "WHERE l.developer_id = x.developer_id AND o.project_id = ?)");
+    if (teamId != null) {
+      where.append(" AND x.developer_id IN (SELECT developer_id FROM team_member WHERE team_id = ? "
+          + "AND valid_from <= CURRENT_DATE AND (valid_to IS NULL OR valid_to > CURRENT_DATE))");
+      params.add(teamId);
     }
-    if (competencyId != null) {
-      where.append(" AND x.competency_id = ?");
-      params.add(competencyId);
-    }
-    String from = " FROM canonical_current_profile x JOIN canonical_profile_config g ON g.id = x.config_id" + where;
-    long total = jdbc.sql("SELECT COUNT(*)" + from).params(params).query(Long.class).single();
+    filter(where, params, asOfFrom == null ? null : asOfFrom.atStartOfDay(), " AND s.as_of >= ?");
+    filter(where, params, asOfTo == null ? null : asOfTo.plusDays(1).atStartOfDay(), " AND s.as_of < ?");
+    filter(where, params, eciMin, " AND s.eci >= ?");
+    filter(where, params, eciMax, " AND s.eci <= ?");
+    String joins = " FROM canonical_current_profile x JOIN canonical_profile_config g ON g.id = x.config_id"
+        + SCORE_JOINS;
+    long total = jdbc.sql("SELECT COUNT(*)" + joins + where).params(params).query(Long.class).single();
     List<Object> paged = new ArrayList<>(params);
     paged.add((long) page * size);
     paged.add(size);
     List<Current> rows = jdbc.sql("SELECT " + SCORE_COLUMNS + ", x.run_id, r.publication_state, x.coverage_json, "
-        + "x.source_watermark, x.analysis_watermark, x.published_watermark" + from.replace(" WHERE", SCORE_JOINS
-        + " JOIN assessment_run r ON r.id = x.run_id WHERE") + " ORDER BY x.developer_id, x.competency_id "
+        + "x.source_watermark, x.analysis_watermark, x.published_watermark" + joins
+        + " JOIN assessment_run r ON r.id = x.run_id" + where + " ORDER BY x.developer_id, x.competency_id "
         + "OFFSET ? ROWS FETCH NEXT ? ROWS ONLY").params(paged).query((rs, n) -> new Current(result(rs),
             rs.getLong("run_id"), rs.getString("publication_state"),
             !rs.getString("publication_state").equals("FINALIZED"), JSON.readTree(rs.getString("coverage_json")),
@@ -141,6 +169,13 @@ class PublicationController {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown snapshot");
     }
     return results("snapshot_result x", "x.snapshot_id", id, page, size);
+  }
+
+  private static void filter(StringBuilder where, List<Object> params, Object value, String condition) {
+    if (value != null) {
+      where.append(condition);
+      params.add(value);
+    }
   }
 
   private Page<Result> results(String table, String key, long id, int page, int size) {
