@@ -531,7 +531,7 @@ tasks:
   - id: T30
     parent: P8
     title: Full testing, pilot, release evidence, sign-off
-    depends_on: [T11, T18, T22, T25, T27, T28, T29, D-04, R0, R1, R2, R3, R4, R5, R6, R7, T32, T33, T34, T40, T49, T50, T51, T52, T53, T54, T55, T56, T57, T58, T59, T60, T61, T62]
+    depends_on: [T11, T18, T22, T25, T27, T28, T29, D-04, R0, R1, R2, R3, R4, R5, R6, R7, T32, T33, T34, T40, T49, T50, T51, T52, T53, T54, T55, T56, T57, T58, T59, T60, T61, T62, T63]
     effort: 5
     status: BLOCKED
     external: false
@@ -897,13 +897,13 @@ tasks:
     title: 'Security scans: secret scan, SBOM/CVE, ZAP baseline; zero unresolved critical/high'
     depends_on: []
     effort: 2
-    status: RUNNING
+    status: TESTING
     external: false
     owner: agent-T57
     branch: null
     base_commit: bab3d0acfb045cda783da983c491fbba9cf77209
     head_commit: null
-    lease_expires_at: '2026-12-04T16:43:17Z'
+    lease_expires_at: '2026-12-04T16:57:35Z'
     retry_count: 0
   - id: T58
     parent: P8
@@ -963,6 +963,19 @@ tasks:
     depends_on: [T61]
     effort: 2
     status: BLOCKED
+    external: false
+    owner: null
+    branch: null
+    base_commit: null
+    head_commit: null
+    lease_expires_at: null
+    retry_count: 0
+  - id: T63
+    parent: P8
+    title: Content-Security-Policy header in SecurityConfig + SecurityTest; browser-check SPA; ZAP rerun clears 10038 (NTR-T57-1)
+    depends_on: []
+    effort: 1
+    status: READY
     external: false
     owner: null
     branch: null
