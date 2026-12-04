@@ -531,7 +531,7 @@ tasks:
   - id: T30
     parent: P8
     title: Full testing, pilot, release evidence, sign-off
-    depends_on: [T11, T18, T22, T25, T27, T28, T29, D-04, R0, R1, R2, R3, R4, R5, R6, R7, T32, T33, T34, T40, T49, T50, T51, T52]
+    depends_on: [T11, T18, T22, T25, T27, T28, T29, D-04, R0, R1, R2, R3, R4, R5, R6, R7, T32, T33, T34, T40, T49, T50, T51, T52, T53]
     effort: 5
     status: BLOCKED
     external: false
@@ -544,7 +544,7 @@ tasks:
   - id: R8
     parent: P8
     title: Final whole-product review
-    depends_on: [T29, T30, T42, T46, T47, T48, T49, T50, T51, T52]
+    depends_on: [T29, T30, T42, T46, T47, T48, T49, T50, T51, T52, T53]
     effort: 1
     status: BLOCKED
     external: false
@@ -838,5 +838,18 @@ tasks:
     branch: null
     base_commit: 5fef949670bba335e52633a51f4e4bdfe8bc897a
     head_commit: 3051d3c420f0462353b20c9151109442f4aea198
+    lease_expires_at: null
+    retry_count: 0
+  - id: T53
+    parent: P8
+    title: 'R2 re-review fixes: prod forwarded headers off by default; Sonar MISSING link stays MISSING'
+    depends_on: [T29]
+    effort: 1
+    status: BLOCKED
+    external: false
+    owner: null
+    branch: null
+    base_commit: null
+    head_commit: null
     lease_expires_at: null
     retry_count: 0
