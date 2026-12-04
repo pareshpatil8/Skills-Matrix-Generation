@@ -23,8 +23,10 @@ const DETAIL = (o = {}, decisions: unknown[] = []) => ({
   version: V(o),
   params: { decay: 0.5 },
   decisions,
+  levels: [{ technology: '*', level: 0, label: 'None', interpretation: 'Opportunity shown' }],
 });
 const FAIL = { status: 500, statusText: 'x' };
+const FAIL400 = { status: 400, statusText: 'x' };
 const LIST = '/api/v1/methodologies';
 
 async function open(permissions = ['MANAGE_METHODOLOGY'], list: unknown[] = [V()]) {
@@ -281,4 +283,50 @@ it('reports a failure without details generically', async () => {
   expect(t.text('[role=alert]')).toBe(
     'The server rejected the request. Check the values and your permissions, then try again.',
   );
+});
+
+it('shows a DRAFT level descriptor set and saves an edited set (PR-F057)', async () => {
+  const t = await open();
+  await openDetail(t);
+  const levels = t.el().querySelectorAll('table')[1];
+  expect(levels.querySelector('caption')!.textContent!.trim()).toBe('Level descriptors');
+  expect([...levels.querySelectorAll('tbody tr > *')].map((c) => c.textContent!.trim())).toEqual([
+    '*',
+    '0',
+    'None',
+    'Opportunity shown',
+  ]);
+  expect(JSON.parse(t.q<HTMLTextAreaElement>('#m-levels').value)).toEqual(DETAIL().levels);
+
+  await t.type('m-levels', '[ not json');
+  await t.submit('Save level descriptors');
+  expect(t.text('[role=alert]')).toBe('The level descriptors are not valid JSON.');
+  t.ctl.expectNone(`${LIST}/3/levels`);
+
+  const set = [{ technology: '*', level: 1, label: 'A', interpretation: 'B' }];
+  await t.type('m-levels', JSON.stringify(set));
+  await t.submit('Save level descriptors');
+  const put = await t.req(`${LIST}/3/levels`, 'PUT');
+  expect(put.request.body).toEqual({ levels: set });
+  put.flush({ detail: 'Level descriptors for * must cover levels 0-10 once each' }, FAIL400);
+  await t.settle();
+  expect(t.text('[role=alert]')).toBe('Level descriptors for * must cover levels 0-10 once each');
+
+  await t.submit('Save level descriptors');
+  await t.flush(`${LIST}/3/levels`, null, 'PUT');
+  await t.flush(LIST, [V()]);
+  await t.flush(`${LIST}/3`, { ...DETAIL(), levels: set });
+  expect(t.text('[role=status]')).toBe('Level descriptors saved.');
+  expect(JSON.parse(t.q<HTMLTextAreaElement>('#m-levels').value)).toEqual(set);
+});
+
+it('shows level descriptors read-only, labelled experimental, or says there are none', async () => {
+  const t = await open();
+  await openDetail(t, { ...DETAIL({ status: 'ACTIVE' }), params: { experimental: true }, levels: [] });
+  const levels = t.el().querySelectorAll('table')[1];
+  expect(levels.querySelector('caption')!.textContent!.trim()).toBe(
+    'Level descriptors (Experimental until SME approval)',
+  );
+  expect(levels.querySelector('tbody')!.textContent!.trim()).toBe('No level descriptors.');
+  expect(t.el().querySelector('#m-levels')).toBeNull();
 });

@@ -642,6 +642,36 @@
         }
       }
     },
+    "/api/v1/methodologies/{id}/levels" : {
+      "put" : {
+        "tags" : [ "scoring-controller" ],
+        "operationId" : "editLevels",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/Levels"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK"
+          }
+        }
+      }
+    },
     "/api/v1/jobs/runs/{runId}/priority" : {
       "put" : {
         "tags" : [ "job-controller" ],
@@ -3876,6 +3906,47 @@
         },
         "required" : [ "exclude", "include" ]
       },
+      "LevelDescriptor" : {
+        "type" : "object",
+        "properties" : {
+          "technology" : {
+            "type" : "string",
+            "maxLength" : 64,
+            "minLength" : 0
+          },
+          "level" : {
+            "type" : "integer",
+            "format" : "int32",
+            "maximum" : 10,
+            "minimum" : 0
+          },
+          "label" : {
+            "type" : "string",
+            "maxLength" : 100,
+            "minLength" : 0
+          },
+          "interpretation" : {
+            "type" : "string",
+            "maxLength" : 1000,
+            "minLength" : 0
+          }
+        },
+        "required" : [ "interpretation", "label", "technology" ]
+      },
+      "Levels" : {
+        "type" : "object",
+        "properties" : {
+          "levels" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/LevelDescriptor"
+            },
+            "maxItems" : 1100,
+            "minItems" : 0
+          }
+        },
+        "required" : [ "levels" ]
+      },
       "Priority" : {
         "type" : "object",
         "properties" : {
@@ -5430,6 +5501,12 @@
             "items" : {
               "$ref" : "#/components/schemas/Decision"
             }
+          },
+          "levels" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/LevelDescriptor"
+            }
           }
         }
       },
@@ -5748,6 +5825,9 @@
             "items" : {
               "$ref" : "#/components/schemas/EvidenceRef"
             }
+          },
+          "level" : {
+            "$ref" : "#/components/schemas/LevelDescriptor"
           }
         }
       },

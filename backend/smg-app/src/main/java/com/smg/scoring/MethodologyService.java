@@ -7,8 +7,10 @@ import static com.smg.audit.AuditService.Outcome.SUCCESS;
 import com.smg.assessment.RunService;
 import com.smg.audit.AuditService;
 import java.time.Clock;
+import com.smg.scoring.LevelDescriptors.LevelDescriptor;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.stream.Stream;
 import java.util.Set;
 import java.util.function.ToIntBiFunction;
 import org.springframework.dao.DuplicateKeyException;
@@ -50,7 +52,8 @@ class MethodologyService {
 
   /**
    * DRAFT to PENDING. The bound taxonomy must be ACTIVE or RETIRED (immutable, so indicators cannot drift after approval),
-   * and params, gate bounds and every rule indicator must be valid against it (400 with the reasons).
+   * and params, gate bounds, every rule indicator and the level descriptors (PR-F057: every score maps to exactly one)
+   * must be valid against it (400 with the reasons).
    */
   void submit(long id, String actor) {
     tx.executeWithoutResult(s -> {
@@ -82,15 +85,25 @@ class MethodologyService {
     Set<String> known = Set.copyOf(jdbc.sql("SELECT c.code || '/' || i.code FROM competency_indicator i "
         + "JOIN competency c ON c.id = i.competency_id WHERE c.taxonomy_version_id = ?").param(m.taxonomyVersionId())
         .query(String.class).list());
-    return m.params().mapping().stream().flatMap(r -> r.indicators().stream()).filter(c -> !known.contains(c))
-        .distinct().map(c -> "Unknown indicator " + c).toList();
+    return Stream.concat(m.params().mapping().stream().flatMap(r -> r.indicators().stream())
+        .filter(c -> !known.contains(c)).distinct().map(c -> "Unknown indicator " + c),
+        LevelDescriptors.problems(LevelDescriptors.load(jdbc, id), technologies(m.taxonomyVersionId())).stream())
+        .toList();
+  }
+
+  private Set<String> technologies(long taxonomyVersionId) {
+    return Set.copyOf(jdbc.sql("SELECT code FROM technology WHERE taxonomy_version_id = ?").param(taxonomyVersionId)
+        .query(String.class).list());
   }
 
   private static String reason(JacksonException e) {
     return e.getCause() instanceof IllegalArgumentException bad ? bad.getMessage() : "Methodology params are invalid";
   }
 
-  /** UI-13: a new DRAFT copying the taxonomy, mapping-rule version and params of {@code sourceId}; returns its id. */
+  /**
+   * UI-13: a new DRAFT copying the taxonomy, mapping-rule version, params and level descriptors of {@code sourceId};
+   * returns its id.
+   */
   long draft(long sourceId, String name, String actor) {
     return tx.execute(s -> {
       try {
@@ -103,6 +116,9 @@ class MethodologyService {
         throw new ResponseStatusException(HttpStatus.CONFLICT, "A methodology with this name already exists");
       }
       long id = jdbc.sql("SELECT id FROM methodology_version WHERE name = ?").param(name).query(Long.class).single();
+      jdbc.sql("INSERT INTO level_descriptor (methodology_version_id, technology_code, score_level, label, "
+          + "interpretation) SELECT ?, technology_code, score_level, label, interpretation FROM level_descriptor "
+          + "WHERE methodology_version_id = ?").params(id, sourceId).update();
       audit.record(CONFIG, "METHODOLOGY_DRAFTED", SUCCESS, actor, "METHODOLOGY", String.valueOf(id),
           name + " from " + sourceId);
       return id;
@@ -123,6 +139,30 @@ class MethodologyService {
       }
       jdbc.sql("UPDATE methodology_version SET params_json = ? WHERE id = ?").params(paramsJson, id).update();
       audit.record(CONFIG, "METHODOLOGY_EDITED", SUCCESS, actor, "METHODOLOGY", String.valueOf(id), v.name());
+    });
+  }
+
+  /**
+   * UI-13 / PR-F057: replaces a DRAFT's level descriptors with a complete set (400 with the reasons); other states are
+   * immutable, so earlier versions keep their descriptors.
+   */
+  void editLevels(long id, List<LevelDescriptor> levels, String actor) {
+    tx.executeWithoutResult(s -> {
+      Version v = lock(id);
+      if (!v.status().equals("DRAFT")) {
+        throw new ResponseStatusException(HttpStatus.CONFLICT, "Only a DRAFT methodology can be edited");
+      }
+      long taxonomy = jdbc.sql("SELECT taxonomy_version_id FROM methodology_version WHERE id = ?").param(id)
+          .query(Long.class).single();
+      List<String> problems = LevelDescriptors.problems(levels, technologies(taxonomy));
+      if (!problems.isEmpty()) {
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, String.join("; ", problems));
+      }
+      jdbc.sql("DELETE FROM level_descriptor WHERE methodology_version_id = ?").param(id).update();
+      levels.forEach(d -> jdbc.sql("INSERT INTO level_descriptor (methodology_version_id, technology_code, "
+          + "score_level, label, interpretation) VALUES (?, ?, ?, ?, ?)")
+          .params(id, d.technology(), d.level(), d.label(), d.interpretation()).update());
+      audit.record(CONFIG, "METHODOLOGY_LEVELS_EDITED", SUCCESS, actor, "METHODOLOGY", String.valueOf(id), v.name());
     });
   }
 

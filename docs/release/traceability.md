@@ -119,7 +119,7 @@ Pri: PRD priority (M mandatory, G = PRD "G" class, not gap). Cov: **F** full · 
 | PR-F054 | F | evidence/ClaimValidatorsTest::parameterizedSqlNeedsAPlaceholderAndNoConcatenation; extract/ExtractorTest::smallMrIsOneAiEligiblePartWithNeutralFactsAndFilterReasons; scoring/ScoringTaskTest::aMethodologyChangeReScoresWithZeroQwenCalls | Typed claims; remap without reinference |
 | PR-F055 | F | publication/PublicationTest::aNarrowerScopeNeverTouchesTheCanonicalProfile | Scoped never overwrites org-wide |
 | PR-F056 | F | assessment/RunServiceTest::aLimitedSourceGivesSucceededWithLimitations; publication/PublicationTest::aLimitedRunPublishesProvisionallyUntilACompleteRunReplacesIt | Run, publication, coverage separate |
-| PR-F057 | G | (indicators: taxonomy/TaxonomyApiTest::aTaxonomyWithoutIndicatorsCannotBeActivated; scoring/MethodologyServiceTest::submitRejectsUnknownIndicatorsAndOutOfBoundsGatesWithReasons; no versioned 0–10 level descriptors, PRD §17.1) | NTR-4 |
+| PR-F057 | P | taxonomy/TaxonomyApiTest::aTaxonomyWithoutIndicatorsCannotBeActivated; scoring/MethodologyServiceTest::submitRejectsUnknownIndicatorsAndOutOfBoundsGatesWithReasons; scoring/LevelDescriptorsTest::everyScoreOfTheSeededMethodologyMapsToExactlyOneDescriptor; scoring/LevelDescriptorsTest::incompleteDuplicatedUnknownOrMissingGenericSetsAreReported; scoring/MethodologyServiceTest::onlyADraftsLevelDescriptorsCanBeReplacedAndOnlyByACompleteSet; scoring/MethodologyServiceTest::aDraftWithoutCompleteLevelDescriptorsCannotBeSubmitted; scoring/ExplanationTest::explainsAScoredAndAnInsufficientResult; scoring/ScoringApiTest::levelDescriptorsAreShownAndReplacedOverHttp; db/MigrationTest::pilotMethodologyHasTheGenericLevelDescriptors; methodology-page.spec.ts::"shows a DRAFT level descriptor set and saves an edited set (PR-F057)"; evidence-page.spec.ts::"labels a technology-specific level descriptor of an experimental methodology" | Versioned 0–10 descriptors (V36, PRD §17.1 seed, EXPERIMENTAL until an SME-reviewed version is approved) per methodology version, generic "*" or per technology; each score maps to exactly one (FLOOR level); DRAFT-only, audited edits; shown in UI-05 and UI-13. P: the SME rubric review is a human pilot step, not yet done |
 | PR-F058 | G | (pilot agree/disagree only: scoring/PilotControllerTest::aReviewIsAuditedAndADisagreementNeedsANote; no precision/attribution calibration report) | NTR-5 |
 | PR-F059 | P | report/ExportApiTest::currentProfileByTeamMaskedAsPdf; intelligence/IntelligenceControllerTest::anUnobservableContributorHasIncompleteCoverageNotALowScore; publication/DisputeControllerTest::aDisputeIsAuditedVisibleOnTheResultAndLeavesTheScoreAlone; publication/DisputeControllerTest::anotherUserResolvesItOnceWithoutChangingTheScore; publication/DisputeControllerTest::theOpenerCannotResolveAndTheRefusalIsAudited; evidence-page.spec.ts::"shows the explanation, observations with provenance and the human ratings" (T61; warning on profile, evidence, staffing, reports and in every export; the dispute is filed and resolved through the API only, no filing UI yet) | Unobservable contributor: incomplete coverage, not a low score; dispute never changes the score |
 | PR-F060 | F | ingest/sonar/SonarCollectTaskTest::anUnsupportedCapabilityIsALimitationNotAFailure; source/SourceConnectionTesterTest::sonarCommunityEdition; scoring/SonarScoringTest::aFixRaisesTheRemediatingAuthorsScoreAndTheIssueAuthorGetsNoCredit | Unsupported shown unavailable, no invented score |
@@ -130,8 +130,8 @@ Pri: PRD priority (M mandatory, G = PRD "G" class, not gap). Cov: **F** full · 
 
 | Set | Rows | F | P | G |
 |---|---|---|---|---|
-| PR-F001–050 | 50 | 45 | 4 | 1 |
+| PR-F001–050 | 50 | 46 | 4 | 0 |
 | UI-01–17 | 17 | 14 | 3 | 0 |
-| AT-01–22 | 22 | 19 | 2 | 1 |
-| PR-F051–062 | 12 | 8 | 1 | 3 |
-| **All** | **101** | **86** | **10** | **5** |
+| AT-01–22 | 22 | 20 | 2 | 0 |
+| PR-F051–062 | 12 | 8 | 2 | 2 |
+| **All** | **101** | **88** | **11** | **2** |

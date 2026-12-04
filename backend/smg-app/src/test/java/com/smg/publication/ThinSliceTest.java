@@ -193,7 +193,13 @@ class ThinSliceTest {
     jdbc.sql("INSERT INTO methodology_version (name, taxonomy_version_id, mapping_rule_version, params_json, status) "
         + "SELECT ?, id, 'slice-map', ?, 'DRAFT' FROM taxonomy_version WHERE status = 'ACTIVE'")
         .params(name, params(points)).update();
-    return id("SELECT id FROM methodology_version WHERE name = ?", name);
+    long id = id("SELECT id FROM methodology_version WHERE name = ?", name);
+    // V36 generic level descriptors (PR-F057), required to submit.
+    jdbc.sql("INSERT INTO level_descriptor (methodology_version_id, technology_code, score_level, label, interpretation) "
+        + "SELECT ?, technology_code, score_level, label, interpretation FROM level_descriptor WHERE "
+        + "methodology_version_id = (SELECT id FROM methodology_version WHERE name = 'Pilot methodology (EXPERIMENTAL)')")
+        .param(id).update();
+    return id;
   }
 
   /** Runs every claimable task with its real handler; a deferred task's wait is ended as if time passed. */

@@ -20,6 +20,7 @@ const EXP = (o = {}) => ({
     { dimension: 'EVIDENCE_COVERAGE', observedValue: 0.9, weight: 0.3, capReason: null },
   ],
   methodology: { name: 'M1', status: 'ACTIVE', experimental: false },
+  level: { technology: '*', level: 6, label: 'Proficient', interpretation: 'Production quality' },
   ...o,
 });
 const ITEM = {
@@ -136,6 +137,7 @@ it('shows the explanation, observations with provenance and the human ratings', 
     'Scope=sk1',
     'Assessed (UTC)=2026-03-04 10:20',
     'Methodology=M1 (ACTIVE)',
+    'Level descriptor=Level 6 Proficient: Production quality',
   ]);
   expect(t.table(0)).toEqual([
     ['RECENCY', '0.4', '0.2', 'STALE_EVIDENCE'],
@@ -171,6 +173,7 @@ it('works without ratings, observations or breakdown and labels an insufficient 
       insufficientReason: 'NO_EVIDENCE',
       eciBreakdown: [],
       methodology: { name: 'M2', status: 'DRAFT', experimental: true },
+      level: null,
     }),
   );
   await t.flush('/api/v1/competency-results/21/ratings', []);
@@ -181,6 +184,7 @@ it('works without ratings, observations or breakdown and labels an insufficient 
   expect(t.text(t.el().querySelector('dd')!)).toBe('No score (INSUFFICIENT): NO_EVIDENCE');
   expect(t.text(t.el().querySelectorAll('dd')[1])).toBe('n/a');
   expect(t.text(t.el().querySelectorAll('dd')[4])).toBe('M2 (DRAFT, Experimental)');
+  expect(t.text(t.el().querySelectorAll('dd')[5])).toBe('n/a');
   expect(t.table(0)).toEqual([['No ECI breakdown.']]);
   expect(t.table(1)).toEqual([['No observations.']]);
   expect(t.el().querySelectorAll('table')).toHaveLength(2);
@@ -192,4 +196,19 @@ it('works without ratings, observations or breakdown and labels an insufficient 
   nav.querySelectorAll('button')[1].click();
   await t.flush('/api/v1/competency-results/21/evidence?page=1&size=20', PAGE([ITEM], 45, 1));
   expect(t.table(1)[0][0]).toBe('#101 IMPLEMENTED');
+});
+
+it('labels a technology-specific level descriptor of an experimental methodology', async () => {
+  const t = await open();
+  await t.flush(
+    '/api/v1/competency-results/21/explanation',
+    EXP({
+      methodology: { name: 'M2', status: 'DRAFT', experimental: true },
+      level: { technology: 'KAFKA', level: 7, label: 'Highly proficient', interpretation: 'Ordering' },
+    }),
+  );
+  await t.flush('/api/v1/competency-results/21/ratings', []);
+  expect(t.text(t.el().querySelectorAll('dd')[5])).toBe(
+    'Level 7 Highly proficient (KAFKA): Ordering (Experimental)',
+  );
 });

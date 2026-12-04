@@ -6,6 +6,7 @@ import static org.mockito.Mockito.mock;
 
 import com.smg.assessment.TestRuns;
 import com.smg.publication.Publication;
+import com.smg.scoring.LevelDescriptors.LevelDescriptor;
 import com.smg.scoring.ScoringController.EciRow;
 import com.smg.scoring.ScoringController.EvidenceRef;
 import com.smg.scoring.ScoringController.Explanation;
@@ -77,6 +78,14 @@ class ExplanationTest {
         .containsExactly(new EciRow("INDEPENDENT_CORROBORATION", new BigDecimal("0.3333"), 1.0,
             "LIMITED_CORROBORATION"));
     assertThat(d.evidence()).extracting(EvidenceRef::path).containsExactly("src/A.java");
+    assertThat(d.level()).isNull();
+    assertThat(c.level()).isEqualTo(new LevelDescriptor("*", 3, "Foundational",
+        "Basic functioning implementations using established patterns"));
+    // A JAVA-specific set (competency C's technology) overrides the generic anchors.
+    LevelDescriptorsTest.set("JAVA").forEach(x -> db.insert("INSERT INTO level_descriptor (methodology_version_id, "
+        + "technology_code, score_level, label, interpretation) VALUES (?, ?, ?, ?, ?)", m, x.technology(), x.level(),
+        x.label(), x.interpretation()));
+    assertThat(controller.explanation(score(db.competencyC)).level().label()).isEqualTo("JAVA3");
   }
 
   @Test

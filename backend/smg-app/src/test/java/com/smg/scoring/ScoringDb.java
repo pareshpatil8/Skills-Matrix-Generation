@@ -87,9 +87,17 @@ final class ScoringDb implements AutoCloseable {
         + weights + "},\"partialFactor\":0.5,\"decay\":0.5,\"pointsPerUnit\":2.5,\"eci\":{\"*\":" + ECI + "}}";
   }
 
+  /** Copies the V36 generic level descriptors of the seeded pilot methodology onto the version given as the bind. */
+  static final String SEED_LEVELS = "INSERT INTO level_descriptor (methodology_version_id, technology_code, "
+      + "score_level, label, interpretation) SELECT ?, technology_code, score_level, label, interpretation "
+      + "FROM level_descriptor WHERE methodology_version_id = (SELECT id FROM methodology_version "
+      + "WHERE name = 'Pilot methodology (EXPERIMENTAL)')";
+
   long methodology(String name, String params) {
-    return insert("INSERT INTO methodology_version (name, taxonomy_version_id, mapping_rule_version, params_json, status) "
-        + "VALUES (?, ?, 'map-1', ?, 'DRAFT')", name, taxonomy, params);
+    long id = insert("INSERT INTO methodology_version (name, taxonomy_version_id, mapping_rule_version, params_json, "
+        + "status) VALUES (?, ?, 'map-1', ?, 'DRAFT')", name, taxonomy, params);
+    jdbc.sql(SEED_LEVELS).param(id).update();
+    return id;
   }
 
   long methodology() {

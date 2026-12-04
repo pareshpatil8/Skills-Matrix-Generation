@@ -18,6 +18,7 @@ interface Explanation {
     capReason: string | null;
   }[];
   methodology: { name: string; status: string; experimental: boolean };
+  level: { technology: string; level: number; label: string; interpretation: string } | null;
 }
 interface Item {
   observationId: number;
@@ -78,6 +79,15 @@ interface Rating {
           <dd>
             {{ x.methodology.name }} ({{ x.methodology.status
             }}{{ x.methodology.experimental ? ', Experimental' : '' }})
+          </dd>
+          <dt>Level descriptor</dt>
+          <dd>
+            @if (x.level; as l) {
+              Level {{ l.level }} {{ l.label }}{{ l.technology === '*' ? '' : ' (' + l.technology + ')' }}:
+              {{ l.interpretation }}{{ x.methodology.experimental ? ' (Experimental)' : '' }}
+            } @else {
+              n/a
+            }
           </dd>
         </dl>
         <table>

@@ -1,7 +1,9 @@
 package com.smg.scoring;
 
 import jakarta.validation.Valid;
+import com.smg.scoring.LevelDescriptors.LevelDescriptor;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
@@ -44,6 +46,10 @@ class ScoringController {
   record Draft(@Positive long sourceId, @NotBlank @Size(max = 100) String name) {
   }
 
+  /** PR-F057: a complete replacement set of level descriptors (bounded: 11 per technology set). */
+  record Levels(@NotNull @Size(max = 1100) List<@Valid LevelDescriptor> levels) {
+  }
+
   record Version(long id, String name, String status, long taxonomyVersionId, String mappingRuleVersion,
       OffsetDateTime activatedAt) {
   }
@@ -52,7 +58,7 @@ class ScoringController {
       String sampleReviewRef) {
   }
 
-  record Detail(Version version, JsonNode params, List<Decision> decisions) {
+  record Detail(Version version, JsonNode params, List<Decision> decisions, List<LevelDescriptor> levels) {
   }
 
   record Method(long id, String name, String status, boolean experimental) {
@@ -65,7 +71,8 @@ class ScoringController {
 
   record Explanation(long scoreId, long developerId, String competency, String scopeKey, OffsetDateTime asOf,
       String evidenceState, BigDecimal proficiency, String insufficientReason, JsonNode proficiencyBreakdown,
-      BigDecimal eci, List<EciRow> eciBreakdown, Method methodology, List<EvidenceRef> evidence) {
+      BigDecimal eci, List<EciRow> eciBreakdown, Method methodology, List<EvidenceRef> evidence,
+      LevelDescriptor level) {
   }
 
   private record Score(long id, long developerId, String competency, String scopeKey, LocalDateTime asOf,
@@ -105,9 +112,12 @@ class ScoringController {
         + "JOIN evidence_reference r ON r.observation_id = m.observation_id WHERE c.id IN (:ids) "
         + "ORDER BY r.observation_id, r.path, r.line_from").param("ids", contributions).query(EvidenceRef.class)
         .list();
+    LevelDescriptor level = LevelDescriptors.applicable(LevelDescriptors.load(jdbc, s.methodologyId()),
+        breakdown.path("technology").asString(), s.proficiency()).orElse(null);
     return new Explanation(s.id(), s.developerId(), s.competency(), s.scopeKey(), s.asOf().atOffset(ZoneOffset.UTC), s.evidenceState(),
         s.proficiency(), breakdown.path("reason").asString(null), breakdown, s.eci(), eci,
-        new Method(s.methodologyId(), s.methodologyName(), s.methodologyStatus(), params.experimental()), evidence);
+        new Method(s.methodologyId(), s.methodologyName(), s.methodologyStatus(), params.experimental()), evidence,
+        level);
   }
 
   /** Names and states only, so pilot reviewers (UI-17) can pick a version too. */
@@ -130,7 +140,7 @@ class ScoringController {
     List<Decision> decisions = jdbc.sql("SELECT a.decision, u.username AS approver, a.decided_at, a.rationale, "
         + "a.sample_review_ref FROM method_approval a JOIN app_user u ON u.id = a.approver "
         + "WHERE a.methodology_version_id = ? ORDER BY a.id").param(id).query(Decision.class).list();
-    return new Detail(v, Scorer.JSON.readTree(params), decisions);
+    return new Detail(v, Scorer.JSON.readTree(params), decisions, LevelDescriptors.load(jdbc, id));
   }
 
   @PostMapping("/methodologies")
@@ -144,6 +154,13 @@ class ScoringController {
   @PreAuthorize("hasAuthority('MANAGE_METHODOLOGY')")
   ResponseEntity<Void> edit(@PathVariable("id") long id, @RequestBody ObjectNode params, Authentication auth) {
     methodologies.edit(id, params.toString(), auth.getName());
+    return ResponseEntity.noContent().build();
+  }
+
+  @PutMapping("/methodologies/{id}/levels")
+  @PreAuthorize("hasAuthority('MANAGE_METHODOLOGY')")
+  ResponseEntity<Void> editLevels(@PathVariable("id") long id, @Valid @RequestBody Levels body, Authentication auth) {
+    methodologies.editLevels(id, body.levels(), auth.getName());
     return ResponseEntity.noContent().build();
   }
 

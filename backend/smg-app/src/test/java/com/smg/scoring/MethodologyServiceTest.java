@@ -73,6 +73,32 @@ class MethodologyServiceTest {
     assertStatus(() -> service.draft(source, "m2", "author"), HttpStatus.CONFLICT);
     assertStatus(() -> service.draft(999_999, "m3", "author"), HttpStatus.NOT_FOUND);
     assertThat(db.count("methodology_version")).isEqualTo(3); // V18 seed, source, copy
+    assertThat(LevelDescriptors.load(db.jdbc, copy)).hasSize(11).isEqualTo(LevelDescriptors.load(db.jdbc, source));
+  }
+
+  /** PR-F057: a DRAFT's level descriptors are replaced only by a complete set, audited; other states are immutable. */
+  @Test
+  void onlyADraftsLevelDescriptorsCanBeReplacedAndOnlyByACompleteSet() {
+    long m = db.methodology();
+    var levels = LevelDescriptorsTest.concat(LevelDescriptorsTest.set("*"), LevelDescriptorsTest.set("JAVA"));
+    service.editLevels(m, levels, "author");
+    assertThat(LevelDescriptors.load(db.jdbc, m)).isEqualTo(levels);
+    verify(audit).record(CONFIG, "METHODOLOGY_LEVELS_EDITED", SUCCESS, "author", "METHODOLOGY", String.valueOf(m),
+        "m1");
+    assertReason(() -> service.editLevels(m, LevelDescriptorsTest.set("KAFKA"), "author"),
+        "Level descriptors need the generic set *; Unknown technology KAFKA");
+    service.submit(m, "author");
+    assertStatus(() -> service.editLevels(m, levels, "author"), HttpStatus.CONFLICT);
+    assertStatus(() -> service.editLevels(999_999, levels, "author"), HttpStatus.NOT_FOUND);
+    assertThat(LevelDescriptors.load(db.jdbc, m)).isEqualTo(levels);
+  }
+
+  @Test
+  void aDraftWithoutCompleteLevelDescriptorsCannotBeSubmitted() {
+    long m = db.methodology();
+    db.jdbc.sql("DELETE FROM level_descriptor WHERE methodology_version_id = ? AND score_level = 10").param(m).update();
+    assertReason(() -> service.submit(m, "author"), "Level descriptors for * must cover levels 0-10 once each");
+    assertThat(status(m)).isEqualTo("DRAFT");
   }
 
   @Test

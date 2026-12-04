@@ -14,9 +14,16 @@ interface Version {
   mappingRuleVersion: string;
   activatedAt: string | null;
 }
+interface Level {
+  technology: string;
+  level: number;
+  label: string;
+  interpretation: string;
+}
 interface Detail {
   version: Version;
-  params: object;
+  params: { experimental?: boolean };
+  levels: Level[];
   decisions: {
     decision: string;
     approver: string;
@@ -29,7 +36,8 @@ interface Detail {
 const text = (max: number) => new FormControl('', [Validators.required, Validators.maxLength(max)]);
 
 // UI-13 (PR-F041): versions, DRAFT copies and edits validated by the server, submit, and four-eyes approval that
-// needs a recorded sampled-validation reference. Only an approved version becomes ACTIVE.
+// needs a recorded sampled-validation reference. Only an approved version becomes ACTIVE. PR-F057: each version
+// carries its 0-10 level descriptors ("*" generic, or per technology code), edited as a whole set on a DRAFT.
 @Component({
   imports: [LoadState, ReactiveFormsModule, DatePipe],
   selector: 'app-methodology-page',
@@ -112,6 +120,46 @@ const text = (max: number) => new FormControl('', [Validators.required, Validato
         <pre aria-label="Parameters">{{ params.value }}</pre>
       }
 
+      <table>
+        <caption>
+          Level descriptors{{ d.params.experimental ? ' (Experimental until SME approval)' : '' }}
+        </caption>
+        <thead>
+          <tr>
+            <th scope="col">Technology</th>
+            <th scope="col">Level</th>
+            <th scope="col">Descriptor</th>
+            <th scope="col">Interpretation</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (l of d.levels; track $index) {
+            <tr>
+              <td>{{ l.technology }}</td>
+              <th scope="row">{{ l.level }}</th>
+              <td>{{ l.label }}</td>
+              <td>{{ l.interpretation }}</td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="4">No level descriptors.</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+      @if (canManage() && d.version.status === 'DRAFT') {
+        <form (submit)="$event.preventDefault(); saveLevels(d)" novalidate>
+          <p>
+            <label for="m-levels"
+              >Level descriptors (JSON list of technology, level 0-10, label, interpretation; "*"
+              is the generic set, every set covers 0-10)</label
+            >
+            <textarea id="m-levels" rows="20" cols="80" [formControl]="levels"></textarea>
+          </p>
+          <button type="submit" [disabled]="busy()">Save level descriptors</button>
+        </form>
+      }
+
       @if (canApprove() && d.version.status === 'PENDING') {
         <form (submit)="$event.preventDefault(); approve(d)" novalidate>
           <p>
@@ -168,6 +216,7 @@ export class MethodologyPage {
   protected readonly failure = signal('');
   protected readonly busy = signal(false);
   protected readonly params = new FormControl();
+  protected readonly levels = new FormControl();
   protected readonly sample = text(500);
   protected readonly rationale = text(1000);
   protected readonly name = text(100);
@@ -194,6 +243,7 @@ export class MethodologyPage {
     const d = await this.ld.get<Detail>(`/api/v1/methodologies/${id}`);
     this.selected.set(d);
     this.params.setValue(JSON.stringify(d.params, null, 2));
+    this.levels.setValue(JSON.stringify(d.levels, null, 2));
   }
 
   // Runs a change, then reloads the list and shows the version the change returns.
@@ -218,18 +268,34 @@ export class MethodologyPage {
   }
 
   protected save(d: Detail) {
+    this.put(d, 'params', this.params.value, (b) => b, 'parameters', 'Parameters saved.');
+  }
+
+  protected saveLevels(d: Detail) {
+    const wrap = (levels: unknown) => ({ levels });
+    this.put(d, 'levels', this.levels.value, wrap, 'level descriptors', 'Level descriptors saved.');
+  }
+
+  private put(
+    d: Detail,
+    path: string,
+    json: string,
+    wrap: (b: unknown) => unknown,
+    what: string,
+    done: string,
+  ) {
     let body: unknown;
     try {
-      body = JSON.parse(this.params.value);
+      body = JSON.parse(json);
     } catch {
-      this.failure.set('The parameters are not valid JSON.');
+      this.failure.set(`The ${what} are not valid JSON.`);
       return;
     }
     const id = d.version.id;
     void this.act(async () => {
-      await firstValueFrom(this.http.put(`/api/v1/methodologies/${id}/params`, body));
+      await firstValueFrom(this.http.put(`/api/v1/methodologies/${id}/${path}`, wrap(body)));
       return id;
-    }, 'Parameters saved.');
+    }, done);
   }
 
   protected submit(d: Detail) {

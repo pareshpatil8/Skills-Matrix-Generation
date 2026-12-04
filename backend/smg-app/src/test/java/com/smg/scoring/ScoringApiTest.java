@@ -11,6 +11,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import jakarta.servlet.http.Cookie;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -65,6 +67,7 @@ class ScoringApiTest {
         + "VALUES (?, ?, 'map-1', ?, 'DRAFT')").params("t22-" + tag, taxonomy, MethodologyTest.BASE).update();
     methodology = jdbc.sql("SELECT id FROM methodology_version WHERE name = ?").param("t22-" + tag)
         .query(Long.class).single();
+    jdbc.sql(ScoringDb.SEED_LEVELS).param(methodology).update();
   }
 
   @AfterEach
@@ -186,6 +189,34 @@ class ScoringApiTest {
         .query(String.class).single()).contains("\"decay\":0.25");
     assertThat(jdbc.sql("SELECT COUNT(*) FROM audit_event WHERE action IN ('METHODOLOGY_DRAFTED', "
         + "'METHODOLOGY_EDITED') AND target_id = ?").param(id).query(Long.class).single()).isEqualTo(2);
+  }
+
+  /** PR-F057: detail shows the level descriptors; a DRAFT's set is replaced over HTTP, validated and audited. */
+  @Test
+  void levelDescriptorsAreShownAndReplacedOverHttp() throws Exception {
+    String detail = "/api/v1/methodologies/" + methodology;
+    call(get(detail), "MANAGE_METHODOLOGY").andExpect(status().isOk())
+        .andExpect(jsonPath("$.levels.length()").value(11))
+        .andExpect(jsonPath("$.levels[6].label").value("Proficient"))
+        .andExpect(jsonPath("$.levels[6].technology").value("*"));
+    String levels = detail + "/levels";
+    String full = "{\"levels\":[" + IntStream.rangeClosed(0, 10)
+        .mapToObj(l -> "{\"technology\":\"*\",\"level\":" + l + ",\"label\":\"L" + l + "\",\"interpretation\":\"i\"},"
+            + "{\"technology\":\"JAVA\",\"level\":" + l + ",\"label\":\"J" + l + "\",\"interpretation\":\"i\"}")
+        .collect(Collectors.joining(",")) + "]}";
+    call(put(levels).content(full), "APPROVE_METHODOLOGY").andExpect(status().isForbidden());
+    String one = "{\"technology\":\"*\",\"level\":0,\"label\":\"L\",\"interpretation\":\"i\"}";
+    for (String bad : List.of("{}", "{\"levels\":[" + one.replace("0,", "11,") + "]}",
+        "{\"levels\":[" + one.replace("\"L\"", "\" \"") + "]}",
+        "{\"levels\":[" + one.replace("\"i\"", "\"" + "x".repeat(1001) + "\"") + "]}")) {
+      call(put(levels).content(bad), "MANAGE_METHODOLOGY").andExpect(status().isBadRequest());
+    }
+    call(put(levels).content("{\"levels\":[" + one + "]}"), "MANAGE_METHODOLOGY").andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.detail").value("Level descriptors for * must cover levels 0-10 once each"));
+    call(put(levels).content(full), "MANAGE_METHODOLOGY").andExpect(status().isNoContent());
+    call(get(detail), "MANAGE_METHODOLOGY").andExpect(jsonPath("$.levels.length()").value(22))
+        .andExpect(jsonPath("$.levels[11].label").value("J0"));
+    assertThat(audits("METHODOLOGY_LEVELS_EDITED", "SUCCESS")).isOne();
   }
 
   /** UI-17: viewing needs VIEW_ASSESSMENTS; recording needs methodology authoring or approval; bodies validated. */
