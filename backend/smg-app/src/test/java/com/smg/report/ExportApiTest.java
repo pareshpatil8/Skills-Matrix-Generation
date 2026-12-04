@@ -198,7 +198,7 @@ class ExportApiTest {
         List.of("AI model versions: none recorded"), List.of("Status: Published"));
     assertThat(cells.get(6).get(0)).startsWith("Generated (UTC): 20");
     assertThat(cells.subList(7, cells.size())).containsExactly(List.of("Requested by: " + me), List.of("Masking: off"),
-        List.of("Raw code and evidence text: excluded"), List.of("Results: 3"),
+        List.of("Raw code and evidence text: excluded"), List.of("Results: 3"), List.of(ExportService.ADVISORY),
         List.of("Developer", "Username", "Competency", "Evidence state", "Proficiency (0-10)", "ECI", "As of (UTC)",
             "Status", "Methodology", "Scope"),
         List.of("Ann", "ann", compA, "VERIFIED", "3.75", "40.00", "2026-06-01T12:00", "Published", methodology, "k"),
@@ -235,7 +235,7 @@ class ExportApiTest {
         .contains("Scope: current profile (scope keys: k)\n")
         .contains("Period and source cutoff (UTC): all history to 2026-06-01T12:00Z\n")
         .contains("Masking: names and identities replaced by per-export pseudonyms\n")
-        .endsWith("Results: 1\nDeveloper | Username | Status\n"
+        .endsWith("Results: 1\n" + ExportService.ADVISORY + "\nDeveloper | Username | Status\n"
             + "Developer 1 | Developer 1 | Provisional: assessment incomplete\n");
     assertThat(exportAudit(id).get(0)).containsEntry("ASSESSMENT", "current profile; methodology " + methodology);
   }
@@ -246,10 +246,10 @@ class ExportApiTest {
         + "\"snapshotIds\":[" + snapshot + "]}");
     long bobOnly = request("{\"mask\":false,\"format\":\"XLSX\",\"fields\":[\"USERNAME\"],\"developerId\":" + bob + "}");
     exports.drain();
-    assertThat(ReportFilesTest.cells(download(masked)).subList(12, 15)).containsExactly(
+    assertThat(ReportFilesTest.cells(download(masked)).subList(13, 16)).containsExactly(
         List.of("Developer 1", compA), List.of("Developer 1", compB), List.of("Developer 2", compA));
-    assertThat(ReportFilesTest.cells(download(bobOnly)).subList(10, 13)).containsExactly(List.of("Results: 1"),
-        List.of("Username"), List.of("bob"));
+    assertThat(ReportFilesTest.cells(download(bobOnly)).subList(10, 14)).containsExactly(List.of("Results: 1"),
+        List.of(ExportService.ADVISORY), List.of("Username"), List.of("bob"));
   }
 
   @Test

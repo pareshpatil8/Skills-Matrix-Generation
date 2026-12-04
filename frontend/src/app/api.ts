@@ -69,6 +69,19 @@ export class Loader {
   }
 }
 
+// PR-F059, DRD 19: the permissible-use and observation-bias warning shown on every page that presents results.
+export const ADVISORY =
+  'Evidence-based engineering advisory; does not measure all dimensions of professional performance. ' +
+  'No score means incomplete coverage, not low proficiency. Not for sole use in adverse employment decisions.';
+
+@Component({
+  selector: 'app-advisory',
+  template: `<aside role="note">{{ text }}</aside>`,
+})
+export class Advisory {
+  protected readonly text = ADVISORY;
+}
+
 @Component({
   selector: 'app-load-state',
   template: `@if (loader.loading()) {

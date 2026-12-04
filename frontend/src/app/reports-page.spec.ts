@@ -116,6 +116,7 @@ it('lists the history with scope, fields, masking, status and an empty state', a
     ['#7', '2026-06-01 10:05', 'XLSX', 'Current profile', 'DEVELOPER, ECI', 'Yes', 'QUEUED', ''],
   ]);
   expect(t.text('caption')).toBe('Your exports (newest first) Refresh');
+  expect(t.text('aside[role=note]')).toContain('incomplete coverage, not low proficiency');
   expect(t.el().querySelector('[role=status]')).toBeNull();
   expect(t.text('label[for=ex-s3]')).toBe('Snapshot #3 (run #9, finalized 2026-05-31 23:00 UTC)');
   expect([...t.el().querySelectorAll('#ex-team option')].map((o) => o.textContent)).toEqual([

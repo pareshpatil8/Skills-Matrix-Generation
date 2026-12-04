@@ -3,6 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
+import { ADVISORY } from './api';
 import { routes } from './app.routes';
 import { SessionService } from './session';
 
@@ -102,6 +103,26 @@ it('shows the explanation, observations with provenance and the human ratings', 
   await t.flush('/api/v1/competency-results/21/ratings', [
     { id: 1, rater: 'mgr', kind: 'MANAGER', rating: 7, state: 'APPROVED', rationale: 'solid' },
   ]);
+  await t.flush('/api/v1/competency-results/21/disputes', [
+    {
+      id: 3,
+      openedBy: 'mgr',
+      reason: 'wrong repo',
+      evidenceRefs: 'MR 12',
+      status: 'ACCEPTED',
+      resolvedBy: 'boss',
+      resolution: 're-run',
+    },
+    {
+      id: 4,
+      openedBy: 'mgr',
+      reason: 'identity',
+      evidenceRefs: null,
+      status: 'OPEN',
+      resolvedBy: null,
+      resolution: null,
+    },
+  ]);
   await t.flush('/api/v1/competency-results/21/evidence?page=0&size=20', PAGE([ITEM]));
   t.ctl.verify();
   expect(t.el().querySelector('h2')!.textContent).toBe('JAVA_CORE');
@@ -132,6 +153,11 @@ it('shows the explanation, observations with provenance and the human ratings', 
   ]);
   expect(t.table(2)).toEqual([['mgr', 'MANAGER', '7', 'APPROVED', 'solid']]);
   expect(t.el().textContent).not.toContain('No human ratings');
+  expect(t.table(3)).toEqual([
+    ['mgr', 'wrong repo', 'MR 12', 'ACCEPTED', 'boss: re-run'],
+    ['mgr', 'identity', 'none', 'OPEN', 'open'],
+  ]);
+  expect(t.el().textContent).not.toContain('No disputes');
 });
 
 it('works without ratings, observations or breakdown and labels an insufficient result (AT-09, AT-14)', async () => {
@@ -148,7 +174,10 @@ it('works without ratings, observations or breakdown and labels an insufficient 
     }),
   );
   await t.flush('/api/v1/competency-results/21/ratings', []);
+  await t.flush('/api/v1/competency-results/21/disputes', []);
   await t.flush('/api/v1/competency-results/21/evidence?page=0&size=20', PAGE([], 45));
+  expect(t.el().textContent).toContain('No disputes recorded.');
+  expect(t.text(t.el().querySelector('aside[role=note]')!)).toBe(ADVISORY);
   expect(t.text(t.el().querySelector('dd')!)).toBe('No score (INSUFFICIENT): NO_EVIDENCE');
   expect(t.text(t.el().querySelectorAll('dd')[1])).toBe('n/a');
   expect(t.text(t.el().querySelectorAll('dd')[4])).toBe('M2 (DRAFT, Experimental)');

@@ -1,6 +1,6 @@
 import { Component, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { Cell, cellText, Loader, LoadState, Page, Pager, Priority, RoleGaps } from './api';
+import { Advisory, Cell, cellText, Loader, LoadState, Page, Pager, Priority, RoleGaps } from './api';
 
 interface Candidate {
   developerId: number;
@@ -17,10 +17,11 @@ interface Staffing {
 // UI-08 (PR-F034, PR-F035, DRD §9.2): explainable matches, listed by name and never ranked across methodologies; a
 // low current ECI is a "verify first" flag, not an exclusion. Training priorities with unknowns kept apart.
 @Component({
-  imports: [LoadState, Pager, RouterLink],
+  imports: [Advisory, LoadState, Pager, RouterLink],
   selector: 'app-staffing-page',
   template: `
     <h1>Staffing/training insights</h1>
+    <app-advisory />
     <app-load-state [loader]="ld" />
     <p>
       These insights support managers; they decide nothing. Assignments remain a human decision and

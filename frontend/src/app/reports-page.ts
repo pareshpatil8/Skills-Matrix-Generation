@@ -1,7 +1,7 @@
 import { DatePipe } from '@angular/common';
 import { Component, signal, WritableSignal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Loader, LoadState, Page } from './api';
+import { Advisory, Loader, LoadState, Page } from './api';
 
 interface Job {
   id: number;
@@ -44,10 +44,11 @@ export const toggle = <T>(s: WritableSignal<T[]>, v: T) =>
 // UI-15 (PR-F039, DRD 216/223): governed exports. The server renders the file as a job, labels it with methodology,
 // status, time and requester, and audits every request; a file can be downloaded once before it expires.
 @Component({
-  imports: [LoadState, DatePipe, FormsModule],
+  imports: [Advisory, LoadState, DatePipe, FormsModule],
   selector: 'app-reports-page',
   template: `
     <h1>Reports and exports</h1>
+    <app-advisory />
     <app-load-state [loader]="ld" />
     <form (ngSubmit)="submit()" aria-labelledby="ex-title">
       <h2 id="ex-title">New export</h2>

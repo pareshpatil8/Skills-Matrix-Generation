@@ -1,7 +1,7 @@
 import { DatePipe } from '@angular/common';
 import { Component, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { Loader, LoadState, Page, Pager, proficiency } from './api';
+import { Advisory, Loader, LoadState, Page, Pager, proficiency } from './api';
 
 interface Explanation {
   competency: string;
@@ -36,6 +36,15 @@ interface Item {
   }[];
   contributions: { indicator: string; amount: number }[];
 }
+interface Dispute {
+  id: number;
+  openedBy: string;
+  reason: string;
+  evidenceRefs: string | null;
+  status: string;
+  resolvedBy: string | null;
+  resolution: string | null;
+}
 interface Rating {
   id: number;
   rater: string;
@@ -47,10 +56,11 @@ interface Rating {
 
 // UI-05: provenance, references, observations, attribution and validation; human ratings optional (AT-14).
 @Component({
-  imports: [LoadState, Pager, RouterLink, DatePipe],
+  imports: [Advisory, LoadState, Pager, RouterLink, DatePipe],
   selector: 'app-evidence-page',
   template: `
     <h1>Evidence explorer</h1>
+    <app-advisory />
     <app-load-state [loader]="ld" />
     @if (scoreId) {
       @if (exp(); as x) {
@@ -180,6 +190,37 @@ interface Rating {
           <p>No human ratings recorded. The automated advisory result stands without them.</p>
         }
       }
+      @if (disputes(); as ds) {
+        @if (ds.length) {
+          <table>
+            <caption>
+              Disputes (the score changes only through a new run or methodology)
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">Opened by</th>
+                <th scope="col">Reason</th>
+                <th scope="col">Evidence references</th>
+                <th scope="col">Status</th>
+                <th scope="col">Resolution</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (d of ds; track d.id) {
+                <tr>
+                  <th scope="row">{{ d.openedBy }}</th>
+                  <td>{{ d.reason }}</td>
+                  <td>{{ d.evidenceRefs ?? 'none' }}</td>
+                  <td>{{ d.status }}</td>
+                  <td>{{ d.resolution ? d.resolvedBy + ': ' + d.resolution : 'open' }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        } @else {
+          <p>No disputes recorded.</p>
+        }
+      }
     } @else {
       <p>Open evidence from a <a routerLink="/ui-03">developer's</a> skill profile.</p>
     }
@@ -192,17 +233,20 @@ export class EvidencePage {
   protected readonly exp = signal<Explanation | null>(null);
   protected readonly ev = signal<Page<Item> | null>(null);
   protected readonly ratings = signal<Rating[] | null>(null);
+  protected readonly disputes = signal<Dispute[] | null>(null);
 
   constructor() {
     if (this.scoreId)
       void this.ld.run(async () => {
         const base = `/api/v1/competency-results/${this.scoreId}`;
-        const [exp, ratings] = await Promise.all([
+        const [exp, ratings, disputes] = await Promise.all([
           this.ld.get<Explanation>(`${base}/explanation`),
           this.ld.get<Rating[]>(`${base}/ratings`),
+          this.ld.get<Dispute[]>(`${base}/disputes`),
         ]);
         this.exp.set(exp);
         this.ratings.set(ratings);
+        this.disputes.set(disputes);
         await this.fetch(0);
       });
   }

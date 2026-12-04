@@ -91,6 +91,10 @@ class ExportService {
 
   /** Reading results needs VIEW_ASSESSMENTS as well: an export never shows more than the requester can read. */
   static final Set<String> REQUIRED = Set.of("EXPORT_REPORTS", "VIEW_ASSESSMENTS");
+  /** PR-F059 / DRD 19: observation-bias and permissible-use warning carried by every export. */
+  static final String ADVISORY = "Advisory only: evidence-based, not a full measure of performance; no score means "
+      + "incomplete coverage, not low proficiency; not for sole use in adverse employment decisions.";
+
   private static final JsonMapper JSON = JsonMapper.builder().build();
   private static final String JOB_COLUMNS = "SELECT id, format, status, error, request_json, created_at, finished_at, "
       + "expires_at FROM export_job WHERE requester = ?";
@@ -221,7 +225,7 @@ class ExportService {
         "Status: " + String.join("; ", rows.stream().map(x -> status(x.publicationState())).distinct().toList()),
         "Generated (UTC): " + now, "Requested by: " + q.requester(),
         "Masking: " + (r.mask() ? "names and identities replaced by per-export pseudonyms" : "off"),
-        "Raw code and evidence text: excluded", "Results: " + rows.size())) {
+        "Raw code and evidence text: excluded", "Results: " + rows.size(), ADVISORY)) {
       lines.add(new String[] {meta});
     }
     lines.add(r.fields().stream().map(f -> f.label).toArray(String[]::new));

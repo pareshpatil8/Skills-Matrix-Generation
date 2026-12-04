@@ -1,7 +1,7 @@
 import { DatePipe } from '@angular/common';
 import { Component, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { coverage, Loader, LoadState, Page, Pager, proficiency, RunCoverage } from './api';
+import { Advisory, coverage, Loader, LoadState, Page, Pager, proficiency, RunCoverage } from './api';
 
 interface Current {
   result: {
@@ -35,10 +35,11 @@ interface Target {
 
 // UI-04 (AT-09, AT-11, DRD 491): proficiency and ECI/recency are separate columns; no score is never 0/10.
 @Component({
-  imports: [LoadState, Pager, RouterLink, DatePipe],
+  imports: [Advisory, LoadState, Pager, RouterLink, DatePipe],
   selector: 'app-profile-page',
   template: `
     <h1>Developer skill profile</h1>
+    <app-advisory />
     <app-load-state [loader]="ld" />
     @if (developerId) {
       @if (cov(); as c) {

@@ -192,6 +192,21 @@ class IntelligenceControllerTest {
     assertThat(second.total()).isEqualTo(3);
   }
 
+  /** PR-F059: a contributor with no observable evidence has incomplete coverage, never a low (or zero) score. */
+  @Test
+  void anUnobservableContributorHasIncompleteCoverageNotALowScore() {
+    team();
+    Column ab = db.api.heatmap(db.team, 0, 50).competencies().get(1);
+    assertThat(List.of(ab.scored(), ab.missingEvidence())).containsExactly(1, 2);
+    assertThat(ab.mean()).isEqualByComparingTo("7.00");
+    Gap gap = db.api.roleGaps(null, ann, 0, 50).developers().items().get(0).gaps().stream()
+        .filter(g -> g.competency().equals("AB")).findFirst().orElseThrow();
+    assertThat(gap.status()).isEqualTo("UNKNOWN");
+    assertThat(gap.gap()).isNull();
+    assertThat(gap.result().proficiency()).isNull();
+    assertThat(gap.result().evidenceState()).isEqualTo("INSUFFICIENT");
+  }
+
   @Test
   void roleGapsOfOneDeveloperFollowAMergeAndNeedExactlyOneSubject() {
     team();

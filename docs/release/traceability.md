@@ -121,7 +121,7 @@ Pri: PRD priority (M mandatory, G = PRD "G" class, not gap). Cov: **F** full · 
 | PR-F056 | F | assessment/RunServiceTest::aLimitedSourceGivesSucceededWithLimitations; publication/PublicationTest::aLimitedRunPublishesProvisionallyUntilACompleteRunReplacesIt | Run, publication, coverage separate |
 | PR-F057 | G | (indicators: taxonomy/TaxonomyApiTest::aTaxonomyWithoutIndicatorsCannotBeActivated; scoring/MethodologyServiceTest::submitRejectsUnknownIndicatorsAndOutOfBoundsGatesWithReasons; no versioned 0–10 level descriptors, PRD §17.1) | NTR-4 |
 | PR-F058 | G | (pilot agree/disagree only: scoring/PilotControllerTest::aReviewIsAuditedAndADisagreementNeedsANote; no precision/attribution calibration report) | NTR-5 |
-| PR-F059 | G | (partial: intelligence/IntelligenceControllerTest::roleGapsUseTheCurrentRoleAndTreatInsufficientEvidenceAsUnknown; no bias/permissible-use warning, no dispute proposal) | NTR-6 |
+| PR-F059 | P | report/ExportApiTest::currentProfileByTeamMaskedAsPdf; intelligence/IntelligenceControllerTest::anUnobservableContributorHasIncompleteCoverageNotALowScore; publication/DisputeControllerTest::aDisputeIsAuditedVisibleOnTheResultAndLeavesTheScoreAlone; publication/DisputeControllerTest::anotherUserResolvesItOnceWithoutChangingTheScore; publication/DisputeControllerTest::theOpenerCannotResolveAndTheRefusalIsAudited; evidence-page.spec.ts::"shows the explanation, observations with provenance and the human ratings" (T61; warning on profile, evidence, staffing, reports and in every export; the dispute is filed and resolved through the API only, no filing UI yet) | Unobservable contributor: incomplete coverage, not a low score; dispute never changes the score |
 | PR-F060 | F | ingest/sonar/SonarCollectTaskTest::anUnsupportedCapabilityIsALimitationNotAFailure; source/SourceConnectionTesterTest::sonarCommunityEdition; scoring/SonarScoringTest::aFixRaisesTheRemediatingAuthorsScoreAndTheIssueAuthorGetsNoCredit | Unsupported shown unavailable, no invented score |
 | PR-F061 | F | scoring/ScoringTaskTest::aMethodologyChangeReScoresWithZeroQwenCalls; scoring/MethodologyServiceTest::activationOpensAReScoreRunPerScoredScopeWithZeroQwenCalls | Weight-only change = zero model calls |
 | PR-F062 | F | ai/QwenClientTest::untrustedCertificateIsRefused; ai/QwenClientTest::hostnameMismatchIsRefused; ai/QwenServiceTest::neitherKeyNorPromptReachesTheLogs; webhook/WebhookApiTest::tokenIsNeverStoredOrLogged; source/SourceUrlPolicyTest::httpIsRefusedUnlessTheFlagIsSet | Secure channel; no secrets in logs |
@@ -133,5 +133,5 @@ Pri: PRD priority (M mandatory, G = PRD "G" class, not gap). Cov: **F** full · 
 | PR-F001–050 | 50 | 45 | 4 | 1 |
 | UI-01–17 | 17 | 14 | 3 | 0 |
 | AT-01–22 | 22 | 19 | 2 | 1 |
-| PR-F051–062 | 12 | 8 | 0 | 4 |
-| **All** | **101** | **86** | **9** | **6** |
+| PR-F051–062 | 12 | 8 | 1 | 3 |
+| **All** | **101** | **86** | **10** | **5** |
