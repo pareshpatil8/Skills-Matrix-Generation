@@ -1,6 +1,6 @@
 # Oracle 19c verification (`oracle-it`)
 
-H2 `MODE=Oracle` runs every test in CI but does not lock rows like Oracle. Run this once in your environment (T02b), and again after any change to task claiming, leases or migrations that touch locking or types.
+H2 `MODE=Oracle` runs every test in CI but does not lock rows like Oracle. The release evidence already includes a run on Oracle Free (`docs/execution/reports/oracle-it-evidence.txt`); a run on your own 19c is optional (T02b, post-install). Rerun after any change to task claiming, leases or migrations that touch locking or types.
 
 No Oracle available? `scripts/oracle-it-local.sh` needs only Docker: it starts `gvenzl/oracle-free:23-slim-faststart` (random passwords, throwaway user `SMG_IT`), runs the command below, removes the container and exits with Maven's code. Oracle Free is 23ai, not 19c; 19c-incompatible syntax is already avoided (see the `CLAIM_SQL` comment in `TaskEngine`).
 
