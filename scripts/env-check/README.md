@@ -2,7 +2,7 @@
 
 Read-only probes of the real GitLab, SonarQube, Qwen and Oracle. They contain no business logic. Needs `bash`, `curl`, `jq` (and `sqlplus` for Oracle). Tokens come from env vars only (they are passed to curl on stdin, so they do not appear in `ps`). Run from this directory; each script writes raw files to `./env-results/` (`<name>.headers`, `.body`, `.status` = HTTP code and seconds). Set `OUT=/path` to change the folder. For a private CA export `CURL_CA_BUNDLE=/path/ca.pem`.
 
-1. GitLab (token with `read_api`):
+1. GitLab (token with `read_api` and `read_repository`; see `docs/runbooks/gitlab.md`):
    `GITLAB_URL=https://gitlab.company GITLAB_TOKEN=... ./gitlab-check.sh <project-id-or-url-encoded-path>`
 2. SonarQube (user token; an admin token also reveals the edition):
    `SONAR_URL=https://sonar.company SONAR_TOKEN=... ./sonar-check.sh`

@@ -79,6 +79,7 @@ class EvidenceSliceTest {
     private String reply(String path) throws IOException {
       String when = Instant.now().minus(5, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS).toString();
       return switch (path) {
+        case "/gl/api/v4/version" -> "{\"version\":\"18.1.1-ee\"}";
         case "/gl/api/v4/projects" -> "[{\"id\":" + GITLAB_PROJECT + ",\"path_with_namespace\":\"slice/app\"}]";
         case "/gl/api/v4/projects/15/merge_requests" -> "[{\"id\":5001,\"iid\":7,\"state\":\"opened\",\"created_at\":\""
             + when + "\",\"updated_at\":\"" + when + "\",\"author\":{\"id\":" + AUTHOR

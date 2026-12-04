@@ -806,13 +806,13 @@ tasks:
     title: GitLab N-3 compatibility (16.x-19.x), MR diffs endpoint, version gate, token scopes
     depends_on: [T42]
     effort: 2
-    status: RUNNING
+    status: TESTING
     external: false
     owner: agent
     branch: null
     base_commit: 5fef949670bba335e52633a51f4e4bdfe8bc897a
     head_commit: null
-    lease_expires_at: '2026-12-04T03:57:36Z'
+    lease_expires_at: '2026-12-04T04:50:32Z'
     retry_count: 0
   - id: T51
     parent: P8

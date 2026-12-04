@@ -29,6 +29,7 @@ export interface TestResult {
   edition: string | null;
   capabilities: string[] | null;
   error: string | null;
+  detail?: string | null;
 }
 
 const LABELS: Record<string, string> = {
@@ -114,8 +115,14 @@ const scopeRules: ValidatorFn = (c) => {
                 @if (r.ok) {
                   OK: version {{ r.version }}, edition {{ r.edition ?? 'n/a' }}, capabilities:
                   {{ (r.capabilities ?? []).join(', ') || 'none' }}
+                  @if (r.detail) {
+                    <br />Warning: {{ r.detail }}
+                  }
                 } @else {
                   Failed: {{ r.error }}
+                  @if (r.detail) {
+                    <br />{{ r.detail }}
+                  }
                 }
               } @else {
                 Not tested

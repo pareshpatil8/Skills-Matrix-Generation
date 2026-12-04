@@ -1230,7 +1230,7 @@
             "content" : {
               "*/*" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/Result"
+                  "$ref" : "#/components/schemas/ConnectionTestResult"
                 }
               }
             }
@@ -3989,6 +3989,33 @@
           }
         },
         "required" : [ "baseUrl", "enabled", "kind", "name" ]
+      },
+      "ConnectionTestResult" : {
+        "type" : "object",
+        "properties" : {
+          "ok" : {
+            "type" : "boolean"
+          },
+          "version" : {
+            "type" : "string"
+          },
+          "edition" : {
+            "type" : "string"
+          },
+          "capabilities" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "error" : {
+            "type" : "string",
+            "enum" : [ "NO_CREDENTIAL", "INVALID_URL", "TIMEOUT", "TLS_ERROR", "UNREACHABLE", "AUTH", "REDIRECT", "HTTP_ERROR", "BAD_RESPONSE", "VERSION_TOO_OLD", "MISSING_SCOPE" ]
+          },
+          "detail" : {
+            "type" : "string"
+          }
+        }
       },
       "Coverage" : {
         "type" : "object",

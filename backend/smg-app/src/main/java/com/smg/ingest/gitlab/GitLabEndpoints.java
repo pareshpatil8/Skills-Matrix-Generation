@@ -10,6 +10,8 @@ import java.util.Locale;
 import java.util.function.LongFunction;
 import java.util.function.UnaryOperator;
 import javax.sql.DataSource;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -19,6 +21,8 @@ import org.springframework.web.server.ResponseStatusException;
 /** Opens a configured GitLab endpoint: re-checked URL policy, decrypted token, project scope (PR-F003). */
 @Component
 class GitLabEndpoints {
+  private static final Logger log = LoggerFactory.getLogger(GitLabEndpoints.class);
+
   record Endpoint(long id, List<String> include, List<String> exclude, GitLabClient client) {
     /** Rules are path prefixes: a group covers its subgroups and projects. Exclusion wins. */
     boolean inScope(String path) {
@@ -39,15 +43,28 @@ class GitLabEndpoints {
   private final UnaryOperator<String> urlPolicy;
   private final Duration timeout;
   private final GitLabClient.Sleeper sleeper;
+  private final int minMajor;
+  private final int maxTestedMajor;
 
   @Autowired
   GitLabEndpoints(DataSource dataSource, CredentialService credentials, SourceUrlPolicy policy,
-      @Value("${smg.sources.timeout:10s}") Duration timeout) {
-    this(dataSource, credentials::secret, policy::check, timeout, GitLabClient.Sleeper.REAL);
+      @Value("${smg.sources.timeout:10s}") Duration timeout,
+      @Value("${smg.gitlab.min-major:" + GitLabVersion.DEFAULT_MIN_MAJOR + "}") int minMajor,
+      @Value("${smg.gitlab.max-tested-major:" + GitLabVersion.DEFAULT_MAX_TESTED_MAJOR + "}") int maxTestedMajor) {
+    this(dataSource, credentials::secret, policy::check, timeout, GitLabClient.Sleeper.REAL, minMajor, maxTestedMajor);
   }
 
   GitLabEndpoints(DataSource dataSource, LongFunction<String> secrets, UnaryOperator<String> urlPolicy,
       Duration timeout, GitLabClient.Sleeper sleeper) {
+    this(dataSource, secrets, urlPolicy, timeout, sleeper, GitLabVersion.DEFAULT_MIN_MAJOR,
+        GitLabVersion.DEFAULT_MAX_TESTED_MAJOR);
+  }
+
+  GitLabEndpoints(DataSource dataSource, LongFunction<String> secrets, UnaryOperator<String> urlPolicy,
+      Duration timeout, GitLabClient.Sleeper sleeper, int minMajor, int maxTestedMajor) {
+    GitLabVersion.check(minMajor, maxTestedMajor);
+    this.minMajor = minMajor;
+    this.maxTestedMajor = maxTestedMajor;
     this.jdbc = JdbcClient.create(dataSource);
     this.secrets = secrets;
     this.urlPolicy = urlPolicy;
@@ -75,5 +92,17 @@ class GitLabEndpoints {
   private static List<String> rules(String setting) {
     return setting == null ? List.of() : Arrays.stream(setting.split("[,\\n]"))
         .map(r -> r.trim().toLowerCase(Locale.ROOT).replaceAll("/+$", "")).filter(r -> !r.isEmpty()).toList();
+  }
+
+  /** Reads {@code /version}: below the minimum major fails the run (not retryable); above the tested one only warns. */
+  void checkVersion(GitLabClient client) {
+    String version = GitLabClient.text(client.get("/version"), "version");
+    switch (GitLabVersion.support(version, minMajor, maxTestedMajor)) {
+      case UNPARSEABLE -> throw new GitLabException(Kind.BAD_RESPONSE, 200);
+      case TOO_OLD -> throw new GitLabException(Kind.UNSUPPORTED_VERSION, 200,
+          ": GitLab is older than the supported major " + minMajor);
+      case ABOVE_TESTED -> log.warn("GitLab is newer than the last tested major {}; collecting anyway", maxTestedMajor);
+      case OK -> { }
+    }
   }
 }

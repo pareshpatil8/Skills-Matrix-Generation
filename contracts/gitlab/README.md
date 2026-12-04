@@ -40,3 +40,5 @@ Notes for implementers:
 - Webhook header table (docs): `Idempotency-Key` (17.4+, stable across retries, same as `webhook-id`), `X-Gitlab-Event-UUID`, `X-Gitlab-Webhook-UUID`, `X-Gitlab-Instance`, `X-Gitlab-Token` (plain text, only if a secret is set), `webhook-timestamp`/`webhook-signature` (19.0+, signing token optional). Job events can arrive out of order; use `build_status_changed_at`.
 - Offset pagination: `per_page` max 100; keyset has no `X-Total`.
 - Both MR diff endpoints share size limits; rate limit on diff reads is behind a feature flag from 19.7.
+
+Per-major fixtures (T50): `majors/<16..19>/{version,mr-diffs,mr-changes}.json`, DER from `mr-diffs.json`/`mr-changes.json` with the optional per-file keys and `overflow` varied by major (exact introduction versions not verified against the docs). `token-self.json` lists `read_api` and `read_repository`.

@@ -172,6 +172,7 @@ public class GitLabCollector implements TaskHandler {
     engine.start(lease);
     try {
       GitLabEndpoints.Endpoint endpoint = endpoints.open(endpointId);
+      endpoints.checkVersion(endpoint.client());
       long gitlabId = jdbc.sql("SELECT gitlab_project_id FROM gitlab_project WHERE id = ?").param(projectId)
           .query(Long.class).single();
       for (Checkpoint cp = checkpoint(lease.checkpointJson()); cp.family() < FAMILIES.length; ) {
@@ -288,7 +289,14 @@ public class GitLabCollector implements TaskHandler {
         payload.set("merge_request", n);
         JsonNode commits = sub(() -> JSON.createArrayNode().addAll(client.all(mr + "/commits")), "MR_COMMITS", coverage);
         payload.set("commits", commits);
-        JsonNode changes = sub(() -> client.get(mr + "/changes"), "MR_CHANGES", coverage);
+        JsonNode changes = sub(() -> changes(client, mr), "MR_CHANGES", coverage);
+        if (truncated(changes) && !changes.has("diff_refs")) {
+          // /diffs carries no diff_refs, and the MR list item has none either: the git diff task needs them
+          JsonNode refs = sub(() -> client.get(mr), "MR_DIFF_REFS", new HashMap<>()).path("diff_refs");
+          if (refs.isObject()) {
+            ((ObjectNode) changes).set("diff_refs", refs);
+          }
+        }
         payload.set("changes", changes);
         payload.set("discussions", sub(() -> JSON.createArrayNode().addAll(client.all(mr + "/discussions")),
             "MR_DISCUSSIONS", coverage));
@@ -327,6 +335,21 @@ public class GitLabCollector implements TaskHandler {
         yield List.of(new Item(family, String.valueOf(id(n, "id")), payload.toString(), event, updated, null, null));
       }
     };
+  }
+
+  /**
+   * Paginated {@code /diffs} (GitLab 15.7+), else {@code /changes} (deprecated, kept for API v4) only on 404. Both
+   * come back as {@code {changes:[...], diff_refs?, overflow?}}, the shape the readers use.
+   */
+  private static JsonNode changes(GitLabClient client, String mr) {
+    try {
+      return JSON.createObjectNode().set("changes", JSON.createArrayNode().addAll(client.all(mr + "/diffs?per_page=100")));
+    } catch (GitLabException e) {
+      if (e.kind != GitLabException.Kind.NOT_FOUND) {
+        throw e;
+      }
+      return client.get(mr + "/changes");
+    }
   }
 
   /** {@code overflow} on the response, or a file GitLab cut ({@code too_large}, {@code collapsed}): CR-04. */

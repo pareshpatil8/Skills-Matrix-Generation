@@ -481,4 +481,74 @@ class GitLabCollectorTest {
         .isEqualTo("0:truncated by GitLab diff limits");
     assertThat(mrVersion("v.payload_json")).doesNotContain("zzzz");
   }
+
+  @Test
+  void diffsIsTheFirstChoiceAndPagedAndChangesIsNotCalled() {
+    String page2 = MR1 + "/diffs";
+    standard().on(page2,
+        new Reply(200, Map.of("X-Next-Page", "2"), fixture("majors/19/mr-diffs.json")),
+        new Reply(200, Map.of(), "[{\"new_path\":\"c.txt\",\"old_path\":\"c.txt\",\"diff\":\"@@ -1 +1 @@\\n+c\"}]"));
+    assertThat(state(run(Window.ALL, AS_OF))).isEqualTo("SUCCEEDED");
+    assertThat(stub.calls(page2)).hasSize(2);
+    assertThat(stub.calls(page2).get(0)).endsWith("?per_page=100");
+    assertThat(stub.calls(MR1 + "/changes")).isEmpty();
+    JsonNode files = GitLabStub.json(mrVersion("v.payload_json")).path("changes").path("changes");
+    assertThat(files).hasSize(3);
+    assertThat(files.get(2).path("new_path").asString()).isEqualTo("c.txt");
+    assertThat(mrVersion("v.diff_complete")).isEqualTo("1");
+    assertThat(coverage("MR_CHANGES")).isEqualTo("COLLECTED");
+  }
+
+  @Test
+  void changesIsOnlyAFallbackOn404() {
+    standard().on(MR1 + "/diffs", new Reply(500, Map.of(), ""));
+    long t = run(Window.ALL, AS_OF);
+    assertThat(state(t)).isEqualTo("RETRY_WAIT");
+    assertThat(stub.calls(MR1 + "/changes")).isEmpty();
+  }
+
+  @Test
+  void truncatedDiffsBringTheDiffRefsOfTheSingleMr() {
+    ObjectNode files = (ObjectNode) GitLabStub.json(fixture("majors/19/mr-diffs.json")).get(0);
+    files.put("too_large", true);
+    ObjectNode single = (ObjectNode) GitLabStub.json(fixture("mr-single.json"));
+    standard().ok(MR1 + "/diffs", array(files)).ok(MR1, single.toString());
+    run(Window.ALL, AS_OF);
+    JsonNode stored = GitLabStub.json(mrVersion("v.payload_json"));
+    assertThat(stored.path("changes").path("diff_refs")).isEqualTo(single.path("diff_refs"));
+    assertThat(mrVersion("v.diff_complete")).isEqualTo("0");
+    // a denied single read only leaves the refs out
+    stub.on(MR1, new Reply(404, Map.of(), ""));
+    run(Window.ALL, AS_OF.plusSeconds(1));
+    assertThat(mrVersion("v.diff_complete")).isEqualTo("0");
+    // an MR without refs is left as it is
+    stub.ok(MR1 + "/diffs", array(files)).ok(MR1, "{}");
+    run(Window.ALL, AS_OF.plusSeconds(2));
+    assertThat(coverage("MR_CHANGES")).isEqualTo("TRUNCATED");
+    // a /changes response that already has refs keeps them, with no extra read of the MR
+    ObjectNode changes = ((ObjectNode) GitLabStub.json(fixture("mr-changes-overflow.json")));
+    changes.putObject("diff_refs").put("base_sha", "b").put("head_sha", "h");
+    stub.on(MR1 + "/diffs", new Reply(404, Map.of(), "")).ok(MR1 + "/changes", changes.toString());
+    int before = stub.calls(MR1).size();
+    run(Window.ALL, AS_OF.plusSeconds(3));
+    assertThat(stub.calls(MR1)).hasSize(before);
+    assertThat(GitLabStub.json(mrVersion("v.payload_json")).path("changes").path("diff_refs").path("head_sha").asString())
+        .isEqualTo("h");
+  }
+
+  @Test
+  void anUnsupportedGitLabFailsTheRunBeforeAnyRead() {
+    standard().ok("/version", "{\"version\":\"15.11.13-ee\"}");
+    long t = run(Window.ALL, AS_OF);
+    assertThat(state(t)).isEqualTo("FAILED_TERMINAL");
+    assertThat(db.jdbc.sql("SELECT last_error FROM analysis_task").query(String.class).single())
+        .isEqualTo("UNSUPPORTED_VERSION 200: GitLab is older than the supported major 16");
+    assertThat(stub.calls(MR)).isEmpty();
+  }
+
+  @Test
+  void aNewerGitLabStillCollects() {
+    standard().ok("/version", "{\"version\":\"21.0.0\"}");
+    assertThat(state(run(Window.ALL, AS_OF))).isEqualTo("SUCCEEDED");
+  }
 }

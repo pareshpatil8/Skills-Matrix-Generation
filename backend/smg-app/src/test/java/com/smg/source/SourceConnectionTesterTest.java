@@ -24,6 +24,7 @@ import org.junit.jupiter.api.Test;
 class SourceConnectionTesterTest {
   static final Path CONTRACTS = Path.of("../../contracts");
   static final String SECRET = "tok-SECRET-123";
+  static final String UNVERIFIED = "token scopes could not be verified";
   
   final List<HttpServer> servers = new java.util.ArrayList<>();
   final Map<String, String> authSeen = new ConcurrentHashMap<>();
@@ -100,7 +101,7 @@ class SourceConnectionTesterTest {
   void gitlabEnterpriseWithTokenSelf() throws Exception {
     HttpServer s = gitlab(200, fixture("gitlab/version.json"), 200, fixture("gitlab/token-self.json"));
     Result r = gl(s);
-    assertThat(r).isEqualTo(new Result(true, "18.1.1-ee", "EE", List.of("version", "token-self", "scope:read_api"), null));
+    assertThat(r).isEqualTo(new Result(true, "18.1.1-ee", "EE", List.of("version", "token-self", "scope:read_api", "scope:read_repository"), null));
     assertThat(authSeen.get("/api/v4/version")).isEqualTo(SECRET);
     assertThat(authSeen.get("/api/v4/personal_access_tokens/self")).isEqualTo(SECRET);
     assertThat(r.toString()).doesNotContain(SECRET);
@@ -109,9 +110,9 @@ class SourceConnectionTesterTest {
   @Test
   void gitlabCommunityWithoutTokenSelfStillSucceeds() throws Exception {
     Result r = gl(gitlab(200, "{\"version\":\"17.0.0\",\"enterprise\":false}", 404, ""));
-    assertThat(r).isEqualTo(new Result(true, "17.0.0", "CE", List.of("version"), null));
+    assertThat(r).isEqualTo(new Result(true, "17.0.0", "CE", List.of("version"), null, UNVERIFIED));
     Result noFlag = gl(gitlab(200, "{\"version\":\"17.0.0\"}", 200, "not json"));
-    assertThat(noFlag).isEqualTo(new Result(true, "17.0.0", "CE", List.of("version"), null));
+    assertThat(noFlag).isEqualTo(new Result(true, "17.0.0", "CE", List.of("version"), null, UNVERIFIED));
   }
 
   @Test
@@ -225,5 +226,69 @@ class SourceConnectionTesterTest {
     failed(tester.test(Kind.GITLAB, "http://127.0.0.1:1", null), Category.NO_CREDENTIAL);
     SourceConnectionTester strict = new SourceConnectionTester(SourceUrlPolicyTest.strict(), Duration.ofSeconds(5));
     failed(strict.test(Kind.GITLAB, "http://127.0.0.1:1", SECRET), Category.INVALID_URL);
+  }
+
+  static String self(String... scopes) {
+    return "{\"scopes\":[" + java.util.Arrays.stream(scopes).map(x -> "\"" + x + "\"").collect(java.util.stream.Collectors.joining(",")) + "]}";
+  }
+
+  @Test
+  void everySupportedMajorPasses() throws Exception {
+    for (int major = 16; major <= 19; major++) {
+      Result r = gl(gitlab(200, fixture("gitlab/majors/" + major + "/version.json"), 200, fixture("gitlab/token-self.json")));
+      assertThat(r.ok()).as("major " + major).isTrue();
+      assertThat(r.detail()).isNull();
+    }
+  }
+
+  @Test
+  void aMajorBelowTheMinimumFailsWithAClearDetail() throws Exception {
+    Result r = gl(gitlab(200, "{\"version\":\"15.11.13-ee\"}", 200, self("api")));
+    failed(r, Category.VERSION_TOO_OLD);
+    assertThat(r.detail()).isEqualTo("GitLab 16 or newer is required");
+    SourceConnectionTester strict = new SourceConnectionTester(SourceUrlPolicyTest.plain(), Duration.ofSeconds(5), 17, 19);
+    failed(strict.test(Kind.GITLAB, url(gitlab(200, "{\"version\":\"16.9.0\"}", 200, self("api"))), SECRET),
+        Category.VERSION_TOO_OLD);
+  }
+
+  @Test
+  void aMajorAboveTheTestedOneProceedsWithAWarning() throws Exception {
+    Result r = gl(gitlab(200, "{\"version\":\"20.1.0\"}", 200, self("api")));
+    assertThat(r.ok()).isTrue();
+    assertThat(r.detail()).isEqualTo("GitLab is newer than the last tested major 19");
+    SourceConnectionTester wide = new SourceConnectionTester(SourceUrlPolicyTest.plain(), Duration.ofSeconds(5), 16, 20);
+    assertThat(wide.test(Kind.GITLAB, url(gitlab(200, "{\"version\":\"20.1.0\"}", 200, self("api"))), SECRET).detail()).isNull();
+    Result both = gl(gitlab(200, "{\"version\":\"20.1.0\"}", 404, ""));
+    assertThat(both.detail()).isEqualTo("GitLab is newer than the last tested major 19; " + UNVERIFIED);
+  }
+
+  @Test
+  void anUnparseableVersionIsABadResponse() throws Exception {
+    failed(gl(gitlab(200, "{\"version\":\"nightly\"}", 200, self("api"))), Category.BAD_RESPONSE);
+  }
+
+  @Test
+  void aTokenNeedsReadApiAndReadRepositoryOrApi() throws Exception {
+    String v = "{\"version\":\"18.0.0\"}";
+    for (String[] ok : new String[][] {{"api"}, {"read_api", "read_repository"}, {"read_api", "write_repository"}}) {
+      assertThat(gl(gitlab(200, v, 200, self(ok))).ok()).as(String.join(",", ok)).isTrue();
+    }
+    Result noRepo = gl(gitlab(200, v, 200, self("read_api")));
+    failed(noRepo, Category.MISSING_SCOPE);
+    assertThat(noRepo.detail()).isEqualTo("missing scope: read_repository");
+    Result noApi = gl(gitlab(200, v, 200, self("read_repository")));
+    failed(noApi, Category.MISSING_SCOPE);
+    assertThat(noApi.detail()).isEqualTo("missing scope: read_api");
+    Result none = gl(gitlab(200, v, 200, self("read_user")));
+    assertThat(none.detail()).isEqualTo("missing scope: read_api, read_repository");
+    assertThat(none.toString()).doesNotContain(SECRET);
+    failed(gl(gitlab(200, v, 200, "{}")), Category.MISSING_SCOPE);
+  }
+
+  @Test
+  void anInvertedVersionRangeIsRejected() {
+    org.assertj.core.api.Assertions.assertThatThrownBy(
+        () -> new SourceConnectionTester(SourceUrlPolicyTest.plain(), Duration.ofSeconds(5), 20, 19))
+        .isInstanceOf(IllegalArgumentException.class);
   }
 }

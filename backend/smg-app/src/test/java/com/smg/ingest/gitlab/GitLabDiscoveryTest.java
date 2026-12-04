@@ -4,6 +4,7 @@ import static com.smg.ingest.gitlab.GitLabClientTest.fails;
 import static com.smg.ingest.gitlab.GitLabStub.array;
 import static com.smg.ingest.gitlab.GitLabStub.first;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.smg.ingest.gitlab.GitLabException.Kind;
 import com.smg.ingest.gitlab.GitLabStub.Reply;
@@ -125,5 +126,26 @@ class GitLabDiscoveryTest {
     assertThat(some.inScope("g/a/x")).isFalse();
     assertThat(some.inScope("g/a/x/y")).isFalse();
     assertThat(some.inScope("other")).isFalse();
+  }
+
+  @Test
+  void versionGateFailsBelowTheMinimumAndOnlyWarnsAbove() {
+    GitLabClient client = endpoints.open(db.endpointId).client();
+    endpoints.checkVersion(client);
+    stub.ok("/version", "{\"version\":\"15.4.0\"}");
+    assertThatThrownBy(() -> endpoints.checkVersion(client)).hasMessage("UNSUPPORTED_VERSION 200: GitLab is older than the supported major 16")
+        .extracting(e -> ((GitLabException) e).kind).isEqualTo(Kind.UNSUPPORTED_VERSION);
+    assertThat(new GitLabException(Kind.UNSUPPORTED_VERSION, 200).retryable()).isFalse();
+    stub.ok("/version", "{\"version\":\"25.0.0\"}");
+    endpoints.checkVersion(client);
+    stub.ok("/version", "{\"version\":\"nightly\"}");
+    fails(() -> endpoints.checkVersion(client), Kind.BAD_RESPONSE, 200);
+    stub.ok("/version", "{}");
+    fails(() -> endpoints.checkVersion(client), Kind.BAD_RESPONSE, 200);
+    stub.ok("/version", "{\"version\":\"15.4.0\"}");
+    new GitLabEndpoints(db.ds, id -> GitLabStub.TOKEN, url -> url, Duration.ofSeconds(5), d -> { }, 15, 19)
+        .checkVersion(client);
+    assertThatThrownBy(() -> new GitLabEndpoints(db.ds, id -> GitLabStub.TOKEN, url -> url, Duration.ofSeconds(5), d -> { }, 20, 19))
+        .isInstanceOf(IllegalArgumentException.class);
   }
 }

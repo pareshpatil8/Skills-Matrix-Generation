@@ -4,7 +4,8 @@ package com.smg.ingest.gitlab;
 class GitLabException extends RuntimeException {
   enum Kind {
     NOT_CONFIGURED(false), TIMEOUT(true), TLS_ERROR(false), UNREACHABLE(true), INTERRUPTED(true), AUTH(false),
-    FORBIDDEN(false), NOT_FOUND(false), REDIRECT(false), RATE_LIMITED(true), HTTP_ERROR(false), BAD_RESPONSE(false);
+    FORBIDDEN(false), NOT_FOUND(false), REDIRECT(false), RATE_LIMITED(true), HTTP_ERROR(false), BAD_RESPONSE(false),
+    UNSUPPORTED_VERSION(false);
 
     final boolean retryable;
 
@@ -17,7 +18,12 @@ class GitLabException extends RuntimeException {
   final int status;
 
   GitLabException(Kind kind, int status) {
-    super(kind + " " + status, null, false, false);
+    this(kind, status, "");
+  }
+
+  /** {@code detail} must be built from numbers we parsed, never from response text. */
+  GitLabException(Kind kind, int status, String detail) {
+    super(kind + " " + status + detail, null, false, false);
     this.kind = kind;
     this.status = status;
   }

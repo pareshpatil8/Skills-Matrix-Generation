@@ -377,19 +377,33 @@ it('tests a connection and shows success or error category', async () => {
   const rows = t.el.querySelectorAll('tbody tr');
   expect(rows[0].textContent).toContain('OK: version 17.0, edition ENTERPRISE, capabilities: a, b');
   await t.click('Test connection for SQ');
-  t.ctl
-    .expectOne('/api/v1/sources/2/test')
-    .flush({ ok: false, version: null, edition: null, capabilities: null, error: 'TLS_ERROR' });
+  t.ctl.expectOne('/api/v1/sources/2/test').flush({
+    ok: false,
+    version: null,
+    edition: null,
+    capabilities: null,
+    error: 'MISSING_SCOPE',
+    detail: 'missing scope: read_api',
+  });
   await t.settle();
-  expect(t.el.querySelectorAll('tbody tr')[1].textContent).toContain('Failed: TLS_ERROR');
+  expect(t.el.querySelectorAll('tbody tr')[1].textContent).toContain('Failed: MISSING_SCOPE');
+  expect(t.el.querySelectorAll('tbody tr')[1].textContent).toContain('missing scope: read_api');
   expect(t.el.querySelectorAll('tbody tr')[0].textContent).toContain('version 17.0');
   await t.click('Test connection for X');
-  t.ctl
-    .expectOne('/api/v1/sources/3/test')
-    .flush({ ok: true, version: '1', edition: null, capabilities: [], error: null });
+  t.ctl.expectOne('/api/v1/sources/3/test').flush({
+    ok: true,
+    version: '1',
+    edition: null,
+    capabilities: [],
+    error: null,
+    detail: 'GitLab is newer than the last tested major 19',
+  });
   await t.settle();
   expect(t.el.querySelectorAll('tbody tr')[2].textContent).toMatch(
     /edition n\/a, capabilities:\s*none/,
+  );
+  expect(t.el.querySelectorAll('tbody tr')[2].textContent).toContain(
+    'Warning: GitLab is newer than the last tested major 19',
   );
 });
 

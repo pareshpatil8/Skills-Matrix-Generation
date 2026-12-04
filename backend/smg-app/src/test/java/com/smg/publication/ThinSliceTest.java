@@ -113,11 +113,13 @@ class ThinSliceTest {
       body = reply.toString();
     } else if (path.equals(mr)) {
       body = "[" + mrJson(updated) + "]";
-    } else if (path.equals(mr + "/1/changes")) {
-      ObjectNode changes = (ObjectNode) JSON.readTree(mrJson(updated));
-      changes.put("overflow", false).putArray("changes").addObject().put("old_path", FILE).put("new_path", FILE)
-          .put("diff", DIFF).put("new_file", false).put("renamed_file", false).put("deleted_file", false);
-      body = changes.toString();
+    } else if (path.equals("/api/v4/version")) {
+      body = "{\"version\":\"18.1.1-ee\"}";
+    } else if (path.equals(mr + "/1/diffs")) {
+      ObjectNode file = JSON.createObjectNode();
+      file.put("old_path", FILE).put("new_path", FILE).put("diff", DIFF).put("new_file", false)
+          .put("renamed_file", false).put("deleted_file", false);
+      body = JSON.createArrayNode().add(file).toString();
     } else if (path.equals(mr + "/1/approvals")) {
       body = "{\"approved_by\":[]}";
     } else if (path.startsWith("/api/v4/projects/" + GITLAB_PROJECT + "/")) {

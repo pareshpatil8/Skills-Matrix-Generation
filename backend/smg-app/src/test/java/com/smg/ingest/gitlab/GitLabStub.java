@@ -40,6 +40,7 @@ final class GitLabStub implements AutoCloseable {
   GitLabStub() throws IOException {
     server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
     server.createContext("/", this::handle);
+    ok("/version", fixture("version.json")); // a supported major unless a test says otherwise
     server.start();
   }
 
