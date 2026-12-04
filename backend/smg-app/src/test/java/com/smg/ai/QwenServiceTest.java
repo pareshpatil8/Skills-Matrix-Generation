@@ -191,6 +191,12 @@ class QwenServiceTest {
   }
 
   @Test
+  void concurrencyIsTheVersionsButNeverMoreThanTheGlobalSlots() {
+    assertThat(new QwenService(QwenPropertiesTest.bind("max-connections=1"), KEY, db.ds, db.tx).concurrency()).isOne();
+    assertThat(new QwenService(QwenPropertiesTest.bind(), KEY, db.ds, db.tx).concurrency()).isEqualTo(2);
+  }
+
+  @Test
   void healthShowsPlaintextTransportAndLastLatency() throws Exception {
     stub = QwenStub.http(ok().delayed(60));
     QwenService q = service();

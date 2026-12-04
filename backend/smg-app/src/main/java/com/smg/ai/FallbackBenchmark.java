@@ -103,7 +103,7 @@ public final class FallbackBenchmark {
   }
 
   /** Nearest-rank percentile of an ascending, non-empty list. */
-  static long percentile(List<Long> sorted, int p) {
+  public static long percentile(List<Long> sorted, int p) {
     return sorted.get((int) Math.ceil(p / 100.0 * sorted.size()) - 1);
   }
 

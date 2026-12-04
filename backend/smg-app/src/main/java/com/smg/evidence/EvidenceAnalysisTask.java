@@ -152,9 +152,7 @@ public class EvidenceAnalysisTask implements TaskHandler {
       }
     }
     String header = header(part);
-    // the chat template and JSON framing are covered by the safety margin
-    int room = Budget.BYTES_PER_TOKEN * primary.inputBudgetTokens() - Budget.bytes(SYSTEM) - Budget.bytes(header);
-    Plan plan = Budget.split(Budget.units(part), room);
+    Plan plan = plan(part, header);
     Requests requests = new Requests(lease, config, reassess, resultId, header, new ArrayList<>(plan.limitations()));
     for (List<Unit> slice : plan.slices()) {
       if (!requests.ask(slice, true)) {
@@ -277,6 +275,12 @@ public class EvidenceAnalysisTask implements TaskHandler {
         + "FROM competency c JOIN taxonomy_version v ON v.id = c.taxonomy_version_id WHERE v.status = 'ACTIVE' "
         + "ORDER BY c.id").query(String.class).list().forEach(c -> user.append(c).append('\n'));
     return user.toString();
+  }
+
+  /** The part's requests under the primary's input budget (chat template and JSON framing are in the safety margin). */
+  Plan plan(Part part, String header) {
+    int room = Budget.BYTES_PER_TOKEN * primary.inputBudgetTokens() - Budget.bytes(SYSTEM) - Budget.bytes(header);
+    return Budget.split(Budget.units(part), room);
   }
 
   /** System contract plus the header and the slice's numbered new-side lines. */

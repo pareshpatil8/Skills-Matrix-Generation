@@ -13,9 +13,9 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.context.properties.source.MapConfigurationPropertySource;
 
-class QwenPropertiesTest {
+public class QwenPropertiesTest {
   /** Binds smg.ai.qwen.* like Spring does: https base URL and model preset; "key=value" overrides, "key=" + NULL removes. */
-  static QwenProperties bind(String... overrides) {
+  public static QwenProperties bind(String... overrides) {
     Map<String, String> m = new HashMap<>(Map.of("base-url", "https://qwen.example:8443/", "model", "qwen-placeholder-model"));
     for (String o : overrides) {
       String[] kv = o.split("=", 2);

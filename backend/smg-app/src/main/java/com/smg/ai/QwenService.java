@@ -133,6 +133,12 @@ public class QwenService {
     return engine().snap().primary().inputBudget();
   }
 
+  /** Calls that may be in flight at once: the version's concurrency, never more than the global API slots. */
+  public int concurrency() {
+    AiConfigResolver.Snapshot s = engine().snap();
+    return Math.min(s.concurrency(), s.primary().maxConnections());
+  }
+
   public Health health() {
     Engine e = engine();
     return new Health(e.snap().primary().plaintext() ? "HTTP (plaintext)" : "HTTPS", e.breaker().state().name(),

@@ -113,7 +113,7 @@ Pri: PRD priority (M mandatory, G = PRD "G" class, not gap). Cov: **F** full · 
 
 | ID | Cov | Automated tests | Pass condition |
 |---|---|---|---|
-| PR-F051 | G | (none: `ai/FallbackBenchmarkTest` covers the CPU fallback only; no Qwen/MR capacity benchmark tool; `Extractor` still uses a 4 chars/token shortcut) | NTR-3 |
+| PR-F051 | P | evidence/CapacityBenchmarkTest::runsTheSampleThroughTheQwenStubWithinTheTwoConnectionLimit; evidence/CapacityBenchmarkTest::reportsLatencyTokensRetriesAndTheProjection; evidence/CapacityBenchmarkTest::countsFailedRequestsByKindWithoutLatency; evidence/CapacityBenchmarkTest::samplesOnePartPerEqualSizeStratum; evidence/CapacityBenchmarkTest::failsWithoutAiEligibleParts; evidence/CapacityBenchmarkControllerTest::queuesAnAuditedBenchmark; evidence/CapacityBenchmarkApiTest::onlyAiAdminsQueueAndReadValidatedRequests | Admin-queued `CAPACITY_BENCHMARK` task: size-stratified sample of stored AI_ELIGIBLE parts through the normal AI path (2 slots, 235k budget); report has p50/p90/p99 latency, prompt/completion tokens, filter rate, retries/errors and projected baseline hours (`docs/runbooks/qwen-capacity-benchmark.md`). P: the real run needs the user's Qwen (post-install); `Extractor` still estimates 4 chars/token |
 | PR-F052 | F | identity/AttributionTest::squashKeepsOriginalAuthorsWhenShownAndLowersConfidenceWhenUnknown; identity/AttributionTest::cherryPickKeepsAuthorAtLowerConfidence; identity/AttributionTest::commitAuthorCommitterAndCoAuthorTrailers; identity/IdentityResolutionTest::ambiguousEmailIsUnverifiedAndNeverCredited | Ambiguous never credited |
 | PR-F053 | F | ingest/gitlab/GitDiffFetcherTest::fetchesTheDiffAndDeletesTheTemporaryDirectory; ingest/gitlab/GitFetchDiffTaskTest::anOversizedRevisionIsCappedFlaggedAndCoverageSaysTruncated; extract/ChangeSetTest::theCompleteGitDiffReplacesTheTruncatedApiDiffPerFile | Completeness flag; checkout cleaned |
 | PR-F054 | F | evidence/ClaimValidatorsTest::parameterizedSqlNeedsAPlaceholderAndNoConcatenation; extract/ExtractorTest::smallMrIsOneAiEligiblePartWithNeutralFactsAndFilterReasons; scoring/ScoringTaskTest::aMethodologyChangeReScoresWithZeroQwenCalls | Typed claims; remap without reinference |
@@ -133,5 +133,5 @@ Pri: PRD priority (M mandatory, G = PRD "G" class, not gap). Cov: **F** full · 
 | PR-F001–050 | 50 | 47 | 3 | 0 |
 | UI-01–17 | 17 | 17 | 0 | 0 |
 | AT-01–22 | 22 | 20 | 2 | 0 |
-| PR-F051–062 | 12 | 8 | 2 | 2 |
-| **All** | **101** | **92** | **7** | **2** |
+| PR-F051–062 | 12 | 8 | 3 | 1 |
+| **All** | **101** | **92** | **8** | **1** |

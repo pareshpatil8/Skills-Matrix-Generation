@@ -24,9 +24,9 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /** JDK HttpServer serving contracts/qwen fixtures; counts requests and concurrent in-flight requests. */
-final class QwenStub implements AutoCloseable {
-  record Reply(int status, String body, long delayMs, String location) {
-    Reply delayed(long ms) {
+public final class QwenStub implements AutoCloseable {
+  public record Reply(int status, String body, long delayMs, String location) {
+    public Reply delayed(long ms) {
       return new Reply(status, body, ms, location);
     }
   }
@@ -36,9 +36,9 @@ final class QwenStub implements AutoCloseable {
 
   final HttpServer server;
   final Deque<Reply> replies = new ConcurrentLinkedDeque<>();
-  final AtomicInteger requests = new AtomicInteger();
+  public final AtomicInteger requests = new AtomicInteger();
   final AtomicInteger inFlight = new AtomicInteger();
-  final AtomicInteger maxInFlight = new AtomicInteger();
+  public final AtomicInteger maxInFlight = new AtomicInteger();
   final List<Headers> headers = Collections.synchronizedList(new java.util.ArrayList<>());
   final List<String> bodies = Collections.synchronizedList(new java.util.ArrayList<>());
   final List<String> paths = Collections.synchronizedList(new java.util.ArrayList<>());
@@ -51,7 +51,7 @@ final class QwenStub implements AutoCloseable {
     server.start();
   }
 
-  static QwenStub http(Reply... replies) throws IOException {
+  public static QwenStub http(Reply... replies) throws IOException {
     return new QwenStub(HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0), replies);
   }
 
@@ -70,7 +70,7 @@ final class QwenStub implements AutoCloseable {
   }
 
   /** A contracts/qwen file: error fixtures carry http_status + body, the rest are 200 bodies. */
-  static Reply fixture(String name) {
+  public static Reply fixture(String name) {
     try {
       String text = Files.readString(QWEN.resolve(name));
       JsonNode node = JSON.readTree(text);
@@ -81,7 +81,7 @@ final class QwenStub implements AutoCloseable {
     }
   }
 
-  static Reply ok() {
+  public static Reply ok() {
     return fixture("chat-response.json");
   }
 
@@ -93,7 +93,7 @@ final class QwenStub implements AutoCloseable {
     return new Reply(302, "", 0, location);
   }
 
-  String url() {
+  public String url() {
     return (server instanceof HttpsServer ? "https" : "http") + "://127.0.0.1:" + server.getAddress().getPort();
   }
 
