@@ -949,11 +949,24 @@ tasks:
     title: 'PR-F059: observation-bias and permissible-use warnings; manager-mediated dispute proposal'
     depends_on: []
     effort: 2
-    status: RUNNING
+    status: TESTING
     external: false
     owner: agent-t61
     branch: null
     base_commit: f1e3afb129369c0db302835ea3cdc108dcb28c35
     head_commit: null
-    lease_expires_at: '2026-12-04T15:57:58Z'
+    lease_expires_at: '2026-12-04T16:04:17Z'
+    retry_count: 0
+  - id: T62
+    parent: P8
+    title: Dispute filing/resolving UI on evidence page (PR-F059 P->F); prettier --write frontend
+    depends_on: [T61]
+    effort: 2
+    status: BLOCKED
+    external: false
+    owner: null
+    branch: null
+    base_commit: null
+    head_commit: null
+    lease_expires_at: null
     retry_count: 0
