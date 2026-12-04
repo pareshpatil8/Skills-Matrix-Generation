@@ -21,9 +21,10 @@ smg.ai.qwen:
   base-url: ${SMG_QWEN_BASE_URL}
   model: ${SMG_QWEN_MODEL}
   allow-plaintext-http: false
-# Behind a reverse proxy / OpenShift router: honour X-Forwarded-* so the client IP (throttle, audit) and https scheme
-# (webhook TLS check) are the caller's (DEC-011). The proxy must overwrite these headers.
-server.forward-headers-strategy: framework
+# Default none: the Windows setup terminates TLS in the app, so a client could forge X-Forwarded-For/Proto (throttle, audit,
+# webhook TLS check; DEC-011). Behind a proxy / OpenShift router set SERVER_FORWARD_HEADERS_STRATEGY=framework; the proxy
+# must overwrite these headers and direct access to the port must be blocked.
+server.forward-headers-strategy: ${SERVER_FORWARD_HEADERS_STRATEGY:none}
 # Health only, with liveness/readiness groups for probes; details never exposed. Secure/HttpOnly/SameSite session
 # cookie is fixed in SecurityConfig (needs https at the browser: terminate TLS at the proxy or use server.ssl.*).
 management:

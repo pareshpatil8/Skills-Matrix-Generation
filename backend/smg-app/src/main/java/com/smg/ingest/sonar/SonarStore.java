@@ -33,10 +33,12 @@ class SonarStore {
     this.clock = clock;
   }
 
-  /** True once any evidence of this project was collected (available or partial). */
+  /** True once any evidence of this project was collected (available or partial), or its link is already MISSING. */
   boolean collectedBefore(long endpointId, String projectKey) {
-    return jdbc.sql("SELECT COUNT(*) FROM sonar_coverage WHERE endpoint_id = ? AND project_key = ? "
-        + "AND status IN ('AVAILABLE', 'PARTIAL')").params(endpointId, projectKey).query(Long.class).single() > 0;
+    return jdbc.sql("SELECT (SELECT COUNT(*) FROM sonar_coverage WHERE endpoint_id = ? AND project_key = ? "
+        + "AND status IN ('AVAILABLE', 'PARTIAL')) + (SELECT COUNT(*) FROM sonar_project_link WHERE endpoint_id = ? "
+        + "AND sonar_project_key = ? AND status = 'MISSING') FROM DUAL")
+        .params(endpointId, projectKey, endpointId, projectKey).query(Long.class).single() > 0;
   }
 
   /** The linked project is gone or no longer readable: its evidence shows {@code sourceAvailable=false}. */

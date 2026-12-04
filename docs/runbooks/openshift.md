@@ -8,7 +8,7 @@ One image serves the API and the Angular UI. Oracle 19c, GitLab, SonarQube and p
 ## Deploy
 1. Edit `deploy/openshift/configmap.yaml` (DB URL, schema, allowed source hosts, Qwen URL, execution domain id) and the `images` entry in `kustomization.yaml`.
 2. Create the Secret `smg-secrets` out of band from `secret.template.yaml` (DB users, Flyway user, `SMG_SECRET_KEY` base64 of 32 bytes, Qwen key, first-start admin). The template has no values and is not in the kustomization. Remove the bootstrap admin keys after first login.
-3. `oc apply -k deploy/openshift`. The Route is edge TLS with http redirected, and `set-forwarded-headers: replace`, so the client IP and https scheme reach the app (`server.forward-headers-strategy=framework`, DEC-011).
+3. `oc apply -k deploy/openshift`. The Route is edge TLS with http redirected, and `set-forwarded-headers: replace`, so the client IP and https scheme reach the app (the configmap sets `SERVER_FORWARD_HEADERS_STRATEGY=framework`, DEC-011).
 4. `scripts/smoke/smoke.sh https://<route-host>` (PR-F045 evidence for T30).
 
 ## What is in the base

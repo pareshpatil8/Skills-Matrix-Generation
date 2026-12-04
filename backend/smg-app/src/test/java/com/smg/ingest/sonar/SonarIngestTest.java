@@ -414,6 +414,22 @@ class SonarIngestTest {
   }
 
   @Test
+  void aFullyRevokedProjectStaysMissingOnTheNextCollection() throws Exception {
+    SonarStub s = stub("webservices-list.developer.json");
+    long ep = sonar(s);
+    collect(ep, "proj:a");
+    for (String path : List.of("/api/measures/component", "/api/issues/search", "/api/project_branches/list",
+        "/api/project_pull_requests/list", "/api/project_analyses/search")) {
+      s.status.put(path, 403);
+    }
+    collect(ep, "proj:a");
+    assertThat(linkStatus(ep)).isEqualTo("MISSING");
+    JsonNode second = collect(ep, "proj:a"); // every coverage row is FAILED now: the link itself remembers the loss
+    assertThat(linkStatus(ep)).isEqualTo("MISSING");
+    assertThat(evidence(second, "MEASURES").path("note").asString()).isEqualTo(SonarStore.SOURCE_GONE + "AUTH");
+  }
+
+  @Test
   void aTokenThatNeverWorkedLeavesTheLinkActive() throws Exception {
     SonarStub s = stub("webservices-list.developer.json");
     s.status.put("/api/server/version", 403);

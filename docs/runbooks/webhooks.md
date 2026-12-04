@@ -34,8 +34,8 @@ Operators can inspect the inbox with `GET /api/v1/sources/{SOURCE_ID}/webhook-ev
 
 ## 5. HTTPS and firewall path
 - GitLab server to SMG: TCP 443 (or the reverse proxy's port) must be open from the GitLab host(s) to the SMG host or its OpenShift route. GitLab blocks webhooks to local addresses by default: an admin must allow it (Admin, Settings, Network, Outbound requests: allow requests to the local network, or list the SMG host).
-- Terminate TLS at SMG or at a reverse proxy/route. Behind a proxy set `server.forward-headers-strategy=framework` and forward `X-Forwarded-Proto`, otherwise SMG sees http and answers 403. Forwarded headers are trusted only when SMG is reachable through the router or reverse proxy alone: block direct access to the pod or host port, or a client can forge `X-Forwarded-Proto` and `X-Forwarded-For`.
-- The per-client limit and the bad-token audit (one row per client IP, endpoint and minute, counting the suppressed ones) use the client IP that the proxy forwards; without `forward-headers-strategy` every hook shares the proxy's IP, so raise `smg.webhook.client-rate-limit-per-minute` to cover all hooks.
+- Terminate TLS at SMG or at a reverse proxy/route. Prod defaults to `none`; behind a proxy set `SERVER_FORWARD_HEADERS_STRATEGY=framework` and forward `X-Forwarded-Proto`, otherwise SMG sees http and answers 403. Forwarded headers are trusted only when SMG is reachable through the router or reverse proxy alone: block direct access to the pod or host port, or a client can forge `X-Forwarded-Proto` and `X-Forwarded-For`.
+- The per-client limit and the bad-token audit (one row per client IP, endpoint and minute, counting the suppressed ones) use the client IP that the proxy forwards; without forwarded headers every hook shares the proxy's IP, so raise `smg.webhook.client-rate-limit-per-minute` to cover all hooks.
 - Do not expose `/api/v1/webhooks/gitlab/*` more widely than needed; restrict the source to the GitLab hosts at the firewall.
 
 ## 6. Verify (T09-ENV)

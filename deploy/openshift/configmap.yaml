@@ -4,6 +4,7 @@ metadata:
   name: smg-config
 data:
   SPRING_PROFILES_ACTIVE: prod
+  SERVER_FORWARD_HEADERS_STRATEGY: framework   # the Route replaces X-Forwarded-* (DEC-011)
   SMG_EXECUTION_DOMAIN_ID: smg-ocp-01
   SMG_DB_URL: jdbc:oracle:thin:@//oracle.example.internal:1521/SMGPDB
   SMG_DB_SCHEMA: SMG_OWNER

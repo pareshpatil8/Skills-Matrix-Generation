@@ -22,7 +22,7 @@ class ProdProfileConfigTest {
 
   @Test
   void deploymentSettings() {
-    assertThat(prod.getProperty("server.forward-headers-strategy")).isEqualTo("framework");
+    assertThat(prod.getProperty("server.forward-headers-strategy")).isEqualTo("${SERVER_FORWARD_HEADERS_STRATEGY:none}");
     assertThat(prod.getProperty("smg.ai.qwen.allow-plaintext-http")).isEqualTo(false);
     assertThat(prod.getProperty("smg.ai.qwen.base-url")).isEqualTo("${SMG_QWEN_BASE_URL}");
     assertThat(prod.getProperty("management.endpoints.web.exposure.include")).isEqualTo("health");
