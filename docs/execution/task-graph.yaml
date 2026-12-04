@@ -858,13 +858,13 @@ tasks:
     title: 'PR-F043/AT-21: test that no code purges persistent records by age'
     depends_on: []
     effort: 1
-    status: RUNNING
+    status: TESTING
     external: false
     owner: agent-T54
     branch: null
     base_commit: 37ba536b3a7dc1a89ce2076c65c3cf2bb82cd930
     head_commit: null
-    lease_expires_at: '2026-12-04T16:04:47Z'
+    lease_expires_at: '2026-12-04T16:35:58Z'
     retry_count: 0
   - id: T55
     parent: P8
