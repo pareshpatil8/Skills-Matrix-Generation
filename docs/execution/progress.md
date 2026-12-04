@@ -57,3 +57,4 @@
 - 2026-12-04 | T53 | TESTING | container restart killed agent mid full-verify; work recovered (scoped PIT 164/164 green per agent), lead reviewed diff, merged ccdf4f0, gate started.
 - 2026-12-04 | T53 | DONE | gate PASS 5cec71e. R2 gate rerun on HEAD (reviews close on their own gate run). T30 brief written: traceability, evidence, sign-off pack; pilot/SME approvals are user-owned post-install.
 - 2026-12-04 | R2 | DONE | gate PASS d3ef095. T30 claimed (agent-t30, opus).
+- 2026-12-04 | T30 | docs merged 71905d3: 101 rows, 86 full/9 partial/6 gaps + security scans not run. Lead verified gaps (PR-F050 filters, PR-F043). Added T54-T61 (13 pts) under P8, all gating T30/R8. Wave 1: T59, T55, T61.

@@ -531,9 +531,9 @@ tasks:
   - id: T30
     parent: P8
     title: Full testing, pilot, release evidence, sign-off
-    depends_on: [T11, T18, T22, T25, T27, T28, T29, D-04, R0, R1, R2, R3, R4, R5, R6, R7, T32, T33, T34, T40, T49, T50, T51, T52, T53]
+    depends_on: [T11, T18, T22, T25, T27, T28, T29, D-04, R0, R1, R2, R3, R4, R5, R6, R7, T32, T33, T34, T40, T49, T50, T51, T52, T53, T54, T55, T56, T57, T58, T59, T60, T61]
     effort: 5
-    status: RUNNING
+    status: BLOCKED
     external: false
     owner: agent-t30
     branch: null
@@ -544,7 +544,7 @@ tasks:
   - id: R8
     parent: P8
     title: Final whole-product review
-    depends_on: [T29, T30, T42, T46, T47, T48, T49, T50, T51, T52, T53]
+    depends_on: [T29, T30, T42, T46, T47, T48, T49, T50, T51, T52, T53, T54, T55, T56, T57, T58, T59, T60, T61]
     effort: 1
     status: BLOCKED
     external: false
@@ -851,5 +851,109 @@ tasks:
     branch: null
     base_commit: 28340a38de1288118b6bd3c952ad6cd4eff96c1e
     head_commit: 5cec71e5c9150c9eb6bcab12418b293631889a09
+    lease_expires_at: null
+    retry_count: 0
+  - id: T54
+    parent: P8
+    title: 'PR-F043/AT-21: test that no code purges persistent records by age'
+    depends_on: []
+    effort: 1
+    status: READY
+    external: false
+    owner: null
+    branch: null
+    base_commit: null
+    head_commit: null
+    lease_expires_at: null
+    retry_count: 0
+  - id: T55
+    parent: P8
+    title: 'PR-F050: current-profile filters technology, project, team, period, ECI (API+UI)'
+    depends_on: []
+    effort: 2
+    status: READY
+    external: false
+    owner: null
+    branch: null
+    base_commit: null
+    head_commit: null
+    lease_expires_at: null
+    retry_count: 0
+  - id: T56
+    parent: P8
+    title: UI-02 overview gaps/confidence/trends; UI-09 expected-work estimate; UI-16 active sessions view
+    depends_on: []
+    effort: 2
+    status: READY
+    external: false
+    owner: null
+    branch: null
+    base_commit: null
+    head_commit: null
+    lease_expires_at: null
+    retry_count: 0
+  - id: T57
+    parent: P8
+    title: 'Security scans: secret scan, SBOM/CVE, ZAP baseline; zero unresolved critical/high'
+    depends_on: []
+    effort: 2
+    status: READY
+    external: false
+    owner: null
+    branch: null
+    base_commit: null
+    head_commit: null
+    lease_expires_at: null
+    retry_count: 0
+  - id: T58
+    parent: P8
+    title: 'PR-F051: Qwen capacity benchmark tool (latency, tokens, filter rate, retries, projected baseline)'
+    depends_on: []
+    effort: 2
+    status: READY
+    external: false
+    owner: null
+    branch: null
+    base_commit: null
+    head_commit: null
+    lease_expires_at: null
+    retry_count: 0
+  - id: T59
+    parent: P8
+    title: 'PR-F057: versioned 0-10 proficiency level descriptors and competency indicators'
+    depends_on: []
+    effort: 2
+    status: READY
+    external: false
+    owner: null
+    branch: null
+    base_commit: null
+    head_commit: null
+    lease_expires_at: null
+    retry_count: 0
+  - id: T60
+    parent: P8
+    title: 'PR-F058: calibration report from adjudicated pilot reviews'
+    depends_on: [T59]
+    effort: 2
+    status: BLOCKED
+    external: false
+    owner: null
+    branch: null
+    base_commit: null
+    head_commit: null
+    lease_expires_at: null
+    retry_count: 0
+  - id: T61
+    parent: P8
+    title: 'PR-F059: observation-bias and permissible-use warnings; manager-mediated dispute proposal'
+    depends_on: []
+    effort: 2
+    status: READY
+    external: false
+    owner: null
+    branch: null
+    base_commit: null
+    head_commit: null
     lease_expires_at: null
     retry_count: 0
