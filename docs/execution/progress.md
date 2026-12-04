@@ -62,3 +62,4 @@
 - 2026-12-04T16:05:58Z T54 merged -> TESTING (tests only; AT-21 cov fixed to F by lead).
 - 2026-12-04T16:13:08Z T59 merged -> TESTING; traceability totals recounted 88F/11P/2G; T60 waits for T59 DONE; T56 told to use V41.
 - 2026-12-04T16:27:37Z T57 merged -> TESTING; signoff row 5 qualified 'Met (limited scope)'; NTR CSP -> T63 (T30 dep).
+- 2026-12-04T17:21:53Z T55 merged -> TESTING (import conflict with T61 resolved; spec+tsc green). Totals 89F/10P/2G. R8 caveat: filter UI takes numeric ids (no lookup endpoints); project filter ignores Sonar-only evidence.
