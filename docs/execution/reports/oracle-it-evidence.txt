@@ -1,0 +1,17 @@
+oracle-it on gvenzl/oracle-free:23-slim-faststart (Oracle 23ai Free), 2026-12-04T02:08:54Z, HEAD 5813851
+[INFO] Reactor Build Order:
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.083 s -- in com.smg.db.KeyTimeZoneTest
+[WARNING] Tests run: 82, Failures: 0, Errors: 0, Skipped: 1, Time elapsed: 7.383 s -- in com.smg.db.MigrationTest
+[WARNING] Tests run: 84, Failures: 0, Errors: 0, Skipped: 1
+[INFO] Tests run: 32, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 122.1 s -- in com.smg.orchestration.TaskEngineTest
+[INFO] Tests run: 31, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 108.4 s -- in com.smg.orchestration.JobServiceTest
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 6.056 s -- in com.smg.orchestration.RefreshTest
+[INFO] Tests run: 20, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 59.62 s -- in com.smg.orchestration.TaskWorkersTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 5.091 s -- in com.smg.orchestration.TaskEngineConcurrencyTest
+[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 16.55 s -- in com.smg.orchestration.DeltaSchedulerTest
+[INFO] Tests run: 98, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Reactor Summary for Skill Matrix Generator 0.1.0-SNAPSHOT:
+[INFO] Skill Matrix Generator ............................. SUCCESS [  0.507 s]
+[INFO] smg-db ............................................. SUCCESS [ 10.043 s]
+[INFO] smg-app ............................................ SUCCESS [05:22 min]
+[INFO] BUILD SUCCESS

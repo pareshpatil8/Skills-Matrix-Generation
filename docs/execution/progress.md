@@ -46,3 +46,4 @@
 - 2026-12-02T17:22:47Z lead: combined gate GATE PASS 82feb6d (T46 T47 T48 R7); all four DONE. Remaining: T33 (READY, needs Docker/Oracle, unavailable here), T30, R8; T02b, T09-ENV EXTERNAL_WAIT.
 - 2026-12-02T17:24:39Z lead: T33 claimed and implemented (smg-app oracle-it profile + runbook); real Oracle run deferred to T02b.
 - 2026-12-02T19:40:15Z lead: T33 DONE (GATE PASS 3d8c111). No READY tasks remain: T02b and T09-ENV await the user environment (T02b now includes docs/runbooks/oracle-it.md); T30, R8 blocked on them.
+- 2026-12-04T02:09:59Z lead: user asked for real-env risks to be mitigated in code (2026-12-04). Real Oracle 23ai Free container ran here: oracle-it 98+84 tests pass (reports/oracle-it-evidence.txt). Added T49 (Oracle claim hardening), T50 (GitLab 16-19), T51 (Qwen 2-connection limit + endless recovery), T52 (235k context budget); all block T30 and R8.

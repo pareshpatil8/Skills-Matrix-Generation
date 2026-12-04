@@ -531,7 +531,7 @@ tasks:
   - id: T30
     parent: P8
     title: Full testing, pilot, release evidence, sign-off
-    depends_on: [T11, T18, T22, T25, T27, T28, T29, T02b, T09-ENV, D-04, R0, R1, R2, R3, R4, R5, R6, R7, T32, T33, T34, T40]
+    depends_on: [T11, T18, T22, T25, T27, T28, T29, T02b, T09-ENV, D-04, R0, R1, R2, R3, R4, R5, R6, R7, T32, T33, T34, T40, T49, T50, T51, T52]
     effort: 5
     status: BLOCKED
     external: false
@@ -544,7 +544,7 @@ tasks:
   - id: R8
     parent: P8
     title: Final whole-product review
-    depends_on: [T29, T30, T42, T46, T47, T48]
+    depends_on: [T29, T30, T42, T46, T47, T48, T49, T50, T51, T52]
     effort: 1
     status: BLOCKED
     external: false
@@ -786,5 +786,57 @@ tasks:
     branch: null
     base_commit: eed9618477ddb7362f60da9e857e8d0be7daec68
     head_commit: 82feb6d7c5592c139452075ae7868f5a2cf3a50b
+    lease_expires_at: null
+    retry_count: 0
+  - id: T49
+    parent: P8
+    title: 'Oracle claim hardening: guarded claim UPDATEs + local Oracle container runner'
+    depends_on: [T33]
+    effort: 1
+    status: READY
+    external: false
+    owner: null
+    branch: null
+    base_commit: null
+    head_commit: null
+    lease_expires_at: null
+    retry_count: 0
+  - id: T50
+    parent: P8
+    title: GitLab N-3 compatibility (16.x-19.x), MR diffs endpoint, version gate, token scopes
+    depends_on: [T42]
+    effort: 2
+    status: READY
+    external: false
+    owner: null
+    branch: null
+    base_commit: null
+    head_commit: null
+    lease_expires_at: null
+    retry_count: 0
+  - id: T51
+    parent: P8
+    title: Qwen 2-connection limit hardening and endless recovery from network errors
+    depends_on: [T47]
+    effort: 2
+    status: READY
+    external: false
+    owner: null
+    branch: null
+    base_commit: null
+    head_commit: null
+    lease_expires_at: null
+    retry_count: 0
+  - id: T52
+    parent: P8
+    title: 'Qwen 235k context budget: token estimate and prompt splitting'
+    depends_on: [T47]
+    effort: 2
+    status: READY
+    external: false
+    owner: null
+    branch: null
+    base_commit: null
+    head_commit: null
     lease_expires_at: null
     retry_count: 0
