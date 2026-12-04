@@ -975,11 +975,11 @@ tasks:
     title: Content-Security-Policy header in SecurityConfig + SecurityTest; browser-check SPA; ZAP rerun clears 10038 (NTR-T57-1)
     depends_on: []
     effort: 1
-    status: RUNNING
+    status: TESTING
     external: false
     owner: agent-T63
     branch: null
     base_commit: e78d0d22928d560c456a7b34307946c4cc5beac3
     head_commit: null
-    lease_expires_at: '2026-12-04T18:57:38Z'
+    lease_expires_at: '2026-12-04T20:12:03Z'
     retry_count: 0

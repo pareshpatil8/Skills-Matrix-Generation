@@ -65,3 +65,4 @@
 - 2026-12-04T17:21:53Z T55 merged -> TESTING (import conflict with T61 resolved; spec+tsc green). Totals 89F/10P/2G. R8 caveat: filter UI takes numeric ids (no lookup endpoints); project filter ignores Sonar-only evidence.
 - 2026-12-04T18:18:40Z T56 merged -> TESTING. Totals 92F/7P/2G. R8 caveats: estimate may overstate reuse (any succeeded ANALYZE), sessions list capped 500.
 - 2026-12-04T18:51:07Z T58 merged -> TESTING; openapi regenerated from merged tree (AppTest). Totals 92F/8P/1G. R8 caveats: benchmark replies unvalidated, concurrent benchmarks not refused, POST documented 200 not 202.
+- 2026-12-04T19:42:03Z T63 merged -> TESTING. Combined gate started: T54 T55 T56 T57 T58 T59 T61 T63. R8 caveat: style-src 'unsafe-inline' (Angular runtime styles); ZAP not re-run.
