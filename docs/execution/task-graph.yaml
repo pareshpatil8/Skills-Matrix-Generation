@@ -845,11 +845,11 @@ tasks:
     title: 'R2 re-review fixes: prod forwarded headers off by default; Sonar MISSING link stays MISSING'
     depends_on: [T29]
     effort: 1
-    status: BLOCKED
+    status: RUNNING
     external: false
-    owner: null
+    owner: agent-t53
     branch: null
-    base_commit: null
+    base_commit: 28340a38de1288118b6bd3c952ad6cd4eff96c1e
     head_commit: null
-    lease_expires_at: null
+    lease_expires_at: '2026-12-04T07:45:08Z'
     retry_count: 0
