@@ -6,17 +6,30 @@ import org.flywaydb.core.Flyway;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 
-/** Fresh migrated H2 (MODE=Oracle) per test. */
+/** Fresh migrated H2 (MODE=Oracle) per test, or real Oracle when SMG_ORACLE_URL is set (throwaway schema). */
 final class AiDb implements AutoCloseable {
   final HikariDataSource ds = new HikariDataSource();
   final DataSourceTransactionManager tx = new DataSourceTransactionManager(ds);
   final JdbcClient jdbc;
 
   AiDb() {
-    ds.setJdbcUrl("jdbc:h2:mem:ai" + UUID.randomUUID() + ";MODE=Oracle;LOCK_TIMEOUT=10000");
-    ds.setUsername("sa");
+    String oracle = System.getenv("SMG_ORACLE_URL");
+    boolean h2 = oracle == null;
+    if (h2) {
+      ds.setJdbcUrl("jdbc:h2:mem:ai" + UUID.randomUUID() + ";MODE=Oracle;LOCK_TIMEOUT=10000");
+      ds.setUsername("sa");
+    } else {
+      ds.setJdbcUrl(oracle);
+      ds.setUsername(System.getenv("SMG_ORACLE_USER"));
+      ds.setPassword(System.getenv("SMG_ORACLE_PASSWORD"));
+    }
     ds.setMaximumPoolSize(12);
-    Flyway.configure().dataSource(ds).load().migrate();
+    Flyway flyway = Flyway.configure().dataSource(ds)
+        .cleanDisabled(h2 || !"true".equals(System.getenv("SMG_ORACLE_ALLOW_CLEAN"))).load();
+    if (!h2) {
+      flyway.clean();
+    }
+    flyway.migrate();
     jdbc = JdbcClient.create(ds);
   }
 

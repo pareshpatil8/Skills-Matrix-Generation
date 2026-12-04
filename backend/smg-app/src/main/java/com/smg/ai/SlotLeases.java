@@ -25,7 +25,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * lease_until passes. After transport loss the server may still count the connection, so the slot stays taken for a
  * cool-down instead of being freed (T51).
  */
-final class SlotLeases {
+class SlotLeases {
   static final Duration POLL = Duration.ofMillis(50);
   private static final Logger log = LoggerFactory.getLogger(SlotLeases.class);
   // No FETCH FIRST with SKIP LOCKED (ORA-02014): the cursor is capped at one row instead; Oracle locks as it fetches.
@@ -119,12 +119,17 @@ final class SlotLeases {
 
   private Integer claim(String holder) {
     OffsetDateTime now = now();
-    Integer slot = DataAccessUtils.singleResult(claimQuery.queryForList(CLAIM_SQL, Integer.class, now, max));
-    if (slot != null) {
-      jdbc.sql("UPDATE api_slot_lease SET holder = ?, lease_until = ? WHERE slot_no = ?")
-          .params(holder, now.plus(lease), slot).update();
-    }
-    return slot;
+    Integer slot = candidate(now);
+    // The UPDATE repeats the free predicate and bound and is the arbiter; 0 rows = lost the race, acquire() polls again.
+    boolean won = slot != null && jdbc.sql("UPDATE api_slot_lease SET holder = ?, lease_until = ? WHERE slot_no = ? "
+        + "AND slot_no <= ? AND (holder IS NULL OR lease_until < ?)")
+        .params(holder, now.plus(lease), slot, max, now).update() == 1;
+    return won ? slot : null;
+  }
+
+  /** Next free slot number, or null; a test seam (the result may be stale, so the claim UPDATE re-checks it). */
+  Integer candidate(OffsetDateTime now) {
+    return DataAccessUtils.singleResult(claimQuery.queryForList(CLAIM_SQL, Integer.class, now, max));
   }
 
   private void renew(int slot, String holder) {

@@ -123,6 +123,41 @@ class SlotLeasesTest {
     assertThatThrownBy(s::close).isInstanceOf(DataAccessException.class);
   }
 
+  /** A claimant whose candidate query always returns slot 1, as if its SELECT ran before another claim committed. */
+  SlotLeases staleSlots() {
+    return new SlotLeases(db.ds, db.tx, Clock.systemUTC(), Duration.ofMinutes(1), Duration.ZERO, countingSleeper, 2) {
+      @Override
+      Integer candidate(OffsetDateTime now) {
+        return 1;
+      }
+    };
+  }
+
+  @Test
+  void twoClaimantsSeeingTheSameCandidateYieldExactlyOneWinner() {
+    SlotLeases.Slot winner = staleSlots().acquire();
+    assertThat(winner.number).isEqualTo(1);
+    String holder = holder(1);
+    assertThatThrownBy(staleSlots()::acquire).isInstanceOfSatisfying(QwenException.class,
+        e -> assertThat(e.kind()).isEqualTo(QwenException.Kind.NO_SLOT));
+    assertThat(holder(1)).isEqualTo(holder);
+    assertThat(holder(2)).isNull();
+    winner.close();
+  }
+
+  @Test
+  void aStaleCandidateBeyondMaxConnectionsIsNotClaimed() {
+    SlotLeases slots = new SlotLeases(db.ds, db.tx, Clock.systemUTC(), Duration.ofMinutes(1), Duration.ZERO,
+        countingSleeper, 1) {
+      @Override
+      Integer candidate(OffsetDateTime now) {
+        return 2;
+      }
+    };
+    assertThatThrownBy(slots::acquire).isInstanceOf(QwenException.class);
+    assertThat(holder(2)).isNull();
+  }
+
   @Test
   void maxConnectionsOneHandsOutOnlySlotOne() {
     SlotLeases slots = new SlotLeases(db.ds, db.tx, Clock.systemUTC(), Duration.ofMinutes(1), Duration.ZERO,

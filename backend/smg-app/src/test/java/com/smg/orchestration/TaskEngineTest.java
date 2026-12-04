@@ -416,4 +416,20 @@ class TaskEngineTest {
     db.clock.advance(LEASE);
     assertThatThrownBy(() -> engine.defer(lease, "r", Duration.ofSeconds(1))).isInstanceOf(LeaseLostException.class);
   }
+
+  @Test
+  void twoClaimantsSeeingTheSameCandidateYieldExactlyOneWinner() {
+    long id = task("race", 0);
+    TaskEngine stale = new TaskEngine(db.ds, new org.springframework.jdbc.datasource.DataSourceTransactionManager(db.ds),
+        TestDb.PROPS, db.clock) {
+      @Override
+      Long candidate(OffsetDateTime now) {
+        return id;
+      }
+    };
+    assertThat(stale.claimNext("w1", LEASE)).isPresent();
+    assertThat(stale.claimNext("w2", LEASE)).isEmpty();
+    assertThat(db.jdbc.sql("SELECT lease_owner || ':' || attempt_count FROM analysis_task WHERE id = ?").param(id)
+        .query(String.class).single()).isEqualTo("w1:1");
+  }
 }

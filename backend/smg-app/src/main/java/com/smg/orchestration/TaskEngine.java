@@ -40,13 +40,18 @@ public class TaskEngine {
   static final int MAX_REASON_CHARS = 256;
 
   // No FETCH FIRST with SKIP LOCKED (ORA-02014): the cursor is capped at one row instead; Oracle locks as it fetches.
-  private static final String CLAIM_SQL = "SELECT id FROM analysis_task WHERE state IN ('READY', 'RETRY_WAIT') "
+  private static final String CLAIMABLE = "state IN ('READY', 'RETRY_WAIT') "
       + "AND (lease_until IS NULL OR lease_until <= ?) "
       // Claimable unless every ACTIVE subscriber run is paused; a task nobody subscribes to is always claimable.
       + "AND (NOT EXISTS (SELECT 1 FROM task_subscriber s WHERE s.task_id = analysis_task.id AND s.status = 'ACTIVE') "
       + "OR EXISTS (SELECT 1 FROM task_subscriber s JOIN run_control r ON r.run_id = s.run_id "
-      + "WHERE s.task_id = analysis_task.id AND s.status = 'ACTIVE' AND r.paused = 0)) "
-      + "ORDER BY priority DESC, id FOR UPDATE SKIP LOCKED";
+      + "WHERE s.task_id = analysis_task.id AND s.status = 'ACTIVE' AND r.paused = 0))";
+  private static final String CLAIM_SQL = "SELECT id FROM analysis_task WHERE " + CLAIMABLE
+      + " ORDER BY priority DESC, id FOR UPDATE SKIP LOCKED";
+  // The UPDATE repeats the predicate and is the arbiter: SKIP LOCKED only spreads workers over candidates.
+  private static final String CLAIM_UPDATE_SQL = "UPDATE analysis_task SET state = 'LEASED', lease_owner = ?, "
+      + "lease_until = ?, attempt_count = attempt_count + 1, deferred_reason = NULL, updated_at = ? "
+      + "WHERE id = ? AND " + CLAIMABLE;
   // A dependent's counter only includes dependencies that had not SUCCEEDED when it was created (rows locked then).
   private static final String RELEASE_SQL = "UPDATE analysis_task SET pending_deps = pending_deps - 1, "
       + "state = CASE WHEN pending_deps = 1 THEN 'READY' ELSE 'PENDING' END, updated_at = ? "
@@ -117,13 +122,10 @@ public class TaskEngine {
       throw new IllegalArgumentException("worker id must be non-blank and lease duration positive");
     }
     return inTx(now -> {
-      Long id = DataAccessUtils.singleResult(claimQuery.queryForList(CLAIM_SQL, Long.class, now));
-      if (id == null) {
+      Long id = candidate(now);
+      if (id == null || jdbc.sql(CLAIM_UPDATE_SQL).params(workerId, now.plus(leaseDuration), now, id, now).update() == 0) {
         return Optional.empty();
       }
-      jdbc.sql("UPDATE analysis_task SET state = 'LEASED', lease_owner = ?, lease_until = ?, "
-              + "attempt_count = attempt_count + 1, deferred_reason = NULL, updated_at = ? WHERE id = ?")
-          .params(workerId, now.plus(leaseDuration), now, id).update();
       outbox.publishTask(id, now);
       return Optional.of(jdbc.sql("SELECT compatibility_fingerprint, task_type, attempt_count, checkpoint_json "
               + "FROM analysis_task WHERE id = ?").param(id)
@@ -230,6 +232,11 @@ public class TaskEngine {
       }
       return recovered;
     });
+  }
+
+  /** Next claimable task id, or null; a test seam (the result may be stale, so the claim UPDATE re-checks it). */
+  Long candidate(OffsetDateTime now) {
+    return DataAccessUtils.singleResult(claimQuery.queryForList(CLAIM_SQL, Long.class, now));
   }
 
   /**

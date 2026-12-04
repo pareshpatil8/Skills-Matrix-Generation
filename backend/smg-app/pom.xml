@@ -131,7 +131,7 @@
             <groupId>org.apache.maven.plugins</groupId>
             <artifactId>maven-surefire-plugin</artifactId>
             <configuration>
-              <test>com.smg.orchestration.TaskEngine*Test,com.smg.orchestration.TaskWorkersTest,com.smg.orchestration.JobServiceTest,com.smg.orchestration.RefreshTest,com.smg.orchestration.DeltaSchedulerTest</test>
+              <test>com.smg.orchestration.TaskEngine*Test,com.smg.orchestration.TaskWorkersTest,com.smg.orchestration.JobServiceTest,com.smg.orchestration.RefreshTest,com.smg.orchestration.DeltaSchedulerTest,com.smg.ai.SlotLeasesTest</test>
             </configuration>
           </plugin>
         </plugins>
