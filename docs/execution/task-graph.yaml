@@ -910,13 +910,13 @@ tasks:
     title: 'PR-F051: Qwen capacity benchmark tool (latency, tokens, filter rate, retries, projected baseline)'
     depends_on: []
     effort: 2
-    status: RUNNING
+    status: TESTING
     external: false
     owner: agent-T58
     branch: null
     base_commit: 210e0a7d5f9edcc6a3c4c383c7d30f20416bf684
     head_commit: null
-    lease_expires_at: '2026-12-04T18:57:38Z'
+    lease_expires_at: '2026-12-04T19:20:19Z'
     retry_count: 0
   - id: T59
     parent: P8

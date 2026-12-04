@@ -2393,6 +2393,57 @@
         }
       }
     },
+    "/api/v1/ai/capacity-benchmarks" : {
+      "get" : {
+        "tags" : [ "capacity-benchmark-controller" ],
+        "operationId" : "runs_1",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/BenchmarkRun"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post" : {
+        "tags" : [ "capacity-benchmark-controller" ],
+        "operationId" : "start_1",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/BenchmarkRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "object",
+                  "additionalProperties" : {
+                    "type" : "integer",
+                    "format" : "int64"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/users/sessions" : {
       "get" : {
         "tags" : [ "user-admin-controller" ],
@@ -4931,6 +4982,17 @@
         },
         "required" : [ "baseUrl", "model" ]
       },
+      "BenchmarkRequest" : {
+        "type" : "object",
+        "properties" : {
+          "sampleSize" : {
+            "type" : "integer",
+            "format" : "int32",
+            "maximum" : 1000,
+            "minimum" : 1
+          }
+        }
+      },
       "UserView" : {
         "type" : "object",
         "properties" : {
@@ -6496,6 +6558,135 @@
             "format" : "double"
           },
           "heapMax" : {
+            "type" : "number",
+            "format" : "double"
+          }
+        }
+      },
+      "BenchmarkReport" : {
+        "type" : "object",
+        "properties" : {
+          "extractorVersion" : {
+            "type" : "string"
+          },
+          "modelConfigId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "concurrency" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "population" : {
+            "$ref" : "#/components/schemas/Population"
+          },
+          "sampledParts" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "requests" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "failedRequests" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "errors" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "type" : "integer",
+              "format" : "int32"
+            }
+          },
+          "attempts" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "retries" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "latencyMs" : {
+            "$ref" : "#/components/schemas/Latency"
+          },
+          "promptTokens" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "completionTokens" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "wallMs" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "projectedBaselineHours" : {
+            "type" : "number",
+            "format" : "double"
+          }
+        }
+      },
+      "BenchmarkRun" : {
+        "type" : "object",
+        "properties" : {
+          "taskId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "state" : {
+            "type" : "string"
+          },
+          "error" : {
+            "type" : "string"
+          },
+          "report" : {
+            "$ref" : "#/components/schemas/BenchmarkReport"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
+      "Latency" : {
+        "type" : "object",
+        "properties" : {
+          "p50" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "p90" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "p99" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "max" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "Population" : {
+        "type" : "object",
+        "properties" : {
+          "mergeRequests" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "parts" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "aiEligibleParts" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "filterRate" : {
             "type" : "number",
             "format" : "double"
           }

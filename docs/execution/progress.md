@@ -64,3 +64,4 @@
 - 2026-12-04T16:27:37Z T57 merged -> TESTING; signoff row 5 qualified 'Met (limited scope)'; NTR CSP -> T63 (T30 dep).
 - 2026-12-04T17:21:53Z T55 merged -> TESTING (import conflict with T61 resolved; spec+tsc green). Totals 89F/10P/2G. R8 caveat: filter UI takes numeric ids (no lookup endpoints); project filter ignores Sonar-only evidence.
 - 2026-12-04T18:18:40Z T56 merged -> TESTING. Totals 92F/7P/2G. R8 caveats: estimate may overstate reuse (any succeeded ANALYZE), sessions list capped 500.
+- 2026-12-04T18:51:07Z T58 merged -> TESTING; openapi regenerated from merged tree (AppTest). Totals 92F/8P/1G. R8 caveats: benchmark replies unvalidated, concurrent benchmarks not refused, POST documented 200 not 202.
