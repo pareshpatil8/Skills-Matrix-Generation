@@ -57,7 +57,8 @@ public final class FallbackBenchmark {
       }
       FallbackProperties props = new FallbackProperties(opts.get("base-url"), opts.get("model"),
           FallbackProperties.Authority.TRIAGE_ONLY, java.time.Duration.ofSeconds(5), java.time.Duration.ofMinutes(5),
-          256, 1, java.time.Duration.ofMinutes(1), java.time.Duration.ofMinutes(1));
+          256, 1, java.time.Duration.ofMinutes(1), java.time.Duration.ofMinutes(1),
+          FallbackProperties.DEFAULT_CONTEXT_WINDOW);
       QwenClient client = new QwenClient(props.transport(), env.getOrDefault("SMG_FALLBACK_API_KEY", ""));
       Long rss = opts.containsKey("server-pid")
           ? peakRssKb(Path.of("/proc", Long.parseLong(opts.get("server-pid")) + "", "status")) : null;

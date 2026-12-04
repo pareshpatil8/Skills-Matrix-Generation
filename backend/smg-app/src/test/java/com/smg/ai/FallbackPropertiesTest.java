@@ -48,7 +48,8 @@ class FallbackPropertiesTest {
   @ParameterizedTest
   @ValueSource(strings = {"base-url=ftp://localhost", "base-url=https:///v1", "base-url=localhost",
       "base-url=https://u:p@llm.example", "model=NULL", "model= ", "max-output-tokens=0", "max-concurrency=0",
-      "connect-timeout=0s", "request-timeout=0s", "concurrency-wait=-1s", "defer-for=0s", "authority=ANYTHING"})
+      "connect-timeout=0s", "request-timeout=0s", "concurrency-wait=-1s", "defer-for=0s", "authority=ANYTHING", "context-window-tokens=269", "max-output-tokens=16384",
+      "max-output-tokens=15565"})
   void invalidValuesFailStartup(String override) {
     assertThatThrownBy(() -> props("http://localhost:1", override)).isInstanceOf(RuntimeException.class);
   }
@@ -58,6 +59,17 @@ class FallbackPropertiesTest {
     FallbackProperties p = props("http://localhost:1", "max-output-tokens=1", "max-concurrency=1", "defer-for=1s",
         "concurrency-wait=0s");
     assertThat(p.maxOutputTokens()).isEqualTo(1);
+  }
+
+  @Test
+  void theContextWindowDefaultsAndLeavesRoomForInput() {
+    FallbackProperties p = props("http://localhost:1");
+    assertThat(p.contextWindowTokens()).isEqualTo(16_384);
+    assertThat(p.inputBudget()).isEqualTo(16_384 - 256 - 820);
+    // window 271: output 256, margin ceil(13.55) = 14, 1 input token left
+    assertThat(props("http://localhost:1", "context-window-tokens=271").inputBudget()).isEqualTo(1);
+    assertThat(props("http://localhost:1", "context-window-tokens=300").transport().contextWindowTokens())
+        .isEqualTo(300);
   }
 
   @Test

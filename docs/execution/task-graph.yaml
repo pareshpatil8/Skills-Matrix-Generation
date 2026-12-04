@@ -832,11 +832,11 @@ tasks:
     title: 'Qwen 235k context budget: token estimate and prompt splitting'
     depends_on: [T47]
     effort: 2
-    status: RUNNING
+    status: TESTING
     external: false
     owner: agent
     branch: null
     base_commit: 5fef949670bba335e52633a51f4e4bdfe8bc897a
     head_commit: null
-    lease_expires_at: '2026-12-04T03:57:37Z'
+    lease_expires_at: '2026-12-04T04:17:03Z'
     retry_count: 0

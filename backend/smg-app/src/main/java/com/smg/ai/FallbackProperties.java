@@ -23,7 +23,11 @@ public record FallbackProperties(
     @DefaultValue("256") int maxOutputTokens,
     @DefaultValue("1") int maxConcurrency,
     @DefaultValue("PT1M") Duration concurrencyWait,
-    @DefaultValue("PT1M") Duration deferFor) {
+    @DefaultValue("PT1M") Duration deferFor,
+    @DefaultValue("16384") int contextWindowTokens) {
+
+  /** Window of a small local triage model: input plus output tokens. */
+  public static final int DEFAULT_CONTEXT_WINDOW = 16_384;
 
   public enum Authority { TRIAGE_ONLY, SEMANTIC_QUALIFIED }
 
@@ -41,9 +45,10 @@ public record FallbackProperties(
       throw new IllegalStateException(PLAINTEXT_REFUSED);
     }
     if (model == null || model.isBlank() || maxOutputTokens < 1 || maxConcurrency < 1 || !connectTimeout.isPositive()
-        || !requestTimeout.isPositive() || concurrencyWait.isNegative() || !deferFor.isPositive()) {
+        || !requestTimeout.isPositive() || concurrencyWait.isNegative() || !deferFor.isPositive()
+        || QwenProperties.inputBudget(contextWindowTokens, maxOutputTokens, QwenProperties.DEFAULT_CONTEXT_MARGIN) < 1) {
       throw new IllegalArgumentException("smg.ai.fallback: need model, max-output-tokens and max-concurrency >= 1, "
-          + "positive timeouts and defer-for, concurrency-wait >= 0");
+          + "positive timeouts and defer-for, concurrency-wait >= 0, max-output-tokens plus a 5% margin inside context-window-tokens");
     }
     baseUrl = baseUrl.replaceAll("/+$", "");
   }
@@ -67,6 +72,11 @@ public record FallbackProperties(
     }
   }
 
+  /** Input tokens one request may use, with the same safety margin as the primary. */
+  public int inputBudget() {
+    return QwenProperties.inputBudget(contextWindowTokens, maxOutputTokens, QwenProperties.DEFAULT_CONTEXT_MARGIN);
+  }
+
   boolean plaintext() {
     return baseUrl.startsWith("http:");
   }
@@ -75,6 +85,6 @@ public record FallbackProperties(
   QwenProperties transport() {
     return new QwenProperties(baseUrl, model, plaintext(), connectTimeout, requestTimeout, maxOutputTokens, 1,
         Duration.ofSeconds(1), Duration.ofSeconds(1), 1, Duration.ofSeconds(1), Duration.ofSeconds(1), Duration.ZERO,
-        1, null, Duration.ofSeconds(1), null, null);
+        1, null, Duration.ofSeconds(1), null, null, contextWindowTokens, QwenProperties.DEFAULT_CONTEXT_MARGIN);
   }
 }

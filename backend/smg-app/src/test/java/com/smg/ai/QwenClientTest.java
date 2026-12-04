@@ -81,12 +81,24 @@ class QwenClientTest {
   }
 
   @ParameterizedTest
-  @CsvSource({"error-400.response.json, REJECTED", "error-401.response.json, REJECTED",
+  @CsvSource({"error-400.response.json, CONTEXT_LENGTH", "error-401.response.json, REJECTED",
       "error-429.response.json, HTTP_RETRYABLE", "error-500.response.json, HTTP_RETRYABLE",
       "error-503.response.json, HTTP_RETRYABLE", "chat-response.truncated.json, TRUNCATED"})
   void contractErrorsMapToKinds(String file, Kind expected) throws Exception {
     stub = QwenStub.http(fixture(file));
     assertThat(kindOf(() -> plain(stub, KEY).chat(PROMPT, "r"))).isEqualTo(expected);
+  }
+
+  @Test
+  void aBadRequestIsOnlyAContextErrorWhenItNamesTheContext() throws Exception {
+    stub = QwenStub.http(body(400, "{\"error\":{\"message\":\"invalid temperature\"}}"),
+        body(400, "{\"error\":{\"code\":\"context_length_exceeded\"}}"), body(400, "{\"error\":\"Context\"}"));
+    QwenClient c = plain(stub, KEY);
+    assertThat(kindOf(() -> c.chat(PROMPT, "r"))).isEqualTo(Kind.REJECTED);
+    assertThat(kindOf(() -> c.chat(PROMPT, "r"))).isEqualTo(Kind.CONTEXT_LENGTH);
+    assertThat(kindOf(() -> c.chat(PROMPT, "r"))).isEqualTo(Kind.CONTEXT_LENGTH);
+    assertThat(Kind.CONTEXT_LENGTH.retryable()).isFalse();
+    assertThat(Kind.CONTEXT_LENGTH.attemptStatus()).isEqualTo("REJECTED");
   }
 
   @ParameterizedTest

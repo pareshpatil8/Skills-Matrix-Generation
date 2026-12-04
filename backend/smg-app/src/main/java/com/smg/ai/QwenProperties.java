@@ -34,7 +34,13 @@ public record QwenProperties(
     Duration slotCooldownAfterTransportError,
     @DefaultValue("PT10M") Duration deferBackoffMax,
     Store truststore,
-    Store keystore) {
+    Store keystore,
+    @DefaultValue("235000") int contextWindowTokens,
+    @DefaultValue("0.05") double contextSafetyMargin) {
+
+  /** Context window and safety margin (fraction of the window) of the packaged Qwen model: input plus output tokens. */
+  public static final int DEFAULT_CONTEXT_WINDOW = 235_000;
+  public static final double DEFAULT_CONTEXT_MARGIN = 0.05;
 
   static final String PLAINTEXT_REFUSED = "smg.ai.qwen.base-url uses plaintext http:// but "
       + "smg.ai.qwen.allow-plaintext-http is not true. Use https://, or set the flag only under the D-06 risk exception.";
@@ -59,7 +65,20 @@ public record QwenProperties(
           + "breaker-open-duration > 0, slot-lease >= 1s, slot-wait >= 0, max-connections >= 1, "
           + "slot-cooldown-after-transport-error >= 0, defer-backoff-max > 0");
     }
+    if (!(contextSafetyMargin >= 0) || inputBudget(contextWindowTokens, maxOutputTokens, contextSafetyMargin) < 1) {
+      throw new IllegalArgumentException("smg.ai.qwen: context-safety-margin must be >= 0 and "
+          + "max-output-tokens + margin must leave room for input inside context-window-tokens");
+    }
     baseUrl = baseUrl.replaceAll("/+$", "");
+  }
+
+  /** Input tokens one request may use: the window minus the reserved output minus the safety margin (rounded up). */
+  public static int inputBudget(int window, int maxOutputTokens, double margin) {
+    return window - maxOutputTokens - (int) Math.ceil(window * margin);
+  }
+
+  public int inputBudget() {
+    return inputBudget(contextWindowTokens, maxOutputTokens, contextSafetyMargin);
   }
 
   /** How long a slot stays taken after a timeout or I/O error: the server may still count that connection. */

@@ -54,6 +54,7 @@ class EvidenceAnalysisTaskTest {
 
   EvidenceAnalysisTaskTest() {
     when(primary.modelConfigId("evidence-1", "finding-1")).thenReturn(db.config);
+    when(primary.inputBudgetTokens()).thenReturn(235_000 - 2048 - 11_750);
     when(primary.modelConfigId("triage-1", "verdict-1")).thenReturn(55L);
     when(fallback.modelConfigId("triage-1", "verdict-1")).thenReturn(88L);
     when(primary.deferFor(any(), org.mockito.ArgumentMatchers.anyInt())).thenAnswer(i -> i.getArgument(0));
@@ -316,7 +317,8 @@ class EvidenceAnalysisTaskTest {
 
   @Test
   void promptCarriesContractFactsCompetenciesAndNumberedLines() {
-    List<Message> prompt = task.prompt(db.part());
+    Part part = db.part();
+    List<Message> prompt = EvidenceAnalysisTask.prompt(task.header(part), Budget.units(part));
     assertThat(prompt).extracting(Message::role).containsExactly("system", "user");
     assertThat(prompt.get(0).content()).isEqualTo(EvidenceAnalysisTask.SYSTEM)
         .contains("KAFKA_MANUAL_COMMIT, PARAMETERIZED_SQL, SQL_STRING_CONCATENATION, UNIT_TEST_ADDED");

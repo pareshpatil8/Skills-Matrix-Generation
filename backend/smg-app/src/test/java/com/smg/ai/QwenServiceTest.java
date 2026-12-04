@@ -93,7 +93,7 @@ class QwenServiceTest {
   }
 
   @ParameterizedTest
-  @CsvSource({"error-400.response.json, REJECTED, REJECTED 400", "error-401.response.json, REJECTED, REJECTED 401",
+  @CsvSource({"error-400.response.json, REJECTED, CONTEXT_LENGTH 400", "error-401.response.json, REJECTED, REJECTED 401",
       "chat-response.truncated.json, TRUNCATED, TRUNCATED 200"})
   void nonRetryableFailuresAreNotRetried(String file, String status, String reason) throws Exception {
     stub = QwenStub.http(fixture(file));
@@ -166,7 +166,7 @@ class QwenServiceTest {
     assertThat(kindOf(q::models)).isEqualTo(Kind.HTTP_RETRYABLE);
     assertThat(q.models()).containsExactly("qwen-placeholder-model");
     assertThat(kindOf(q::models)).isEqualTo(Kind.HTTP_RETRYABLE);
-    assertThat(kindOf(q::models)).isEqualTo(Kind.REJECTED);
+    assertThat(kindOf(q::models)).isEqualTo(Kind.CONTEXT_LENGTH);
     assertThat(q.health().breaker()).isEqualTo("CLOSED");
     assertThat(kindOf(q::models)).isEqualTo(Kind.HTTP_RETRYABLE);
     assertThat(q.health().breaker()).isEqualTo("OPEN");

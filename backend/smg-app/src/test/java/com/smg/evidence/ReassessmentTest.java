@@ -38,6 +38,7 @@ class ReassessmentTest {
   ReassessmentTest() {
     when(primary.available()).thenReturn(true);
     when(primary.modelConfigId("evidence-1", "finding-1")).thenReturn(db.config);
+    when(primary.inputBudgetTokens()).thenReturn(235_000 - 2048 - 11_750);
   }
 
   @AfterEach

@@ -170,7 +170,7 @@ final class AiConfigResolver {
         Duration.ofSeconds(r.primaryConnectS()), Duration.ofSeconds(r.primaryRequestS()), r.primaryMaxOutput(),
         b.retryMaxAttempts(), b.retryBackoffInitial(), b.retryBackoffMax(), b.breakerFailureThreshold(),
         b.breakerOpenDuration(), b.slotLease(), b.slotWait(), b.maxConnections(), b.slotCooldownAfterTransportError(),
-        b.deferBackoffMax(), b.truststore(), b.keystore());
+        b.deferBackoffMax(), b.truststore(), b.keystore(), b.contextWindowTokens(), b.contextSafetyMargin());
     if (r.credentialAliasId() == null && otherHost(b.baseUrl(), r.primaryBaseUrl())) {
       throw new IllegalArgumentException("a base URL on another host needs a credential alias");
     }
@@ -191,10 +191,10 @@ final class AiConfigResolver {
     }
     if (r.fallbackBaseUrl() == null) {
       return new FallbackProperties(b.baseUrl(), b.model(), authority, b.connectTimeout(), b.requestTimeout(),
-          b.maxOutputTokens(), b.maxConcurrency(), b.concurrencyWait(), b.deferFor());
+          b.maxOutputTokens(), b.maxConcurrency(), b.concurrencyWait(), b.deferFor(), b.contextWindowTokens());
     }
     return new FallbackProperties(r.fallbackBaseUrl(), r.fallbackModel(), authority,
         Duration.ofSeconds(r.fallbackConnectS()), Duration.ofSeconds(r.fallbackRequestS()), r.fallbackMaxOutput(),
-        r.fallbackConcurrency(), b.concurrencyWait(), b.deferFor());
+        r.fallbackConcurrency(), b.concurrencyWait(), b.deferFor(), b.contextWindowTokens());
   }
 }

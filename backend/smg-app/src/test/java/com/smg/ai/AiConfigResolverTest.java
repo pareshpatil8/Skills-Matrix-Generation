@@ -136,7 +136,7 @@ class AiConfigResolverTest {
     FallbackProperties f = r.current().fallback();
     assertThat(f).isEqualTo(new FallbackProperties(FALLBACK.baseUrl(), FALLBACK.model(), Authority.SEMANTIC_QUALIFIED,
         FALLBACK.connectTimeout(), FALLBACK.requestTimeout(), FALLBACK.maxOutputTokens(), FALLBACK.maxConcurrency(),
-        FALLBACK.concurrencyWait(), FALLBACK.deferFor()));
+        FALLBACK.concurrencyWait(), FALLBACK.deferFor(), FALLBACK.contextWindowTokens()));
   }
 
   @Test

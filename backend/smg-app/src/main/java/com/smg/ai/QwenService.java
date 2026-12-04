@@ -128,6 +128,11 @@ public class QwenService {
     return log.modelConfigId(props.model(), props.baseUrl(), props.plaintext(), promptVersion, schemaVersion);
   }
 
+  /** Input tokens one request may use under the effective configuration (window - output - margin). */
+  public int inputBudgetTokens() {
+    return engine().snap().primary().inputBudget();
+  }
+
   public Health health() {
     Engine e = engine();
     return new Health(e.snap().primary().plaintext() ? "HTTP (plaintext)" : "HTTPS", e.breaker().state().name(),

@@ -10,8 +10,10 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.net.http.HttpTimeoutException;
+import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import javax.net.ssl.KeyManager;
@@ -32,6 +34,7 @@ import tools.jackson.databind.json.JsonMapper;
 final class QwenClient {
   private static final JsonMapper JSON = JsonMapper.builder().build();
   private static final int MAX_BODY_BYTES = 4 * 1024 * 1024;
+  private static final int MAX_ERROR_BYTES = 64 * 1024;
 
   private final QwenProperties props;
   private final String apiKey;
@@ -100,6 +103,12 @@ final class QwenClient {
     return b;
   }
 
+  /** The error body is only inspected for the word "context" (context length exceeded); it is never kept. */
+  private static boolean namesContext(InputStream body) throws IOException {
+    return new String(body.readNBytes(MAX_ERROR_BYTES), StandardCharsets.UTF_8).toLowerCase(Locale.ROOT)
+        .contains("context");
+  }
+
   /** 3xx → REDIRECT; 408/429/5xx/timeout/I/O → retryable; other non-200 (400, 401, ...) and TLS failures → not. */
   private JsonNode send(HttpRequest request) {
     // close() waits for the exchange and closes the connection; HTTP/1.1 so HTTP/2 never multiplexes or adds streams
@@ -110,7 +119,8 @@ final class QwenClient {
         int s = res.statusCode();
         if (s != 200) {
           throw new QwenException(s / 100 == 3 ? Kind.REDIRECT
-              : s == 408 || s == 429 || s >= 500 ? Kind.HTTP_RETRYABLE : Kind.REJECTED, s);
+              : s == 408 || s == 429 || s >= 500 ? Kind.HTTP_RETRYABLE
+              : s == 400 && namesContext(body) ? Kind.CONTEXT_LENGTH : Kind.REJECTED, s);
         }
         return JSON.readTree(body.readNBytes(MAX_BODY_BYTES));
       }

@@ -78,7 +78,7 @@ class AiAdminControllerTest {
   static final QwenProperties PROPS = new QwenProperties("https://qwen.internal/", "qwen-2.5", false,
       Duration.ofSeconds(10), Duration.ofMinutes(2), 2048, 3, Duration.ofSeconds(1), Duration.ofSeconds(30), 5,
       Duration.ofSeconds(30), Duration.ofMinutes(1), Duration.ofMinutes(2), 2, null, Duration.ofMinutes(10), null,
-      new QwenProperties.Store(java.nio.file.Path.of("ks.p12"), "store-pw", "PKCS12"));
+      new QwenProperties.Store(java.nio.file.Path.of("ks.p12"), "store-pw", "PKCS12"), 235_000, 0.05);
 
   static void assertReason(Runnable call, String reason) {
     assertThatThrownBy(call::run).isInstanceOfSatisfying(ResponseStatusException.class, e -> {
@@ -98,7 +98,7 @@ class AiAdminControllerTest {
   void theOverviewShowsTheEffectiveAdaptersWithoutSecrets() {
     FallbackProperties fp = new FallbackProperties("http://localhost:8080", "small",
         Authority.SEMANTIC_QUALIFIED, Duration.ofSeconds(5), Duration.ofMinutes(5), 256, 4, Duration.ofMinutes(1),
-        Duration.ofMinutes(1));
+        Duration.ofMinutes(1), 16_384);
     AiAdminController.Overview o = controller(
         AiConfigResolver.of(PROPS, "key-value", fp, db.jdbc, id -> "s", audit, new TestClock(),
             Duration.ofSeconds(30))).overview();
@@ -218,7 +218,7 @@ class AiAdminControllerTest {
     when(qwen.getIfAvailable()).thenReturn(PROPS);
     when(fallback.getIfAvailable()).thenReturn(new FallbackProperties("http://localhost:8080", "small",
         Authority.TRIAGE_ONLY, Duration.ofSeconds(5), Duration.ofMinutes(5), 256, 4, Duration.ofMinutes(1),
-        Duration.ofMinutes(1)));
+        Duration.ofMinutes(1), 16_384));
     AiAdminController c = new AiAdminController(db.jdbc, db.tx, audit, qwen, fallback,
         new StaticListableBeanFactory().getBeanProvider(AiConfigResolver.class), workers, false);
     AiAdminController.Overview o = c.overview();

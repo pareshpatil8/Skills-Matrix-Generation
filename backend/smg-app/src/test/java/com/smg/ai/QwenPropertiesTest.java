@@ -39,10 +39,21 @@ class QwenPropertiesTest {
     assertThat(p.slotLease()).isEqualTo(Duration.ofMinutes(1));
     assertThat(p.truststore()).isNull();
     assertThat(p.keystore()).isNull();
+    assertThat(p.contextWindowTokens()).isEqualTo(235_000);
+    assertThat(p.contextSafetyMargin()).isEqualTo(0.05);
+    assertThat(p.inputBudget()).isEqualTo(235_000 - 2048 - 11_750);
     assertThat(p.maxConnections()).isEqualTo(2);
     assertThat(p.transportCooldown()).isEqualTo(p.requestTimeout()).isEqualTo(Duration.ofMinutes(2));
     assertThat(p.deferBackoffMax()).isEqualTo(Duration.ofMinutes(10));
     assertThat(bind("slot-cooldown-after-transport-error=5s").transportCooldown()).isEqualTo(Duration.ofSeconds(5));
+  }
+
+  @Test
+  void theInputBudgetIsWindowMinusOutputMinusRoundedUpMargin() {
+    QwenProperties p = bind("context-window-tokens=1000", "max-output-tokens=100", "context-safety-margin=0.0555");
+    assertThat(p.inputBudget()).isEqualTo(1000 - 100 - 56);
+    assertThat(bind("context-window-tokens=101", "max-output-tokens=100", "context-safety-margin=0").inputBudget())
+        .isOne();
   }
 
   @Test
@@ -56,9 +67,11 @@ class QwenPropertiesTest {
   void smallestValidValuesAreAccepted() {
     QwenProperties p = bind("max-output-tokens=1", "retry-max-attempts=1", "breaker-failure-threshold=1",
         "retry-backoff-initial=1s", "retry-backoff-max=1s", "slot-lease=1s", "slot-wait=0s", "max-connections=1",
-        "slot-cooldown-after-transport-error=0s", "defer-backoff-max=1ms");
+        "slot-cooldown-after-transport-error=0s", "defer-backoff-max=1ms", "context-safety-margin=0",
+        "context-window-tokens=2");
     assertThat(p.slotWait()).isZero();
     assertThat(p.transportCooldown()).isZero();
+    assertThat(bind("context-window-tokens=2157").inputBudget()).isOne();
   }
 
   @ParameterizedTest
@@ -66,7 +79,9 @@ class QwenPropertiesTest {
       "base-url=https://user:pw@qwen.example", "model=NULL", "model= ", "max-output-tokens=0", "retry-max-attempts=0",
       "breaker-failure-threshold=0", "connect-timeout=0s", "request-timeout=0s", "retry-backoff-initial=0s",
       "retry-backoff-max=999ms", "breaker-open-duration=0s", "slot-lease=999ms", "slot-wait=-1s",
-      "max-connections=0", "slot-cooldown-after-transport-error=-1s", "defer-backoff-max=0s"})
+      "max-connections=0", "slot-cooldown-after-transport-error=-1s", "defer-backoff-max=0s",
+      "context-safety-margin=-0.01", "context-safety-margin=NaN", "context-safety-margin=1",
+      "context-window-tokens=2048", "context-window-tokens=2049", "context-window-tokens=2156"})
   void invalidSettingsFailStartup(String override) {
     assertThatThrownBy(() -> bind(override)).rootCause().isInstanceOf(IllegalArgumentException.class)
         .hasMessageStartingWith("smg.ai.qwen");

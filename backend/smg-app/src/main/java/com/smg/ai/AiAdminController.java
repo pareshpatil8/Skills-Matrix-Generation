@@ -204,12 +204,13 @@ class AiAdminController {
     try {
       new QwenProperties(p.baseUrl(), p.model(), plaintextAllowed, Duration.ofSeconds(p.connectTimeoutSeconds()),
           Duration.ofSeconds(p.requestTimeoutSeconds()), p.maxOutputTokens(), 3, Duration.ofSeconds(1),
-          Duration.ofSeconds(30), 5, Duration.ofSeconds(30), Duration.ofMinutes(1), Duration.ofMinutes(2), 2, null, Duration.ofMinutes(10), null, null);
+          Duration.ofSeconds(30), 5, Duration.ofSeconds(30), Duration.ofMinutes(1), Duration.ofMinutes(2), 2, null, Duration.ofMinutes(10), null, null,
+          QwenProperties.DEFAULT_CONTEXT_WINDOW, QwenProperties.DEFAULT_CONTEXT_MARGIN);
       Model f = c.fallback();
       if (f != null) {
         new FallbackProperties(f.baseUrl(), f.model(), c.fallbackAuthority(), Duration.ofSeconds(f.connectTimeoutSeconds()),
             Duration.ofSeconds(f.requestTimeoutSeconds()), f.maxOutputTokens(), f.maxConcurrency(),
-            Duration.ofMinutes(1), Duration.ofMinutes(1));
+            Duration.ofMinutes(1), Duration.ofMinutes(1), FallbackProperties.DEFAULT_CONTEXT_WINDOW);
       }
     } catch (IllegalArgumentException | IllegalStateException e) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());

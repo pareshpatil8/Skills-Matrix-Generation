@@ -12,6 +12,8 @@ public class QwenException extends RuntimeException {
     IO_ERROR(true, "RETRYABLE_ERROR"),
     NO_SLOT(true, null),
     REJECTED(false, "REJECTED"),
+    /** HTTP 400 whose body names the context: the request was too large for the model; never retried as is. */
+    CONTEXT_LENGTH(false, "REJECTED"),
     REDIRECT(false, "REJECTED"),
     TLS(false, "REJECTED"),
     INVALID_RESPONSE(false, "REJECTED"),

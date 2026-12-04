@@ -4,11 +4,14 @@ import com.smg.ai.FallbackRouter;
 import com.smg.ai.FallbackService;
 import com.smg.ai.PrimaryUnavailable;
 import com.smg.ai.QwenException;
+import com.smg.ai.QwenException.Kind;
 import com.smg.ai.QwenService;
 import com.smg.ai.QwenService.ChatResult;
 import com.smg.ai.QwenService.Message;
 import com.smg.ai.TriageResult;
 import com.smg.ai.TriageVerdict;
+import com.smg.evidence.Budget.Plan;
+import com.smg.evidence.Budget.Unit;
 import com.smg.evidence.Validator.Accept;
 import com.smg.evidence.Validator.Reject;
 import com.smg.evidence.Validator.Verdict;
@@ -19,6 +22,7 @@ import com.smg.orchestration.TaskEngine;
 import com.smg.orchestration.TaskHandler;
 import com.smg.orchestration.TaskSpec;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -29,6 +33,7 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * ANALYZE: one task per AI_ELIGIBLE extraction part. Prompts Qwen with the part's facts and numbered diff lines, then
@@ -39,6 +44,12 @@ import tools.jackson.databind.JsonNode;
  * router configured and the primary unavailable the part is triaged first, by the fallback (PR-F020): SKIP and LOW_VALUE end the task without a claim, and a
  * fallback verdict is re-checked by the primary later ({@link TriageRecheckTask}). A {@code reassess:} task skips
  * triage and uses the primary only.
+ *
+ * <p>Context budget (T52): a part is sent as one request when it fits the primary's input budget, otherwise as several
+ * requests split on line boundaries (system prompt, facts and competencies repeat in each). Every finding of every
+ * request is validated against the whole part, so line citations stay valid and findings merge. A line too large for
+ * a request is truncated, and a request the server still refuses for its context length is halved once; both, and a
+ * request that stays refused, are listed under {@code limitations} in the task result. The batch never fails on size.
  */
 @Component
 @ConditionalOnProperty(prefix = "smg.ai.qwen", name = "base-url")
@@ -61,6 +72,8 @@ public class EvidenceAnalysisTask implements TaskHandler {
       + "claimType (one of " + String.join(", ", new TreeSet<>(ClaimValidators.REGISTRY.keySet())) + "), action "
       + "(the demonstrable technical action), complexityRationale, corroboration (the deterministic facts that support "
       + "it), confidence (0 to 1) and limitations. Cite only lines that show the claim; never invent ids.";
+
+  private static final JsonMapper JSON = JsonMapper.builder().build();
 
   private final JdbcClient jdbc;
   private final TaskEngine engine;
@@ -138,34 +151,35 @@ public class EvidenceAnalysisTask implements TaskHandler {
         return;
       }
     }
-    List<Message> prompt = prompt(part);
-    Optional<ChatResult> reply = router.isPresent() && !reassess
-        ? router.get().semantic(lease, config, fallback.orElseThrow().modelConfigId(PROMPT_VERSION, SCHEMA_VERSION),
-            prompt, checkpoint(resultId))
-        : unrouted(lease, config, prompt, resultId);
-    if (reply.isEmpty()) {
-      return; // deferred by the router; the task runs again from the start
+    String header = header(part);
+    // the chat template and JSON framing are covered by the safety margin
+    int room = Budget.BYTES_PER_TOKEN * primary.inputBudgetTokens() - Budget.bytes(SYSTEM) - Budget.bytes(header);
+    Plan plan = Budget.split(Budget.units(part), room);
+    Requests requests = new Requests(lease, config, reassess, resultId, header, new ArrayList<>(plan.limitations()));
+    for (List<Unit> slice : plan.slices()) {
+      if (!requests.ask(slice, true)) {
+        return; // deferred by the router; the task runs again from the start
+      }
     }
     engine.beginValidation(lease);
-    long[] attempt = jdbc.sql("SELECT id, model_config_id FROM task_attempt WHERE task_id = ? AND status = 'SUCCEEDED' "
-        + "ORDER BY id DESC FETCH FIRST 1 ROWS ONLY").param(lease.taskId())
-        .query((rs, n) -> new long[] {rs.getLong(1), rs.getLong(2)}).single();
-    Versions versions = new Versions(attempt[1], PROMPT_VERSION, Validator.VERSION);
     int accepted = 0;
     int reused = 0;
     int quarantined = 0;
-    JsonNode findings = Finding.findings(reply.get().content());
-    if (findings == null) {
-      evidence.quarantine(attempt[0], new Reject("QUARANTINED", "SCHEMA_INVALID", "{}"), Validator.VERSION);
-      quarantined++;
-    } else {
+    for (Answer answer : requests.answers) {
+      Versions versions = new Versions(answer.modelConfigId(), PROMPT_VERSION, Validator.VERSION);
+      JsonNode findings = Finding.findings(answer.content());
+      if (findings == null) {
+        evidence.quarantine(answer.attemptId(), new Reject("QUARANTINED", "SCHEMA_INVALID", "{}"), Validator.VERSION);
+        quarantined++;
+        continue;
+      }
       for (JsonNode node : findings) {
         Verdict verdict = validator.validate(node, part, versions);
         if (verdict instanceof Accept a) {
           evidence.accept(part, a, versions);
           accepted++;
         } else if (verdict instanceof Reject r) {
-          evidence.quarantine(attempt[0], r, Validator.VERSION);
+          evidence.quarantine(answer.attemptId(), r, Validator.VERSION);
           quarantined++;
         } else {
           reused++;
@@ -173,7 +187,61 @@ public class EvidenceAnalysisTask implements TaskHandler {
       }
     }
     engine.complete(lease, "{\"accepted\":" + accepted + ",\"reused\":" + reused + ",\"quarantined\":" + quarantined
+        + (requests.limitations.isEmpty() ? "" : ",\"limitations\":" + JSON.writeValueAsString(requests.limitations))
         + "}");
+  }
+
+  /** A successful reply with the attempt that produced it (the quarantine lineage) and that attempt's model config. */
+  private record Answer(String content, long attemptId, long modelConfigId) {}
+
+  /** One run's requests: each slice of the part is one chat; a context-length refusal halves a slice once. */
+  private final class Requests {
+    private final Lease lease;
+    private final long config;
+    private final boolean reassess;
+    private final long resultId;
+    private final String header;
+    private final List<Answer> answers = new ArrayList<>();
+    private final List<String> limitations;
+
+    Requests(Lease lease, long config, boolean reassess, long resultId, String header, List<String> limitations) {
+      this.lease = lease;
+      this.config = config;
+      this.reassess = reassess;
+      this.resultId = resultId;
+      this.header = header;
+      this.limitations = limitations;
+    }
+
+    /** False when the router deferred the task. */
+    boolean ask(List<Unit> slice, boolean mayHalve) {
+      List<Message> prompt = prompt(header, slice);
+      Optional<ChatResult> reply;
+      try {
+        reply = router.isPresent() && !reassess
+            ? router.get().semantic(lease, config,
+                fallback.orElseThrow().modelConfigId(PROMPT_VERSION, SCHEMA_VERSION), prompt, checkpoint(resultId))
+            : unrouted(lease, config, prompt, resultId);
+      } catch (QwenException e) {
+        if (e.kind() != Kind.CONTEXT_LENGTH) {
+          throw e;
+        }
+        List<List<Unit>> halves = mayHalve ? Budget.halves(slice) : List.of();
+        if (halves.isEmpty()) { // never the same oversized request again
+          limitations.add("CONTEXT_LENGTH_REJECTED " + slice.size() + " lines");
+          return true;
+        }
+        return ask(halves.get(0), false) && ask(halves.get(1), false);
+      }
+      if (reply.isEmpty()) {
+        return false;
+      }
+      long[] attempt = jdbc.sql("SELECT id, model_config_id FROM task_attempt WHERE task_id = ? "
+          + "AND status = 'SUCCEEDED' ORDER BY id DESC FETCH FIRST 1 ROWS ONLY").param(lease.taskId())
+          .query((rs, n) -> new long[] {rs.getLong(1), rs.getLong(2)}).single();
+      answers.add(new Answer(reply.get().content(), attempt[0], attempt[1]));
+      return true;
+    }
   }
 
   /** No fallback configured: a primary outage or slot contention defers the task, it never spends the retry budget. */
@@ -201,17 +269,18 @@ public class EvidenceAnalysisTask implements TaskHandler {
     return "{\"extractionResult\":" + resultId + "}";
   }
 
-  /** System contract plus the part: version, facts, active competencies and every file's numbered new-side lines. */
-  List<Message> prompt(Part part) {
+  /** The request part that repeats in every slice: version, facts and the active competencies. */
+  String header(Part part) {
     StringBuilder user = new StringBuilder("objectVersionId ").append(part.versionId()).append("\nfacts ")
         .append(part.factsJson()).append("\ncompetencies\n");
     jdbc.sql("SELECT 'taxonomyVersionId ' || v.id || ' competencyId ' || c.id || ' ' || c.code || ' ' || c.name "
         + "FROM competency c JOIN taxonomy_version v ON v.id = c.taxonomy_version_id WHERE v.status = 'ACTIVE' "
         + "ORDER BY c.id").query(String.class).list().forEach(c -> user.append(c).append('\n'));
-    part.files().forEach((path, file) -> {
-      user.append("file ").append(path).append('\n');
-      file.lines().forEach((n, line) -> user.append(n).append(' ').append(line).append('\n'));
-    });
-    return List.of(new Message("system", SYSTEM), new Message("user", user.toString()));
+    return user.toString();
+  }
+
+  /** System contract plus the header and the slice's numbered new-side lines. */
+  static List<Message> prompt(String header, List<Unit> slice) {
+    return List.of(new Message("system", SYSTEM), new Message("user", header + Budget.render(slice)));
   }
 }
