@@ -53,3 +53,4 @@
 - 2026-12-04T04:38:51Z lead: T49 merged (task/T49 c92419f, includes T51/T52): guarded claim UPDATEs in TaskEngine and SlotLeases, race tests, scripts/oracle-it-local.sh. Agent pre-merge: PIT orchestration+ai 550/550, oracle-it 107 pass. Post-merge verification lost in container restart; lead reruns oracle-it-local and combined gate.
 - 2026-12-04T04:49:20Z lead: fixed oracle-it-local.sh readiness check (pipefail + grep -q SIGPIPE false negative). oracle-it on merged T49-T52: smg-db 84, smg-app 111, 0 failures.
 - 2026-12-04 | T49-T52 | DONE | gate PASS 3051d3c. T02b/T09-ENV dropped as gates of R2/T30 (Oracle/GitLab/Qwen risks covered in code, user direction 2026-12-04); stay EXTERNAL_WAIT as optional post-install checks. R2 re-review of R2-fix claimed.
+- 2026-12-04 | R2 | re-review PASS_WITH_FIXES: 13/13 fixed; new Sev2 (prod forwarded headers on direct TLS, from T29) + Sev3 (Sonar MISSING link reset) -> T53 (agent-t53, sonnet).
