@@ -56,3 +56,4 @@
 - 2026-12-04 | R2 | re-review PASS_WITH_FIXES: 13/13 fixed; new Sev2 (prod forwarded headers on direct TLS, from T29) + Sev3 (Sonar MISSING link reset) -> T53 (agent-t53, sonnet).
 - 2026-12-04 | T53 | TESTING | container restart killed agent mid full-verify; work recovered (scoped PIT 164/164 green per agent), lead reviewed diff, merged ccdf4f0, gate started.
 - 2026-12-04 | T53 | DONE | gate PASS 5cec71e. R2 gate rerun on HEAD (reviews close on their own gate run). T30 brief written: traceability, evidence, sign-off pack; pilot/SME approvals are user-owned post-install.
+- 2026-12-04 | R2 | DONE | gate PASS d3ef095. T30 claimed (agent-t30, opus).
