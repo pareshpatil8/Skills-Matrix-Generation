@@ -897,13 +897,13 @@ tasks:
     title: 'Security scans: secret scan, SBOM/CVE, ZAP baseline; zero unresolved critical/high'
     depends_on: []
     effort: 2
-    status: READY
+    status: RUNNING
     external: false
-    owner: null
+    owner: agent-T57
     branch: null
-    base_commit: null
+    base_commit: bab3d0acfb045cda783da983c491fbba9cf77209
     head_commit: null
-    lease_expires_at: null
+    lease_expires_at: '2026-12-04T16:43:17Z'
     retry_count: 0
   - id: T58
     parent: P8

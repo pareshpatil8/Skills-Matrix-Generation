@@ -60,4 +60,4 @@
 - 2026-12-04 | T30 | docs merged 71905d3: 101 rows, 86 full/9 partial/6 gaps + security scans not run. Lead verified gaps (PR-F050 filters, PR-F043). Added T54-T61 (13 pts) under P8, all gating T30/R8. Wave 1: T59, T55, T61.
 - 2026-12-04T15:35:03Z T61 merged (e77aa74) -> TESTING; NTR -> T62 dispute UI (T30 dep). T54 claimed, agent launched. T55/T59 running.
 - 2026-12-04T16:05:58Z T54 merged -> TESTING (tests only; AT-21 cov fixed to F by lead).
-- 2026-12-04T16:13:08Z T59 merged -> TESTING; traceability totals recounted 88F/11P/2G; T60 READY; T56 told to use V41.
+- 2026-12-04T16:13:08Z T59 merged -> TESTING; traceability totals recounted 88F/11P/2G; T60 waits for T59 DONE; T56 told to use V41.
