@@ -24436,4 +24436,458 @@ WHERE S.PRINCIPAL_NAME = ?
 -\|/-\|/-\|10:29:25?AM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
 /-\|/-\|/-\|/-\|/-\|/-\|/-10:46:03?AM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
 \|/-\|/-\|/-\|/-\|/-\|/-\|/-\|/-11:01:09?AM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
-\|/-\|
+\|/-\|/-\|/-\|/-\|/-\|/-\|/-\|/-\|/11:11:40?AM PIT >> INFO : Completed in 7404 seconds
+================================================================================
+- Mutators
+================================================================================
+> org.pitest.mutationtest.engine.gregor.mutators.returns.PrimitiveReturnsMutator
+>> Generated 96 Killed 96 (100%)
+> KILLED 94 SURVIVED 0 TIMED_OUT 2 NON_VIABLE 0 
+> MEMORY_ERROR 0 NOT_STARTED 0 STARTED 0 RUN_ERROR 0 
+> NO_COVERAGE 0 EQUIVALENT 0 
+--------------------------------------------------------------------------------
+> org.pitest.mutationtest.engine.gregor.mutators.ConditionalsBoundaryMutator
+>> Generated 178 Killed 178 (100%)
+> KILLED 175 SURVIVED 0 TIMED_OUT 3 NON_VIABLE 0 
+> MEMORY_ERROR 0 NOT_STARTED 0 STARTED 0 RUN_ERROR 0 
+> NO_COVERAGE 0 EQUIVALENT 0 
+--------------------------------------------------------------------------------
+> org.pitest.mutationtest.engine.gregor.mutators.IncrementsMutator
+>> Generated 21 Killed 21 (100%)
+> KILLED 19 SURVIVED 0 TIMED_OUT 2 NON_VIABLE 0 
+> MEMORY_ERROR 0 NOT_STARTED 0 STARTED 0 RUN_ERROR 0 
+> NO_COVERAGE 0 EQUIVALENT 0 
+--------------------------------------------------------------------------------
+> org.pitest.mutationtest.engine.gregor.mutators.VoidMethodCallMutator
+>> Generated 565 Killed 565 (100%)
+> KILLED 555 SURVIVED 0 TIMED_OUT 10 NON_VIABLE 0 
+> MEMORY_ERROR 0 NOT_STARTED 0 STARTED 0 RUN_ERROR 0 
+> NO_COVERAGE 0 EQUIVALENT 0 
+--------------------------------------------------------------------------------
+> org.pitest.mutationtest.engine.gregor.mutators.returns.BooleanTrueReturnValsMutator
+>> Generated 110 Killed 110 (100%)
+> KILLED 109 SURVIVED 0 TIMED_OUT 1 NON_VIABLE 0 
+> MEMORY_ERROR 0 NOT_STARTED 0 STARTED 0 RUN_ERROR 0 
+> NO_COVERAGE 0 EQUIVALENT 0 
+--------------------------------------------------------------------------------
+> org.pitest.mutationtest.engine.gregor.mutators.returns.NullReturnValsMutator
+>> Generated 447 Killed 447 (100%)
+> KILLED 444 SURVIVED 0 TIMED_OUT 3 NON_VIABLE 0 
+> MEMORY_ERROR 0 NOT_STARTED 0 STARTED 0 RUN_ERROR 0 
+> NO_COVERAGE 0 EQUIVALENT 0 
+--------------------------------------------------------------------------------
+> org.pitest.mutationtest.engine.gregor.mutators.MathMutator
+>> Generated 147 Killed 147 (100%)
+> KILLED 145 SURVIVED 0 TIMED_OUT 2 NON_VIABLE 0 
+> MEMORY_ERROR 0 NOT_STARTED 0 STARTED 0 RUN_ERROR 0 
+> NO_COVERAGE 0 EQUIVALENT 0 
+--------------------------------------------------------------------------------
+> org.pitest.mutationtest.engine.gregor.mutators.returns.EmptyObjectReturnValsMutator
+>> Generated 302 Killed 302 (100%)
+> KILLED 302 SURVIVED 0 TIMED_OUT 0 NON_VIABLE 0 
+> MEMORY_ERROR 0 NOT_STARTED 0 STARTED 0 RUN_ERROR 0 
+> NO_COVERAGE 0 EQUIVALENT 0 
+--------------------------------------------------------------------------------
+> org.pitest.mutationtest.engine.gregor.mutators.returns.BooleanFalseReturnValsMutator
+>> Generated 46 Killed 46 (100%)
+> KILLED 46 SURVIVED 0 TIMED_OUT 0 NON_VIABLE 0 
+> MEMORY_ERROR 0 NOT_STARTED 0 STARTED 0 RUN_ERROR 0 
+> NO_COVERAGE 0 EQUIVALENT 0 
+--------------------------------------------------------------------------------
+> org.pitest.mutationtest.engine.gregor.mutators.NegateConditionalsMutator
+>> Generated 1122 Killed 1122 (100%)
+> KILLED 1105 SURVIVED 0 TIMED_OUT 17 NON_VIABLE 0 
+> MEMORY_ERROR 0 NOT_STARTED 0 STARTED 0 RUN_ERROR 0 
+> NO_COVERAGE 0 EQUIVALENT 0 
+--------------------------------------------------------------------------------
+================================================================================
+- Timings
+================================================================================
+> pre-scan for mutations : < 1 second
+> scan classpath : < 1 second
+> coverage and dependency analysis : 3 minutes and 30 seconds
+> build mutation tests : < 1 second
+> run mutation analysis : 1 hours, 59 minutes and 53 seconds
+--------------------------------------------------------------------------------
+> Total  : 2 hours, 3 minutes and 24 seconds
+--------------------------------------------------------------------------------
+> 11 tests took longer than 2000 ms
+> Slowest test ([engine:junit-jupiter]/[class:com.smg.webhook.EvidenceSliceTest]/[method:aWebhookPushYieldsAcceptedEvidenceWithExactProvenance()]) took 64110 ms
+> Largest test ([engine:junit-jupiter]/[class:com.smg.webhook.EvidenceSliceTest]/[method:aWebhookPushYieldsAcceptedEvidenceWithExactProvenance()]) covered 7082 blocks
+================================================================================
+- Statistics
+================================================================================
+>> Line Coverage (for mutated classes only): 5994/5994 (100%)
+>> 600 tests examined
+>> Generated 3034 mutations Killed 3034 (100%)
+>> Mutations with no coverage 0. Test strength 100%
+>> Ran 6977 tests (2.3 tests per mutation)
+Enhanced functionality available at https://www.arcmutate.com/
+
+Build messages:- 
+* Project uses Spring, but the Arcmutate Spring plugin is not present. (https://docs.arcmutate.com/docs/spring.html)
+[INFO] 
+[INFO] --- enforcer:3.7.0:enforce (tests-must-have-run) @ smg-app ---
+[INFO] Rule 0: org.apache.maven.enforcer.rules.files.RequireFilesExist passed
+[INFO] ------------------------------------------------------------------------
+[INFO] Reactor Summary for Skill Matrix Generator 0.1.0-SNAPSHOT:
+[INFO] 
+[INFO] Skill Matrix Generator ............................. SUCCESS [  1.786 s]
+[INFO] taskctl ............................................ SUCCESS [ 15.242 s]
+[INFO] smg-db ............................................. SUCCESS [  5.574 s]
+[INFO] smg-app ............................................ SUCCESS [  02:07 h]
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD SUCCESS
+[INFO] ------------------------------------------------------------------------
+[INFO] Total time:  02:07 h
+[INFO] Finished at: 2026-12-04T11:11:40Z
+[INFO] ------------------------------------------------------------------------
+
+ RUN  v5.1.2 /home/user/Skills-Matrix-Generation/frontend
+      Coverage enabled with v8
+
+
+ Test Files  27 passed (27)
+      Tests  246 passed (246)
+   Start at  11:11:49
+   Duration  13.64s (tests 40%, environment 33%, setup 16%, import 8%, worker 2%, transform 1%)
+
+Environment  jsdom was created 27 times · 11.86s total, 33% of tracked time
+             create it once per worker with pool: 'vmThreads' (keeps per-file isolation) or isolate: false (shares it across files)
+             learn more: https://vitest.dev/guide/improving-performance#test-environments
+
+[34m % [39m[2mCoverage report from [22m[33mv8[39m
+No files with missing coverage.
+29 files fully covered.
+
+=============================== Coverage summary ===============================
+Statements   : 100% ( 921/921 )
+Branches     : 100% ( 239/239 )
+Functions    : 100% ( 291/291 )
+Lines        : 100% ( 842/842 )
+================================================================================
+[32m11:12:03 (22777) INFO ProjectReader[39m Found 29 of 127 file(s) to be mutated.
+[32m11:12:04 (22777) INFO Instrumenter[39m Instrumented 29 source file(s) with 1547 mutant(s)
+[32m11:12:05 (22777) INFO ConcurrencyTokenProvider[39m Creating 4 test runner process(es).
+[32m11:12:06 (22777) INFO DryRunExecutor[39m Starting initial test run (vitest test runner with "perTest" coverage analysis). This may take a while.
+[32m11:12:35 (22777) INFO DryRunExecutor[39m Initial test run succeeded. Ran 246 tests in 29 seconds (net 11780.503577 ms, overhead 17587.496423 ms).
+[33m11:12:35 (22777) WARN MutantTestPlanner[39m Detected 194 static mutants (13% of total) that are estimated to take 72% of the time running the tests!
+  You might want to enable "ignoreStatic" to ignore these static mutants for your next run. 
+  For more information about static mutants visit: https://stryker-mutator.io/docs/mutation-testing-elements/static-mutants
+  (disable "warnings.slow" to ignore this warning)
+
+All tests
+  app
+    access-denied-page.spec.ts
+      ✘ says access is denied [line 4] (covered 0)
+    admin-page.spec.ts
+      ✓ shows only the audit log with VIEW_AUDIT [line 95] (killed 30)
+      ✓ filters, pages and shows an empty audit result [line 121] (killed 3)
+      ✓ shows only user administration with MANAGE_USERS [line 151] (killed 12)
+      ✓ grants, revokes, enables, disables and unlocks with a confirmation [line 178] (killed 20)
+      ✓ enables a disabled user and unlocks a locked one [line 201] (killed 7)
+      ✓ shows a refused change inline, including a 403 reason [line 225] (killed 2)
+      ✓ creates a user with roles, then clears the form; a refusal keeps it [line 241] (killed 15)
+      ~ shows both parts with both permissions [line 300] (covered 73)
+    ai-admin-page.spec.ts
+      ✓ shows the effective adapters, health, resource settings and saved versions [line 98] (killed 23)
+      ~ warns about a plaintext primary and shows missing health, fallback settings and no versions [line 179] (covered 86)
+      ✓ validates a version before saving it [line 207] (killed 22)
+      ✓ warns about plain HTTP by rule: refused, allowed, or loopback-only for the fallback [line 232] (killed 4)
+      ✓ saves a primary-only version with the triage-only default and reloads [line 259] (killed 19)
+      ✓ saves a fallback with its authority and alias, and shows the server reason on refusal [line 287] (killed 4)
+      ~ shows a load error [line 323] (covered 86)
+    api.spec.ts
+      ✓ /ui-02 shows loading, then an error message on failure [line 36] (killed 4)
+      ✓ /ui-03 shows loading, then an error message on failure [line 36] (killed 2)
+      ✓ /ui-04?developerId=7 shows loading, then an error message on failure [line 36] (killed 6)
+      ✓ /ui-05?scoreId=21 shows loading, then an error message on failure [line 36] (killed 7)
+      ✓ /ui-06?developerId=7&competencyId=31 shows loading, then an error message on failure [line 36] (killed 9)
+      ~ /ui-02 goes to access-denied on 403 [line 54] (covered 54)
+      ~ /ui-03 goes to access-denied on 403 [line 54] (covered 61)
+      ~ /ui-04?developerId=7 goes to access-denied on 403 [line 54] (covered 57)
+      ~ /ui-05?scoreId=21 goes to access-denied on 403 [line 54] (covered 55)
+      ~ /ui-06?developerId=7&competencyId=31 goes to access-denied on 403 [line 54] (covered 57)
+      ~ /ui-02 needs VIEW_ASSESSMENTS [line 63] (covered 29)
+      ~ /ui-03 needs VIEW_ASSESSMENTS [line 63] (covered 29)
+      ~ /ui-04?developerId=7 needs VIEW_ASSESSMENTS [line 63] (covered 29)
+      ~ /ui-05?scoreId=21 needs VIEW_ASSESSMENTS [line 63] (covered 29)
+      ~ /ui-06?developerId=7&competencyId=31 needs VIEW_ASSESSMENTS [line 63] (covered 29)
+      ~ Loader.run failures > shows the server reason of a 400 [line 85] (covered 19)
+      ~ Loader.run failures > shows the server reason of a 409 [line 85] (covered 19)
+      ~ Loader.run failures > shows the server reason of a 422 [line 85] (covered 19)
+      ~ Loader.run failures > falls back to the message when a 400 has no reason [line 92] (covered 19)
+      ~ Loader.run failures > falls back to the message when a 409 has no reason [line 92] (covered 19)
+      ~ Loader.run failures > falls back to the message when a 422 has no reason [line 92] (covered 19)
+      ~ Loader.run failures > keeps other statuses generic even with a detail [line 97] (covered 19)
+      ~ Loader.run failures > shows the reason of a 403 when the caller asks for it [line 104] (covered 19)
+      ~ Loader.run failures > sends a 403 to access-denied without an error message [line 111] (covered 17)
+      ~ problem shows the server detail, else a generic message [line 118] (covered 3)
+    app.spec.ts
+      ✓ renders landmarks, brand and the advisory label [line 38] (killed 8)
+      ✓ lists every page in the nav and lands on UI-02 [line 48] (killed 9)
+      ✓ filters nav items by permission [line 62] (killed 1)
+      ~ shows the user and no nav while signed out [line 70] (covered 14)
+      ✓ signs out: posts logout, clears the session and shows login [line 81] (killed 11)
+      ✓ shows an alert and stays signed in when server logout fails [line 92] (killed 5)
+      ~ skip link focuses main without navigating [line 109] (covered 47)
+      ✓ routes login to the sign-in form and every page to its built component [line 118] (killed 1)
+      ✓ sends signed-out visitors to login with the return URL [line 130] (killed 10)
+      ~ opens UI-16 with just MANAGE_USERS and shows it in the nav [line 139] (covered 63)
+      ~ opens UI-16 with just VIEW_AUDIT and shows it in the nav [line 139] (covered 68)
+      ✓ blocks a page the user lacks permission for [line 152] (killed 5)
+      ✓ requires sign-in for the access-denied page [line 161] (killed 1)
+      ✓ titles the login and access-denied routes [line 170] (killed 2)
+      ✘ guards every page route with its permission [line 174] (covered 0)
+      ✓ wires request-id, credentials and XSRF into the app config [line 180] (killed 9)
+    assessment-launch-page.spec.ts
+      ✓ starts with the default summary, no messages and no run [line 57] (killed 53)
+      ✓ summarizes the selectors as they are typed [line 80] (killed 22)
+      ✓ creates a profile, then saves a new version of it [line 110] (killed 37)
+      ✓ sends a custom range with and without an end date [line 145] (killed 7)
+      ✓ requires the fields an action needs and links the errors to them [line 168] (killed 15)
+      ✓ requires the start of a custom range [line 188] (killed 6)
+      ✓ rejects a non numeric or non positive id in developers [line 203] (killed 7)
+      ✓ rejects a non numeric or non positive id in projects [line 203] (killed 1)
+      ✓ rejects a non numeric or non positive id in excludeDevelopers [line 203] (killed 1)
+      ✓ rejects a non numeric or non positive id in excludeProjects [line 203] (killed 1)
+      ✓ rejects a malformed or over long profile id and name [line 216] (killed 2)
+      ✓ launches an ad hoc baseline run and shows its status with a link to the results [line 239] (killed 15)
+      ✓ launches a targeted run of a saved profile without ad hoc selectors [line 270] (killed 2)
+      ✓ shows the reason for a 400 or 409 inline and clears it on the next success [line 280] (killed 1)
+      ✓ shows a generic message for other failures and goes to access-denied on 403 [line 306] (killed 1)
+      ~ keeps the idempotency key across a failed launch and takes a new one after a success [line 319] (covered 148)
+      ~ disables the actions while a request is running [line 339] (covered 134)
+      ✓ is routed at UI-09 for RUN_ASSESSMENT only [line 352] (killed 2)
+    auth.guard.spec.ts
+      ~ authGuard loads the session once, then allows [line 18] (covered 14)
+      ~ authGuard redirects to login keeping the return URL [line 27] (covered 22)
+      ~ permissionGuard allows a user holding the permission [line 34] (covered 27)
+      ~ permissionGuard is any-of [line 41] (covered 27)
+      ~ permissionGuard sends a user lacking the permission to access-denied [line 48] (covered 29)
+      ~ permissionGuard sends an unauthenticated user to login [line 55] (covered 27)
+    auth.interceptor.spec.ts
+      ~ sends credentials and passes successes through [line 26] (covered 9)
+      ✓ on 401 clears the session, goes to login with the return URL and rethrows [line 36] (killed 14)
+      ✓ on 403 shows access denied, keeps the session and rethrows [line 46] (killed 5)
+      ✓ leaves other errors alone [line 56] (killed 1)
+      ✓ does not redirect for auth endpoints (401) [line 65] (killed 2)
+      ~ does not redirect for auth endpoints (403) [line 65] (covered 16)
+    directory-page.spec.ts
+      ✓ lists developers with mapping status, coverage and profile links [line 87] (killed 21)
+      ✓ searches display names and usernames, case-insensitive and trimmed [line 113] (killed 7)
+      ✓ filters by team members and back to all teams [line 125] (killed 8)
+    evidence-page.spec.ts
+      ✓ asks for a result when none is chosen and loads nothing [line 88] (killed 1)
+      ✓ shows the explanation, observations with provenance and the human ratings [line 99] (killed 7)
+      ✓ works without ratings, observations or breakdown and labels an insufficient result (AT-09, AT-14) [line 137] (killed 2)
+    jobs-page.spec.ts
+      ✓ lists runs with paging, and an empty queue [line 109] (killed 6)
+      ✓ opens a run: status snapshot, task counts and a live stream [line 125] (killed 40)
+      ✓ keeps the 50 latest events [line 151] (killed 1)
+      ✓ falls back to polling the replay from the last sequence on disconnect, then reconnects [line 163] (killed 25)
+      ✓ applies pause, resume and retry and reports the task count [line 206] (killed 4)
+      ✓ asks before cancelling [line 219] (killed 3)
+      ✓ shows a refused control inline [line 242] (killed 2)
+      ✓ sets the priority [line 259] (killed 7)
+      ✓ shows no run and opens no stream when the status cannot be read [line 289] (killed 3)
+    login-page.spec.ts
+      ✓ renders labelled, constrained fields and no error initially [line 49] (killed 6)
+      ✓ blocks an empty submit and shows accessible field errors [line 65] (killed 8)
+      ~ shows only the error of the empty field [line 78] (covered 27)
+      ✓ signs in and goes to the requested page [line 86] (killed 7)
+      ✓ goes to the landing page without a return URL [line 92] (killed 2)
+      ✓ ignores the unsafe return URL https://evil.example/x [line 98] (killed 2)
+      ~ ignores the unsafe return URL //evil.example [line 98] (covered 46)
+      ~ ignores the unsafe return URL /\evil.example [line 98] (covered 46)
+      ~ ignores the unsafe return URL ui-03 [line 98] (covered 46)
+      ✓ shows one generic error for a rejected login and re-enables the button [line 107] (killed 7)
+      ~ shows the same message for server errors and clears it after a later success [line 122] (covered 49)
+      ~ primes the XSRF cookie with GET /me on open, tolerating 401 [line 137] (covered 23)
+      ✓ re-primes and retries once when the first login gets a CSRF 403 [line 142] (killed 1)
+    methodology-page.spec.ts
+      ✓ lists versions with their state and activation, or says there are none [line 86] (killed 7)
+      ✓ shows a load error, and goes to access-denied on 403 [line 111] (killed 1)
+      ✓ opens a DRAFT for editing, saves parameters and reports server validation [line 135] (killed 26)
+      ✓ submits a DRAFT and then shows it read-only [line 180] (killed 6)
+      ✓ lets an approver approve on a sample reference or reject with a rationale [line 196] (killed 29)
+      ✓ creates a new draft from a version and opens it [line 257] (killed 8)
+      ~ reports a failure without details generically [line 275] (covered 83)
+    overview-page.spec.ts
+      ✓ shows scope, coverage, a complete latest run and snapshots [line 72] (killed 28)
+      ✓ labels a PARTIALLY_PUBLISHED run as incomplete (AT-15) [line 112] (killed 4)
+      ~ labels a UNPUBLISHED run as incomplete (AT-15) [line 112] (covered 73)
+      ~ says when there is no run and asks for nothing more [line 127] (covered 54)
+      ✓ pages through snapshots [line 137] (killed 4)
+    pages.spec.ts
+      ✘ lists UI-02..UI-17 with lower-cased paths [line 3] (covered 0)
+      ✘ maps every page to a seeded permission code [line 32] (covered 0)
+    pilot-page.spec.ts
+      ✓ shows distributions by cohort, no-score counts and the sampled results with reviews [line 119] (killed 28)
+      ✓ reports empty cohorts and results [line 178] (killed 3)
+      ✓ switches methodology and pages through results [line 193] (killed 11)
+      ✓ records a review: a disagreement needs a note, the outcome resets, results reload [line 210] (killed 37)
+      ✓ shows a load error [line 272] (killed 1)
+    profile-page.spec.ts
+      ✓ asks for a developer when none is chosen and loads nothing [line 82] (killed 1)
+      ✓ shows coverage and, per competency, proficiency, ECI, recency, targets, scope and labels [line 93] (killed 25)
+      ✓ shows targets as unavailable without an active taxonomy, an empty profile and pages [line 166] (killed 5)
+      ✓ shows no role and no target when the developer has no current role [line 184] (killed 2)
+    progression-page.spec.ts
+      ✓ asks for a developer and competency at /ui-06 and loads nothing [line 54] (killed 1)
+      ✓ asks for a developer and competency at /ui-06?developerId=7 and loads nothing [line 54] (killed 1)
+      ~ asks for a developer and competency at /ui-06?competencyId=31 and loads nothing [line 54] (covered 35)
+      ~ compares before and after with change reasons and methodology boundaries [line 67] (covered 58)
+      ~ shows no comparison for one snapshot, an empty state and pages [line 118] (covered 57)
+    reports-page.spec.ts
+      ✓ lists the history with scope, fields, masking, status and an empty state [line 97] (killed 47)
+      ~ shows empty states for snapshots and history [line 145] (covered 50)
+      ✓ requests the default export: all fields, masked, XLSX, current profile [line 151] (killed 17)
+      ✓ sends the chosen fields in display order, format, scope and masking [line 178] (killed 8)
+      ✓ needs at least one field and shows a failed request [line 206] (killed 1)
+      ✓ refreshes the history [line 221] (killed 2)
+      ✓ downloads a ready file once, then reloads; a failed download says why [line 229] (killed 9)
+      ✓ explains a failed download [line 256] (killed 1)
+    request-id.interceptor.spec.ts
+      ~ adds a fresh X-Request-Id to every request [line 6] (covered 2)
+    session.spec.ts
+      ✓ starts signed out with no permissions [line 13] (killed 1)
+      ~ load() stores the user and permissions [line 20] (covered 11)
+      ✓ load() clears the session when /me fails [line 35] (killed 2)
+      ✓ login() posts credentials then loads the session [line 46] (killed 6)
+      ✓ login() returns false on a rejected login without loading /me [line 58] (killed 2)
+      ~ login() returns false when the session cannot be loaded afterwards [line 66] (covered 16)
+      ~ login() retries once after a 403, then loads the session [line 74] (covered 21)
+      ~ login() gives up when the retry is also refused [line 84] (covered 22)
+      ~ logout() posts and clears the session on success [line 94] (covered 13)
+      ~ logout() keeps the session and returns false when the server call fails [line 107] (covered 11)
+      ~ keeps nothing in web storage [line 118] (covered 6)
+    sources-page.spec.ts
+      ✓ lists sources with an HTTP badge and a not-tested marker [line 79] (killed 22)
+      ✓ starts with empty tables until data arrives and survives a credentials load failure [line 111] (killed 4)
+      ~ shows empty tables [line 135] (covered 100)
+      ✓ is read-only for viewers: no forms, actions or credential request [line 142] (killed 1)
+      ~ empty read-only table spans six columns [line 151] (covered 84)
+      ~ reports a load failure [line 156] (covered 79)
+      ✓ creates a source with https by default and validates first [line 167] (killed 42)
+      ✓ edits without a secret while the URL is unchanged, kind locked [line 203] (killed 12)
+      ✓ forces a write-only secret when the URL changes and sends it in the same request [line 225] (killed 12)
+      ✓ requires the secret when the alias changes, and for a new source with an alias [line 254] (killed 2)
+      ~ sends no secret when the alias and URL are unchanged or no alias is bound [line 291] (covered 131)
+      ✓ switching between editing a source and rotating a secret clears the other form [line 312] (killed 6)
+      ✓ clears an earlier failure when the next save starts [line 323] (killed 3)
+      ~ lets the alias be changed from the select and cancels edits [line 338] (covered 124)
+      ✓ shows a failure message and keeps the form when the server rejects a save [line 347] (killed 2)
+      ✓ tests a connection and shows success or error category [line 361] (killed 5)
+      ✓ handles a test with null capabilities and a transport failure [line 410] (killed 3)
+      ✓ lists credentials without secrets and creates an alias [line 429] (killed 20)
+      ✓ rotates a secret with the alias locked, and can cancel [line 463] (killed 6)
+      ~ is routed at UI-11 for managers and viewers [line 483] (covered 170)
+      ~ shows the scope summary and hides the scope editor from viewers [line 491] (covered 84)
+      ✓ offers the scope editor for GitLab sources only, with the matching rules explained [line 510] (killed 5)
+      ✓ rejects invalid scope paths and too long lists without calling the server [line 532] (killed 30)
+      ✓ saves a normalised scope and reloads [line 551] (killed 15)
+      ~ shows a failure and keeps the scope form when the server rejects it [line 566] (covered 131)
+      ✓ fills the scope form one rule per line, flags errors as scope and resets on cancel [line 576] (killed 7)
+    staffing-page.spec.ts
+      ✓ states that decisions stay human and offers competencies, level and teams [line 87] (killed 10)
+      ✓ needs a competency, then lists explainable matches with the verify flag and evidence links [line 109] (killed 28)
+      ~ shows no candidates and pages with the same query [line 161] (covered 70)
+      ✓ ranks evidence-backed training gaps with a grounded reason and lists unknowns apart [line 178] (killed 14)
+    taxonomy-page.spec.ts
+      ✓ lists versions and proposed candidates [line 120] (killed 29)
+      ~ shows empty states [line 149] (covered 48)
+      ~ hides activation and candidate decisions without APPROVE_METHODOLOGY [line 158] (covered 45)
+      ~ uses the narrow candidate table width without APPROVE_METHODOLOGY [line 169] (covered 45)
+      ✓ shows an error when the lists cannot be loaded and goes to access-denied on 403 [line 176] (killed 15)
+      ✓ shows an ACTIVE or RETIRED version read-only [line 211] (killed 41)
+      ~ shows a failed view as an error [line 245] (covered 65)
+      ✓ activates a draft only after confirmation and refreshes everything [line 252] (killed 15)
+      ✓ shows why an activation was refused [line 272] (killed 4)
+      ✓ clones the active version into a named draft [line 289] (killed 13)
+      ✓ shows why a clone was refused [line 309] (killed 1)
+      ✓ requires a name and a workbook for an import [line 330] (killed 6)
+      ✓ imports a workbook as a draft [line 345] (killed 11)
+      ✓ lists the rejected rows of an import and leaves nothing imported [line 362] (killed 10)
+      ✓ exports a version as a download [line 406] (killed 11)
+      ✓ approves a candidate into a chosen draft and rejects another [line 427] (killed 19)
+      ✓ shows why a candidate decision was refused [line 453] (killed 2)
+      ✓ Technologies editor on a DRAFT version > adds a row and reloads the version [line 538] (killed 26)
+      ✓ Technologies editor on a DRAFT version > flags invalid fields, links to them and sends nothing [line 552] (killed 14)
+      ✓ Technologies editor on a DRAFT version > edits a row with its key fields read-only, then returns to adding [line 577] (killed 21)
+      ~ Technologies editor on a DRAFT version > cancels an edit [line 597] (covered 88)
+      ✓ Technologies editor on a DRAFT version > deletes a row and reloads the version [line 611] (killed 5)
+      ✓ Technologies editor on a DRAFT version > shows why a change was refused [line 620] (killed 2)
+      ✓ Competencies editor on a DRAFT version > adds a row and reloads the version [line 538] (killed 6)
+      ~ Competencies editor on a DRAFT version > flags invalid fields, links to them and sends nothing [line 552] (covered 87)
+      ✓ Competencies editor on a DRAFT version > edits a row with its key fields read-only, then returns to adding [line 577] (killed 5)
+      ~ Competencies editor on a DRAFT version > cancels an edit [line 597] (covered 88)
+      ~ Competencies editor on a DRAFT version > deletes a row and reloads the version [line 611] (covered 88)
+      ~ Competencies editor on a DRAFT version > shows why a change was refused [line 620] (covered 114)
+      ✓ Indicators editor on a DRAFT version > adds a row and reloads the version [line 538] (killed 6)
+      ~ Indicators editor on a DRAFT version > flags invalid fields, links to them and sends nothing [line 552] (covered 87)
+      ✓ Indicators editor on a DRAFT version > edits a row with its key fields read-only, then returns to adding [line 577] (killed 6)
+      ~ Indicators editor on a DRAFT version > cancels an edit [line 597] (covered 89)
+      ~ Indicators editor on a DRAFT version > deletes a row and reloads the version [line 611] (covered 89)
+      ~ Indicators editor on a DRAFT version > shows why a change was refused [line 620] (covered 115)
+      ✓ Role targets editor on a DRAFT version > adds a row and reloads the version [line 538] (killed 12)
+      ~ Role targets editor on a DRAFT version > flags invalid fields, links to them and sends nothing [line 552] (covered 87)
+      ✓ Role targets editor on a DRAFT version > edits a row with its key fields read-only, then returns to adding [line 577] (killed 1)
+      ~ Role targets editor on a DRAFT version > cancels an edit [line 597] (covered 88)
+      ✓ Role targets editor on a DRAFT version > deletes a row and reloads the version [line 611] (killed 4)
+      ~ Role targets editor on a DRAFT version > shows why a change was refused [line 620] (covered 115)
+      ~ shows an empty table for a draft without rows [line 642] (covered 73)
+      ✓ validates codes, names, descriptions and levels [line 661] (killed 10)
+      ✓ is routed at UI-12 for MANAGE_TAXONOMY only [line 706] (killed 2)
+      ✓ four-eyes refusals > shows the reason of a 403 inline for an approver on activate, approve and reject [line 717] (killed 6)
+      ~ four-eyes refusals > still goes to access-denied on a 403 without APPROVE_METHODOLOGY [line 737] (covered 77)
+    team-page.spec.ts
+      ✓ asks for a team and loads nothing else until one is chosen [line 97] (killed 4)
+      ✓ shows the heatmap with text-and-pattern cells and separate cohorts, and role gaps [line 110] (killed 41)
+      ✓ shows empty states, pages both tables independently and clears on "Choose a team" [line 247] (killed 7)
+      ~ reports a failed load [line 271] (covered 70)
+  environments/environment.spec.ts
+    ✓ points at the versioned API [line 3] (killed 2)
+  main.spec.ts
+    ~ bootstraps the app [line 11] (covered 193)
+    ✓ logs a bootstrap failure [line 19] (killed 1)
+
+Ran 6.54 tests per mutant on average.
+----------------------------|------------------|----------|-----------|------------|----------|----------|
+                            | % Mutation score |          |           |            |          |          |
+File                        |  total | covered | # killed | # timeout | # survived | # no cov | # errors |
+----------------------------|--------|---------|----------|-----------|------------|----------|----------|
+All files                   | 100.00 |  100.00 |     1547 |         0 |          0 |        0 |        0 |
+ app                        | 100.00 |  100.00 |     1544 |         0 |          0 |        0 |        0 |
+  admin-page.ts             | 100.00 |  100.00 |       86 |         0 |          0 |        0 |        0 |
+  ai-admin-page.ts          | 100.00 |  100.00 |       68 |         0 |          0 |        0 |        0 |
+  api.ts                    | 100.00 |  100.00 |       94 |         0 |          0 |        0 |        0 |
+  app.config.ts             | 100.00 |  100.00 |        3 |         0 |          0 |        0 |        0 |
+  app.routes.ts             | 100.00 |  100.00 |       15 |         0 |          0 |        0 |        0 |
+  app.ts                    | 100.00 |  100.00 |        7 |         0 |          0 |        0 |        0 |
+  assessment-launch-page.ts | 100.00 |  100.00 |      162 |         0 |          0 |        0 |        0 |
+  auth.guard.ts             | 100.00 |  100.00 |       23 |         0 |          0 |        0 |        0 |
+  auth.interceptor.ts       | 100.00 |  100.00 |       25 |         0 |          0 |        0 |        0 |
+  directory-page.ts         | 100.00 |  100.00 |       38 |         0 |          0 |        0 |        0 |
+  evidence-page.ts          | 100.00 |  100.00 |       17 |         0 |          0 |        0 |        0 |
+  jobs-page.ts              | 100.00 |  100.00 |       91 |         0 |          0 |        0 |        0 |
+  login-page.ts             | 100.00 |  100.00 |       29 |         0 |          0 |        0 |        0 |
+  methodology-page.ts       | 100.00 |  100.00 |       77 |         0 |          0 |        0 |        0 |
+  overview-page.ts          | 100.00 |  100.00 |       28 |         0 |          0 |        0 |        0 |
+  pages.ts                  | 100.00 |  100.00 |        3 |         0 |          0 |        0 |        0 |
+  pilot-page.ts             | 100.00 |  100.00 |       67 |         0 |          0 |        0 |        0 |
+  profile-page.ts           | 100.00 |  100.00 |       38 |         0 |          0 |        0 |        0 |
+  progression-page.ts       | 100.00 |  100.00 |       11 |         0 |          0 |        0 |        0 |
+  reports-page.ts           | 100.00 |  100.00 |       85 |         0 |          0 |        0 |        0 |
+  request-id.interceptor.ts | 100.00 |  100.00 |        3 |         0 |          0 |        0 |        0 |
+  session.ts                | 100.00 |  100.00 |       36 |         0 |          0 |        0 |        0 |
+  sources-page.ts           | 100.00 |  100.00 |      197 |         0 |          0 |        0 |        0 |
+  staffing-page.ts          | 100.00 |  100.00 |       43 |         0 |          0 |        0 |        0 |
+  taxonomy-page.ts          | 100.00 |  100.00 |      256 |         0 |          0 |        0 |        0 |
+  team-page.ts              | 100.00 |  100.00 |       42 |         0 |          0 |        0 |        0 |
+ environments               | 100.00 |  100.00 |        2 |         0 |          0 |        0 |        0 |
+  environment.ts            | 100.00 |  100.00 |        2 |         0 |          0 |        0 |        0 |
+ main.ts                    | 100.00 |  100.00 |        1 |         0 |          0 |        0 |        0 |
+----------------------------|--------|---------|----------|-----------|------------|----------|----------|
+[32m11:23:52 (22777) INFO MutationTestReportHelper[39m Final mutation score of 100.00 is greater than or equal to break threshold 100
+[32m11:23:52 (22777) INFO MutationTestExecutor[39m Done in 11 minutes and 48 seconds.
