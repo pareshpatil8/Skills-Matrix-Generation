@@ -103,7 +103,10 @@ public final class QwenStub implements AutoCloseable {
     paths.add(ex.getRequestMethod() + " " + ex.getRequestURI().getPath());
     headers.add(ex.getRequestHeaders());
     bodies.add(new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
-    Reply r = replies.size() > 1 ? replies.poll() : replies.peek();
+    Reply r;
+    synchronized (replies) { // check-then-poll must be atomic: concurrent requests could otherwise drain the last reply
+      r = replies.size() > 1 ? replies.poll() : replies.peek();
+    }
     try {
       Thread.sleep(r.delayMs());
     } catch (InterruptedException e) {

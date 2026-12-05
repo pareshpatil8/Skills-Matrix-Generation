@@ -67,3 +67,4 @@
 - 2026-12-04T18:51:07Z T58 merged -> TESTING; openapi regenerated from merged tree (AppTest). Totals 92F/8P/1G. R8 caveats: benchmark replies unvalidated, concurrent benchmarks not refused, POST documented 200 not 202.
 - 2026-12-04T19:42:03Z T63 merged -> TESTING. Combined gate started: T54 T55 T56 T57 T58 T59 T61 T63. R8 caveat: style-src 'unsafe-inline' (Angular runtime styles); ZAP not re-run.
 - 2026-12-05 00:28 lead: container restarted at ~21:51 and killed the combined gate (T54–T63) during PIT on smg-app; all 1282 tests had passed. Gate restarted.
+- 2026-12-05 00:55 lead: re-run gate FAIL (1/1282): CapacityBenchmarkTest flaked, requests 7 vs 4. Cause: QwenStub check-then-poll race on the reply queue under concurrency (test code). Fixed with a synchronized select; focused tests pass (112). Gate restarted.
