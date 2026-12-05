@@ -983,3 +983,16 @@ tasks:
     head_commit: 86c797e0f3e9b5153ac9cf38ba6720c9b29126f4
     lease_expires_at: null
     retry_count: 0
+  - id: T64
+    parent: P8
+    title: 'R8 fixes: Qwen non-retryable responses defer and recover; calibration CSV needs EXPORT_REPORTS; interrupted-call cool-down; CSV tab/CR guard; release-pack caveats'
+    depends_on: []
+    effort: 2
+    status: BLOCKED
+    external: false
+    owner: null
+    branch: null
+    base_commit: null
+    head_commit: null
+    lease_expires_at: null
+    retry_count: 0
