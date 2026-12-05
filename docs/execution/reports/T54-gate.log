@@ -173,3 +173,259 @@ error: unknown task Q
 12:28:43?AM PIT >> INFO : Slowest test ([engine:junit-jupiter]/[class:com.smg.taskctl.ProcGitTest]/[method:ancestry()]) took 121 ms
 12:28:43?AM PIT >> INFO : Largest test ([engine:junit-jupiter]/[class:com.smg.taskctl.CliTest]/[method:nextPromotesAndSortsByFloatThenId()]) covered 418 blocks
 12:28:43?AM PIT >> INFO : Created 5 mutation test units
+/-\|/12:28:57?AM PIT >> INFO : Completed in 14 seconds
+================================================================================
+- Mutators
+================================================================================
+> org.pitest.mutationtest.engine.gregor.mutators.ConditionalsBoundaryMutator
+>> Generated 7 Killed 7 (100%)
+> KILLED 7 SURVIVED 0 TIMED_OUT 0 NON_VIABLE 0 
+> MEMORY_ERROR 0 NOT_STARTED 0 STARTED 0 RUN_ERROR 0 
+> NO_COVERAGE 0 EQUIVALENT 0 
+--------------------------------------------------------------------------------
+> org.pitest.mutationtest.engine.gregor.mutators.returns.PrimitiveReturnsMutator
+>> Generated 4 Killed 4 (100%)
+> KILLED 4 SURVIVED 0 TIMED_OUT 0 NON_VIABLE 0 
+> MEMORY_ERROR 0 NOT_STARTED 0 STARTED 0 RUN_ERROR 0 
+> NO_COVERAGE 0 EQUIVALENT 0 
+--------------------------------------------------------------------------------
+> org.pitest.mutationtest.engine.gregor.mutators.IncrementsMutator
+>> Generated 1 Killed 1 (100%)
+> KILLED 1 SURVIVED 0 TIMED_OUT 0 NON_VIABLE 0 
+> MEMORY_ERROR 0 NOT_STARTED 0 STARTED 0 RUN_ERROR 0 
+> NO_COVERAGE 0 EQUIVALENT 0 
+--------------------------------------------------------------------------------
+> org.pitest.mutationtest.engine.gregor.mutators.VoidMethodCallMutator
+>> Generated 55 Killed 55 (100%)
+> KILLED 55 SURVIVED 0 TIMED_OUT 0 NON_VIABLE 0 
+> MEMORY_ERROR 0 NOT_STARTED 0 STARTED 0 RUN_ERROR 0 
+> NO_COVERAGE 0 EQUIVALENT 0 
+--------------------------------------------------------------------------------
+> org.pitest.mutationtest.engine.gregor.mutators.returns.BooleanTrueReturnValsMutator
+>> Generated 14 Killed 14 (100%)
+> KILLED 14 SURVIVED 0 TIMED_OUT 0 NON_VIABLE 0 
+> MEMORY_ERROR 0 NOT_STARTED 0 STARTED 0 RUN_ERROR 0 
+> NO_COVERAGE 0 EQUIVALENT 0 
+--------------------------------------------------------------------------------
+> org.pitest.mutationtest.engine.gregor.mutators.returns.NullReturnValsMutator
+>> Generated 5 Killed 5 (100%)
+> KILLED 5 SURVIVED 0 TIMED_OUT 0 NON_VIABLE 0 
+> MEMORY_ERROR 0 NOT_STARTED 0 STARTED 0 RUN_ERROR 0 
+> NO_COVERAGE 0 EQUIVALENT 0 
+--------------------------------------------------------------------------------
+> org.pitest.mutationtest.engine.gregor.mutators.MathMutator
+>> Generated 10 Killed 10 (100%)
+> KILLED 10 SURVIVED 0 TIMED_OUT 0 NON_VIABLE 0 
+> MEMORY_ERROR 0 NOT_STARTED 0 STARTED 0 RUN_ERROR 0 
+> NO_COVERAGE 0 EQUIVALENT 0 
+--------------------------------------------------------------------------------
+> org.pitest.mutationtest.engine.gregor.mutators.returns.EmptyObjectReturnValsMutator
+>> Generated 16 Killed 16 (100%)
+> KILLED 16 SURVIVED 0 TIMED_OUT 0 NON_VIABLE 0 
+> MEMORY_ERROR 0 NOT_STARTED 0 STARTED 0 RUN_ERROR 0 
+> NO_COVERAGE 0 EQUIVALENT 0 
+--------------------------------------------------------------------------------
+> org.pitest.mutationtest.engine.gregor.mutators.returns.BooleanFalseReturnValsMutator
+>> Generated 7 Killed 7 (100%)
+> KILLED 7 SURVIVED 0 TIMED_OUT 0 NON_VIABLE 0 
+> MEMORY_ERROR 0 NOT_STARTED 0 STARTED 0 RUN_ERROR 0 
+> NO_COVERAGE 0 EQUIVALENT 0 
+--------------------------------------------------------------------------------
+> org.pitest.mutationtest.engine.gregor.mutators.NegateConditionalsMutator
+>> Generated 65 Killed 65 (100%)
+> KILLED 65 SURVIVED 0 TIMED_OUT 0 NON_VIABLE 0 
+> MEMORY_ERROR 0 NOT_STARTED 0 STARTED 0 RUN_ERROR 0 
+> NO_COVERAGE 0 EQUIVALENT 0 
+--------------------------------------------------------------------------------
+================================================================================
+- Timings
+================================================================================
+> pre-scan for mutations : < 1 second
+> scan classpath : < 1 second
+> coverage and dependency analysis : 1 seconds
+> build mutation tests : < 1 second
+> run mutation analysis : 13 seconds
+--------------------------------------------------------------------------------
+> Total  : 14 seconds
+--------------------------------------------------------------------------------
+> 0 tests took longer than 2000 ms
+> Slowest test ([engine:junit-jupiter]/[class:com.smg.taskctl.ProcGitTest]/[method:ancestry()]) took 121 ms
+> Largest test ([engine:junit-jupiter]/[class:com.smg.taskctl.CliTest]/[method:nextPromotesAndSortsByFloatThenId()]) covered 418 blocks
+================================================================================
+- Statistics
+================================================================================
+>> Line Coverage (for mutated classes only): 303/303 (100%)
+>> 10 tests examined
+>> Generated 184 mutations Killed 184 (100%)
+>> Mutations with no coverage 0. Test strength 100%
+>> Ran 312 tests (1.7 tests per mutation)
+Enhanced functionality available at https://www.arcmutate.com/
+[INFO] 
+[INFO] --- enforcer:3.7.0:enforce (tests-must-have-run) @ taskctl ---
+[INFO] Rule 0: org.apache.maven.enforcer.rules.files.RequireFilesExist passed
+[INFO] 
+[INFO] ---------------------------< com.smg:smg-db >---------------------------
+[INFO] Building smg-db 0.1.0-SNAPSHOT                                     [3/4]
+[INFO]   from backend/smg-db/pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO] 
+[INFO] --- clean:3.2.0:clean (default-clean) @ smg-db ---
+[INFO] Deleting /home/user/Skills-Matrix-Generation/backend/smg-db/target
+[INFO] 
+[INFO] --- jacoco:0.8.16:prepare-agent (prepare) @ smg-db ---
+[INFO] argLine set to -javaagent:/root/.m2/repository/org/jacoco/org.jacoco.agent/0.8.16/org.jacoco.agent-0.8.16-runtime.jar=destfile=/home/user/Skills-Matrix-Generation/backend/smg-db/target/jacoco.exec
+[INFO] 
+[INFO] --- resources:3.3.1:resources (default-resources) @ smg-db ---
+[INFO] Copying 33 resources from src/main/resources to target/classes
+[INFO] 
+[INFO] --- compiler:3.13.0:compile (default-compile) @ smg-db ---
+[INFO] No sources to compile
+[INFO] 
+[INFO] --- resources:3.3.1:testResources (default-testResources) @ smg-db ---
+[INFO] Copying 1 resource from src/test/resources to target/test-classes
+[INFO] 
+[INFO] --- compiler:3.13.0:testCompile (default-testCompile) @ smg-db ---
+[INFO] Recompiling the module because of changed source code.
+[INFO] Compiling 2 source files with javac [debug release 21] to target/test-classes
+[INFO] 
+[INFO] --- surefire:3.5.2:test (default-test) @ smg-db ---
+[INFO] Using auto detected provider org.apache.maven.surefire.junitplatform.JUnitPlatformProvider
+[INFO] 
+[INFO] -------------------------------------------------------
+[INFO]  T E S T S
+[INFO] -------------------------------------------------------
+Picked up JAVA_TOOL_OPTIONS: -Djavax.net.ssl.trustStore=/etc/ssl/certs/java/cacerts -Djavax.net.ssl.trustStoreType=JKS -Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=34335 -Dhttp.nonProxyHosts=localhost|127.0.0.1|::1|127.*|0.*|::|169.254.*|api.anthropic.com|api-staging.anthropic.com|api-pr-preview.anthropic.com|mcp-proxy.anthropic.com|mcp-proxy-staging.anthropic.com|registry.npmjs.org|jsr.io|npm.jsr.io|pypi.org|files.pythonhosted.org|index.crates.io|proxy.golang.org|host.docker.internal|10.*|172.16.*|172.17.*|172.18.*|172.19.*|172.20.*|172.21.*|172.22.*|172.23.*|172.24.*|172.25.*|172.26.*|172.27.*|172.28.*|172.29.*|172.30.*|172.31.*|192.168.*|100.64.0.0/10|*.svc.cluster.local|*.svc.cluster.local -Djdk.http.auth.tunneling.disabledSchemes= -Djdk.http.auth.proxying.disabledSchemes=
+Picked up _JAVA_OPTIONS: -XX:+UnlockDiagnosticVMOptions -XX:DisableIntrinsic=_base64_encodeBlock,_base64_decodeBlock
+[INFO] Running com.smg.db.KeyTimeZoneTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.112 s -- in com.smg.db.KeyTimeZoneTest
+[INFO] Running com.smg.db.MigrationTest
+Dec 05, 2026 12:29:02 AM org.flywaydb.core.FlywayExecutor init
+INFO: Database: jdbc:h2:mem:smg (H2 2.5)
+Dec 05, 2026 12:29:02 AM org.flywaydb.core.internal.database.base.Database recommendFlywayUpgrade
+WARNING: Using H2 2.5.252 which is newer than the version Flyway has been verified with. The latest verified version of H2 is 2.3.232.
+Dec 05, 2026 12:29:03 AM org.flywaydb.core.internal.schemahistory.JdbcTableSchemaHistory allAppliedMigrations
+INFO: Schema history table "PUBLIC"."flyway_schema_history" does not exist yet
+Dec 05, 2026 12:29:03 AM org.flywaydb.core.internal.command.DbValidate validate
+INFO: Successfully validated 33 migrations (execution time 00:00.031s)
+Dec 05, 2026 12:29:03 AM org.flywaydb.core.internal.schemahistory.JdbcTableSchemaHistory create
+INFO: Creating Schema History table "PUBLIC"."flyway_schema_history" ...
+Dec 05, 2026 12:29:03 AM org.flywaydb.core.internal.command.DbMigrate migrateGroup
+INFO: Current version of schema "PUBLIC": << Empty Schema >>
+Dec 05, 2026 12:29:03 AM org.flywaydb.core.internal.command.DbMigrate doMigrateGroup
+INFO: Migrating schema "PUBLIC" to version "1 - foundation"
+Dec 05, 2026 12:29:03 AM org.flywaydb.core.internal.command.DbMigrate doMigrateGroup
+INFO: Migrating schema "PUBLIC" to version "2 - task engine"
+Dec 05, 2026 12:29:03 AM org.flywaydb.core.internal.command.DbMigrate doMigrateGroup
+INFO: Migrating schema "PUBLIC" to version "3 - T05 rbac seed"
+Dec 05, 2026 12:29:03 AM org.flywaydb.core.internal.command.DbMigrate doMigrateGroup
+INFO: Migrating schema "PUBLIC" to version "5 - task sharing"
+Dec 05, 2026 12:29:03 AM org.flywaydb.core.internal.command.DbMigrate doMigrateGroup
+INFO: Migrating schema "PUBLIC" to version "6 - ai adapter"
+Dec 05, 2026 12:29:03 AM org.flywaydb.core.internal.command.DbMigrate doMigrateGroup
+INFO: Migrating schema "PUBLIC" to version "7 - lockout until"
+Dec 05, 2026 12:29:03 AM org.flywaydb.core.internal.command.DbMigrate doMigrateGroup
+INFO: Migrating schema "PUBLIC" to version "8 - gitlab ingest"
+Dec 05, 2026 12:29:03 AM org.flywaydb.core.internal.command.DbMigrate doMigrateGroup
+INFO: Migrating schema "PUBLIC" to version "9 - sonar ingest"
+Dec 05, 2026 12:29:03 AM org.flywaydb.core.internal.command.DbMigrate doMigrateGroup
+INFO: Migrating schema "PUBLIC" to version "11 - taxonomy"
+Dec 05, 2026 12:29:03 AM org.flywaydb.core.internal.command.DbMigrate doMigrateGroup
+INFO: Migrating schema "PUBLIC" to version "12 - identity"
+Dec 05, 2026 12:29:03 AM org.flywaydb.core.internal.command.DbMigrate doMigrateGroup
+INFO: Migrating schema "PUBLIC" to version "13 - ai fallback"
+Dec 05, 2026 12:29:03 AM org.flywaydb.core.internal.command.DbMigrate doMigrateGroup
+INFO: Migrating schema "PUBLIC" to version "14 - extraction"
+Dec 05, 2026 12:29:03 AM org.flywaydb.core.internal.command.DbMigrate doMigrateGroup
+INFO: Migrating schema "PUBLIC" to version "15 - progress event"
+Dec 05, 2026 12:29:03 AM org.flywaydb.core.internal.command.DbMigrate doMigrateGroup
+INFO: Migrating schema "PUBLIC" to version "16 - observation"
+Dec 05, 2026 12:29:03 AM org.flywaydb.core.internal.command.DbMigrate doMigrateGroup
+INFO: Migrating schema "PUBLIC" to version "17 - webhook inbox"
+Dec 05, 2026 12:29:03 AM org.flywaydb.core.internal.command.DbMigrate doMigrateGroup
+INFO: Migrating schema "PUBLIC" to version "18 - scoring"
+Dec 05, 2026 12:29:03 AM org.flywaydb.core.internal.command.DbMigrate doMigrateGroup
+INFO: Migrating schema "PUBLIC" to version "19 - quarantine unique"
+Dec 05, 2026 12:29:03 AM org.flywaydb.core.internal.command.DbMigrate doMigrateGroup
+INFO: Migrating schema "PUBLIC" to version "20 - eci activation"
+Dec 05, 2026 12:29:03 AM org.flywaydb.core.internal.command.DbMigrate doMigrateGroup
+INFO: Migrating schema "PUBLIC" to version "21 - assessment scope"
+Dec 05, 2026 12:29:03 AM org.flywaydb.core.internal.command.DbMigrate doMigrateGroup
+INFO: Migrating schema "PUBLIC" to version "22 - recheck outcome"
+Dec 05, 2026 12:29:03 AM org.flywaydb.core.internal.command.DbMigrate doMigrateGroup
+INFO: Migrating schema "PUBLIC" to version "23 - publication"
+Dec 05, 2026 12:29:03 AM org.flywaydb.core.internal.command.DbMigrate doMigrateGroup
+INFO: Migrating schema "PUBLIC" to version "24 - approval evidence"
+Dec 05, 2026 12:29:03 AM org.flywaydb.core.internal.command.DbMigrate doMigrateGroup
+INFO: Migrating schema "PUBLIC" to version "25 - r2 fixes"
+Dec 05, 2026 12:29:03 AM org.flywaydb.core.internal.command.DbMigrate doMigrateGroup
+INFO: Migrating schema "PUBLIC" to version "26 - progression ratings"
+Dec 05, 2026 12:29:03 AM org.flywaydb.core.internal.command.DbMigrate doMigrateGroup
+INFO: Migrating schema "PUBLIC" to version "27 - sonar fix attribution"
+Dec 05, 2026 12:29:03 AM org.flywaydb.core.internal.command.DbMigrate doMigrateGroup
+INFO: Migrating schema "PUBLIC" to version "28 - developer role"
+Dec 05, 2026 12:29:03 AM org.flywaydb.core.internal.command.DbMigrate doMigrateGroup
+INFO: Migrating schema "PUBLIC" to version "29 - report exports"
+Dec 05, 2026 12:29:03 AM org.flywaydb.core.internal.command.DbMigrate doMigrateGroup
+INFO: Migrating schema "PUBLIC" to version "31 - ai config pilot review"
+Dec 05, 2026 12:29:03 AM org.flywaydb.core.internal.command.DbMigrate doMigrateGroup
+INFO: Migrating schema "PUBLIC" to version "32 - r6 fixes"
+Dec 05, 2026 12:29:03 AM org.flywaydb.core.internal.command.DbMigrate doMigrateGroup
+INFO: Migrating schema "PUBLIC" to version "33 - write path cost"
+Dec 05, 2026 12:29:03 AM org.flywaydb.core.internal.command.DbMigrate doMigrateGroup
+INFO: Migrating schema "PUBLIC" to version "34 - r7 fixes"
+Dec 05, 2026 12:29:03 AM org.flywaydb.core.internal.command.DbMigrate doMigrateGroup
+INFO: Migrating schema "PUBLIC" to version "36 - level descriptors"
+Dec 05, 2026 12:29:03 AM org.flywaydb.core.internal.command.DbMigrate doMigrateGroup
+INFO: Migrating schema "PUBLIC" to version "38 - result dispute"
+Dec 05, 2026 12:29:03 AM org.flywaydb.core.internal.command.DbMigrate logSummary
+INFO: Successfully applied 33 migrations to schema "PUBLIC", now at version v38 (execution time 00:00.331s)
+Dec 05, 2026 12:29:03 AM org.flywaydb.core.FlywayExecutor init
+INFO: Database: jdbc:h2:mem:smg (H2 2.5)
+Dec 05, 2026 12:29:03 AM org.flywaydb.core.internal.database.base.Database recommendFlywayUpgrade
+WARNING: Using H2 2.5.252 which is newer than the version Flyway has been verified with. The latest verified version of H2 is 2.3.232.
+Dec 05, 2026 12:29:03 AM org.flywaydb.core.internal.command.DbValidate validate
+INFO: Successfully validated 33 migrations (execution time 00:00.007s)
+Dec 05, 2026 12:29:03 AM org.flywaydb.core.internal.command.DbMigrate migrateGroup
+INFO: Current version of schema "PUBLIC": 38
+Dec 05, 2026 12:29:03 AM org.flywaydb.core.internal.command.DbMigrate logSummary
+INFO: Schema "PUBLIC" is up to date. No migration necessary.
+Dec 05, 2026 12:29:03 AM org.flywaydb.core.FlywayExecutor init
+INFO: Database: jdbc:h2:mem:smg (H2 2.5)
+Dec 05, 2026 12:29:03 AM org.flywaydb.core.internal.database.base.Database recommendFlywayUpgrade
+WARNING: Using H2 2.5.252 which is newer than the version Flyway has been verified with. The latest verified version of H2 is 2.3.232.
+Dec 05, 2026 12:29:03 AM org.flywaydb.core.internal.command.DbValidate validate
+INFO: Successfully validated 33 migrations (execution time 00:00.006s)
+Dec 05, 2026 12:29:03 AM org.flywaydb.core.FlywayExecutor init
+INFO: Database: jdbc:h2:mem:smg (H2 2.5)
+Dec 05, 2026 12:29:03 AM org.flywaydb.core.internal.database.base.Database recommendFlywayUpgrade
+WARNING: Using H2 2.5.252 which is newer than the version Flyway has been verified with. The latest verified version of H2 is 2.3.232.
+[INFO] Tests run: 85, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.064 s -- in com.smg.db.MigrationTest
+[INFO] 
+[INFO] Results:
+[INFO] 
+[INFO] Tests run: 87, Failures: 0, Errors: 0, Skipped: 0
+[INFO] 
+[INFO] 
+[INFO] --- jar:3.4.1:jar (default-jar) @ smg-db ---
+[INFO] Building jar: /home/user/Skills-Matrix-Generation/backend/smg-db/target/smg-db-0.1.0-SNAPSHOT.jar
+[INFO] 
+[INFO] --- jacoco:0.8.16:report (report) @ smg-db ---
+[INFO] Loading execution data file /home/user/Skills-Matrix-Generation/backend/smg-db/target/jacoco.exec
+[INFO] Analyzed bundle 'smg-db' with 0 classes
+[INFO] 
+[INFO] --- jacoco:0.8.16:check (coverage-gate) @ smg-db ---
+[INFO] Loading execution data file /home/user/Skills-Matrix-Generation/backend/smg-db/target/jacoco.exec
+[INFO] Analyzed bundle 'smg-db' with 0 classes
+[INFO] All coverage checks have been met.
+[INFO] 
+[INFO] --- pitest:1.30.2:mutationCoverage (mutation-gate) @ smg-db ---
+[INFO] Skipping project because:
+[INFO]   - Project has either no tests or no production code.
+[INFO] 
+[INFO] --------------------------< com.smg:smg-app >---------------------------
+[INFO] Building smg-app 0.1.0-SNAPSHOT                                    [4/4]
+[INFO]   from backend/smg-app/pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO] 
+[INFO] --- clean:3.2.0:clean (default-clean) @ smg-app ---
+[INFO] Deleting /home/user/Skills-Matrix-Generation/backend/smg-app/target
