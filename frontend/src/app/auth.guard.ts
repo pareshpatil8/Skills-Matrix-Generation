@@ -1,12 +1,18 @@
 import { inject } from '@angular/core';
-import { ActivatedRouteSnapshot, CanActivateFn, Router, RouterStateSnapshot } from '@angular/router';
+import {
+  ActivatedRouteSnapshot,
+  CanActivateFn,
+  Router,
+  RouterStateSnapshot,
+} from '@angular/router';
 import { SessionService } from './session';
 
 export const authGuard = async (_route: ActivatedRouteSnapshot, state: RouterStateSnapshot) => {
   const session = inject(SessionService);
   const router = inject(Router);
   return (
-    (session.user() !== null || (await session.load())) ||
+    session.user() !== null ||
+    (await session.load()) ||
     router.createUrlTree(['/login'], { queryParams: { returnUrl: state.url } })
   );
 };

@@ -61,15 +61,13 @@ const PAGE = (items: unknown[], total = items.length, page = 0) => ({
   size: 20,
 });
 
-async function open(url = '/ui-05?scoreId=21') {
+async function open(url = '/ui-05?scoreId=21', permissions = ['VIEW_ASSESSMENTS']) {
   TestBed.configureTestingModule({
     providers: [provideRouter(routes), provideHttpClient(), provideHttpClientTesting()],
   });
   const ctl = TestBed.inject(HttpTestingController);
   const me = TestBed.inject(SessionService).load();
-  ctl
-    .expectOne('/api/v1/auth/me')
-    .flush({ username: 'u', displayName: 'U', permissions: ['VIEW_ASSESSMENTS'] });
+  ctl.expectOne('/api/v1/auth/me').flush({ username: 'u', displayName: 'U', permissions });
   await me;
   const h = await RouterTestingHarness.create(url);
   const el = () => h.routeNativeElement!;
@@ -219,4 +217,154 @@ it('labels a technology-specific level descriptor of an experimental methodology
   expect(t.text(t.el().querySelectorAll('dd')[5])).toBe(
     'Level 7 Highly proficient (KAFKA): Ordering (Experimental)',
   );
+});
+
+const OPEN = {
+  id: 4,
+  openedBy: 'mgr',
+  reason: 'identity',
+  evidenceRefs: null,
+  status: 'OPEN',
+  resolvedBy: null,
+  resolution: null,
+};
+const DONE = { ...OPEN, id: 3, status: 'ACCEPTED', resolvedBy: 'boss', resolution: 'ok' };
+const D = '/api/v1/competency-results/21/disputes';
+
+async function loaded(permissions: string[], disputes: object[]) {
+  const t = await open('/ui-05?scoreId=21', permissions);
+  await t.flush('/api/v1/competency-results/21/explanation', EXP());
+  await t.flush('/api/v1/competency-results/21/ratings', []);
+  await t.flush(D, disputes);
+  await t.flush('/api/v1/competency-results/21/evidence?page=0&size=20', PAGE([]));
+  const type = (sel: string, v: string) => {
+    const e = t.el().querySelector<HTMLInputElement>(sel)!;
+    e.value = v;
+    e.dispatchEvent(new Event('input'));
+    e.dispatchEvent(new Event('change'));
+  };
+  const submit = async (form: string) => {
+    t.el().querySelector<HTMLFormElement>(form)!.dispatchEvent(new Event('submit'));
+    await t.h.fixture.whenStable();
+    t.h.detectChanges();
+  };
+  const post = async (u: string, body: object, status = 200, reply: object = {}) => {
+    const r = await vi.waitFor(() => t.ctl.expectOne(u));
+    expect(r.request.method).toBe('POST');
+    expect(r.request.body).toEqual(body);
+    r.flush(reply, { status, statusText: 'x' });
+    await vi.waitFor(() => {
+      t.h.detectChanges();
+      expect(status < 300 || t.el().querySelector('[role=alert]')).toBeTruthy();
+    });
+  };
+  return { ...t, type, submit, post };
+}
+
+it('offers no dispute actions without the permissions', async () => {
+  const t = await loaded(['VIEW_ASSESSMENTS'], [OPEN]);
+  expect(t.el().querySelector('form')).toBeNull();
+  expect(t.el().querySelector('table button')).toBeNull();
+});
+
+it('files a dispute: requires a reason, sends it, reloads the list and clears the form', async () => {
+  const t = await loaded(['VIEW_ASSESSMENTS', 'RATE_RESULTS'], []);
+  expect(t.text(t.el().querySelector('#e-raise-title')!)).toBe('Raise dispute');
+  expect(t.el().querySelector('label[for=e-reason]')!.textContent).toBe('Reason (required)');
+  expect(t.el().querySelector('label[for=e-refs]')!.textContent).toBe(
+    'Evidence references (optional)',
+  );
+  expect(t.el().querySelector('[role=alert]')).toBeNull();
+  expect(t.el().querySelector('#e-reason')!.getAttribute('aria-invalid')).toBe('false');
+  await t.submit('form');
+  t.ctl.verify();
+  expect(t.text(t.el().querySelector('[role=alert]')!)).toBe('A reason is required.');
+  expect(t.el().querySelector('#e-reason')!.getAttribute('aria-invalid')).toBe('true');
+  t.type('#e-reason', 'wrong repo');
+  t.type('#e-refs', 'MR 12');
+  await t.submit('form');
+  await t.post(D, { reason: 'wrong repo', evidenceRefs: 'MR 12' }, 201);
+  await t.flush(D, [{ ...OPEN, reason: 'wrong repo', evidenceRefs: 'MR 12' }]);
+  expect(t.table(2)[0].slice(1, 4)).toEqual(['wrong repo', 'MR 12', 'OPEN']);
+  expect(t.el().querySelector<HTMLTextAreaElement>('#e-reason')!.value).toBe('');
+  expect(t.el().querySelector('[role=alert]')).toBeNull();
+  t.type('#e-reason', 'again');
+  await t.submit('form');
+  await t.post(D, { reason: 'again', evidenceRefs: null }, 201);
+  await t.flush(D, [OPEN]);
+});
+
+it('shows the API reason when filing fails and keeps the input', async () => {
+  const t = await loaded(['VIEW_ASSESSMENTS', 'RATE_RESULTS'], []);
+  t.type('#e-reason', 'x');
+  await t.submit('form');
+  await t.post(D, { reason: 'x', evidenceRefs: null }, 400, { detail: 'reason too long' });
+  expect(t.text(t.el().querySelector('[role=alert]')!)).toBe('reason too long');
+  expect(t.el().querySelector<HTMLTextAreaElement>('#e-reason')!.value).toBe('x');
+  await t.submit('form');
+  await t.post(D, { reason: 'x', evidenceRefs: null }, 500);
+  expect(t.text(t.el().querySelector('[role=alert]')!)).toBe(
+    'Could not save the dispute. Try again.',
+  );
+});
+
+it('resolves an open dispute with an outcome and a note, then reloads', async () => {
+  const t = await loaded(['VIEW_ASSESSMENTS', 'APPROVE_OFFICIAL_RATING'], [DONE, OPEN]);
+  expect(t.el().querySelector('form')).toBeNull();
+  const buttons = t.el().querySelectorAll('table button');
+  expect(buttons).toHaveLength(1);
+  expect(buttons[0].getAttribute('aria-label')).toBe('Resolve dispute #4');
+  expect(t.text(buttons[0])).toBe('Resolve');
+  (buttons[0] as HTMLButtonElement).click();
+  t.h.detectChanges();
+  expect(t.text(t.el().querySelector('#e-res-title')!)).toBe('Resolve dispute #4');
+  expect(t.el().querySelector('label[for=e-rationale]')!.textContent).toBe(
+    'Resolution note (required)',
+  );
+  expect(t.el().querySelector('#e-rationale')!.getAttribute('aria-invalid')).toBe('false');
+  expect(t.el().querySelector<HTMLSelectElement>('#e-outcome')!.value).toBe('ACCEPTED');
+  await t.submit('form');
+  t.ctl.verify();
+  expect(t.text(t.el().querySelector('[role=alert]')!)).toBe('A resolution note is required.');
+  expect(t.el().querySelector('#e-rationale')!.getAttribute('aria-invalid')).toBe('true');
+  t.type('#e-outcome', 'REJECTED');
+  t.type('#e-rationale', 'no basis');
+  await t.submit('form');
+  await t.post('/api/v1/disputes/4/resolve', { outcome: 'REJECTED', rationale: 'no basis' });
+  await t.flush(D, [
+    DONE,
+    { ...OPEN, status: 'REJECTED', resolvedBy: 'boss', resolution: 'no basis' },
+  ]);
+  expect(t.el().querySelector('form')).toBeNull();
+  expect(t.el().querySelector('table button')).toBeNull();
+  expect(t.table(2)[1][4]).toBe('boss: no basis');
+});
+
+it('shows the 403 and 409 reasons on resolve, keeps the form, and can cancel', async () => {
+  const t = await loaded(['VIEW_ASSESSMENTS', 'APPROVE_OFFICIAL_RATING'], [OPEN]);
+  t.el().querySelector<HTMLButtonElement>('table button')!.click();
+  t.h.detectChanges();
+  t.type('#e-rationale', 'n');
+  await t.submit('form');
+  await t.post('/api/v1/disputes/4/resolve', { outcome: 'ACCEPTED', rationale: 'n' }, 403, {
+    detail: 'The opener cannot resolve their own dispute',
+  });
+  expect(t.text(t.el().querySelector('[role=alert]')!)).toBe(
+    'The opener cannot resolve their own dispute',
+  );
+  expect(t.el().querySelector('form')).not.toBeNull();
+  await t.submit('form');
+  await t.post('/api/v1/disputes/4/resolve', { outcome: 'ACCEPTED', rationale: 'n' }, 409, {
+    detail: 'Only an open dispute can be resolved',
+  });
+  expect(t.text(t.el().querySelector('[role=alert]')!)).toBe(
+    'Only an open dispute can be resolved',
+  );
+  [...t.el().querySelectorAll('button')].find((b) => b.textContent === 'Cancel')!.click();
+  t.h.detectChanges();
+  expect(t.el().querySelector('form')).toBeNull();
+  t.el().querySelector<HTMLButtonElement>('table button')!.click();
+  t.h.detectChanges();
+  expect(t.el().querySelector<HTMLTextAreaElement>('#e-rationale')!.value).toBe('');
+  expect(t.el().querySelector<HTMLSelectElement>('#e-outcome')!.value).toBe('ACCEPTED');
 });

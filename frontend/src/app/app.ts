@@ -7,15 +7,51 @@ import { SessionService } from './session';
   imports: [RouterOutlet, RouterLink, RouterLinkActive],
   selector: 'app-root',
   styles: `
-.skip { position: absolute; left: -999px; &:focus { left: 0; z-index: 1; background: #fff; padding: 0.5rem; } }
-    header { display: flex; gap: 1rem; align-items: baseline; padding: 0.5rem 1rem; background: #1b2a41; color: #fff; }
-    .disclaimer { font-size: 0.85rem; }
-    .body { display: flex; }
-    nav { min-width: 16rem; padding: 1rem; ul { list-style: none; margin: 0; padding: 0; } a.active { font-weight: bold; } }
-    main { flex: 1; padding: 1rem; }
+    .skip {
+      position: absolute;
+      left: -999px;
+      &:focus {
+        left: 0;
+        z-index: 1;
+        background: #fff;
+        padding: 0.5rem;
+      }
+    }
+    header {
+      display: flex;
+      gap: 1rem;
+      align-items: baseline;
+      padding: 0.5rem 1rem;
+      background: #1b2a41;
+      color: #fff;
+    }
+    .disclaimer {
+      font-size: 0.85rem;
+    }
+    .body {
+      display: flex;
+    }
+    nav {
+      min-width: 16rem;
+      padding: 1rem;
+      ul {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+      }
+      a.active {
+        font-weight: bold;
+      }
+    }
+    main {
+      flex: 1;
+      padding: 1rem;
+    }
   `,
   template: `
-    <a class="skip" href="#main" (click)="$event.preventDefault(); main.focus()">Skip to main content</a>
+    <a class="skip" href="#main" (click)="$event.preventDefault(); main.focus()"
+      >Skip to main content</a
+    >
     <header>
       <strong>Skill Matrix Generator</strong>
       <span class="disclaimer">{{ disclaimer }}</span>
@@ -25,7 +61,9 @@ import { SessionService } from './session';
       }
     </header>
     @if (signOutFailed()) {
-      <p role="alert">Sign-out failed: the server could not end your session. You are still signed in. Try again.</p>
+      <p role="alert">
+        Sign-out failed: the server could not end your session. You are still signed in. Try again.
+      </p>
     }
     <div class="body">
       <nav aria-label="Main">
@@ -33,7 +71,9 @@ import { SessionService } from './session';
           @for (p of pages; track p.id) {
             @if (session.can(p.permission)) {
               <li>
-                <a [routerLink]="p.path" routerLinkActive="active" ariaCurrentWhenActive="page">{{ p.id }} {{ p.title }}</a>
+                <a [routerLink]="p.path" routerLinkActive="active" ariaCurrentWhenActive="page"
+                  >{{ p.id }} {{ p.title }}</a
+                >
               </li>
             }
           }

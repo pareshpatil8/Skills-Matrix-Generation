@@ -88,7 +88,9 @@ it('states that decisions stay human and offers competencies, level and teams', 
   const t = await open();
   t.ctl.verify();
   expect(t.el().querySelector('h1')!.textContent).toBe('Staffing/training insights');
-  expect(t.el().querySelector('aside[role=note]')!.textContent).toContain('incomplete coverage, not low proficiency');
+  expect(t.el().querySelector('aside[role=note]')!.textContent).toContain(
+    'incomplete coverage, not low proficiency',
+  );
   expect(t.el().textContent).toContain(
     'Assignments remain a human decision and no one is excluded automatically.',
   );

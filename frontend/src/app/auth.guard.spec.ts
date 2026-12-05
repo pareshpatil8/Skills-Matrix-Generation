@@ -1,7 +1,14 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRouteSnapshot, CanActivateFn, provideRouter, Router, RouterStateSnapshot, UrlTree } from '@angular/router';
+import {
+  ActivatedRouteSnapshot,
+  CanActivateFn,
+  provideRouter,
+  Router,
+  RouterStateSnapshot,
+  UrlTree,
+} from '@angular/router';
 import { authGuard, permissionGuard } from './auth.guard';
 
 const state = { url: '/ui-03?x=1' } as RouterStateSnapshot;
@@ -9,10 +16,13 @@ const route = {} as ActivatedRouteSnapshot;
 const me = (permissions: string[]) => ({ username: 'a', displayName: 'A', permissions });
 
 function setup() {
-  TestBed.configureTestingModule({ providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()] });
+  TestBed.configureTestingModule({
+    providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
+  });
   return TestBed.inject(HttpTestingController);
 }
-const run = (g: CanActivateFn) => TestBed.runInInjectionContext(() => g(route, state)) as Promise<boolean | UrlTree>;
+const run = (g: CanActivateFn) =>
+  TestBed.runInInjectionContext(() => g(route, state)) as Promise<boolean | UrlTree>;
 const serialize = (t: unknown) => TestBed.inject(Router).serializeUrl(t as UrlTree);
 
 it('authGuard loads the session once, then allows', async () => {

@@ -122,7 +122,9 @@ const text = (max: number) => new FormControl('', [Validators.required, Validato
 
       <table>
         <caption>
-          Level descriptors{{ d.params.experimental ? ' (Experimental until SME approval)' : '' }}
+          Level descriptors{{
+            d.params.experimental ? ' (Experimental until SME approval)' : ''
+          }}
         </caption>
         <thead>
           <tr>
@@ -151,8 +153,8 @@ const text = (max: number) => new FormControl('', [Validators.required, Validato
         <form (submit)="$event.preventDefault(); saveLevels(d)" novalidate>
           <p>
             <label for="m-levels"
-              >Level descriptors (JSON list of technology, level 0-10, label, interpretation; "*"
-              is the generic set, every set covers 0-10)</label
+              >Level descriptors (JSON list of technology, level 0-10, label, interpretation; "*" is
+              the generic set, every set covers 0-10)</label
             >
             <textarea id="m-levels" rows="20" cols="80" [formControl]="levels"></textarea>
           </p>

@@ -322,7 +322,11 @@ it('shows a DRAFT level descriptor set and saves an edited set (PR-F057)', async
 
 it('shows level descriptors read-only, labelled experimental, or says there are none', async () => {
   const t = await open();
-  await openDetail(t, { ...DETAIL({ status: 'ACTIVE' }), params: { experimental: true }, levels: [] });
+  await openDetail(t, {
+    ...DETAIL({ status: 'ACTIVE' }),
+    params: { experimental: true },
+    levels: [],
+  });
   const levels = t.el().querySelectorAll('table')[1];
   expect(levels.querySelector('caption')!.textContent!.trim()).toBe(
     'Level descriptors (Experimental until SME approval)',

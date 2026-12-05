@@ -10,7 +10,9 @@ import { SessionService } from './session';
     <h1>Sign in</h1>
     <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
       @if (failed()) {
-        <p id="login-error" role="alert">Sign-in failed. Check your username and password and try again.</p>
+        <p id="login-error" role="alert">
+          Sign-in failed. Check your username and password and try again.
+        </p>
       }
       <p>
         <label for="username">Username</label>

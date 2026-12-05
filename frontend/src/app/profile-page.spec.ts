@@ -83,7 +83,9 @@ it('asks for a developer when none is chosen and loads nothing', async () => {
   const t = await open('/ui-04');
   t.ctl.verify();
   expect(t.el().querySelector('h1')!.textContent).toBe('Developer skill profile');
-  expect(t.el().querySelector('aside[role=note]')!.textContent).toContain('incomplete coverage, not low proficiency');
+  expect(t.el().querySelector('aside[role=note]')!.textContent).toContain(
+    'incomplete coverage, not low proficiency',
+  );
   expect(t.el().querySelector('[role=status], [role=alert]')).toBeNull();
   expect(t.el().querySelector('p')!.textContent).toBe(
     'Choose a developer in the developer directory.',

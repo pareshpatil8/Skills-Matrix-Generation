@@ -8,7 +8,9 @@ it('lists UI-02..UI-17 with lower-cased paths', () => {
     permission: ['VIEW_ASSESSMENTS'],
     path: 'ui-02',
   });
-  expect(pages.map((p) => p.id)).toEqual(Array.from({ length: 16 }, (_, i) => `UI-${String(i + 2).padStart(2, '0')}`));
+  expect(pages.map((p) => p.id)).toEqual(
+    Array.from({ length: 16 }, (_, i) => `UI-${String(i + 2).padStart(2, '0')}`),
+  );
   expect(pages.map((p) => p.title)).toEqual([
     'Management overview',
     'Developer directory',

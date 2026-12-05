@@ -96,7 +96,9 @@ it('shows an alert and stays signed in when server logout fails', async () => {
   ctl.expectOne('/api/v1/auth/logout').flush(null, { status: 500, statusText: 'x' });
   await fixture.whenStable();
   fixture.detectChanges();
-  expect(fixture.nativeElement.querySelector('[role=alert]').textContent).toContain('Sign-out failed');
+  expect(fixture.nativeElement.querySelector('[role=alert]').textContent).toContain(
+    'Sign-out failed',
+  );
   expect(TestBed.inject(Router).url).toBe('/');
   expect(TestBed.inject(SessionService).user()).not.toBeNull();
   fixture.nativeElement.querySelector('header button').click();
@@ -136,18 +138,23 @@ it('sends signed-out visitors to login with the return URL', async () => {
   expect(TestBed.inject(Router).url).toBe('/login?returnUrl=%2Fui-03');
 });
 
-it.each(['MANAGE_USERS', 'VIEW_AUDIT'])('opens UI-16 with just %s and shows it in the nav', async (code) => {
-  const ctl = configure();
-  await signIn(ctl, [code]);
-  const fixture = TestBed.createComponent(App);
-  const h = await RouterTestingHarness.create();
-  await h.navigateByUrl('/ui-16');
-  fixture.detectChanges();
-  expect(TestBed.inject(Router).url).toBe('/ui-16');
-  expect(Array.from(fixture.nativeElement.querySelectorAll('nav a')).map((a) => (a as Element).textContent)).toEqual([
-    'UI-16 Users/roles/audit',
-  ]);
-});
+it.each(['MANAGE_USERS', 'VIEW_AUDIT'])(
+  'opens UI-16 with just %s and shows it in the nav',
+  async (code) => {
+    const ctl = configure();
+    await signIn(ctl, [code]);
+    const fixture = TestBed.createComponent(App);
+    const h = await RouterTestingHarness.create();
+    await h.navigateByUrl('/ui-16');
+    fixture.detectChanges();
+    expect(TestBed.inject(Router).url).toBe('/ui-16');
+    expect(
+      Array.from(fixture.nativeElement.querySelectorAll('nav a')).map(
+        (a) => (a as Element).textContent,
+      ),
+    ).toEqual(['UI-16 Users/roles/audit']);
+  },
+);
 
 it('blocks a page the user lacks permission for', async () => {
   const ctl = configure();
@@ -180,7 +187,9 @@ it('guards every page route with its permission', () => {
 it('wires request-id, credentials and XSRF into the app config', () => {
   document.cookie = 'XSRF-TOKEN=tok123';
   try {
-    TestBed.configureTestingModule({ providers: [...appConfig.providers, provideHttpClientTesting()] });
+    TestBed.configureTestingModule({
+      providers: [...appConfig.providers, provideHttpClientTesting()],
+    });
     TestBed.inject(HttpClient).post('/x', {}).subscribe();
     const { request } = TestBed.inject(HttpTestingController).expectOne('/x');
     expect(request.headers.has('X-Request-Id')).toBe(true);

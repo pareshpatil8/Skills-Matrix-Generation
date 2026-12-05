@@ -67,7 +67,9 @@ it('login() returns false when the session cannot be loaded afterwards', async (
   const { s, ctl } = setup();
   const p = s.login('ada', 'pw');
   ctl.expectOne('/api/v1/auth/login').flush({});
-  await vi.waitFor(() => ctl.expectOne('/api/v1/auth/me').flush(null, { status: 500, statusText: 'x' }));
+  await vi.waitFor(() =>
+    ctl.expectOne('/api/v1/auth/me').flush(null, { status: 500, statusText: 'x' }),
+  );
   expect(await p).toBe(false);
 });
 
@@ -75,7 +77,9 @@ it('login() retries once after a 403, then loads the session', async () => {
   const { s, ctl } = setup();
   const p = s.login('ada', 'pw');
   ctl.expectOne('/api/v1/auth/login').flush(null, { status: 403, statusText: 'Forbidden' });
-  await vi.waitFor(() => ctl.expectOne('/api/v1/auth/me').flush(null, { status: 401, statusText: 'x' }));
+  await vi.waitFor(() =>
+    ctl.expectOne('/api/v1/auth/me').flush(null, { status: 401, statusText: 'x' }),
+  );
   await vi.waitFor(() => ctl.expectOne('/api/v1/auth/login').flush({}));
   await vi.waitFor(() => ctl.expectOne('/api/v1/auth/me').flush(ME));
   expect(await p).toBe(true);
@@ -85,8 +89,12 @@ it('login() gives up when the retry is also refused', async () => {
   const { s, ctl } = setup();
   const p = s.login('ada', 'pw');
   ctl.expectOne('/api/v1/auth/login').flush(null, { status: 403, statusText: 'Forbidden' });
-  await vi.waitFor(() => ctl.expectOne('/api/v1/auth/me').flush(null, { status: 401, statusText: 'x' }));
-  await vi.waitFor(() => ctl.expectOne('/api/v1/auth/login').flush(null, { status: 403, statusText: 'Forbidden' }));
+  await vi.waitFor(() =>
+    ctl.expectOne('/api/v1/auth/me').flush(null, { status: 401, statusText: 'x' }),
+  );
+  await vi.waitFor(() =>
+    ctl.expectOne('/api/v1/auth/login').flush(null, { status: 403, statusText: 'Forbidden' }),
+  );
   expect(await p).toBe(false);
   ctl.expectNone('/api/v1/auth/me');
 });

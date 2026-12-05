@@ -1,6 +1,16 @@
 import { Component, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { Advisory, Cell, cellText, Loader, LoadState, Page, Pager, Priority, RoleGaps } from './api';
+import {
+  Advisory,
+  Cell,
+  cellText,
+  Loader,
+  LoadState,
+  Page,
+  Pager,
+  Priority,
+  RoleGaps,
+} from './api';
 
 interface Candidate {
   developerId: number;
@@ -83,8 +93,8 @@ interface Staffing {
         </tbody>
       </table>
       <p>
-        Unknown evidence: {{ m.unknownEvidence }} other developers have no sufficient evidence for at
-        least one requested competency. Unknown is not a disqualification; check them before
+        Unknown evidence: {{ m.unknownEvidence }} other developers have no sufficient evidence for
+        at least one requested competency. Unknown is not a disqualification; check them before
         deciding.
       </p>
       <app-pager [page]="m.candidates" label="Candidate pages" (go)="matchPage($event)" />

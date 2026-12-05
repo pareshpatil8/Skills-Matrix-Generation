@@ -1,7 +1,16 @@
 import { DatePipe } from '@angular/common';
 import { Component, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { Advisory, coverage, Loader, LoadState, Page, Pager, proficiency, RunCoverage } from './api';
+import {
+  Advisory,
+  coverage,
+  Loader,
+  LoadState,
+  Page,
+  Pager,
+  proficiency,
+  RunCoverage,
+} from './api';
 
 interface Current {
   result: {

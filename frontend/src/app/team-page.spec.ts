@@ -210,7 +210,15 @@ it('shows the heatmap with text-and-pattern cells and separate cohorts, and role
     ['Mean of scored', '5/10', '7/10', 'Not averaged: mixed methodologies or scopes', 'n/a'],
   ]);
   expect(t.rows(1)).toEqual([
-    ['Ada', 'SENIOR', 'JAVA', '8/10', '■ 6/10, ECI 80', '2 below target', 'Methodology version 3, scope org, as of 2026-05-01'],
+    [
+      'Ada',
+      'SENIOR',
+      'JAVA',
+      '8/10',
+      '■ 6/10, ECI 80',
+      '2 below target',
+      'Methodology version 3, scope org, as of 2026-05-01',
+    ],
     [
       'Ada',
       'SENIOR',

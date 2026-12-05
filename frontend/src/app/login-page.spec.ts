@@ -19,7 +19,10 @@ async function setup(url = '/login', prime = true) {
     ],
   });
   const h = await RouterTestingHarness.create(url);
-  if (prime) TestBed.inject(HttpTestingController).expectOne('/api/v1/auth/me').flush(null, { status: 401, statusText: 'Unauthorized' });
+  if (prime)
+    TestBed.inject(HttpTestingController)
+      .expectOne('/api/v1/auth/me')
+      .flush(null, { status: 401, statusText: 'Unauthorized' });
   const el: HTMLElement = h.routeNativeElement as HTMLElement;
   const q = <T extends HTMLElement>(sel: string) => el.querySelector<T>(sel);
   const fill = (u: string, p: string) => {
@@ -32,7 +35,15 @@ async function setup(url = '/login', prime = true) {
     q<HTMLFormElement>('form')!.dispatchEvent(new Event('submit'));
     h.detectChanges();
   };
-  return { h, el, q, fill, submit, ctl: TestBed.inject(HttpTestingController), router: TestBed.inject(Router) };
+  return {
+    h,
+    el,
+    q,
+    fill,
+    submit,
+    ctl: TestBed.inject(HttpTestingController),
+    router: TestBed.inject(Router),
+  };
 }
 
 const ME = { username: 'a', displayName: 'A', permissions: [] };
@@ -112,7 +123,7 @@ it('shows one generic error for a rejected login and re-enables the button', asy
   t.ctl.expectOne('/api/v1/auth/login').flush(null, { status: 401, statusText: 'Unauthorized' });
   await vi.waitFor(() => {
     t.h.detectChanges();
-    expect(t.q('#login-error')?.textContent).toBe(GENERIC);
+    expect(t.q('#login-error')?.textContent?.trim()).toBe(GENERIC);
   });
   expect(t.q('#login-error')?.getAttribute('role')).toBe('alert');
   expect(t.q<HTMLButtonElement>('button')!.disabled).toBe(false);
@@ -126,7 +137,7 @@ it('shows the same message for server errors and clears it after a later success
   t.ctl.expectOne('/api/v1/auth/login').flush(null, { status: 500, statusText: 'x' });
   await vi.waitFor(() => {
     t.h.detectChanges();
-    expect(t.q('#login-error')?.textContent).toBe(GENERIC);
+    expect(t.q('#login-error')?.textContent?.trim()).toBe(GENERIC);
   });
   t.submit();
   t.ctl.expectOne('/api/v1/auth/login').flush({});
@@ -144,7 +155,9 @@ it('re-primes and retries once when the first login gets a CSRF 403', async () =
   t.fill('ada', 'pw');
   t.submit();
   t.ctl.expectOne('/api/v1/auth/login').flush(null, { status: 403, statusText: 'Forbidden' });
-  await vi.waitFor(() => t.ctl.expectOne('/api/v1/auth/me').flush(null, { status: 401, statusText: 'Unauthorized' }));
+  await vi.waitFor(() =>
+    t.ctl.expectOne('/api/v1/auth/me').flush(null, { status: 401, statusText: 'Unauthorized' }),
+  );
   await vi.waitFor(() => t.ctl.expectOne('/api/v1/auth/login').flush({}));
   await vi.waitFor(() => t.ctl.expectOne('/api/v1/auth/me').flush(ME));
   await vi.waitFor(() => expect(t.router.url).toBe('/ui-02'));
