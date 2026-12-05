@@ -80,3 +80,4 @@
 - 2026-12-05 20:07 UTC: gate run 7 GATE PASS d3dc56b (T60 T62), no container restart. T60, T62 DONE (70/74). T30 READY.
 - 2026-12-05 20:25 UTC: T30 release pack refreshed (fb84caf): 93F/8P/0G, 320 refs re-checked; claimed (base 08162b6b0181e4afbbae3d93c0e93d7a039d22e7), TESTING; gate T30 started.
 - 2026-12-05 22:34 UTC: T30 GATE PASS 916833d, DONE (71/74). R8 next.
+- 2026-12-05 22:42 UTC: R8 PASS_WITH_FIXES (Sev2: Qwen bad responses end FAILED_TERMINAL; calibration CSV lacks EXPORT_REPORTS; 4 Sev3). Both Sev2 verified by lead. T64 added and claimed (base b59fdcf07c6dc4a708e6489af75e30db3dbb6216).
