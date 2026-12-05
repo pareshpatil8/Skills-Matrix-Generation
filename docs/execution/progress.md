@@ -70,3 +70,4 @@
 - 2026-12-05 00:55 lead: re-run gate FAIL (1/1282): CapacityBenchmarkTest flaked, requests 7 vs 4. Cause: QwenStub check-then-poll race on the reply queue under concurrency (test code). Fixed with a synchronized select; focused tests pass (112). Gate restarted.
 - 2026-12-05 02:55 lead: gate run 3: backend PASS (verify+PIT); frontend FAIL 1/257: T59 evidence-page spec didn't flush the /disputes request T61 added (merge interaction). Spec fixed; frontend gate re-running, then full gate.
 - 2026-12-05 03:10 lead: frontend gate: 257/257 tests, Stryker 99.94% (1 survivor: ADVISORY literal; spec compared to the constant itself). Spec now asserts the literal text. Full gate restarted.
+- 2026-12-05 05:50 lead: gate PASS 86c797e for T54 T55 T56 T57 T58 T59 T61 T63 -> DONE. T60 (V39) and T62 claimed at fa65ed3; agents launched.
