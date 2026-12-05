@@ -27369,3 +27369,7 @@ WHERE S.PRINCIPAL_NAME = ?
 3:35:47?PM PIT >> INFO : Slowest test ([engine:junit-jupiter]/[class:com.smg.webhook.EvidenceSliceTest]/[method:aWebhookPushYieldsAcceptedEvidenceWithExactProvenance()]) took 62719 ms
 3:35:47?PM PIT >> INFO : Largest test ([engine:junit-jupiter]/[class:com.smg.webhook.EvidenceSliceTest]/[method:aWebhookPushYieldsAcceptedEvidenceWithExactProvenance()]) covered 7138 blocks
 3:35:48?PM PIT >> INFO : Created 182 mutation test units
+3:39:33?PM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
+3:40:21?PM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
+3:43:38?PM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
+/-\|/-\|/
