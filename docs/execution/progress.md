@@ -71,3 +71,4 @@
 - 2026-12-05 02:55 lead: gate run 3: backend PASS (verify+PIT); frontend FAIL 1/257: T59 evidence-page spec didn't flush the /disputes request T61 added (merge interaction). Spec fixed; frontend gate re-running, then full gate.
 - 2026-12-05 03:10 lead: frontend gate: 257/257 tests, Stryker 99.94% (1 survivor: ADVISORY literal; spec compared to the constant itself). Spec now asserts the literal text. Full gate restarted.
 - 2026-12-05 05:50 lead: gate PASS 86c797e for T54 T55 T56 T57 T58 T59 T61 T63 -> DONE. T60 (V39) and T62 claimed at fa65ed3; agents launched.
+- 2026-12-05 08:05 lead: T62 and T60 merged (T60 PIT was partial in-agent: 3171 mutations, 0 survived before the 2h kill). Traceability now 93 F / 8 P / 0 G. Gate T60 T62 started.

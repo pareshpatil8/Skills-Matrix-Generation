@@ -936,13 +936,13 @@ tasks:
     title: 'PR-F058: calibration report from adjudicated pilot reviews'
     depends_on: [T59]
     effort: 2
-    status: RUNNING
+    status: TESTING
     external: false
     owner: agent-t60
     branch: null
     base_commit: e60554a16d67f9f37cda810a1b61c14230255064
     head_commit: null
-    lease_expires_at: '2026-12-05T06:57:34Z'
+    lease_expires_at: '2026-12-05T08:15:40Z'
     retry_count: 0
   - id: T61
     parent: P8
