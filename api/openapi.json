@@ -3296,6 +3296,61 @@
         }
       }
     },
+    "/api/v1/pilot/calibration" : {
+      "get" : {
+        "tags" : [ "pilot-controller" ],
+        "operationId" : "calibration",
+        "parameters" : [ {
+          "name" : "methodologyId",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Report"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/pilot/calibration.csv" : {
+      "get" : {
+        "tags" : [ "pilot-controller" ],
+        "operationId" : "calibrationCsv",
+        "parameters" : [ {
+          "name" : "methodologyId",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "string",
+                  "format" : "byte"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/overview/insights" : {
       "get" : {
         "tags" : [ "intelligence-controller" ],
@@ -4578,6 +4633,27 @@
             "type" : "string",
             "maxLength" : 1000,
             "minLength" : 0
+          },
+          "referenceLevel" : {
+            "type" : "number",
+            "maximum" : 10,
+            "minimum" : 0
+          },
+          "claimValid" : {
+            "type" : "boolean"
+          },
+          "attributionCorrect" : {
+            "type" : "boolean"
+          },
+          "secondReviewer" : {
+            "type" : "string",
+            "maxLength" : 100,
+            "minLength" : 0
+          },
+          "smeAdjudication" : {
+            "type" : "string",
+            "maxLength" : 1000,
+            "minLength" : 0
           }
         },
         "required" : [ "outcome" ]
@@ -5760,6 +5836,61 @@
               "type" : "integer",
               "format" : "int64"
             }
+          }
+        }
+      },
+      "FalsePositive" : {
+        "type" : "object",
+        "properties" : {
+          "scoreId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "technology" : {
+            "type" : "string"
+          },
+          "developer" : {
+            "type" : "string"
+          },
+          "competency" : {
+            "type" : "string"
+          },
+          "proficiency" : {
+            "type" : "number"
+          },
+          "note" : {
+            "type" : "string"
+          }
+        }
+      },
+      "Report" : {
+        "type" : "object",
+        "properties" : {
+          "methodologyId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "adjudicated" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "overall" : {
+            "$ref" : "#/components/schemas/Scope"
+          },
+          "byTechnology" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Scope"
+            }
+          },
+          "falsePositives" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/FalsePositive"
+            }
+          },
+          "targetsStatus" : {
+            "type" : "string"
           }
         }
       },

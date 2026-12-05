@@ -40,8 +40,40 @@ interface Distribution {
   noScore: Record<string, number>;
 }
 
+interface Metric {
+  successes: number;
+  total: number;
+  rate: number | null;
+  low: number | null;
+  high: number | null;
+  target: number;
+}
+interface Scope {
+  technology: string;
+  precision: Metric;
+  attribution: Metric;
+  withinOne: Metric;
+}
+interface Calibration {
+  adjudicated: number;
+  overall: Scope;
+  byTechnology: Scope[];
+  falsePositives: {
+    scoreId: number;
+    technology: string;
+    developer: string;
+    competency: string;
+    note: string;
+  }[];
+  targetsStatus: string;
+}
+
+const pct = (x: number) => `${(x * 100).toFixed(1)}%`;
+const tri = (v: string) => (v === '' ? null : v === 'true');
+
 // UI-17 (PR-F040, DRD §9.3): a sample of results with review outcomes and deviations, and distributions with the
-// low-confidence (ECI capped by the methodology) and no-score cohorts reported separately.
+// low-confidence (ECI capped by the methodology) and no-score cohorts reported separately. PR-F058: adjudicated
+// reference on a review and the calibration report (denominators, Wilson 95% intervals, false positives, CSV).
 @Component({
   imports: [LoadState, Pager, ReactiveFormsModule, DatePipe],
   selector: 'app-pilot-page',
@@ -163,6 +195,49 @@ interface Distribution {
       </table>
       <app-pager [page]="r" label="Result pages" (go)="loadResults($event)" />
     }
+    <h2>Calibration report</h2>
+    <p>
+      <button type="button" (click)="loadCalibration()">Load calibration report</button>
+      <button type="button" (click)="exportCalibration()">Export calibration CSV</button>
+    </p>
+    @if (cal(); as c) {
+      <table>
+        <caption>
+          Calibration on
+          {{
+            c.adjudicated
+          }}
+          adjudicated results (95% Wilson intervals)
+        </caption>
+        <thead>
+          <tr>
+            <th scope="col">Technology</th>
+            <th scope="col">Precision of accepted claims</th>
+            <th scope="col">Attribution accuracy</th>
+            <th scope="col">Within ±1 of reference</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (t of scopes(c); track t.technology) {
+            <tr>
+              <th scope="row">{{ t.technology }}</th>
+              <td>{{ fmt(t.precision) }}</td>
+              <td>{{ fmt(t.attribution) }}</td>
+              <td>{{ fmt(t.withinOne) }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+      <p>{{ c.targetsStatus }}</p>
+      <h3>False positives</h3>
+      <ul>
+        @for (f of c.falsePositives; track f.scoreId) {
+          <li>{{ f.technology }}: {{ f.developer }}, {{ f.competency }}. {{ f.note }}</li>
+        } @empty {
+          <li>None.</li>
+        }
+      </ul>
+    }
     @if (reviewing(); as x) {
       <form [formGroup]="form" (ngSubmit)="save(x)" novalidate aria-labelledby="p-form-title">
         <h2 id="p-form-title">Review {{ x.developer }}, {{ x.competency }}</h2>
@@ -188,6 +263,44 @@ interface Distribution {
           >
           <textarea id="p-deviation" formControlName="deviation" maxlength="1000"></textarea>
         </p>
+        <fieldset>
+          <legend>Adjudicated reference (optional)</legend>
+          <p>
+            <label for="p-ref">Reference level (0 to 10)</label>
+            <input
+              id="p-ref"
+              type="number"
+              min="0"
+              max="10"
+              step="0.1"
+              formControlName="referenceLevel"
+            />
+          </p>
+          <p>
+            <label for="p-claim">Accepted claim valid</label>
+            <select id="p-claim" formControlName="claimValid">
+              <option value="">Not assessed</option>
+              <option value="true">Valid</option>
+              <option value="false">Not valid (false positive)</option>
+            </select>
+          </p>
+          <p>
+            <label for="p-attr">Contributor attribution correct</label>
+            <select id="p-attr" formControlName="attributionCorrect">
+              <option value="">Not assessed</option>
+              <option value="true">Correct</option>
+              <option value="false">Incorrect</option>
+            </select>
+          </p>
+          <p>
+            <label for="p-second">Second reviewer (username)</label>
+            <input id="p-second" formControlName="secondReviewer" maxlength="100" />
+          </p>
+          <p>
+            <label for="p-sme">SME adjudication of discrepancies (needs a second reviewer)</label>
+            <textarea id="p-sme" formControlName="smeAdjudication" maxlength="1000"></textarea>
+          </p>
+        </fieldset>
         <button type="submit" [disabled]="busy()">Record review</button>
         <button type="button" (click)="reviewing.set(null)">Cancel</button>
       </form>
@@ -212,6 +325,7 @@ export class PilotPage {
   protected readonly methods = signal<{ id: number; name: string; status: string }[]>([]);
   protected readonly dist = signal<Distribution | null>(null);
   protected readonly results = signal<Results | null>(null);
+  protected readonly cal = signal<Calibration | null>(null);
   protected readonly reviewing = signal<Result | null>(null);
   protected readonly message = signal('');
   protected readonly failure = signal('');
@@ -221,6 +335,11 @@ export class PilotPage {
     outcome: ['AGREE'],
     correctionNote: [''],
     deviation: [''],
+    referenceLevel: this.fb.control<number | null>(null),
+    claimValid: [''],
+    attributionCorrect: [''],
+    secondReviewer: [''],
+    smeAdjudication: [''],
   });
 
   constructor() {
@@ -250,6 +369,7 @@ export class PilotPage {
   protected pick(id: string) {
     this.method = id;
     this.reviewing.set(null);
+    this.cal.set(null);
     void this.ld.run(() => this.refresh());
   }
 
@@ -260,6 +380,36 @@ export class PilotPage {
   // The reason for a missing score is in the result's explanation (UI-05), not repeated here.
   protected score(x: Result) {
     return proficiency({ ...x, insufficientReason: null });
+  }
+
+  protected scopes(c: Calibration) {
+    return [c.overall, ...c.byTechnology];
+  }
+
+  protected fmt(m: Metric) {
+    return m.total === 0
+      ? 'No adjudicated data'
+      : `${m.successes}/${m.total} = ${pct(m.rate!)} (95% CI ${pct(m.low!)} to ${pct(m.high!)}); proposed target ${pct(m.target)}`;
+  }
+
+  protected loadCalibration() {
+    void this.ld.run(async () =>
+      this.cal.set(await this.ld.get<Calibration>('/api/v1/pilot/calibration', this.scope())),
+    );
+  }
+
+  protected exportCalibration() {
+    void this.ld.run(async () => {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(
+        await this.ld.blob(
+          `/api/v1/pilot/calibration.csv${this.method ? `?methodologyId=${this.method}` : ''}`,
+        ),
+      );
+      a.download = 'pilot-calibration.csv';
+      a.click();
+      URL.revokeObjectURL(a.href);
+    }, 'The export failed. Try again.');
   }
 
   protected states(d: Distribution) {
@@ -288,7 +438,19 @@ export class PilotPage {
     this.busy.set(true);
     this.failure.set('');
     try {
-      await firstValueFrom(this.http.post('/api/v1/pilot/reviews', { scoreId: x.scoreId, ...v }));
+      await firstValueFrom(
+        this.http.post('/api/v1/pilot/reviews', {
+          scoreId: x.scoreId,
+          outcome: v.outcome,
+          correctionNote: v.correctionNote,
+          deviation: v.deviation,
+          referenceLevel: v.referenceLevel,
+          claimValid: tri(v.claimValid),
+          attributionCorrect: tri(v.attributionCorrect),
+          secondReviewer: v.secondReviewer,
+          smeAdjudication: v.smeAdjudication,
+        }),
+      );
       this.reviewing.set(null);
       this.message.set('Review recorded.');
       await this.ld.run(() => this.fetch(this.results()!.page));

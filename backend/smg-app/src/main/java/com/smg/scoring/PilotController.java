@@ -1,23 +1,31 @@
 package com.smg.scoring;
 
 import static com.smg.audit.AuditService.Category.CONFIG;
+import static com.smg.audit.AuditService.Category.EXPORT;
 import static com.smg.audit.AuditService.Outcome.SUCCESS;
 
 import com.smg.audit.AuditService;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.Objects;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -42,8 +50,14 @@ import org.springframework.web.server.ResponseStatusException;
 class PilotController {
   enum Outcome { AGREE, DISAGREE }
 
+  /**
+   * The optional adjudicated reference (PR-F058): the SME reference level, whether the accepted claim is valid, whether
+   * the contributor attribution is right, the second reviewer's username and the SME's adjudication of discrepancies.
+   */
   record Review(@Positive long scoreId, @NotNull Outcome outcome, @Size(max = 1000) String correctionNote,
-      @Size(max = 1000) String deviation) {
+      @Size(max = 1000) String deviation, @DecimalMin("0") @DecimalMax("10") BigDecimal referenceLevel,
+      Boolean claimValid, Boolean attributionCorrect, @Size(max = 100) String secondReviewer,
+      @Size(max = 1000) String smeAdjudication) {
   }
 
   record Result(long scoreId, long developerId, String developer, String competency, String scopeKey,
@@ -76,7 +90,7 @@ class PilotController {
   record Distribution(Long methodologyId, Cohort confident, Cohort lowConfidence, Map<String, Long> noScore) {
   }
 
-  private static final String LATEST = " FROM competency_score s WHERE s.methodology_version_id = ? AND s.as_of = "
+  static final String LATEST = " FROM competency_score s WHERE s.methodology_version_id = ? AND s.as_of = "
       + "(SELECT MAX(x.as_of) FROM competency_score x WHERE x.developer_id = s.developer_id AND x.competency_id = "
       + "s.competency_id AND x.scope_key = s.scope_key AND x.methodology_version_id = s.methodology_version_id)";
   private static final String CAPPED = "CASE WHEN EXISTS (SELECT 1 FROM eci_breakdown b WHERE b.score_id = s.id "
@@ -135,6 +149,24 @@ class PilotController {
     return new Distribution(m, Cohort.of(confident), Cohort.of(low), noScore);
   }
 
+  @GetMapping("/calibration")
+  @PreAuthorize("hasAuthority('VIEW_ASSESSMENTS')")
+  PilotCalibration.Report calibration(@RequestParam(name = "methodologyId", required = false) Long methodologyId) {
+    return PilotCalibration.report(jdbc, methodology(methodologyId));
+  }
+
+  @GetMapping("/calibration.csv")
+  @PreAuthorize("hasAuthority('VIEW_ASSESSMENTS')")
+  ResponseEntity<byte[]> calibrationCsv(@RequestParam(name = "methodologyId", required = false) Long methodologyId,
+      Authentication auth) {
+    PilotCalibration.Report r = calibration(methodologyId);
+    audit.record(EXPORT, "PILOT_CALIBRATION_EXPORTED", SUCCESS, auth.getName(), "METHODOLOGY",
+        String.valueOf(r.methodologyId()), null);
+    return ResponseEntity.ok().contentType(MediaType.parseMediaType("text/csv"))
+        .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"pilot-calibration.csv\"")
+        .body(PilotCalibration.csv(r).getBytes(StandardCharsets.UTF_8));
+  }
+
   /** Reviewing is methodology work: authors and the approvers who rely on the sample (PR-F041) may record. */
   @PostMapping("/reviews")
   @PreAuthorize("hasAnyAuthority('MANAGE_METHODOLOGY', 'APPROVE_METHODOLOGY')")
@@ -143,6 +175,14 @@ class PilotController {
     if (body.outcome() == Outcome.DISAGREE && note == null) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A disagreement needs a correction note");
     }
+    String second = blankToNull(body.secondReviewer());
+    String sme = blankToNull(body.smeAdjudication());
+    if (sme != null && second == null) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "An SME adjudication needs a second reviewer");
+    }
+    if (Objects.equals(second, auth.getName())) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The second reviewer must be another user");
+    }
     tx.executeWithoutResult(s -> {
       if (jdbc.sql("SELECT COUNT(*) FROM competency_score WHERE id = ?").param(body.scoreId()).query(Long.class)
           .single() == 0) {
@@ -150,13 +190,22 @@ class PilotController {
       }
       long reviewer = jdbc.sql("SELECT id FROM app_user WHERE username = ?").param(auth.getName()).query(Long.class)
           .single();
-      jdbc.sql("INSERT INTO pilot_review (score_id, reviewer, outcome, correction_note, deviation, reviewed_at) "
-          + "VALUES (?, ?, ?, ?, ?, ?)").params(body.scoreId(), reviewer, body.outcome().name(), note,
-          blankToNull(body.deviation()), OffsetDateTime.now(clock)).update();
+      Long secondId = second == null ? null : jdbc.sql("SELECT id FROM app_user WHERE username = ?").param(second)
+          .query(Long.class).optional().orElseThrow(
+              () -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown second reviewer"));
+      jdbc.sql("INSERT INTO pilot_review (score_id, reviewer, outcome, correction_note, deviation, reviewed_at, "
+          + "reference_level, claim_valid, attribution_correct, second_reviewer, sme_adjudication) "
+          + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").params(Arrays.asList(body.scoreId(), reviewer,
+          body.outcome().name(), note, blankToNull(body.deviation()), OffsetDateTime.now(clock),
+          body.referenceLevel(), flag(body.claimValid()), flag(body.attributionCorrect()), secondId, sme)).update();
       audit.record(CONFIG, "PILOT_REVIEW_RECORDED", SUCCESS, auth.getName(), "COMPETENCY_RESULT",
           String.valueOf(body.scoreId()), body.outcome().name());
     });
     return ResponseEntity.status(HttpStatus.CREATED).build();
+  }
+
+  private static Integer flag(Boolean b) {
+    return b == null ? null : b ? 1 : 0;
   }
 
   private static String blankToNull(String s) {

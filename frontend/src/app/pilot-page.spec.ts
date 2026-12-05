@@ -53,6 +53,34 @@ const DIST_URL = '/api/v1/pilot/distribution';
 const RESULTS = (page = 0, m = '') =>
   `/api/v1/pilot/results?${m ? `methodologyId=${m}&` : ''}page=${page}&size=20`;
 const REVIEWS = '/api/v1/pilot/reviews';
+const CAL_URL = '/api/v1/pilot/calibration';
+const NO_REFERENCE = {
+  referenceLevel: null,
+  claimValid: null,
+  attributionCorrect: null,
+  secondReviewer: '',
+  smeAdjudication: '',
+};
+const METRIC = (successes: number, total: number, target: number) =>
+  total === 0
+    ? { successes, total, rate: null, low: null, high: null, target }
+    : { successes, total, rate: successes / total, low: 0.2366, high: 0.7634, target };
+const SCOPE = (technology: string, n: number) => ({
+  technology,
+  precision: METRIC(n, n, 0.95),
+  attribution: METRIC(0, 0, 0.98),
+  withinOne: METRIC(1, 2, 0.85),
+});
+const CAL = (o = {}) => ({
+  adjudicated: 5,
+  overall: SCOPE('ALL', 2),
+  byTechnology: [SCOPE('JAVA', 1)],
+  falsePositives: [
+    { scoreId: 12, technology: 'JAVA', developer: 'Bob', competency: 'C', note: 'fabricated' },
+  ],
+  targetsStatus: 'Targets are proposed, not binding.',
+  ...o,
+});
 
 async function open(
   permissions = ['VIEW_ASSESSMENTS', 'MANAGE_METHODOLOGY'],
@@ -172,7 +200,7 @@ it('shows distributions by cohort, no-score counts and the sampled results with 
   ]);
   expect(t.el().querySelector('[role=status]')).toBeNull();
   expect(t.el().querySelector('[role=alert]')).toBeNull();
-  expect(t.el().querySelector('button')).toBeNull(); // a viewer cannot review, and one page needs no pager
+  expect(t.el().querySelector('[aria-label^=Review]')).toBeNull(); // a viewer cannot review, and one page needs no pager
 });
 
 it('reports empty cohorts and results', async () => {
@@ -230,6 +258,7 @@ it('records a review: a disagreement needs a note, the outcome resets, results r
     outcome: 'DISAGREE',
     correctionNote: 'too high',
     deviation: 'co-author missed',
+    ...NO_REFERENCE,
   });
   r.flush({ detail: 'Unknown competency result' }, { status: 404, statusText: 'x' });
   await t.settle();
@@ -253,6 +282,7 @@ it('records a review: a disagreement needs a note, the outcome resets, results r
     outcome: 'AGREE',
     correctionNote: '',
     deviation: '',
+    ...NO_REFERENCE,
   });
   ok.flush(null);
   await t.flush(
@@ -290,4 +320,82 @@ it('shows a load error', async () => {
   });
   expect(h.routeNativeElement!.querySelectorAll('option')).toHaveLength(1);
   ctl.verify();
+});
+
+it('records an adjudicated reference with the review', async () => {
+  const t = await open(undefined, DIST(), PAGE([RESULT()]));
+  await t.button('Review Ann C');
+  await t.type('p-ref', '7.5');
+  await t.choose('p-claim', 'false');
+  await t.choose('p-attr', 'true');
+  await t.type('p-second', 'sme2');
+  await t.type('p-sme', 'SME: 4');
+  await t.submit();
+  const r = await t.req(REVIEWS);
+  expect(r.request.body).toEqual({
+    scoreId: 11,
+    outcome: 'AGREE',
+    correctionNote: '',
+    deviation: '',
+    referenceLevel: 7.5,
+    claimValid: false,
+    attributionCorrect: true,
+    secondReviewer: 'sme2',
+    smeAdjudication: 'SME: 4',
+  });
+});
+
+it('loads the calibration report with denominators, intervals, targets and false positives', async () => {
+  const t = await open(['VIEW_ASSESSMENTS'], DIST(), PAGE([RESULT()]));
+  expect(t.el().querySelectorAll('table')).toHaveLength(2);
+  await t.button('Load calibration report');
+  await t.flush(CAL_URL, CAL());
+  expect(t.norm(t.el().querySelectorAll('table')[2].querySelector('caption')!.textContent)).toBe(
+    'Calibration on 5 adjudicated results (95% Wilson intervals)',
+  );
+  expect(t.rows(2)).toEqual([
+    'ALL | 2/2 = 100.0% (95% CI 23.7% to 76.3%); proposed target 95.0% | No adjudicated data | 1/2 = 50.0% (95% CI 23.7% to 76.3%); proposed target 85.0%',
+    'JAVA | 1/1 = 100.0% (95% CI 23.7% to 76.3%); proposed target 95.0% | No adjudicated data | 1/2 = 50.0% (95% CI 23.7% to 76.3%); proposed target 85.0%',
+  ]);
+  expect(t.norm(t.el().textContent)).toContain('Targets are proposed, not binding.');
+  expect(t.norm(t.el().querySelectorAll('ul')[1].textContent)).toBe('JAVA: Bob, C. fabricated');
+  await t.button('Load calibration report');
+  await t.flush(CAL_URL, CAL({ falsePositives: [] }));
+  expect(t.norm(t.el().querySelectorAll('ul')[1].textContent)).toBe('None.');
+  // Switching methodology discards the report of the previous one.
+  await t.choose('p-method', '4');
+  expect(t.el().querySelectorAll('table')).toHaveLength(2);
+  await t.flush(`${DIST_URL}?methodologyId=4`, DIST());
+  await t.flush(RESULTS(0, '4'), PAGE([RESULT()]));
+  await t.button('Load calibration report');
+  await t.flush(`${CAL_URL}?methodologyId=4`, CAL());
+  t.ctl.verify();
+});
+
+it('exports the calibration report as a CSV download', async () => {
+  const t = await open(['VIEW_ASSESSMENTS'], DIST(), PAGE([RESULT()]));
+  URL.createObjectURL = vi.fn(() => 'blob:x');
+  URL.revokeObjectURL = vi.fn();
+  let name = '';
+  const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+    this: HTMLAnchorElement,
+  ) {
+    name = `${this.download}|${this.href}`;
+  });
+  await t.button('Export calibration CSV');
+  (await t.req('/api/v1/pilot/calibration.csv')).flush(new Blob(['x']));
+  await t.settle();
+  expect(name).toBe('pilot-calibration.csv|blob:x');
+  expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:x');
+  click.mockRestore();
+  await t.choose('p-method', '4');
+  await t.flush(`${DIST_URL}?methodologyId=4`, DIST());
+  await t.flush(RESULTS(0, '4'), PAGE([RESULT()]));
+  await t.button('Export calibration CSV');
+  (await t.req('/api/v1/pilot/calibration.csv?methodologyId=4')).flush(null, {
+    status: 500,
+    statusText: 'x',
+  });
+  await t.settle();
+  expect(t.norm(t.q('[role=alert]').textContent)).toBe('The export failed. Try again.');
 });
