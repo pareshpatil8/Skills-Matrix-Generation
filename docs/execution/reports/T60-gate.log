@@ -27372,4 +27372,4 @@ WHERE S.PRINCIPAL_NAME = ?
 3:39:33?PM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
 3:40:21?PM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
 3:43:38?PM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
-/-\|/-\|/
+/-\|/-\|/-3:49:45?PM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
