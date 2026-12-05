@@ -2,7 +2,7 @@
 
 Sources: PRD §5 (PR-F001–050), §6 (UI-01–17), §13 (AT-01–22), §22 supplements PR-F051–062 (accepted CR-01/03–09/11/12, CR-02 as setting; PENDING_ITEMS_RESOLUTION G0-CR).
 Java refs `pkg/Class::method` = `backend/smg-app/src/test/java/com/smg/<pkg>/<Class>.java` (`db/` = `backend/smg-db/...`). Frontend refs `name.spec.ts::"title"` = `frontend/src/app/`.
-Every ref was checked against the test sources with a scripted `rg` match (2026-12-04). All ran green in the R2 full gate (`docs/execution/reports/R2-gate.log`, GATE PASS d3ef095).
+Every ref (320) was re-checked against the test sources with a scripted match on 2026-12-05. All ran green in the latest full gate (`docs/execution/reports/T60-gate.log`, GATE PASS d3dc56b, T60 T62).
 Pri: PRD priority (M mandatory, G = PRD "G" class, not gap). Cov: **F** full · **P** partial (mapped, but part of the requirement is unbuilt or needs the real environment) · **G** gap (NEW_TASK_REQUEST in `docs/execution/reports/T30.md`).
 
 ## Functional register PR-F001–050

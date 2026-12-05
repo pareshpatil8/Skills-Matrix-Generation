@@ -1,6 +1,6 @@
 # Release evidence (T30)
 
-All paths are under `docs/execution/reports/` unless stated. Collected 2026-12-04 on branch base `a858dc2`.
+All paths are under `docs/execution/reports/` unless stated. Collected 2026-12-04, refreshed 2026-12-05 after GATE PASS d3dc56b.
 
 ## 1. Last GATE PASS per task (`<task>-gate.txt`)
 
@@ -39,18 +39,20 @@ All paths are under `docs/execution/reports/` unless stated. Collected 2026-12-0
 | T46, T47, T48, R7 | 82feb6d |
 | T49, T50, T51, T52 | 3051d3c |
 | T53 | 5cec71e |
-| **R2 (latest full gate)** | **d3ef095** (LOG-SHA256 8d4e4041…aaf) |
+| R2 (full gate after R0–R7 fixes) | d3ef095 |
+| T54, T55, T56, T57, T58, T59, T61, T63 | 86c797e |
+| **T60, T62 (latest full gate)** | **d3dc56b** (LOG-SHA256 b8b50f50…53bf) |
 
 Not gated here: T02b, T09-ENV (real-environment checks, optional post-install per user direction 2026-12-04), T30 (this task).
 
-## 2. Test and mutation totals (`R2-gate.log`, sha d3ef095, BUILD SUCCESS)
+## 2. Test and mutation totals (`T60-gate.log`, sha d3dc56b, BUILD SUCCESS)
 
 | Module | Tests | JaCoCo | PIT (DEFAULTS) |
 |---|---|---|---|
-| taskctl | 46 | all checks met | 184/184 killed, line 303/303, strength 100% |
-| smg-db | 84 | all checks met | skipped: no production Java code (migrations only) |
-| smg-app | 1241, 0 failures | all checks met | 3034/3034 killed, line 5994/5994, strength 100% |
-| frontend (Vitest) | 246 in 27 files | statements 921/921, branches 239/239, functions 291/291, lines 842/842 | Stryker 1547 killed, 0 survived = 100.00% |
+| taskctl | 46 | all checks met | 184/184 killed, strength 100% |
+| smg-db | 87 | all checks met | skipped: no production Java code (migrations only) |
+| smg-app | 1288, 0 failures | all checks met | 3240/3240 killed, 0 without coverage, strength 100% (line 100%: the gate fails below it, as run 6 did at 6334/6336 before the T60 fix) |
+| frontend (Vitest) | 265 in 27 files | statements 1007/1007, branches 259/259, functions 320/320, lines 918/918 | Stryker 1718 killed, 0 survived, 0 no-coverage = 100.00% |
 
 ## 3. Oracle
 
@@ -80,15 +82,20 @@ Fixtures `contracts/gitlab/majors/{16,17,18,19}`; tests `ingest/gitlab/GitLabMaj
 | R6 | PASS_WITH_FIXES | Sev2 4 | R6-fix, gate f085592 |
 | R7 | PASS_WITH_FIXES | Sev2 3 | R7-fix, gate 82feb6d |
 
-Open Sev-1/2: **none known** (every raised Sev-1/2 has a gated fix task; R2 full gate d3ef095 is after all of them). Security findings in these reviews (SSRF allowlist, lockout race, self-grant, CSRF, forwarded headers, secrets in logs) are closed the same way.
-Not done: no ZAP/DAST, SBOM/dependency CVE scan, or secret scan was run (plan §9 test layers). Security criterion therefore rests on static review only.
+Open Sev-1/2: **none known** (every raised Sev-1/2 has a gated fix task; gates d3ef095 and later are after all of them). Security findings in these reviews (SSRF allowlist, lockout race, self-grant, CSRF, forwarded headers, secrets in logs) are closed the same way.
+Security scans (T57, `docs/release/security.md`): gitleaks, Maven/npm CVE (Trivy DB), ZAP passive baseline; CSP Medium fixed in T63. Limits there: unauthenticated passive ZAP on the dev profile, ZAP not re-run after T63, TLS/HSTS not reviewed. No new Sev-1/2 review has run since R7; R8 is the final review.
 
 ## 7. Known limits carried to R8
 
 - T52: a deferral part-way re-sends answered slices on retry; request count is unbounded for huge diffs; admin-saved AI configs keep the base context window.
 - T50: GitLab endpoint version facts recorded from memory (docs.gitlab.com unreachable); confidence medium for `/diffs` 15.7+, `/changes` deprecation, `/approvals` 16–19.
 - SonarQube verified only against fixtures (`contracts/sonarqube/`), never a live server.
-- Qwen and CPU fallback verified only against fakes/fixtures; capacity benchmark not run (PR-F051).
-- `Extractor` uses a 4 chars/token shortcut until the P0 benchmark measures the real ratio.
+- Qwen and CPU fallback verified only against fakes/fixtures. The PR-F051 capacity benchmark exists (T58) but has not run against a real Qwen; benchmark replies are not validated, concurrent benchmarks are not refused, POST returns 200.
+- `Extractor` uses a 4 chars/token shortcut until the benchmark measures the real ratio.
 - R7-fix #2 shortcut: export model versions are not filtered by as-of.
-- Traceability gaps and partials: `docs/release/traceability.md` (6 gaps, 9 partials).
+- T54: secret/PII detection is a regex heuristic; 5 `@Scheduled` jobs are not behaviour-tested.
+- T55: filters take numeric ids; the project filter ignores Sonar-only evidence.
+- T56: the reuse estimate may overstate reuse; the sessions list is capped at 500.
+- T60: calibration reports precision, attribution and within-one with Wilson 95% intervals; recall and class imbalance are not reported; the pilot corpus is user-owned.
+- T63: CSP keeps `style-src 'unsafe-inline'`.
+- Traceability: 93 full, 8 partial, 0 gaps (`docs/release/traceability.md`); partials need the pilot, the real environment or production load.
