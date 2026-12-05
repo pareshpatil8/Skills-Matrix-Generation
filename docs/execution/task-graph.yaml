@@ -962,13 +962,13 @@ tasks:
     title: Dispute filing/resolving UI on evidence page (PR-F059 P->F); prettier --write frontend
     depends_on: [T61]
     effort: 2
-    status: RUNNING
+    status: TESTING
     external: false
     owner: agent-t62
     branch: null
     base_commit: e60554a16d67f9f37cda810a1b61c14230255064
     head_commit: null
-    lease_expires_at: '2026-12-05T05:55:31Z'
+    lease_expires_at: '2026-12-05T06:12:23Z'
     retry_count: 0
   - id: T63
     parent: P8
