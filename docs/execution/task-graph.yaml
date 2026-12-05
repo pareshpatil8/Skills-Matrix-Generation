@@ -858,128 +858,128 @@ tasks:
     title: 'PR-F043/AT-21: test that no code purges persistent records by age'
     depends_on: []
     effort: 1
-    status: TESTING
+    status: DONE
     external: false
     owner: agent-T54
     branch: null
     base_commit: 37ba536b3a7dc1a89ce2076c65c3cf2bb82cd930
-    head_commit: null
-    lease_expires_at: '2026-12-04T16:35:58Z'
+    head_commit: 86c797e0f3e9b5153ac9cf38ba6720c9b29126f4
+    lease_expires_at: null
     retry_count: 0
   - id: T55
     parent: P8
     title: 'PR-F050: current-profile filters technology, project, team, period, ECI (API+UI)'
     depends_on: []
     effort: 2
-    status: TESTING
+    status: DONE
     external: false
     owner: agent-t55
     branch: null
     base_commit: f1e3afb129369c0db302835ea3cdc108dcb28c35
-    head_commit: null
-    lease_expires_at: '2026-12-04T17:51:53Z'
+    head_commit: 86c797e0f3e9b5153ac9cf38ba6720c9b29126f4
+    lease_expires_at: null
     retry_count: 0
   - id: T56
     parent: P8
     title: UI-02 overview gaps/confidence/trends; UI-09 expected-work estimate; UI-16 active sessions view
     depends_on: []
     effort: 2
-    status: TESTING
+    status: DONE
     external: false
     owner: agent-T56
     branch: null
     base_commit: 198df881b57a0804bd428f625ef60cf9ee5be34c
-    head_commit: null
-    lease_expires_at: '2026-12-04T18:48:40Z'
+    head_commit: 86c797e0f3e9b5153ac9cf38ba6720c9b29126f4
+    lease_expires_at: null
     retry_count: 0
   - id: T57
     parent: P8
     title: 'Security scans: secret scan, SBOM/CVE, ZAP baseline; zero unresolved critical/high'
     depends_on: []
     effort: 2
-    status: TESTING
+    status: DONE
     external: false
     owner: agent-T57
     branch: null
     base_commit: bab3d0acfb045cda783da983c491fbba9cf77209
-    head_commit: null
-    lease_expires_at: '2026-12-04T16:57:35Z'
+    head_commit: 86c797e0f3e9b5153ac9cf38ba6720c9b29126f4
+    lease_expires_at: null
     retry_count: 0
   - id: T58
     parent: P8
     title: 'PR-F051: Qwen capacity benchmark tool (latency, tokens, filter rate, retries, projected baseline)'
     depends_on: []
     effort: 2
-    status: TESTING
+    status: DONE
     external: false
     owner: agent-T58
     branch: null
     base_commit: 210e0a7d5f9edcc6a3c4c383c7d30f20416bf684
-    head_commit: null
-    lease_expires_at: '2026-12-04T19:20:19Z'
+    head_commit: 86c797e0f3e9b5153ac9cf38ba6720c9b29126f4
+    lease_expires_at: null
     retry_count: 0
   - id: T59
     parent: P8
     title: 'PR-F057: versioned 0-10 proficiency level descriptors and competency indicators'
     depends_on: []
     effort: 2
-    status: TESTING
+    status: DONE
     external: false
     owner: agent-t59
     branch: null
     base_commit: f1e3afb129369c0db302835ea3cdc108dcb28c35
-    head_commit: null
-    lease_expires_at: '2026-12-04T16:43:07Z'
+    head_commit: 86c797e0f3e9b5153ac9cf38ba6720c9b29126f4
+    lease_expires_at: null
     retry_count: 0
   - id: T60
     parent: P8
     title: 'PR-F058: calibration report from adjudicated pilot reviews'
     depends_on: [T59]
     effort: 2
-    status: BLOCKED
+    status: RUNNING
     external: false
-    owner: null
+    owner: agent-t60
     branch: null
-    base_commit: null
+    base_commit: e60554a16d67f9f37cda810a1b61c14230255064
     head_commit: null
-    lease_expires_at: null
+    lease_expires_at: '2026-12-05T05:55:31Z'
     retry_count: 0
   - id: T61
     parent: P8
     title: 'PR-F059: observation-bias and permissible-use warnings; manager-mediated dispute proposal'
     depends_on: []
     effort: 2
-    status: TESTING
+    status: DONE
     external: false
     owner: agent-t61
     branch: null
     base_commit: f1e3afb129369c0db302835ea3cdc108dcb28c35
-    head_commit: null
-    lease_expires_at: '2026-12-04T16:04:17Z'
+    head_commit: 86c797e0f3e9b5153ac9cf38ba6720c9b29126f4
+    lease_expires_at: null
     retry_count: 0
   - id: T62
     parent: P8
     title: Dispute filing/resolving UI on evidence page (PR-F059 P->F); prettier --write frontend
     depends_on: [T61]
     effort: 2
-    status: BLOCKED
+    status: RUNNING
     external: false
-    owner: null
+    owner: agent-t62
     branch: null
-    base_commit: null
+    base_commit: e60554a16d67f9f37cda810a1b61c14230255064
     head_commit: null
-    lease_expires_at: null
+    lease_expires_at: '2026-12-05T05:55:31Z'
     retry_count: 0
   - id: T63
     parent: P8
     title: Content-Security-Policy header in SecurityConfig + SecurityTest; browser-check SPA; ZAP rerun clears 10038 (NTR-T57-1)
     depends_on: []
     effort: 1
-    status: TESTING
+    status: DONE
     external: false
     owner: agent-T63
     branch: null
     base_commit: e78d0d22928d560c456a7b34307946c4cc5beac3
-    head_commit: null
-    lease_expires_at: '2026-12-04T20:12:03Z'
+    head_commit: 86c797e0f3e9b5153ac9cf38ba6720c9b29126f4
+    lease_expires_at: null
     retry_count: 0
