@@ -73,3 +73,4 @@
 - 2026-12-05 05:50 lead: gate PASS 86c797e for T54 T55 T56 T57 T58 T59 T61 T63 -> DONE. T60 (V39) and T62 claimed at fa65ed3; agents launched.
 - 2026-12-05 08:05 lead: T62 and T60 merged (T60 PIT was partial in-agent: 3171 mutations, 0 survived before the 2h kill). Traceability now 93 F / 8 P / 0 G. Gate T60 T62 started.
 - 2026-12-05 10:27 UTC: container restarted again during smg-app PIT (~09:46); T60/T62 gate killed, restarted at HEAD.
+- 2026-12-05 12:57 UTC: container restarted a third time (~12:50) during smg-app PIT; T60/T62 gate killed, restarted.
