@@ -208,6 +208,7 @@ it('labels a technology-specific level descriptor of an experimental methodology
     }),
   );
   await t.flush('/api/v1/competency-results/21/ratings', []);
+  await t.flush('/api/v1/competency-results/21/disputes', []);
   expect(t.text(t.el().querySelectorAll('dd')[5])).toBe(
     'Level 7 Highly proficient (KAFKA): Ordering (Experimental)',
   );

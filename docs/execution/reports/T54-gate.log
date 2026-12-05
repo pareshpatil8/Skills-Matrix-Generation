@@ -26664,4 +26664,141 @@ WHERE S.PRINCIPAL_NAME = ?
 -\|/-\|/-\|2:06:26?AM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
 /-\|/-\|/-\|/-\|/-\|/-\|/-2:23:04?AM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
 \|/-\|/-\|/-\|/-\|/-\|/-\|/-\|/-\2:38:03?AM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
-|/-\|
+|/-\|/-\|/-\|/-\|/-\|/-\|/-\|/-\|/-2:48:12?AM PIT >> INFO : Completed in 7451 seconds
+================================================================================
+- Mutators
+================================================================================
+> org.pitest.mutationtest.engine.gregor.mutators.returns.PrimitiveReturnsMutator
+>> Generated 100 Killed 100 (100%)
+> KILLED 97 SURVIVED 0 TIMED_OUT 3 NON_VIABLE 0 
+> MEMORY_ERROR 0 NOT_STARTED 0 STARTED 0 RUN_ERROR 0 
+> NO_COVERAGE 0 EQUIVALENT 0 
+--------------------------------------------------------------------------------
+> org.pitest.mutationtest.engine.gregor.mutators.ConditionalsBoundaryMutator
+>> Generated 180 Killed 180 (100%)
+> KILLED 177 SURVIVED 0 TIMED_OUT 3 NON_VIABLE 0 
+> MEMORY_ERROR 0 NOT_STARTED 0 STARTED 0 RUN_ERROR 0 
+> NO_COVERAGE 0 EQUIVALENT 0 
+--------------------------------------------------------------------------------
+> org.pitest.mutationtest.engine.gregor.mutators.IncrementsMutator
+>> Generated 21 Killed 21 (100%)
+> KILLED 19 SURVIVED 0 TIMED_OUT 2 NON_VIABLE 0 
+> MEMORY_ERROR 0 NOT_STARTED 0 STARTED 0 RUN_ERROR 0 
+> NO_COVERAGE 0 EQUIVALENT 0 
+--------------------------------------------------------------------------------
+> org.pitest.mutationtest.engine.gregor.mutators.VoidMethodCallMutator
+>> Generated 597 Killed 597 (100%)
+> KILLED 587 SURVIVED 0 TIMED_OUT 10 NON_VIABLE 0 
+> MEMORY_ERROR 0 NOT_STARTED 0 STARTED 0 RUN_ERROR 0 
+> NO_COVERAGE 0 EQUIVALENT 0 
+--------------------------------------------------------------------------------
+> org.pitest.mutationtest.engine.gregor.mutators.returns.BooleanTrueReturnValsMutator
+>> Generated 116 Killed 116 (100%)
+> KILLED 115 SURVIVED 0 TIMED_OUT 1 NON_VIABLE 0 
+> MEMORY_ERROR 0 NOT_STARTED 0 STARTED 0 RUN_ERROR 0 
+> NO_COVERAGE 0 EQUIVALENT 0 
+--------------------------------------------------------------------------------
+> org.pitest.mutationtest.engine.gregor.mutators.returns.NullReturnValsMutator
+>> Generated 473 Killed 473 (100%)
+> KILLED 470 SURVIVED 0 TIMED_OUT 3 NON_VIABLE 0 
+> MEMORY_ERROR 0 NOT_STARTED 0 STARTED 0 RUN_ERROR 0 
+> NO_COVERAGE 0 EQUIVALENT 0 
+--------------------------------------------------------------------------------
+> org.pitest.mutationtest.engine.gregor.mutators.MathMutator
+>> Generated 161 Killed 161 (100%)
+> KILLED 159 SURVIVED 0 TIMED_OUT 2 NON_VIABLE 0 
+> MEMORY_ERROR 0 NOT_STARTED 0 STARTED 0 RUN_ERROR 0 
+> NO_COVERAGE 0 EQUIVALENT 0 
+--------------------------------------------------------------------------------
+> org.pitest.mutationtest.engine.gregor.mutators.returns.EmptyObjectReturnValsMutator
+>> Generated 318 Killed 318 (100%)
+> KILLED 318 SURVIVED 0 TIMED_OUT 0 NON_VIABLE 0 
+> MEMORY_ERROR 0 NOT_STARTED 0 STARTED 0 RUN_ERROR 0 
+> NO_COVERAGE 0 EQUIVALENT 0 
+--------------------------------------------------------------------------------
+> org.pitest.mutationtest.engine.gregor.mutators.returns.BooleanFalseReturnValsMutator
+>> Generated 50 Killed 50 (100%)
+> KILLED 50 SURVIVED 0 TIMED_OUT 0 NON_VIABLE 0 
+> MEMORY_ERROR 0 NOT_STARTED 0 STARTED 0 RUN_ERROR 0 
+> NO_COVERAGE 0 EQUIVALENT 0 
+--------------------------------------------------------------------------------
+> org.pitest.mutationtest.engine.gregor.mutators.NegateConditionalsMutator
+>> Generated 1153 Killed 1153 (100%)
+> KILLED 1136 SURVIVED 0 TIMED_OUT 17 NON_VIABLE 0 
+> MEMORY_ERROR 0 NOT_STARTED 0 STARTED 0 RUN_ERROR 0 
+> NO_COVERAGE 0 EQUIVALENT 0 
+--------------------------------------------------------------------------------
+================================================================================
+- Timings
+================================================================================
+> pre-scan for mutations : < 1 second
+> scan classpath : < 1 second
+> coverage and dependency analysis : 3 minutes and 26 seconds
+> build mutation tests : < 1 second
+> run mutation analysis : 2 hours, 0 minutes and 44 seconds
+--------------------------------------------------------------------------------
+> Total  : 2 hours, 4 minutes and 11 seconds
+--------------------------------------------------------------------------------
+> 11 tests took longer than 2000 ms
+> Slowest test ([engine:junit-jupiter]/[class:com.smg.webhook.EvidenceSliceTest]/[method:aWebhookPushYieldsAcceptedEvidenceWithExactProvenance()]) took 62320 ms
+> Largest test ([engine:junit-jupiter]/[class:com.smg.webhook.EvidenceSliceTest]/[method:aWebhookPushYieldsAcceptedEvidenceWithExactProvenance()]) covered 7138 blocks
+================================================================================
+- Statistics
+================================================================================
+>> Line Coverage (for mutated classes only): 6248/6248 (100%)
+>> 633 tests examined
+>> Generated 3169 mutations Killed 3169 (100%)
+>> Mutations with no coverage 0. Test strength 100%
+>> Ran 7124 tests (2.25 tests per mutation)
+Enhanced functionality available at https://www.arcmutate.com/
+
+Build messages:- 
+* Project uses Spring, but the Arcmutate Spring plugin is not present. (https://docs.arcmutate.com/docs/spring.html)
+[INFO] 
+[INFO] --- enforcer:3.7.0:enforce (tests-must-have-run) @ smg-app ---
+[INFO] Rule 0: org.apache.maven.enforcer.rules.files.RequireFilesExist passed
+[INFO] ------------------------------------------------------------------------
+[INFO] Reactor Summary for Skill Matrix Generator 0.1.0-SNAPSHOT:
+[INFO] 
+[INFO] Skill Matrix Generator ............................. SUCCESS [  0.644 s]
+[INFO] taskctl ............................................ SUCCESS [ 13.169 s]
+[INFO] smg-db ............................................. SUCCESS [  2.824 s]
+[INFO] smg-app ............................................ SUCCESS [  02:07 h]
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD SUCCESS
+[INFO] ------------------------------------------------------------------------
+[INFO] Total time:  02:08 h
+[INFO] Finished at: 2026-12-05T02:48:12Z
+[INFO] ------------------------------------------------------------------------
+
+ RUN  v5.1.2 /home/user/Skills-Matrix-Generation/frontend
+      Coverage enabled with v8
+
+ ❯ src/app/evidence-page.spec.ts (4 tests | 1 failed) 220ms
+   × labels a technology-specific level descriptor of an experimental methodology 10ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/app/evidence-page.spec.ts > labels a technology-specific level descriptor of an experimental methodology
+TypeError: Cannot read properties of undefined (reading 'textContent')
+ ❯ Object.text src/app/evidence-page.spec.ts:82:34
+     80|     h.detectChanges();
+     81|   };
+     82|   const text = (e: Element) => e.textContent!.replace(/\s+/g, ' ').tri…
+       |                                  ^
+     83|   const table = (n: number) =>
+     84|     [...el().querySelectorAll('table')[n].querySelectorAll('tbody tr')…
+ ❯ src/app/evidence-page.spec.ts:211:12
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed | 26 passed (27)
+      Tests  1 failed | 256 passed (257)
+   Start at  02:48:22
+   Duration  12.79s (tests 43%, environment 33%, setup 14%, import 7%, worker 2%, transform 2%)
+
+Environment  jsdom was created 27 times · 11.16s total, 33% of tracked time
+             create it once per worker with pool: 'vmThreads' (keeps per-file isolation) or isolate: false (shares it across files)
+             learn more: https://vitest.dev/guide/improving-performance#test-environments
+
