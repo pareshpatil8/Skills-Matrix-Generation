@@ -12,7 +12,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  * scope, the latest review that carries an adjudicated reference. Every rate comes with its denominator and Wilson 95%
  * interval; the PRD targets are proposed, not binding.
  */
-final class PilotCalibration {
+interface PilotCalibration {
   static final String TARGETS_STATUS = "Targets are proposed, not binding (PRD pilot targets, not yet approved).";
   static final double PRECISION_TARGET = 0.95;
   static final double ATTRIBUTION_TARGET = 0.98;
@@ -40,7 +40,7 @@ final class PilotCalibration {
   }
 
   /** Successes and totals for precision, attribution and within-one, in that order. */
-  private static final class Tally {
+  final class Tally {
     final long[] n = new long[6];
 
     void add(Boolean claimValid, boolean accepted, Boolean attribution, BigDecimal reference, BigDecimal proficiency) {
@@ -62,9 +62,6 @@ final class PilotCalibration {
       return new Scope(technology, Metric.of(n[0], n[1], PRECISION_TARGET),
           Metric.of(n[2], n[3], ATTRIBUTION_TARGET), Metric.of(n[4], n[5], WITHIN_ONE_TARGET));
     }
-  }
-
-  private PilotCalibration() {
   }
 
   static Report report(JdbcClient jdbc, Long methodologyId) {
