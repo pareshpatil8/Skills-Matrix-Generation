@@ -69,3 +69,4 @@
 - 2026-12-05 00:28 lead: container restarted at ~21:51 and killed the combined gate (T54–T63) during PIT on smg-app; all 1282 tests had passed. Gate restarted.
 - 2026-12-05 00:55 lead: re-run gate FAIL (1/1282): CapacityBenchmarkTest flaked, requests 7 vs 4. Cause: QwenStub check-then-poll race on the reply queue under concurrency (test code). Fixed with a synchronized select; focused tests pass (112). Gate restarted.
 - 2026-12-05 02:55 lead: gate run 3: backend PASS (verify+PIT); frontend FAIL 1/257: T59 evidence-page spec didn't flush the /disputes request T61 added (merge interaction). Spec fixed; frontend gate re-running, then full gate.
+- 2026-12-05 03:10 lead: frontend gate: 257/257 tests, Stryker 99.94% (1 survivor: ADVISORY literal; spec compared to the constant itself). Spec now asserts the literal text. Full gate restarted.

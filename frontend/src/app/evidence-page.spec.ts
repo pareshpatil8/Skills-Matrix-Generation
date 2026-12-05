@@ -3,7 +3,6 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { ADVISORY } from './api';
 import { routes } from './app.routes';
 import { SessionService } from './session';
 
@@ -180,7 +179,10 @@ it('works without ratings, observations or breakdown and labels an insufficient 
   await t.flush('/api/v1/competency-results/21/disputes', []);
   await t.flush('/api/v1/competency-results/21/evidence?page=0&size=20', PAGE([], 45));
   expect(t.el().textContent).toContain('No disputes recorded.');
-  expect(t.text(t.el().querySelector('aside[role=note]')!)).toBe(ADVISORY);
+  expect(t.text(t.el().querySelector('aside[role=note]')!)).toBe(
+    'Evidence-based engineering advisory; does not measure all dimensions of professional performance. ' +
+      'No score means incomplete coverage, not low proficiency. Not for sole use in adverse employment decisions.',
+  );
   expect(t.text(t.el().querySelector('dd')!)).toBe('No score (INSUFFICIENT): NO_EVIDENCE');
   expect(t.text(t.el().querySelectorAll('dd')[1])).toBe('n/a');
   expect(t.text(t.el().querySelectorAll('dd')[4])).toBe('M2 (DRAFT, Experimental)');
@@ -204,7 +206,12 @@ it('labels a technology-specific level descriptor of an experimental methodology
     '/api/v1/competency-results/21/explanation',
     EXP({
       methodology: { name: 'M2', status: 'DRAFT', experimental: true },
-      level: { technology: 'KAFKA', level: 7, label: 'Highly proficient', interpretation: 'Ordering' },
+      level: {
+        technology: 'KAFKA',
+        level: 7,
+        label: 'Highly proficient',
+        interpretation: 'Ordering',
+      },
     }),
   );
   await t.flush('/api/v1/competency-results/21/ratings', []);
