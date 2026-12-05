@@ -74,3 +74,4 @@
 - 2026-12-05 08:05 lead: T62 and T60 merged (T60 PIT was partial in-agent: 3171 mutations, 0 survived before the 2h kill). Traceability now 93 F / 8 P / 0 G. Gate T60 T62 started.
 - 2026-12-05 10:27 UTC: container restarted again during smg-app PIT (~09:46); T60/T62 gate killed, restarted at HEAD.
 - 2026-12-05 12:57 UTC: container restarted a third time (~12:50) during smg-app PIT; T60/T62 gate killed, restarted.
+- 2026-12-05 15:28 UTC: 4th container restart killed gate run 5. Pattern: restarts ~20-30 min after each 2h watcher expired (09:45, 12:27, 14:57) -> idle reclaim. Fix: keep a watcher alive continuously. Gate restarted.
