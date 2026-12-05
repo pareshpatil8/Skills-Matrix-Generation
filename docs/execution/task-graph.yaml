@@ -533,20 +533,20 @@ tasks:
     title: Full testing, pilot, release evidence, sign-off
     depends_on: [T11, T18, T22, T25, T27, T28, T29, D-04, R0, R1, R2, R3, R4, R5, R6, R7, T32, T33, T34, T40, T49, T50, T51, T52, T53, T54, T55, T56, T57, T58, T59, T60, T61, T62, T63]
     effort: 5
-    status: TESTING
+    status: DONE
     external: false
     owner: lead
     branch: null
     base_commit: 08162b6b0181e4afbbae3d93c0e93d7a039d22e7
-    head_commit: null
-    lease_expires_at: '2026-12-05T20:38:33Z'
+    head_commit: 916833d531cea8c8706875f068e6ca279760015a
+    lease_expires_at: null
     retry_count: 0
   - id: R8
     parent: P8
     title: Final whole-product review
     depends_on: [T29, T30, T42, T46, T47, T48, T49, T50, T51, T52, T53, T54, T55, T56, T57, T58, T59, T60, T61]
     effort: 1
-    status: BLOCKED
+    status: READY
     external: false
     owner: null
     branch: null
