@@ -533,7 +533,7 @@ tasks:
     title: Full testing, pilot, release evidence, sign-off
     depends_on: [T11, T18, T22, T25, T27, T28, T29, D-04, R0, R1, R2, R3, R4, R5, R6, R7, T32, T33, T34, T40, T49, T50, T51, T52, T53, T54, T55, T56, T57, T58, T59, T60, T61, T62, T63]
     effort: 5
-    status: BLOCKED
+    status: READY
     external: false
     owner: agent-t30
     branch: null
@@ -936,13 +936,13 @@ tasks:
     title: 'PR-F058: calibration report from adjudicated pilot reviews'
     depends_on: [T59]
     effort: 2
-    status: TESTING
+    status: DONE
     external: false
     owner: agent-t60
     branch: null
     base_commit: e60554a16d67f9f37cda810a1b61c14230255064
-    head_commit: null
-    lease_expires_at: '2026-12-05T08:15:40Z'
+    head_commit: d3dc56b13897021dab749370fed5f80af5e6eb29
+    lease_expires_at: null
     retry_count: 0
   - id: T61
     parent: P8
@@ -962,13 +962,13 @@ tasks:
     title: Dispute filing/resolving UI on evidence page (PR-F059 P->F); prettier --write frontend
     depends_on: [T61]
     effort: 2
-    status: TESTING
+    status: DONE
     external: false
     owner: agent-t62
     branch: null
     base_commit: e60554a16d67f9f37cda810a1b61c14230255064
-    head_commit: null
-    lease_expires_at: '2026-12-05T06:12:23Z'
+    head_commit: d3dc56b13897021dab749370fed5f80af5e6eb29
+    lease_expires_at: null
     retry_count: 0
   - id: T63
     parent: P8
