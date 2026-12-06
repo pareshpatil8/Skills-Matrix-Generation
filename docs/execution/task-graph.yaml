@@ -546,13 +546,13 @@ tasks:
     title: Final whole-product review
     depends_on: [T29, T30, T42, T46, T47, T48, T49, T50, T51, T52, T53, T54, T55, T56, T57, T58, T59, T60, T61]
     effort: 1
-    status: RUNNING
+    status: TESTING
     external: false
     owner: reviewer-opus
     branch: null
     base_commit: 9ecb56a646991718bf3ed48b2279f5176357ed6d
     head_commit: null
-    lease_expires_at: '2026-12-05T23:04:36Z'
+    lease_expires_at: '2026-12-06T02:58:19Z'
     retry_count: 0
   - id: T31
     parent: P1
@@ -988,11 +988,11 @@ tasks:
     title: 'R8 fixes: Qwen non-retryable responses defer and recover; calibration CSV needs EXPORT_REPORTS; interrupted-call cool-down; CSV tab/CR guard; release-pack caveats'
     depends_on: []
     effort: 2
-    status: TESTING
+    status: DONE
     external: false
     owner: agent-T64
     branch: null
     base_commit: b59fdcf07c6dc4a708e6489af75e30db3dbb6216
-    head_commit: null
-    lease_expires_at: '2026-12-06T00:32:38Z'
+    head_commit: 2ebfc104bd220ef3bdfc2eab974599ea62fcdc84
+    lease_expires_at: null
     retry_count: 0
