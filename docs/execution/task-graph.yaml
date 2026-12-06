@@ -988,11 +988,11 @@ tasks:
     title: 'R8 fixes: Qwen non-retryable responses defer and recover; calibration CSV needs EXPORT_REPORTS; interrupted-call cool-down; CSV tab/CR guard; release-pack caveats'
     depends_on: []
     effort: 2
-    status: RUNNING
+    status: TESTING
     external: false
     owner: agent-T64
     branch: null
     base_commit: b59fdcf07c6dc4a708e6489af75e30db3dbb6216
     head_commit: null
-    lease_expires_at: '2026-12-05T23:12:13Z'
+    lease_expires_at: '2026-12-06T00:32:38Z'
     retry_count: 0
