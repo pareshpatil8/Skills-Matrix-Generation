@@ -27708,3 +27708,7 @@ WHERE S.PRINCIPAL_NAME = ?
 12:10:22?AM PIT >> INFO : Created 182 mutation test units
 12:14:07?AM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
 12:14:56?AM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
+12:18:14?AM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
+/-\|/-\|/-12:24:24?AM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
+12:26:19?AM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
+12:27:32?AM PIT >> WARNING : Minion exited abnormally due to TIMED_OUT
