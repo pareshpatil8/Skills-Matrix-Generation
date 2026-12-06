@@ -546,13 +546,13 @@ tasks:
     title: Final whole-product review
     depends_on: [T29, T30, T42, T46, T47, T48, T49, T50, T51, T52, T53, T54, T55, T56, T57, T58, T59, T60, T61]
     effort: 1
-    status: TESTING
+    status: DONE
     external: false
     owner: reviewer-opus
     branch: null
     base_commit: 9ecb56a646991718bf3ed48b2279f5176357ed6d
-    head_commit: null
-    lease_expires_at: '2026-12-06T02:58:19Z'
+    head_commit: 95403337cb665fc250b9fd7e2326a07190304746
+    lease_expires_at: null
     retry_count: 0
   - id: T31
     parent: P1

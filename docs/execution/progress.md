@@ -83,3 +83,4 @@
 - 2026-12-05 22:42 UTC: R8 PASS_WITH_FIXES (Sev2: Qwen bad responses end FAILED_TERMINAL; calibration CSV lacks EXPORT_REPORTS; 4 Sev3). Both Sev2 verified by lead. T64 added and claimed (base b59fdcf07c6dc4a708e6489af75e30db3dbb6216).
 - 2026-12-06 00:02 UTC: T64 merged (task/T64 a4db61a); agent: frontend gate PASS, backend full verify rerun clean but exit code not captured. Gate T64 started.
 - 2026-12-06 02:28 UTC: T64 GATE PASS 2ebfc10, DONE (72/75). R8 fixes (2 Sev2, 3 Sev3) gated in T64; R8 needs its own gate log (taskctl), so gate R8 started. Lesson: gate fix task and review together.
+- 2026-12-06 04:52 UTC: R8 GATE PASS 9540333, DONE. All internal tasks DONE (73/75); remaining T02b, T09-ENV are EXTERNAL_WAIT (user environment, optional post-install).
