@@ -264,9 +264,9 @@ class ContextBudgetTest {
   }
 
   @Test
-  void anotherNonRetryableFailureStillPropagatesFromAnySlice() {
+  void aTruncatedReplyStillPropagatesFromAnySlice() {
     QwenException rejected = mock(QwenException.class);
-    when(rejected.kind()).thenReturn(Kind.REJECTED);
+    when(rejected.kind()).thenReturn(Kind.TRUNCATED);
     rig.model(p -> {
       throw rejected;
     });

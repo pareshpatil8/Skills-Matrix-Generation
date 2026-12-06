@@ -141,10 +141,11 @@ public class FallbackRouter {
    */
   public static String waitReason(RuntimeException e) {
     if (e instanceof QwenException q) {
-      if (!q.kind().retryable()) {
+      if (!q.kind().defers()) {
         throw q;
       }
-      return (busy(e) ? "PRIMARY_BUSY " : "PRIMARY_UNAVAILABLE ") + q.kind();
+      String prefix = busy(e) ? "PRIMARY_BUSY " : q.kind().retryable() ? "PRIMARY_UNAVAILABLE " : "PRIMARY_BAD_RESPONSE ";
+      return prefix + q.kind();
     }
     return "PRIMARY_UNAVAILABLE BREAKER_OPEN";
   }

@@ -198,7 +198,9 @@ const tri = (v: string) => (v === '' ? null : v === 'true');
     <h2>Calibration report</h2>
     <p>
       <button type="button" (click)="loadCalibration()">Load calibration report</button>
-      <button type="button" (click)="exportCalibration()">Export calibration CSV</button>
+      @if (canExport()) {
+        <button type="button" (click)="exportCalibration()">Export calibration CSV</button>
+      }
     </p>
     @if (cal(); as c) {
       <table>
@@ -320,6 +322,7 @@ export class PilotPage {
   protected readonly canReview = computed(() =>
     this.session.can(['MANAGE_METHODOLOGY', 'APPROVE_METHODOLOGY']),
   );
+  protected readonly canExport = computed(() => this.session.can(['EXPORT_REPORTS']));
   protected readonly ld = new Loader();
   protected readonly bins = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
   protected readonly methods = signal<{ id: number; name: string; status: string }[]>([]);

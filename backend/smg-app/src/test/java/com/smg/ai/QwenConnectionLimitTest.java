@@ -114,6 +114,29 @@ class QwenConnectionLimitTest {
   }
 
   @Test
+  void anInterruptedCallKeepsItsSlotForTheCoolDown() throws Exception {
+    qwen = new ConnectionLimitedQwen(2, Duration.ZERO, 0, HANG);
+    QwenService q = service(clock, d -> { }, "request-timeout=30s", "slot-cooldown-after-transport-error=30s",
+        "max-connections=1");
+    long config = q.modelConfigId("p", "s");
+    Thread caller = Thread.currentThread();
+    Thread interrupter = Thread.ofPlatform().start(() -> {
+      while (qwen.requests.get() == 0) {
+        Thread.onSpinWait();
+      }
+      caller.interrupt();
+    });
+    try {
+      assertThat(QwenServiceTest.kindOf(() -> q.chat(db.task(), config, PROMPT))).isEqualTo(Kind.INTERRUPTED);
+    } finally {
+      interrupter.join();
+      Thread.interrupted();
+    }
+    assertThat(holder(1)).isEqualTo("transport-cooldown");
+    assertThat(QwenServiceTest.kindOf(() -> q.chat(db.task(), config, PROMPT))).isEqualTo(Kind.NO_SLOT);
+  }
+
+  @Test
   void anHttpErrorFreesTheSlotAtOnce() throws Exception {
     qwen = new ConnectionLimitedQwen(2, Duration.ZERO, 0, BUSY);
     QwenService q = service(clock, d -> { });

@@ -156,7 +156,7 @@ class PilotController {
   }
 
   @GetMapping("/calibration.csv")
-  @PreAuthorize("hasAuthority('VIEW_ASSESSMENTS')")
+  @PreAuthorize("hasAuthority('EXPORT_REPORTS') and hasAuthority('VIEW_ASSESSMENTS')")
   ResponseEntity<byte[]> calibrationCsv(@RequestParam(name = "methodologyId", required = false) Long methodologyId,
       Authentication auth) {
     PilotCalibration.Report r = calibration(methodologyId);

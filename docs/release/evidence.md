@@ -66,6 +66,7 @@ Fixtures `contracts/gitlab/majors/{16,17,18,19}`; tests `ingest/gitlab/GitLabMaj
 ## 5. Qwen limits and context
 
 - 2 connections, recovery (T51): `ai/QwenConnectionLimitTest` (fake server refuses a 3rd connection; two instances on one DB never exceed 2; 25 consecutive drops then completion), `ai/SlotLeasesTest::exactlyTwoSlotsAreHandedOutAndReleased`, `ai/QwenServiceTest::neverMoreThanTwoRequestsInFlight`.
+- Bad responses recover (T64): INVALID_RESPONSE, REDIRECT, TLS and HTTP REJECTED (4xx other than the context-length 400) defer the task with the capped backoff and the visible reason `PRIMARY_BAD_RESPONSE <kind>` and succeed once the cause is fixed (`evidence/EvidenceAnalysisTaskTest::aBadResponseDefersTheTaskAndItSucceedsOnceTheCauseIsFixed`, `ai/FallbackRouterTest`). CONTEXT_LENGTH still halves the request, TRUNCATED and INTERRUPTED still end the call. An interrupted call keeps its slot through the cool-down (`ai/QwenConnectionLimitTest::anInterruptedCallKeepsItsSlotForTheCoolDown`).
 - 235k budget (T52): `smg.ai.qwen.context-window-tokens=235000`, margin 0.05; `ai/QwenPropertiesTest::theInputBudgetIsWindowMinusOutputMinusRoundedUpMargin`, `evidence/ContextBudgetTest::aPartAboutThreeTimesTheBudgetIsSentInRequestsThatEachFit`, `evidence/BudgetTest` (13 tests).
 
 ## 6. Defects and security
@@ -99,3 +100,5 @@ Security scans (T57, `docs/release/security.md`): gitleaks, Maven/npm CVE (Trivy
 - T60: calibration reports precision, attribution and within-one with Wilson 95% intervals; recall and class imbalance are not reported; the pilot corpus is user-owned.
 - T63: CSP keeps `style-src 'unsafe-inline'`.
 - Traceability: 93 full, 8 partial, 0 gaps (`docs/release/traceability.md`); partials need the pilot, the real environment or production load.
+- Oracle 23ai evidence (§3) predates migrations V36, V38 and V39; re-run `scripts/oracle-it-local.sh` after install (R8 #6).
+- Second reviewer and SME adjudication are recorded by the first reviewer, not confirmed by the second user (R8 #5).

@@ -29,12 +29,13 @@ public class QwenService {
       Semaphore permits) {}
 
   private record Lease(SlotLeases.Slot slot, Semaphore permits, Duration coolDown) implements AutoCloseable {
-    /** A timeout or I/O error leaves the slot taken for the cool-down when it is closed. */
+    /** A timeout, I/O error or interrupt leaves the slot taken for the cool-down when it is closed. */
     <T> T run(Supplier<T> call) {
       try {
         return call.get();
       } catch (QwenException ex) {
-        if (ex.kind() == QwenException.Kind.TIMEOUT || ex.kind() == QwenException.Kind.IO_ERROR) {
+        if (ex.kind() == QwenException.Kind.TIMEOUT || ex.kind() == QwenException.Kind.IO_ERROR
+            || ex.kind() == QwenException.Kind.INTERRUPTED) {
           slot.coolDown(coolDown);
         }
         throw ex;

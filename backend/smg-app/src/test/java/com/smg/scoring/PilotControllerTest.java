@@ -263,11 +263,11 @@ class PilotControllerTest {
 
   @Test
   void csvCellsThatCouldBeFormulasAreNeutralised() {
-    List<PilotCalibration.FalsePositive> fps = Stream.of("=a", "+a", "-a", "@a", "a").map(
+    List<PilotCalibration.FalsePositive> fps = Stream.of("=a", "+a", "-a", "@a", "\ta", "\ra", "a").map(
         d -> new PilotCalibration.FalsePositive(1, "T", d, "C", BigDecimal.ONE, "n")).toList();
     PilotCalibration.Metric none = PilotCalibration.Metric.of(0, 0, 0.5);
     PilotCalibration.Scope sc = new PilotCalibration.Scope("ALL", none, none, none);
     String csv = PilotCalibration.csv(new PilotCalibration.Report(1L, 0, sc, List.of(), fps, "t"));
-    assertThat(csv).contains(",\"'=a / C", ",\"'+a / C", ",\"'-a / C", ",\"'@a / C", ",\"a / C");
+    assertThat(csv).contains(",\"'=a / C", ",\"'+a / C", ",\"'-a / C", ",\"'@a / C", ",\"'\ta / C", ",\"'\ra / C", ",\"a / C");
   }
 }

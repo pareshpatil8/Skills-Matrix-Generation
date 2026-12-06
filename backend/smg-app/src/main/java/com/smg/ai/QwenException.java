@@ -7,29 +7,37 @@ package com.smg.ai;
 public class QwenException extends RuntimeException {
   /** {@code attemptStatus} is the task_attempt.status written for an issued request (NO_SLOT issues none). */
   public enum Kind {
-    HTTP_RETRYABLE(true, "RETRYABLE_ERROR"),
-    TIMEOUT(true, "TIMEOUT_UNCERTAIN"),
-    IO_ERROR(true, "RETRYABLE_ERROR"),
-    NO_SLOT(true, null),
-    REJECTED(false, "REJECTED"),
+    // retryable: retried inside one chat() and counted by the breaker. defers: the task waits (capped backoff).
+    HTTP_RETRYABLE(true, true, "RETRYABLE_ERROR"),
+    TIMEOUT(true, true, "TIMEOUT_UNCERTAIN"),
+    IO_ERROR(true, true, "RETRYABLE_ERROR"),
+    NO_SLOT(true, true, null),
+    REJECTED(false, true, "REJECTED"),
     /** HTTP 400 whose body names the context: the request was too large for the model; never retried as is. */
-    CONTEXT_LENGTH(false, "REJECTED"),
-    REDIRECT(false, "REJECTED"),
-    TLS(false, "REJECTED"),
-    INVALID_RESPONSE(false, "REJECTED"),
-    TRUNCATED(false, "TRUNCATED"),
-    INTERRUPTED(false, "CANCELED");
+    CONTEXT_LENGTH(false, false, "REJECTED"),
+    REDIRECT(false, true, "REJECTED"),
+    TLS(false, true, "REJECTED"),
+    INVALID_RESPONSE(false, true, "REJECTED"),
+    TRUNCATED(false, false, "TRUNCATED"),
+    INTERRUPTED(false, false, "CANCELED");
 
     private final boolean retryable;
+    private final boolean defers;
     private final String attemptStatus;
 
-    Kind(boolean retryable, String attemptStatus) {
+    Kind(boolean retryable, boolean defers, String attemptStatus) {
       this.retryable = retryable;
+      this.defers = defers;
       this.attemptStatus = attemptStatus;
     }
 
     public boolean retryable() {
       return retryable;
+    }
+
+    /** True when the task waits and tries again (outage or bad response); false: split, limitation or cancel. */
+    public boolean defers() {
+      return defers;
     }
 
     String attemptStatus() {

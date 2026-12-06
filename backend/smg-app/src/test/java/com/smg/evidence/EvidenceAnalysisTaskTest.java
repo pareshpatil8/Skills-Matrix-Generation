@@ -33,6 +33,8 @@ import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.node.ObjectNode;
 
 /** ANALYZE: prompt, primary or routed call, validation and one-unit persistence before completion. */
@@ -198,13 +200,29 @@ class EvidenceAnalysisTaskTest {
     assertThat(deferred(qwen(QwenException.Kind.NO_SLOT))).isEqualTo("RETRY_WAIT PRIMARY_BUSY NO_SLOT");
   }
 
-  @Test
-  void aNonRetryableFailureStillPropagates() {
-    RuntimeException rejected = qwen(QwenException.Kind.REJECTED);
-    when(primary.chat(anyLong(), anyLong(), anyList())).thenThrow(rejected);
+  @ParameterizedTest
+  @ValueSource(strings = {"REJECTED", "REDIRECT", "TLS", "INVALID_RESPONSE"})
+  void aBadResponseDefersTheTaskAndItSucceedsOnceTheCauseIsFixed(String name) {
+    QwenException.Kind kind = QwenException.Kind.valueOf(name);
+    assertThat(deferred(qwen(kind))).isEqualTo("RETRY_WAIT PRIMARY_BAD_RESPONSE " + kind);
+    db.jdbc.sql("UPDATE analysis_task SET lease_until = NULL").update(); // the backoff has passed
+    org.mockito.Mockito.doAnswer(i -> { // the earlier stub throws, so it cannot be re-stubbed with when()
+      db.attempt(i.getArgument(0), db.config);
+      return new ChatResult(findings(db.finding()), "qwen", 1, 1);
+    }).when(primary).chat(anyLong(), eq(db.config), anyList());
+    Lease lease = claim();
+    task.run(lease);
+    assertThat(result(lease.taskId())).isEqualTo("SUCCEEDED {\"accepted\":1,\"reused\":0,\"quarantined\":0}");
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"TRUNCATED", "INTERRUPTED"})
+  void aTruncatedOrInterruptedCallStillPropagates(String name) {
+    RuntimeException failure = qwen(QwenException.Kind.valueOf(name));
+    when(primary.chat(anyLong(), anyLong(), anyList())).thenThrow(failure);
     task.submit(7, "x1", db.versions());
     Lease lease = claim();
-    org.assertj.core.api.Assertions.assertThatThrownBy(() -> task.run(lease)).isSameAs(rejected);
+    org.assertj.core.api.Assertions.assertThatThrownBy(() -> task.run(lease)).isSameAs(failure);
   }
 
   @Test

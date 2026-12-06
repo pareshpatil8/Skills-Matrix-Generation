@@ -233,6 +233,9 @@ class ScoringApiTest {
     call(get("/api/v1/pilot/distribution?methodologyId=" + methodology), "VIEW_ASSESSMENTS")
         .andExpect(status().isOk()).andExpect(jsonPath("$.confident.proficiency.length()").value(10))
         .andExpect(jsonPath("$.lowConfidence.count").value(0));
+    String csv = "/api/v1/pilot/calibration.csv?methodologyId=" + methodology;
+    call(get(csv), "VIEW_ASSESSMENTS").andExpect(status().isForbidden());
+    call(get(csv), "EXPORT_REPORTS").andExpect(status().isForbidden());
     String review = "{\"scoreId\":999999999,\"outcome\":\"AGREE\"}";
     call(post("/api/v1/pilot/reviews").content(review), "VIEW_ASSESSMENTS").andExpect(status().isForbidden());
     for (String bad : List.of("{\"scoreId\":1}", "{\"scoreId\":0,\"outcome\":\"AGREE\"}",

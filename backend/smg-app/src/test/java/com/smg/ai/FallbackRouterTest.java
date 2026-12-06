@@ -122,24 +122,33 @@ class FallbackRouterTest {
   }
 
   @Test
-  void otherPrimaryFailuresAreNotOutages() throws Exception {
+  void aRejectedPrimaryCountsAsAnOutageSoTriageFallsBackAndSemanticWorkWaits() throws Exception {
     setup(QwenStub.http(body(400, "{}")), QwenStub.http(verdict("SKIP")), List.of());
     Lease l = lease();
-    assertThatThrownBy(() -> router.triage(l, primaryCfg, fallbackCfg, "item")).isInstanceOfSatisfying(
-        QwenException.class, e -> assertThat(e.kind()).isEqualTo(Kind.REJECTED));
-    assertThatThrownBy(() -> router.semantic(l, primaryCfg, fallbackCfg, SEMANTIC, CHECKPOINT))
-        .isInstanceOf(QwenException.class);
-    assertThat(fallbackStub.requests).hasValue(0);
-    assertThat(state(l.taskId())).isEqualTo("LEASED");
+    assertThat(router.triage(l, primaryCfg, fallbackCfg, "item")).hasValueSatisfying(
+        r -> assertThat(r.source()).isEqualTo(Source.FALLBACK));
+    assertThat(router.semantic(l, primaryCfg, fallbackCfg, SEMANTIC, CHECKPOINT)).isEmpty();
+    assertThat(state(l.taskId())).isEqualTo("RETRY_WAIT");
+    assertThat(column(l.taskId(), "deferred_reason").orElseThrow()).startsWith("PRIMARY_BAD_RESPONSE REJECTED");
   }
 
   @Test
-  void invalidPrimaryVerdictIsNotAnOutage() throws Exception {
-    setup(QwenStub.http(chat("{\"verdict\":\"???\"}")), QwenStub.http(verdict("SKIP")), List.of());
+  void anInvalidPrimaryVerdictDefersWhenTheFallbackFailsToo() throws Exception {
+    setup(QwenStub.http(chat("{\"verdict\":\"???\"}")), QwenStub.http(body(500, "{}")),
+        List.of("retry-max-attempts=1"));
     Lease l = lease();
-    assertThatThrownBy(() -> router.triage(l, primaryCfg, fallbackCfg, "item")).isInstanceOfSatisfying(
-        QwenException.class, e -> assertThat(e.kind()).isEqualTo(Kind.INVALID_RESPONSE));
-    assertThat(fallbackStub.requests).hasValue(0);
+    assertThat(router.triage(l, primaryCfg, fallbackCfg, "item")).isEmpty();
+    assertThat(column(l.taskId(), "deferred_reason").orElseThrow())
+        .isEqualTo("PRIMARY_BAD_RESPONSE INVALID_RESPONSE; fallback failed: HTTP_RETRYABLE");
+  }
+
+  @Test
+  void contextLengthTruncationAndInterruptionAreNotWaitedOn() throws Exception {
+    setup(QwenStub.http(verdict("SKIP")), QwenStub.http(verdict("SKIP")), List.of());
+    for (Kind kind : List.of(Kind.CONTEXT_LENGTH, Kind.TRUNCATED, Kind.INTERRUPTED)) {
+      QwenException e = new QwenException(kind, 0);
+      assertThatThrownBy(() -> FallbackRouter.waitReason(e)).isSameAs(e);
+    }
   }
 
   @Test
@@ -321,12 +330,13 @@ class FallbackRouterTest {
   }
 
   @Test
-  void recheckPropagatesANonRetryableFailure() throws Exception {
+  void recheckWaitsOnABadResponse() throws Exception {
     setup(QwenStub.http(body(400, "{}")), QwenStub.http(verdict("SKIP")), List.of());
     Lease flagged = lease();
     fallback.triage(flagged.taskId(), fallbackCfg, "a");
-    assertThatThrownBy(() -> router.recheck(lease(), flagged.taskId(), primaryCfg, "a"))
-        .isInstanceOfSatisfying(QwenException.class, e -> assertThat(e.kind()).isEqualTo(Kind.REJECTED));
+    Lease re = lease();
+    assertThat(router.recheck(re, flagged.taskId(), primaryCfg, "a")).isEmpty();
+    assertThat(column(re.taskId(), "deferred_reason").orElseThrow()).startsWith("PRIMARY_BAD_RESPONSE REJECTED");
     assertThat(outcome(flagged.taskId())).isEqualTo("- unset");
   }
 }

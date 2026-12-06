@@ -372,8 +372,14 @@ it('loads the calibration report with denominators, intervals, targets and false
   t.ctl.verify();
 });
 
-it('exports the calibration report as a CSV download', async () => {
+it('hides the calibration CSV button without the export permission', async () => {
   const t = await open(['VIEW_ASSESSMENTS'], DIST(), PAGE([RESULT()]));
+  expect(t.el().textContent).toContain('Load calibration report');
+  expect(t.el().textContent).not.toContain('Export calibration CSV');
+});
+
+it('exports the calibration report as a CSV download', async () => {
+  const t = await open(['VIEW_ASSESSMENTS', 'EXPORT_REPORTS'], DIST(), PAGE([RESULT()]));
   URL.createObjectURL = vi.fn(() => 'blob:x');
   URL.revokeObjectURL = vi.fn();
   let name = '';

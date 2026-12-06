@@ -14,7 +14,7 @@ Binding criteria: `docs/execution/AGENT_LEAD_EXECUTION_PLAN.md` §9, PRD §13. S
 | 6 | Representative pilot on 2–3 technologies (D-03: Java/Spring Boot, Angular, Oracle SQL) | Open-user | Pilot workspace UI-17 tested (`scoring/PilotControllerTest`, `pilot-page.spec.ts`); pilot not run |
 | 7 | Sampled review of scores, explanations, attribution (AT-20, PR-F040, PR-F058) | Open-user | Tooling as row 6 plus the calibration report (T60, `scoring/PilotControllerTest`, CSV export); needs adjudicated pilot reviews |
 | 8 | Deployment smoke on each target (PR-F045) | Open-user | `scripts/smoke/smoke.sh`, `smoke.ps1`; runbooks `docs/runbooks/windows.md`, `openshift.md` |
-| 9 | Oracle compatibility | Met (23ai) / Open-user (19c) | `reports/oracle-it-evidence.txt`; 19c run is optional T02b |
+| 9 | Oracle compatibility | Met (23ai, predates V36, V38, V39: re-run `scripts/oracle-it-local.sh` post-install) / Open-user (19c) | `reports/oracle-it-evidence.txt`; 19c run is optional T02b |
 | 10 | Accuracy/performance numbers reported against targets (binding only per D-04) | Open | Not measured: the benchmark and calibration tools exist (T58, T60) but need a real Qwen, GitLab data and the pilot |
 
 ## Post-install items the user owns

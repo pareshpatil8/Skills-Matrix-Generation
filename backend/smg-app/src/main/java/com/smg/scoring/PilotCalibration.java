@@ -126,8 +126,11 @@ interface PilotCalibration {
     return d == null ? "" : String.valueOf(d);
   }
 
+  /** Same rule as report/ReportFiles.FORMULA (that interface is package-private). */
+  java.util.regex.Pattern FORMULA = java.util.regex.Pattern.compile("^[=+\\-@\\t\\r]");
+
   private static String cell(String s) {
-    String v = s.startsWith("=") || s.startsWith("+") || s.startsWith("-") || s.startsWith("@") ? "'" + s : s;
+    String v = FORMULA.matcher(s).find() ? "'" + s : s;
     return "\"" + v.replace("\"", "\"\"") + "\"";
   }
 }
